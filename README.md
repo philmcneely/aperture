@@ -42,9 +42,10 @@ What makes it different:
 
 ## Status
 
-**v0.7.x** — all four plan phases shipped (see `docs/PLAN.md` and
-`docs/RELEASES.md`). Releases are cut automatically every 5 commits to
-main, with signed checksums and six prebuilt sensor binaries.
+**v0.9.x** — feature-complete: all planned phases shipped (see
+`docs/RELEASES.md` and the CHANGELOG). Releases are cut automatically
+every 5 commits to main, with signed checksums and six prebuilt sensor
+binaries.
 
 | Component | What ships |
 |---|---|
@@ -125,7 +126,6 @@ truth (Go mirrors them via shared fixtures), migrations append-only,
 
 ## Documentation
 
-- [`docs/PLAN.md`](docs/PLAN.md) — the full design plan and use-case matrix
 - [`docs/HOUSE-RULES.md`](docs/HOUSE-RULES.md) — engineering + crypto rules
 - [`docs/RELEASES.md`](docs/RELEASES.md) — release cadence, signing, verification
 - [`docs/CI-MINUTES.md`](docs/CI-MINUTES.md) — CI budget + self-hosted runners
