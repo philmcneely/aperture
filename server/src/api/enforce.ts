@@ -18,10 +18,18 @@ import { auditLog } from '../db/schema2.js';
 import { requireRole } from '../auth/auth.js';
 import type { Principal } from '../auth/auth.js';
 import { DEFAULT_POLICY } from '../policy/engine.js';
+import { signBundle, canonicalTime } from '../policy/signing.js';
+import type { SignableBundle } from '../policy/signing.js';
 
 export interface EnforceApiOptions {
   db: Db;
   authenticate: (bearer: string) => Promise<Principal | null>;
+  /** ML-DSA-65 policy-signing seed (vault/env). Unsigned when absent —
+   * sensors with a policy key configured refuse unsigned bundles. */
+  policySigningSeed?: Uint8Array;
+  /** Host egress rules: pattern → allow|hold|block. Empty = no host
+   * gating (class rules only); non-empty = unmatched hosts hold. */
+  hostDecisions?: Record<string, string>;
 }
 
 export function enforceRoutes(opts: EnforceApiOptions): Hono {
@@ -46,16 +54,22 @@ export function enforceRoutes(opts: EnforceApiOptions): Hono {
     const nowMs = Date.now();
     const liveGrants = grants
       .filter((g) => g.expiresAt.getTime() > nowMs)
-      .map((g) => ({ agentId: g.agentId, toolClass: g.toolClass, expiresAt: g.expiresAt.toISOString() }));
-    return c.json({
+      .map((g) => ({ agentId: g.agentId, toolClass: g.toolClass, expiresAt: canonicalTime(g.expiresAt.toISOString()) }));
+    const bundle: SignableBundle = {
       mode: 'enforce',
       classDecisions,
+      hostDecisions: opts.hostDecisions ?? {},
       trifectaEscalation: DEFAULT_POLICY.trifectaEscalation,
-      revokedAgents: relevant.filter((r) => r.agentId !== '*').map((r) => r.agentId),
+      revokedAgents: relevant.filter((r) => r.agentId !== '*').map((r) => r.agentId).sort(),
       globalHalt: relevant.some((r) => r.agentId === '*'),
       grants: liveGrants,
       ttlSeconds: 60, // short cadence: revocation stops the NEXT call
-    });
+      issuedAt: canonicalTime(new Date().toISOString()),
+    };
+    const signature = opts.policySigningSeed
+      ? signBundle(opts.policySigningSeed, bundle)
+      : undefined;
+    return c.json({ ...bundle, ...(signature ? { signature } : {}) });
   });
 
   app.get('/api/v1/enforce/revocations', async (c) => {
@@ -63,6 +77,50 @@ export function enforceRoutes(opts: EnforceApiOptions): Hono {
     if (!p || !requireRole(p, 'analyst')) return c.json({ error: 'analyst required' }, 403);
     const rows = await db.select().from(revocations).where(eq(revocations.active, true)).limit(200);
     return c.json({ revocations: rows });
+  });
+
+  // Live decision reports from sensor enforcement endpoints (STEP_UP
+  // loop, plan E5). Sensor or human tokens accepted; metadata only.
+  // Each report becomes a policy_decisions row keyed by a stable hash
+  // so re-reports dedup; holds are created on the governance tick.
+  app.post('/api/v1/enforce/decisions', async (c) => {
+    const p = await principal(c);
+    if (!p) return c.json({ error: 'unauthorized' }, 401);
+    const body = (await c.req.json().catch(() => ({}))) as {
+      machineId?: string;
+      decisions?: { agentId?: string; toolName?: string; toolClass?: string; decision?: string; rule?: string; targetHost?: string; ts?: string }[];
+    };
+    if (!body.machineId || !Array.isArray(body.decisions)) {
+      return c.json({ error: 'machineId and decisions required' }, 422);
+    }
+    const { policyDecisions } = await import('../db/schema3.js');
+    const { createHash } = await import('node:crypto');
+    let accepted = 0;
+    for (const d of body.decisions.slice(0, 200)) {
+      if (!d.agentId || !d.toolName || !d.decision || !d.rule) continue;
+      if (!['allow', 'hold', 'block'].includes(d.decision)) continue;
+      const ts = d.ts ? new Date(d.ts) : new Date();
+      if (Number.isNaN(ts.getTime())) continue;
+      const id = 'ed_' + createHash('sha256')
+        .update(`${body.machineId}|${d.agentId}|${d.toolName}|${d.rule}|${ts.toISOString()}`)
+        .digest('hex').slice(0, 32);
+      await db.insert(policyDecisions).values({
+        id,
+        eventId: id,
+        sessionId: `enforce:${body.machineId}`,
+        agentId: d.agentId.slice(0, 200),
+        machineId: body.machineId.slice(0, 200),
+        toolName: d.toolName.slice(0, 200),
+        toolClass: (d.toolClass ?? 'write').slice(0, 50),
+        mode: 'enforce',
+        decision: d.decision,
+        rule: d.rule.slice(0, 200),
+        riskSignals: d.targetHost ? [`egress:${d.targetHost.slice(0, 200)}`] : null,
+        ts,
+      }).onConflictDoNothing();
+      accepted++;
+    }
+    return c.json({ accepted });
   });
 
   app.post('/api/v1/enforce/revoke', async (c) => {

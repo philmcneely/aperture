@@ -130,7 +130,9 @@ func buildCommand(endpoint, token string) string {
 python3 -c 'import json,sys,urllib.request
 try:
     d=json.load(sys.stdin)
-    body=json.dumps({"agentId":"claude-code:default","toolName":d.get("tool_name",""),"toolClass":"","riskSignals":[]}).encode()
+    ti=d.get("tool_input") or {}
+    cmd=ti.get("command","") if isinstance(ti,dict) else ""
+    body=json.dumps({"agentId":"claude-code:default","toolName":d.get("tool_name",""),"toolClass":"","riskSignals":[],"command":cmd}).encode()
     req=urllib.request.Request("` + endpoint + `/decide",body,{"Content-Type":"application/json"` + header + `})
     r=json.load(urllib.request.urlopen(req,timeout=2))
     dec=r.get("decision","hold")

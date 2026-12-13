@@ -439,18 +439,44 @@ func cmdEnforce(args []string) error {
 	}
 	defer stop()
 	fmt.Printf("enforcement endpoint: http://%s/decide (mode=%s, fail-closed)\n", addr, *mode)
+	// Policy-signing key: env override, else the committed embedded key.
+	// With a key configured, unsigned/forged bundles are refused and the
+	// cache expires into fail-closed holds.
+	policyPub, err := loadPolicyPub()
+	if err != nil {
+		return err
+	}
 	// Policy sync: when a server is configured, the authoritative bundle
-	// (class rules + revocations + halt) refreshes on a short cadence.
+	// (class rules + host rules + revocations + halt) refreshes on a
+	// short cadence.
 	if server := os.Getenv("APERTURE_SERVER_URL"); server != "" {
 		syncStop := make(chan struct{})
 		defer close(syncStop)
 		go enforce.SyncLoop(e, server, os.Getenv("APERTURE_TOKEN"), sources.MachineID(), syncStop, func(err error) {
 			fmt.Fprintln(os.Stderr, "warning: policy sync:", err)
+		}, policyPub)
+		go enforce.ReportLoop(e, server, os.Getenv("APERTURE_TOKEN"), sources.MachineID(), syncStop, func(err error) {
+			fmt.Fprintln(os.Stderr, "warning: decision report:", err)
 		})
-		fmt.Println("policy sync: enabled (revocations apply mid-flight)")
+		fmt.Println("policy sync: enabled (ML-DSA-65 verified; revocations apply mid-flight)")
+		fmt.Println("decision reports: enabled (holds become STEP_UP approval requests)")
 	}
 	// Block until interrupted.
 	select {}
+}
+
+// loadPolicyPub resolves the policy-signing public key: env override
+// (base64) or the committed embedded default. An explicitly-set but
+// malformed env value is an error — never silently downgrade.
+func loadPolicyPub() ([]byte, error) {
+	if env := os.Getenv("APERTURE_POLICY_SIGNING_PUBLIC"); env != "" {
+		pub, err := base64.StdEncoding.DecodeString(env)
+		if err != nil {
+			return nil, fmt.Errorf("APERTURE_POLICY_SIGNING_PUBLIC: bad base64: %w", err)
+		}
+		return pub, nil
+	}
+	return base64.StdEncoding.DecodeString(policySigningPubB64)
 }
 
 func cmdMcpProxy(args []string) error {

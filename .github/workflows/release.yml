@@ -92,6 +92,7 @@ jobs:
           fi
           go run ./cmd/sign-release ../dist/SHA256SUMS.txt ../dist/SHA256SUMS.txt.sig
           cp ../contract/release-signing.pub ../dist/release-signing.pub
+          cp ../contract/policy-signing.pub ../dist/policy-signing.pub
       - name: Release notes (commits since last tag)
         run: |
           PREV=$(git tag -l 'v0.*' --sort=-v:refname | head -1)

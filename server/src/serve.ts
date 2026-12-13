@@ -256,7 +256,26 @@ async function main(): Promise<void> {
     }
     app.route('/', exportRoutes({ db: pgDb, authenticate }));
     app.route('/', governanceRoutes({ db: pgDb, authenticate, sink }));
-    app.route('/', enforceRoutes({ db: pgDb, authenticate }));
+    // Policy signing (ML-DSA-65): seed from vault/env only. Host egress
+    // rules from APERTURE_HOST_POLICY (JSON pattern→decision map).
+    const policySeedB64 = process.env['APERTURE_POLICY_SIGNING_SEED'];
+    const policySigningSeed = policySeedB64 ? Uint8Array.from(Buffer.from(policySeedB64, 'base64')) : undefined;
+    if (!policySigningSeed) console.warn('APERTURE_POLICY_SIGNING_SEED not set — policy bundles UNSIGNED (key-configured sensors will refuse them)');
+    let hostDecisions: Record<string, string> = {};
+    const hostPolicyRaw = process.env['APERTURE_HOST_POLICY'];
+    if (hostPolicyRaw) {
+      try {
+        const parsed = JSON.parse(hostPolicyRaw) as Record<string, string>;
+        for (const [pattern, d] of Object.entries(parsed)) {
+          if (!['allow', 'hold', 'block'].includes(d)) throw new Error(`bad decision for ${pattern}`);
+          hostDecisions[pattern.toLowerCase()] = d;
+        }
+      } catch (e) {
+        console.error('APERTURE_HOST_POLICY invalid — ignoring (no host gating):', e);
+        hostDecisions = {};
+      }
+    }
+    app.route('/', enforceRoutes({ db: pgDb, authenticate, policySigningSeed, hostDecisions }));
     app.route('/', providersRoutes({ db: pgDb, authenticate }));
     app.use('/mcp', bodyLimit({ maxSize: 1024 * 1024 }));
     app.route('/', mcpRoutes({ db: pgDb, authenticate }));

@@ -19,6 +19,13 @@ function holdId(kind: string, sourceId: string): string {
   return 'hold_' + createHash('sha256').update(`${kind}|${sourceId}`).digest('hex').slice(0, 32);
 }
 
+/** Resolve an agent's owner for STEP_UP routing (best-effort). */
+async function ownerForAgent(db: Db, agentId: string): Promise<string | null> {
+  const { agents } = await import('../db/schema2.js');
+  const [row] = await db.select({ owner: agents.ownerEmail }).from(agents).where(eq(agents.agentId, agentId)).limit(1);
+  return row?.owner && !row.owner.endsWith('@local') ? row.owner : null;
+}
+
 export interface HoldStats {
   created: number;
   deduped: number;
@@ -77,6 +84,38 @@ export async function createHolds(db: Db, sink?: AlertSink, ttlHours = 72): Prom
     }).onConflictDoNothing().returning({ id: holds.id });
     if (inserted.length > 0) stats.created++;
     else stats.deduped++;
+  }
+
+  // STEP_UP (plan E5): live enforce-mode holds reported by decision
+  // endpoints. Alert on creation; approval grants the time-boxed
+  // agent+class override via decideHold (same linkage as would_block).
+  const stepUps = await db
+    .select()
+    .from(policyDecisions)
+    .where(eq(policyDecisions.decision, 'hold'))
+    .limit(200);
+  for (const d of stepUps) {
+    const id = holdId('policy_decision', d.id);
+    const inserted = await db.insert(holds).values({
+      id,
+      sourceKind: 'policy_decision',
+      sourceId: d.id,
+      machineId: d.machineId,
+      agentId: d.agentId,
+      title: `STEP_UP: ${d.toolName} (${d.toolClass}) held on ${d.machineId}`,
+      context: { rule: d.rule, toolName: d.toolName, toolClass: d.toolClass, eventId: d.eventId, stepUp: true },
+      ownerEmail: await ownerForAgent(db, d.agentId),
+      expiresAt: expires,
+    }).onConflictDoNothing().returning({ id: holds.id });
+    if (inserted.length > 0) {
+      stats.created++;
+      if (sink) {
+        await deliverAlert(db, sink, {
+          key: `hold:${id}`,
+          text: `:raised_hand: *Aperture STEP_UP* — ${d.agentId} held on ${d.toolName} (${d.toolClass})\napprove/deny: dashboard → holds, or POST /api/v1/holds/${id}/decide`,
+        });
+      }
+    } else stats.deduped++;
   }
   return stats;
 }

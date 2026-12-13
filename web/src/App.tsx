@@ -239,13 +239,16 @@ function Holds(): ReactNode {
   return (
     <>
       <h1>Approval holds</h1>
-      <p className="muted">Decisions are recorded in the system of record with the actor.</p>
+      <p className="muted">Decisions are recorded in the system of record with the actor. Approving a STEP_UP hold grants a time-boxed, agent+class-scoped exception (4h) — never a blanket allow.</p>
       <table>
-        <thead><tr><th>source</th><th>title</th><th>owner</th><th>expires</th><th>decide</th></tr></thead>
+        <thead><tr><th>source</th><th>title</th><th>scope</th><th>owner</th><th>expires</th><th>decide</th></tr></thead>
         <tbody>
           {(data?.holds ?? []).map((h) => (
             <tr key={h.id}>
-              <td>{h.sourceKind}</td><td>{h.title}</td><td>{h.ownerEmail ?? 'unassigned'}</td>
+              <td>{h.context?.stepUp ? <span className="pill sev-high">step_up</span> : h.sourceKind}</td>
+              <td>{h.title}</td>
+              <td>{h.context?.toolClass ?? '—'}</td>
+              <td>{h.ownerEmail ?? 'unassigned'}</td>
               <td>{h.expiresAt ?? '—'}</td>
               <td>
                 <button onClick={() => void decide(h, 'approve')}>approve</button>{' '}

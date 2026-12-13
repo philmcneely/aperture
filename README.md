@@ -84,7 +84,10 @@ Then point a sensor at it (`APERTURE_SERVER_URL`, `APERTURE_TOKEN`,
 `APERTURE_INGEST_PUBLIC_KEY`) and `push`. Open `http://127.0.0.1:8788/app`
 for the dashboard. Optional: `APERTURE_SLACK_WEBHOOK_URL` (alerts),
 `APERTURE_OIDC_*` (federated sign-in), `APERTURE_CAPTURE_PRIVATE_SEED`
-(vault-only, enables sealed-transcript retrieval).
+(vault-only, enables sealed-transcript retrieval),
+`APERTURE_POLICY_SIGNING_SEED` (vault-only ML-DSA-65 seed — signs policy
+bundles; sensors refuse unsigned bundles), `APERTURE_HOST_POLICY` (JSON
+egress rules, e.g. `{"paste.rs":"block","*.corp.example.com":"allow"}`).
 
 ### Enforcement (opt-in)
 
@@ -93,6 +96,15 @@ for the dashboard. Optional: `APERTURE_SLACK_WEBHOOK_URL` (alerts),
 ./aperture-sensor hooks install              # wire Claude Code PreToolUse (writes agent config; says so)
 ./aperture-sensor mcp-proxy -- <mcp-server>  # gate tools/call before forwarding
 ```
+
+Policy bundles are ML-DSA-65 signed (server seed in vault; public key
+committed at `contract/policy-signing.pub`, embedded in the binary) —
+a stolen bearer token alone cannot weaken policy. Shell network
+commands (`curl`/`nc`/`ssh`/…) are classified and gated against host
+egress rules; live holds become STEP_UP approval requests (Slack +
+dashboard → approve grants a time-boxed agent+class exception).
+Cooperative enforcement stops mistakes and prompt injection — a fully
+hostile process needs a sandbox/VM.
 
 Server-side: `POST /api/v1/enforce/revoke` stops an agent's next call
 mid-flight; approving a hold grants a time-boxed, scoped exception.

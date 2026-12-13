@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/url"
 	"os/exec"
 	"strings"
 	"sync"
@@ -89,6 +90,28 @@ func (p *Proxy) allowed(name string) bool {
 	return false
 }
 
+// argString returns the first string-valued argument among keys.
+func argString(args map[string]any, keys ...string) string {
+	for _, k := range keys {
+		if s, ok := args[k].(string); ok && s != "" {
+			return s
+		}
+	}
+	return ""
+}
+
+// hostFromArgURL extracts a hostname from a URL argument ("" if none).
+func hostFromArgURL(s string) string {
+	if s == "" || !strings.Contains(s, "://") {
+		return ""
+	}
+	u, err := url.Parse(s)
+	if err != nil {
+		return ""
+	}
+	return strings.ToLower(u.Hostname())
+}
+
 // Run pumps client stdin → server and server stdout → client, gating
 // tools/call requests. Returns when either side closes.
 func (p *Proxy) Run(clientIn io.Reader, clientOut io.Writer, command string, args []string) error {
@@ -155,9 +178,11 @@ func (p *Proxy) Run(clientIn io.Reader, clientOut io.Writer, command string, arg
 			continue
 		}
 		d := p.Engine.Evaluate(enforce.Request{
-			AgentID:   p.AgentID,
-			ToolName:  cp.Name,
-			ToolClass: classifyTool(cp.Name),
+			AgentID:    p.AgentID,
+			ToolName:   cp.Name,
+			ToolClass:  classifyTool(cp.Name),
+			Command:    argString(cp.Arguments, "command", "cmd", "script"),
+			TargetHost: hostFromArgURL(argString(cp.Arguments, "url", "uri", "endpoint")),
 		})
 		switch d.Decision {
 		case "allow":
