@@ -80,6 +80,7 @@ export interface HoldRow {
   ownerEmail: string | null;
   status: string;
   expiresAt: string | null;
+  context?: { toolClass?: string; toolName?: string; rule?: string; stepUp?: boolean };
 }
 
 export interface ActionRow {

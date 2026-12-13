@@ -30,6 +30,18 @@ type Decision struct {
 	Reason   string `json:"reason,omitempty"`
 }
 
+// DecisionRecord is one evaluated call, queued for server reporting
+// (STEP_UP loop). Metadata only — never command text or prompt content.
+type DecisionRecord struct {
+	AgentID    string    `json:"agentId"`
+	ToolName   string    `json:"toolName"`
+	ToolClass  string    `json:"toolClass"`
+	Decision   string    `json:"decision"`
+	Rule       string    `json:"rule"`
+	TargetHost string    `json:"targetHost,omitempty"`
+	Ts         time.Time `json:"ts"`
+}
+
 // Grant is a time-boxed per-agent class override from an approved hold.
 type Grant struct {
 	AgentID   string    `json:"agentId"`
@@ -41,6 +53,7 @@ type Grant struct {
 type Policy struct {
 	Mode             string            `json:"mode"`           // off | observe | enforce
 	ClassDecisions   map[string]string `json:"classDecisions"` // class → allow|hold|block
+	HostDecisions    map[string]string `json:"hostDecisions"`  // host pattern → allow|hold|block (egress)
 	TrifectaEscalate bool              `json:"trifectaEscalation"`
 	RevokedAgents    []string          `json:"revokedAgents"`
 	GlobalHalt       bool              `json:"globalHalt"`
@@ -68,6 +81,10 @@ func DefaultPolicy() *Policy {
 type Engine struct {
 	mu     sync.RWMutex
 	policy *Policy
+	// records queues evaluated decisions for server reporting (STEP_UP).
+	// Bounded; overflow drops OLDEST (detection plane still has events).
+	recMu   sync.Mutex
+	records []DecisionRecord
 }
 
 func NewEngine(p *Policy) *Engine {
@@ -113,6 +130,13 @@ type Request struct {
 	ToolName    string   `json:"toolName"`
 	ToolClass   string   `json:"toolClass"`
 	RiskSignals []string `json:"riskSignals"`
+	// Command is the shell command text for shell/exec tools (optional).
+	// When present, network commands are classified as network.egress
+	// with the destination host extracted — the exfil path is gated at
+	// the tool-call layer, no proxy required.
+	Command string `json:"command,omitempty"`
+	// TargetHost is an explicit destination (fetch/web tools, MCP args).
+	TargetHost string `json:"targetHost,omitempty"`
 }
 
 // ClassifyByName maps a harness tool name to a consequence class when
@@ -140,6 +164,46 @@ var trifecta = []string{"private_data_reach", "untrusted_content", "egress_path"
 
 // Evaluate is pure and fail-closed.
 func (e *Engine) Evaluate(req Request) Decision {
+	d := e.evaluate(req)
+	e.record(req, d)
+	return d
+}
+
+// record queues the decision for server reporting. Observe-mode
+// allowances are recorded too (projection evidence); the command text
+// itself is NEVER recorded — only class/host metadata.
+func (e *Engine) record(req Request, d Decision) {
+	rec := DecisionRecord{
+		AgentID: req.AgentID, ToolName: req.ToolName, ToolClass: req.ToolClass,
+		Decision: d.Decision, Rule: d.Rule, Ts: time.Now().UTC(),
+	}
+	// Egress holds are granted against network.egress (the grant class
+	// applyDecision uses) — record that class so STEP_UP approval
+	// softens the RIGHT hold.
+	if strings.HasPrefix(d.Rule, "egress:") {
+		rec.ToolClass = "network.egress"
+	}
+	if hosts := egressHosts(req); len(hosts) > 0 {
+		rec.TargetHost = hosts[0]
+	}
+	e.recMu.Lock()
+	defer e.recMu.Unlock()
+	e.records = append(e.records, rec)
+	if len(e.records) > 500 {
+		e.records = e.records[len(e.records)-500:]
+	}
+}
+
+// DrainRecords returns and clears the queued decision records.
+func (e *Engine) DrainRecords() []DecisionRecord {
+	e.recMu.Lock()
+	defer e.recMu.Unlock()
+	out := e.records
+	e.records = nil
+	return out
+}
+
+func (e *Engine) evaluate(req Request) Decision {
 	e.mu.RLock()
 	p := e.policy
 	e.mu.RUnlock()
@@ -178,6 +242,26 @@ func (e *Engine) Evaluate(req Request) Decision {
 			return e.modeDecision(p, "hold", "trifecta-escalation")
 		}
 	}
+	// Egress destination policy (plan E3): shell network commands and
+	// explicit target hosts are checked against host rules BEFORE the
+	// class rule — a blocked destination is blocked whatever class the
+	// tool claims. Host holds use class "network.egress" so approved
+	// grants (STEP_UP) can soften them like any other hold.
+	// Nil/empty map = gating not configured (backward compat); a
+	// non-empty map opts in: unmatched hosts then hold, fail-closed.
+	if len(p.HostDecisions) > 0 {
+		if hosts := egressHosts(req); len(hosts) > 0 {
+			d, matched := hostDecision(p.HostDecisions, hosts)
+			if !matched {
+				return e.applyDecision(p, req, "hold", "egress:no-rule", "network.egress")
+			}
+			if d != "allow" {
+				return e.applyDecision(p, req, d, "egress:host", "network.egress")
+			}
+			// Explicitly allowed destination: still subject to class
+			// rules below (allowing a host never waives the tool class).
+		}
+	}
 	d, ok := p.ClassDecisions[req.ToolClass]
 	if !ok {
 		d, ok = p.ClassDecisions["*"]
@@ -185,16 +269,57 @@ func (e *Engine) Evaluate(req Request) Decision {
 	if !ok {
 		return Decision{Decision: "hold", Rule: "no-match", Reason: "no policy rule for class — fail closed"}
 	}
+	return e.applyDecision(p, req, d, "class:"+req.ToolClass, req.ToolClass)
+}
+
+// egressHosts collects destinations from the request: explicit target
+// host plus any network commands parsed out of the shell command text.
+func egressHosts(req Request) []string {
+	var hosts []string
+	if req.TargetHost != "" {
+		hosts = append(hosts, strings.ToLower(req.TargetHost))
+	}
+	if req.Command != "" {
+		hosts = append(hosts, ParseShellEgress(req.Command).Hosts...)
+	}
+	return hosts
+}
+
+// hostDecision returns the strictest decision among matching patterns
+// (block > hold > allow), and whether any pattern matched at all.
+func hostDecision(rules map[string]string, hosts []string) (string, bool) {
+	best := ""
+	matched := false
+	rank := map[string]int{"allow": 0, "hold": 1, "block": 2}
+	for pattern, d := range rules {
+		for _, h := range hosts {
+			if hostMatch(pattern, h) {
+				matched = true
+				if best == "" || rank[d] > rank[best] {
+					best = d
+				}
+			}
+		}
+	}
+	if best == "" {
+		best = "hold" // unknown decision value — fail closed
+	}
+	return best, matched
+}
+
+// applyDecision runs a decision through grants (hold→allow only) and
+// the mode mapping. grantClass is the class a STEP_UP grant must match.
+func (e *Engine) applyDecision(p *Policy, req Request, d, rule, grantClass string) Decision {
 	// Approved-hold grant: a live, agent+class-scoped override softens
 	// hold→allow. It NEVER overrides block, revocation, or the halt.
 	if d == "hold" {
 		for _, g := range p.Grants {
-			if g.AgentID == req.AgentID && g.ToolClass == req.ToolClass && time.Now().Before(g.ExpiresAt) {
-				return Decision{Decision: "allow", Rule: "grant:" + req.ToolClass, Reason: "approved hold grant (time-boxed)"}
+			if g.AgentID == req.AgentID && g.ToolClass == grantClass && time.Now().Before(g.ExpiresAt) {
+				return Decision{Decision: "allow", Rule: "grant:" + grantClass, Reason: "approved hold grant (time-boxed)"}
 			}
 		}
 	}
-	return e.modeDecision(p, d, "class:"+req.ToolClass)
+	return e.modeDecision(p, d, rule)
 }
 
 // modeDecision maps a policy decision through the mode: observe records
