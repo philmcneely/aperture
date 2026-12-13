@@ -104,7 +104,7 @@ commands (`curl`/`nc`/`ssh`/…) are classified and gated against host
 egress rules; live holds become STEP_UP approval requests (Slack +
 dashboard → approve grants a time-boxed agent+class exception).
 Cooperative enforcement stops mistakes and prompt injection — a fully
-hostile process needs a sandbox/VM (see docs/COVERAGE-ENFORCEMENT-PLAN.md).
+hostile process needs a sandbox/VM.
 
 Server-side: `POST /api/v1/enforce/revoke` stops an agent's next call
 mid-flight; approving a hold grants a time-boxed, scoped exception.
