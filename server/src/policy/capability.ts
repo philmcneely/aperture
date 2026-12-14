@@ -1,6 +1,6 @@
 /**
- * Session capabilities (plan E4) — the OpenFirma Stage-1 idea rebuilt
- * PQC-native: a short-lived, ML-DSA-65-signed scope that bounds what ONE
+ * Session capabilities (plan E4) — scoped, signed authority:
+ * a short-lived, ML-DSA-65-signed scope that bounds what ONE
  * session of ONE agent may attempt. Class rules still apply on top; a
  * capability can only NARROW authority, never widen it.
  *
