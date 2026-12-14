@@ -40,15 +40,15 @@ type Attribution struct {
 
 // Turn is per-turn model usage (no prompt text — privacy invariant).
 type Turn struct {
-	TurnID          string `json:"turnId"`
-	TS              string `json:"ts"`
-	ModelProvider   string `json:"modelProvider,omitempty"`
-	ModelSlug       string `json:"modelSlug,omitempty"`
-	InputTokens     int64  `json:"inputTokens"`
-	OutputTokens    int64  `json:"outputTokens"`
-	CacheReadTokens int64  `json:"cacheReadTokens"`
-	CacheWriteTokens int64 `json:"cacheWriteTokens"`
-	ToolCallCount   *int   `json:"toolCallCount,omitempty"`
+	TurnID           string `json:"turnId"`
+	TS               string `json:"ts"`
+	ModelProvider    string `json:"modelProvider,omitempty"`
+	ModelSlug        string `json:"modelSlug,omitempty"`
+	InputTokens      int64  `json:"inputTokens"`
+	OutputTokens     int64  `json:"outputTokens"`
+	CacheReadTokens  int64  `json:"cacheReadTokens"`
+	CacheWriteTokens int64  `json:"cacheWriteTokens"`
+	ToolCallCount    *int   `json:"toolCallCount,omitempty"`
 }
 
 // PromptSecretHit is redacted evidence of a secret in a user prompt.
@@ -82,6 +82,10 @@ type McpServerObservation struct {
 	EnvKeys         []string `json:"envKeys,omitempty"`
 	HasInlineSecret bool     `json:"hasInlineSecret"`
 	Source          string   `json:"source"`
+	// BinaryPath/BinaryHash fingerprint the resolved server executable
+	// (supply-chain provenance — metadata only). Empty when unresolvable.
+	BinaryPath string `json:"binaryPath,omitempty"`
+	BinaryHash string `json:"binaryHash,omitempty"`
 }
 
 // SecretExposure is redacted evidence only — never the raw secret.
@@ -110,6 +114,9 @@ type HookObservation struct {
 	RemoteScript  bool   `json:"remoteScript"`
 	WorldReadable bool   `json:"worldReadable"`
 	Source        string `json:"source"`
+	// ContentHash is sha256 of the hook's script file when locally
+	// readable (supply-chain drift detection — hash only, never content).
+	ContentHash string `json:"contentHash,omitempty"`
 }
 
 // SkillObservation is an installed agent skill (names/paths only).
@@ -120,6 +127,25 @@ type SkillObservation struct {
 	HasSkillMd  bool   `json:"hasSkillMd"`
 	Kind        string `json:"kind"`
 	Description string `json:"description,omitempty"`
+	// ContentHash is sha256 of SKILL.md / the command file (drift
+	// detection — hash only, never content).
+	ContentHash string `json:"contentHash,omitempty"`
+}
+
+// BrowserDomainUse is AI-chat usage metadata for one allowlisted domain:
+// visit count + first/last visit DAY. Never URLs, paths, or titles.
+type BrowserDomainUse struct {
+	Domain   string `json:"domain"`
+	Visits   int    `json:"visits"`
+	FirstDay string `json:"firstDay"`
+	LastDay  string `json:"lastDay"`
+}
+
+// BrowserUseObservation is per-browser AI-web-chat usage metadata.
+type BrowserUseObservation struct {
+	Browser string             `json:"browser"`
+	Source  string             `json:"source"`
+	Domains []BrowserDomainUse `json:"domains"`
 }
 
 // AppAccount is identity metadata for an app's signed-in account.
@@ -133,17 +159,18 @@ type AppAccount struct {
 
 // IngestBatch is one sensor push. Transport is additionally ML-KEM sealed.
 type IngestBatch struct {
-	BatchID         string                 `json:"batchId"`
-	SchemaVersion   int                    `json:"schemaVersion"`
-	Attribution     Attribution            `json:"attribution"`
-	PushedAt        string                 `json:"pushedAt"`
-	Sessions        []Session              `json:"sessions"`
-	McpServers      []McpServerObservation `json:"mcpServers,omitempty"`
-	SecretExposures []SecretExposure       `json:"secretExposures,omitempty"`
-	Inventory       []InventoryItem        `json:"inventory,omitempty"`
-	Hooks           []HookObservation      `json:"hooks,omitempty"`
-	Skills          []SkillObservation     `json:"skills,omitempty"`
-	AppAccounts     []AppAccount           `json:"appAccounts,omitempty"`
+	BatchID         string                  `json:"batchId"`
+	SchemaVersion   int                     `json:"schemaVersion"`
+	Attribution     Attribution             `json:"attribution"`
+	PushedAt        string                  `json:"pushedAt"`
+	Sessions        []Session               `json:"sessions"`
+	McpServers      []McpServerObservation  `json:"mcpServers,omitempty"`
+	SecretExposures []SecretExposure        `json:"secretExposures,omitempty"`
+	Inventory       []InventoryItem         `json:"inventory,omitempty"`
+	Hooks           []HookObservation       `json:"hooks,omitempty"`
+	Skills          []SkillObservation      `json:"skills,omitempty"`
+	AppAccounts     []AppAccount            `json:"appAccounts,omitempty"`
+	BrowserUse      []BrowserUseObservation `json:"browserUse,omitempty"`
 }
 
 var (
@@ -247,6 +274,22 @@ func Validate(b *IngestBatch) error {
 	for i, a := range b.AppAccounts {
 		if a.App == "" || !strings.Contains(a.AccountEmail, "@") || a.Source == "" {
 			return fmt.Errorf("appAccounts[%d]: app/email/source required", i)
+		}
+	}
+	if len(b.BrowserUse) > 20 {
+		return fmt.Errorf("browserUse: max 20")
+	}
+	for i, bu := range b.BrowserUse {
+		if bu.Browser == "" || bu.Source == "" {
+			return fmt.Errorf("browserUse[%d]: browser/source required", i)
+		}
+		if len(bu.Domains) > 20 {
+			return fmt.Errorf("browserUse[%d]: max 20 domains", i)
+		}
+		for j, d := range bu.Domains {
+			if d.Domain == "" || d.Visits < 0 || d.FirstDay == "" || d.LastDay == "" {
+				return fmt.Errorf("browserUse[%d].domains[%d]: domain/visits/days required", i, j)
+			}
 		}
 	}
 	return nil

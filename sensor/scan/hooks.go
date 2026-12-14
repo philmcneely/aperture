@@ -87,6 +87,7 @@ func Hooks() HooksScanResult {
 						RemoteScript:  remoteScriptRe.MatchString(cmd),
 						WorldReadable: world,
 						Source:        src.file,
+						ContentHash:   hookScriptHash(cmd),
 					}
 					if matcher != "" {
 						h.Matcher = redact.Cap(matcher, 200)
@@ -160,13 +161,15 @@ func Skills() []contract.SkillObservation {
 				mdPath := filepath.Join(p, "SKILL.md")
 				hasMd := false
 				desc := ""
+				hash := ""
 				if data, err := readSmall(mdPath, 8*1024); err == nil {
 					hasMd = true
 					desc = skillDescription(string(data))
+					hash = fileHash(mdPath)
 				}
 				out = append(out, contract.SkillObservation{
 					Tool: root.tool, Name: redact.Cap(e.Name(), 200), Path: p,
-					HasSkillMd: hasMd, Kind: "skill", Description: desc,
+					HasSkillMd: hasMd, Kind: "skill", Description: desc, ContentHash: hash,
 				})
 			} else if root.fileCommands && strings.HasSuffix(e.Name(), ".md") {
 				desc := ""
@@ -176,6 +179,7 @@ func Skills() []contract.SkillObservation {
 				out = append(out, contract.SkillObservation{
 					Tool: root.tool, Name: redact.Cap(strings.TrimSuffix(e.Name(), ".md"), 200),
 					Path: p, HasSkillMd: true, Kind: "command", Description: desc,
+					ContentHash: fileHash(p),
 				})
 			}
 		}

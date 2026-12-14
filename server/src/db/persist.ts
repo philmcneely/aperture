@@ -4,7 +4,7 @@
  * duplicate. Counts returned reflect rows that actually landed.
  */
 import { createHash } from 'node:crypto';
-import { sql } from 'drizzle-orm';
+import { sql, eq } from 'drizzle-orm';
 import type { Db } from './client.js';
 import {
   sessions, turns, actionEvents, mcpServers, credentialFindings,
@@ -72,13 +72,22 @@ export async function persistBatch(db: Db, batch: IngestBatch): Promise<PersistS
 
   for (const m of batch.mcpServers ?? []) {
     const id = hashId('mcp', machineId, m.tool, m.name, m.transport, m.command ?? '', m.urlHost ?? '');
+    // Supply-chain drift: a changed binary hash on the SAME server
+    // identity is recorded (finding engine raises mcp_binary_drift).
+    const [prior] = await db.select({ h: mcpServers.binaryHash }).from(mcpServers).where(eq(mcpServers.id, id)).limit(1);
+    const drifted = prior?.h && m.binaryHash && prior.h !== m.binaryHash;
     await db.insert(mcpServers).values({
       id, machineId, tool: m.tool, name: m.name, transport: m.transport,
       command: m.command, urlHost: m.urlHost, envKeys: m.envKeys,
       hasInlineSecret: m.hasInlineSecret, source: m.source,
+      binaryPath: m.binaryPath, binaryHash: m.binaryHash,
     }).onConflictDoUpdate({
       target: mcpServers.id,
-      set: { lastSeenAt: sql`now()`, hasInlineSecret: m.hasInlineSecret, envKeys: m.envKeys },
+      set: {
+        lastSeenAt: sql`now()`, hasInlineSecret: m.hasInlineSecret, envKeys: m.envKeys,
+        binaryPath: m.binaryPath, binaryHash: m.binaryHash,
+        ...(drifted ? { prevBinaryHash: prior!.h } : {}),
+      },
     });
     stats.mcpServers++;
   }
@@ -111,21 +120,52 @@ export async function persistBatch(db: Db, batch: IngestBatch): Promise<PersistS
   for (const h of batch.hooks ?? []) {
     // The redacted command is part of identity: a changed script is a NEW hook.
     const id = hashId('hook', machineId, h.tool, h.event, h.command);
+    const [prior] = await db.select({ h: agentHooks.contentHash }).from(agentHooks).where(eq(agentHooks.id, id)).limit(1);
+    const drifted = prior?.h && h.contentHash && prior.h !== h.contentHash;
     await db.insert(agentHooks).values({
       id, machineId, tool: h.tool, event: h.event, matcher: h.matcher,
       command: h.command, remoteScript: h.remoteScript,
-      worldReadable: h.worldReadable, source: h.source,
-    }).onConflictDoUpdate({ target: agentHooks.id, set: { lastSeenAt: sql`now()` } });
+      worldReadable: h.worldReadable, source: h.source, contentHash: h.contentHash,
+    }).onConflictDoUpdate({
+      target: agentHooks.id,
+      set: { lastSeenAt: sql`now()`, contentHash: h.contentHash, ...(drifted ? { prevContentHash: prior!.h } : {}) },
+    });
     stats.hooks++;
   }
 
   for (const sk of batch.skills ?? []) {
     const id = hashId('skill', machineId, sk.tool, sk.path);
+    const [prior] = await db.select({ h: agentSkills.contentHash }).from(agentSkills).where(eq(agentSkills.id, id)).limit(1);
+    const drifted = prior?.h && sk.contentHash && prior.h !== sk.contentHash;
     await db.insert(agentSkills).values({
       id, machineId, tool: sk.tool, name: sk.name, path: sk.path,
       hasSkillMd: sk.hasSkillMd, kind: sk.kind, description: sk.description,
-    }).onConflictDoUpdate({ target: agentSkills.id, set: { lastSeenAt: sql`now()`, name: sk.name } });
+      contentHash: sk.contentHash,
+    }).onConflictDoUpdate({
+      target: agentSkills.id,
+      set: {
+        lastSeenAt: sql`now()`, name: sk.name, contentHash: sk.contentHash,
+        ...(drifted ? { prevContentHash: prior!.h } : {}),
+      },
+    });
     stats.skills++;
+  }
+
+  for (const bu of batch.browserUse ?? []) {
+    const { browserUsage } = await import('./schema11.js');
+    for (const d of bu.domains) {
+      const id = hashId('bu', machineId, bu.browser, d.domain);
+      await db.insert(browserUsage).values({
+        id, machineId, browser: bu.browser, domain: d.domain,
+        visits: d.visits, firstDay: d.firstDay, lastDay: d.lastDay, source: bu.source,
+      }).onConflictDoUpdate({
+        target: browserUsage.id,
+        set: {
+          lastSeenAt: sql`now()`, visits: d.visits, lastDay: d.lastDay,
+          firstDay: sql`LEAST(${browserUsage.firstDay}, ${d.firstDay})`,
+        },
+      });
+    }
   }
 
   for (const a of batch.appAccounts ?? []) {

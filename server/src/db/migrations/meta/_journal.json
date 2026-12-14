@@ -78,6 +78,13 @@
       "when": 1797216874310,
       "tag": "0010_session_capabilities",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797253270161,
+      "tag": "0011_browser_supplychain",
+      "breakpoints": true
     }
   ]
 }
