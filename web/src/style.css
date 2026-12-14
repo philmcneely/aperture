@@ -25,6 +25,8 @@ table { border-collapse: collapse; width: 100%; }
 th, td { text-align: left; padding: .45rem .8rem; border-bottom: 1px solid var(--border); }
 th { color: var(--muted); font-weight: normal; font-size: .8rem; }
 .kpis { display: flex; gap: 2rem; margin-bottom: 1rem; }
+.spark { display: flex; flex-direction: column; gap: 0.25rem; }
+.spark svg { display: block; }
 .kpi b { display: block; font-size: 1.8rem; }
 .kpi span { color: var(--muted); }
 .sev-critical { color: var(--critical); font-weight: bold; }

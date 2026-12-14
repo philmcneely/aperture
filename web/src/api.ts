@@ -185,4 +185,10 @@ export const api = {
   spend: (days = 30) => get<{ byProvider: Record<string, number>; rows: SpendRow[] }>(`/api/v1/providers/spend?days=${days}`),
   reconciliation: (days = 7) => get<{ rows: ReconRow[] }>(`/api/v1/providers/reconciliation?days=${days}`),
   exportUrl: (dataset: string, format: 'csv' | 'json') => `/api/v1/export/${dataset}?format=${format}`,
+  activityTrend: (days = 30) =>
+    get<{ days: number; actions: { day: string; count: number }[]; newFindings: { day: string; count: number }[] }>(
+      `/api/v1/trends/activity?days=${days}`,
+    ),
+  spendTrend: (days = 30) =>
+    get<{ days: number; spend: { day: string; costUsd: number }[] }>(`/api/v1/trends/spend?days=${days}`),
 };
