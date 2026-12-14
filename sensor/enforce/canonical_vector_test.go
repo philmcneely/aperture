@@ -37,8 +37,17 @@ func TestCanonicalVectorFixture(t *testing.T) {
 			{AgentID: "claude-code:default", ToolClass: "destructive", ExpiresAt: time.Date(2026, 12, 13, 18, 0, 0, 0, time.UTC)},
 			{AgentID: "opencode:build", ToolClass: "network.egress", ExpiresAt: time.Date(2026, 12, 13, 20, 30, 0, 0, time.UTC)},
 		},
-		TTLSeconds: 60,
-		IssuedAt:   "2026-12-13T12:00:00Z",
+		Capabilities: []Capability{
+			{
+				AgentID: "claude-code:default", SessionID: "sess-fixed-1",
+				Classes: []string{"write", "read"}, Hosts: []string{"*.corp.example.com", "api.github.com"},
+				IssuedAt: "2026-12-13T12:00:00Z", ExpiresAt: "2026-12-13T13:00:00Z",
+				Signature: "Zml4dHVyZS1zaWduYXR1cmU",
+			},
+		},
+		RevokedCapabilities: []string{"cap_deadbeef", "cap_01234567"},
+		TTLSeconds:          60,
+		IssuedAt:            "2026-12-13T12:00:00Z",
 	}
 	msg, err := CanonicalBundleBytes(b)
 	if err != nil {

@@ -15,6 +15,7 @@ package enforce
 
 import (
 	"encoding/json"
+	"sort"
 	"time"
 )
 
@@ -26,19 +27,32 @@ type canonGrant struct {
 	ExpiresAt string `json:"expiresAt"`
 }
 
+// canonCapability is the signed capability shape inside the bundle.
+type canonCapability struct {
+	AgentID   string   `json:"agentId"`
+	SessionID string   `json:"sessionId"`
+	Classes   []string `json:"classes"`
+	Hosts     []string `json:"hosts"`
+	IssuedAt  string   `json:"issuedAt"`
+	ExpiresAt string   `json:"expiresAt"`
+	Signature string   `json:"signature"`
+}
+
 // bundleSignFields is the signed subset of PolicyBundle, in canonical
 // field order. issuedAt binds the signature to a point in time so a
 // captured bundle cannot be replayed indefinitely.
 type bundleSignFields struct {
-	Mode             string            `json:"mode"`
-	ClassDecisions   map[string]string `json:"classDecisions"`
-	HostDecisions    map[string]string `json:"hostDecisions"`
-	TrifectaEscalate bool              `json:"trifectaEscalation"`
-	RevokedAgents    []string          `json:"revokedAgents"`
-	GlobalHalt       bool              `json:"globalHalt"`
-	Grants           []canonGrant      `json:"grants"`
-	TTLSeconds       int               `json:"ttlSeconds"`
-	IssuedAt         string            `json:"issuedAt"`
+	Mode                string            `json:"mode"`
+	ClassDecisions      map[string]string `json:"classDecisions"`
+	HostDecisions       map[string]string `json:"hostDecisions"`
+	TrifectaEscalate    bool              `json:"trifectaEscalation"`
+	RevokedAgents       []string          `json:"revokedAgents"`
+	GlobalHalt          bool              `json:"globalHalt"`
+	Grants              []canonGrant      `json:"grants"`
+	Capabilities        []canonCapability `json:"capabilities"`
+	RevokedCapabilities []string          `json:"revokedCapabilities"`
+	TTLSeconds          int               `json:"ttlSeconds"`
+	IssuedAt            string            `json:"issuedAt"`
 }
 
 // canonicalTime renders t as RFC3339 UTC with second precision.
@@ -74,6 +88,24 @@ func CanonicalBundleBytes(b *PolicyBundle) ([]byte, error) {
 		f.Grants = append(f.Grants, canonGrant{
 			AgentID: g.AgentID, ToolClass: g.ToolClass, ExpiresAt: canonicalTime(g.ExpiresAt),
 		})
+	}
+	f.Capabilities = make([]canonCapability, 0, len(b.Capabilities))
+	for _, c := range b.Capabilities {
+		classes := append([]string{}, c.Classes...)
+		sort.Strings(classes)
+		hosts := append([]string{}, c.Hosts...)
+		sort.Strings(hosts)
+		f.Capabilities = append(f.Capabilities, canonCapability{
+			AgentID: c.AgentID, SessionID: c.SessionID,
+			Classes: classes, Hosts: hosts,
+			IssuedAt: c.IssuedAt, ExpiresAt: c.ExpiresAt, Signature: c.Signature,
+		})
+	}
+	if b.RevokedCapabilities == nil {
+		f.RevokedCapabilities = []string{}
+	} else {
+		f.RevokedCapabilities = append([]string{}, b.RevokedCapabilities...)
+		sort.Strings(f.RevokedCapabilities)
 	}
 	return json.Marshal(f)
 }

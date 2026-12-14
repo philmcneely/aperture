@@ -19,6 +19,10 @@ import type { Principal } from '../auth/auth.js';
 import { DEFAULT_POLICY } from '../policy/engine.js';
 import { signBundle, canonicalTime } from '../policy/signing.js';
 import type { SignableBundle } from '../policy/signing.js';
+import { signCapability } from '../policy/capability.js';
+import type { CapabilityClaims } from '../policy/capability.js';
+import { sessionCapabilities } from '../db/schema10.js';
+import { createHash } from 'node:crypto';
 import { appendAudit } from '../audit/chain.js';
 
 export interface EnforceApiOptions {
@@ -55,6 +59,20 @@ export function enforceRoutes(opts: EnforceApiOptions): Hono {
     const liveGrants = grants
       .filter((g) => g.expiresAt.getTime() > nowMs)
       .map((g) => ({ agentId: g.agentId, toolClass: g.toolClass, expiresAt: canonicalTime(g.expiresAt.toISOString()) }));
+    // Live session capabilities (plan E4): signed scopes the sensor
+    // verifies locally; revoked ids ride the bundle for mid-flight kill.
+    const caps = await db.select().from(sessionCapabilities).where(eq(sessionCapabilities.revoked, false)).limit(500);
+    const liveCaps = caps
+      .filter((cp) => cp.expiresAt.getTime() > nowMs && (!machineId || !cp.machineId || cp.machineId === machineId))
+      .map((cp) => ({
+        agentId: cp.agentId, sessionId: cp.sessionId,
+        classes: cp.classes, hosts: cp.hosts,
+        issuedAt: canonicalTime(cp.issuedAt.toISOString()),
+        expiresAt: canonicalTime(cp.expiresAt.toISOString()),
+        signature: cp.signature,
+      }));
+    const revokedCaps = (await db.select({ id: sessionCapabilities.id })
+      .from(sessionCapabilities).where(eq(sessionCapabilities.revoked, true)).limit(500)).map((r) => r.id);
     const bundle: SignableBundle = {
       mode: 'enforce',
       classDecisions,
@@ -63,6 +81,8 @@ export function enforceRoutes(opts: EnforceApiOptions): Hono {
       revokedAgents: relevant.filter((r) => r.agentId !== '*').map((r) => r.agentId).sort(),
       globalHalt: relevant.some((r) => r.agentId === '*'),
       grants: liveGrants,
+      capabilities: liveCaps,
+      revokedCapabilities: revokedCaps.sort(),
       ttlSeconds: 60, // short cadence: revocation stops the NEXT call
       issuedAt: canonicalTime(new Date().toISOString()),
     };
@@ -70,6 +90,70 @@ export function enforceRoutes(opts: EnforceApiOptions): Hono {
       ? signBundle(opts.policySigningSeed, bundle)
       : undefined;
     return c.json({ ...bundle, ...(signature ? { signature } : {}) });
+  });
+
+  // ── session capabilities (plan E4) ─────────────────────────────────
+  // Mint: human admin only. The signed token bounds ONE session of ONE
+  // agent; class rules and kill switches still apply on top.
+  app.post('/api/v1/enforce/capabilities', async (c) => {
+    const p = await principal(c);
+    if (!p || !requireRole(p, 'admin')) return c.json({ error: 'admin required' }, 403);
+    if (!opts.policySigningSeed) return c.json({ error: 'capability signing not configured (APERTURE_POLICY_SIGNING_SEED)' }, 503);
+    const body = (await c.req.json().catch(() => ({}))) as {
+      agentId?: string; sessionId?: string; machineId?: string;
+      classes?: string[]; hosts?: string[]; ttlMinutes?: number;
+    };
+    if (!body.agentId || !body.sessionId) return c.json({ error: 'agentId and sessionId required' }, 422);
+    const classes = [...new Set(body.classes ?? [])].filter((x) => typeof x === 'string' && x.length > 0 && x.length <= 50).slice(0, 10).sort();
+    const hosts = [...new Set(body.hosts ?? [])].filter((x) => typeof x === 'string' && x.length > 0 && x.length <= 253).slice(0, 50).sort();
+    if (classes.length === 0) return c.json({ error: 'classes required (a capability must bound something)' }, 422);
+    const ttlMin = Math.min(Math.max(body.ttlMinutes ?? 60, 1), 24 * 60);
+    const now = new Date();
+    const claims: CapabilityClaims = {
+      agentId: body.agentId.slice(0, 200),
+      sessionId: body.sessionId.slice(0, 200),
+      classes, hosts,
+      issuedAt: canonicalTime(now.toISOString()),
+      expiresAt: canonicalTime(new Date(now.getTime() + ttlMin * 60_000).toISOString()),
+    };
+    const signed = signCapability(opts.policySigningSeed, claims);
+    const id = 'cap_' + createHash('sha256')
+      .update(`${claims.agentId}|${claims.sessionId}|${claims.issuedAt}`)
+      .digest('hex').slice(0, 32);
+    await db.insert(sessionCapabilities).values({
+      id, agentId: claims.agentId, sessionId: claims.sessionId,
+      machineId: body.machineId?.slice(0, 200) ?? null,
+      classes: claims.classes, hosts: claims.hosts,
+      signature: signed.signature, issuedBy: p.email,
+      issuedAt: new Date(claims.issuedAt), expiresAt: new Date(claims.expiresAt),
+    }).onConflictDoNothing();
+    await appendAudit(db, {
+      id: randomUUID(), actor: p.email, action: 'capability.mint', target: id,
+      detail: { agentId: claims.agentId, sessionId: claims.sessionId, classes, hosts, ttlMin },
+    });
+    return c.json({ id, ...signed, note: 'scope narrows authority — class rules and kill switches still apply' });
+  });
+
+  app.get('/api/v1/enforce/capabilities', async (c) => {
+    const p = await principal(c);
+    if (!p || !requireRole(p, 'analyst')) return c.json({ error: 'analyst required' }, 403);
+    const rows = await db.select().from(sessionCapabilities).limit(200);
+    return c.json({ capabilities: rows });
+  });
+
+  app.post('/api/v1/enforce/capabilities/:id/revoke', async (c) => {
+    const p = await principal(c);
+    if (!p || !requireRole(p, 'admin')) return c.json({ error: 'admin required' }, 403);
+    const id = c.req.param('id');
+    const rows = await db.update(sessionCapabilities)
+      .set({ revoked: true })
+      .where(and(eq(sessionCapabilities.id, id), eq(sessionCapabilities.revoked, false)))
+      .returning({ id: sessionCapabilities.id });
+    if (rows.length === 0) return c.json({ error: 'not found or already revoked' }, 404);
+    await appendAudit(db, {
+      id: randomUUID(), actor: p.email, action: 'capability.revoke', target: id,
+    });
+    return c.json({ id, revoked: true });
   });
 
   app.get('/api/v1/enforce/revocations', async (c) => {

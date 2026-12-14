@@ -59,6 +59,11 @@ export function openapiSpec(): Record<string, unknown> {
       '/api/v1/enforce/revoke': { post: op('Revoke an agent or * for global halt (human admin)', 'enforcement') },
       '/api/v1/enforce/lift': { post: op('Lift a revocation (human admin)', 'enforcement') },
       '/api/v1/enforce/decisions': { post: op('Sensor decision reports (metadata only) — live holds become STEP_UP approval requests', 'enforcement') },
+      '/api/v1/enforce/capabilities': {
+        get: op('Session capabilities (analyst+)', 'enforcement'),
+        post: op('Mint a signed session capability — ML-DSA-65 scoped authority (human admin)', 'enforcement'),
+      },
+      '/api/v1/enforce/capabilities/{id}/revoke': { post: op('Revoke a session capability (human admin; blocks the next call)', 'enforcement') },
       '/api/v1/policy/projection': { get: op('Observe-mode projection report', 'policy') },
       '/api/v1/posture': { get: op('Credential posture: machine grades + credential rows', 'posture') },
       '/api/v1/providers/sync': { post: op('Trigger billing sync (human admin)', 'billing') },
