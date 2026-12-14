@@ -94,9 +94,15 @@ egress rules, e.g. `{"paste.rs":"block","*.corp.example.com":"allow"}`).
 
 ```bash
 ./aperture-sensor enforce --port 8790        # loopback decision endpoint
-./aperture-sensor hooks install              # wire Claude Code PreToolUse (writes agent config; says so)
+./aperture-sensor hooks install --tool all   # wire Claude Code, Codex, Gemini CLI, OpenCode (opt-in; writes agent config; says so)
 ./aperture-sensor mcp-proxy -- <mcp-server>  # gate tools/call before forwarding
 ```
+
+Per-tool: `--tool claude|codex|gemini|opencode`. Codex requires trust
+review (`/hooks`) before its hook runs; Gemini's harness treats hook
+crashes as warnings (our script exits 2 on any error so reachable
+failures still block); the OpenCode plugin supports both v1 and v2
+plugin APIs.
 
 Policy bundles are ML-DSA-65 signed (server seed in vault; public key
 committed at `contract/policy-signing.pub`, embedded in the binary) —

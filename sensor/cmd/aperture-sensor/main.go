@@ -66,7 +66,8 @@ Usage:
   aperture-sensor secrets vault-push --source <file> --backend bitwarden|1password [--name N] [--vault V]
                                               migrate a discovered secret to your password manager (value: file → CLI stdin only; source file untouched)
   aperture-sensor verify-release <file> <sig> verify a release file (ML-DSA-87)
-  aperture-sensor hooks install|uninstall     wire Claude Code PreToolUse to the decision endpoint (opt-in; writes agent config)
+  aperture-sensor hooks install|uninstall [--tool claude|codex|gemini|opencode|all]
+                                              wire agent pre-tool hooks to the decision endpoint (opt-in; writes agent config)
   aperture-sensor paths [--json] [--all]      discover known source paths
   aperture-sensor doctor                      config / sources / state health
   aperture-sensor capture keygen              generate an ML-KEM-1024 capture keypair
@@ -561,31 +562,84 @@ func cmdDecoy(args []string) error {
 
 func cmdHooks(args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("hooks: install|uninstall")
+		return fmt.Errorf("hooks: install|uninstall [--tool claude|codex|gemini|opencode|all]")
+	}
+	fs := flag.NewFlagSet("hooks", flag.ContinueOnError)
+	tool := fs.String("tool", "claude", "claude|codex|gemini|opencode|all")
+	if err := fs.Parse(args[1:]); err != nil {
+		return err
 	}
 	home, _ := os.UserHomeDir()
-	settings := filepath.Join(home, ".claude", "settings.json")
 	endpoint := os.Getenv("APERTURE_ENFORCE_ENDPOINT")
 	if endpoint == "" {
 		endpoint = "http://127.0.0.1:8790"
 	}
-	switch args[0] {
-	case "install":
-		fmt.Println("NOTE: this writes ~/.claude/settings.json (opt-in agent-config modification).")
-		if err := hooksinstall.InstallClaude(settings, endpoint, os.Getenv("APERTURE_ENFORCE_TOKEN")); err != nil {
-			return err
-		}
-		fmt.Printf("PreToolUse hook installed → %s/decide (fail-closed: unreachable endpoint ⇒ ask)\n", endpoint)
-		return nil
-	case "uninstall":
-		if err := hooksinstall.UninstallClaude(settings); err != nil {
-			return err
-		}
-		fmt.Println("Aperture hook removed; other hooks untouched")
-		return nil
-	default:
-		return fmt.Errorf("hooks: unknown subcommand %q", args[0])
+	token := os.Getenv("APERTURE_ENFORCE_TOKEN")
+	tools := []string{*tool}
+	if *tool == "all" {
+		tools = []string{"claude", "codex", "gemini", "opencode"}
 	}
+	for _, t := range tools {
+		var err error
+		switch args[0] {
+		case "install":
+			switch t {
+			case "claude":
+				settings := filepath.Join(home, ".claude", "settings.json")
+				fmt.Println("NOTE: this writes ~/.claude/settings.json (opt-in agent-config modification).")
+				err = hooksinstall.InstallClaude(settings, endpoint, token)
+				if err == nil {
+					fmt.Printf("PreToolUse hook installed → %s/decide (fail-closed: unreachable endpoint ⇒ ask)\n", endpoint)
+				}
+			case "codex":
+				p := filepath.Join(home, ".codex", "hooks.json")
+				fmt.Println("NOTE: this writes ~/.codex/hooks.json (opt-in agent-config modification).")
+				fmt.Println("NOTE: Codex requires trust review — run /hooks in Codex and trust the aperture hook before it runs.")
+				err = hooksinstall.InstallCodex(p, endpoint, token)
+				if err == nil {
+					fmt.Printf("PreToolUse hook installed → %s/decide (fail-closed; holds render as deny + STEP_UP instruction)\n", endpoint)
+				}
+			case "gemini":
+				p := filepath.Join(home, ".gemini", "settings.json")
+				fmt.Println("NOTE: this writes ~/.gemini/settings.json (opt-in agent-config modification).")
+				err = hooksinstall.InstallGemini(p, endpoint, token)
+				if err == nil {
+					fmt.Printf("BeforeTool hook installed → %s/decide (script errors exit 2 = block; harness crash/timeout is fail-open in Gemini itself)\n", endpoint)
+				}
+			case "opencode":
+				cfg := filepath.Join(home, ".config", "opencode")
+				fmt.Println("NOTE: this writes ~/.config/opencode/plugin/aperture-decision.js and registers it in opencode.json (opt-in).")
+				err = hooksinstall.InstallOpenCode(cfg, endpoint, token)
+				if err == nil {
+					fmt.Printf("decision plugin installed → %s/decide (v1+v2 API; fail-closed)\n", endpoint)
+				}
+			default:
+				return fmt.Errorf("hooks: unknown tool %q (claude|codex|gemini|opencode|all)", t)
+			}
+		case "uninstall":
+			switch t {
+			case "claude":
+				err = hooksinstall.UninstallClaude(filepath.Join(home, ".claude", "settings.json"))
+			case "codex":
+				err = hooksinstall.UninstallCodex(filepath.Join(home, ".codex", "hooks.json"))
+			case "gemini":
+				err = hooksinstall.UninstallGemini(filepath.Join(home, ".gemini", "settings.json"))
+			case "opencode":
+				err = hooksinstall.UninstallOpenCode(filepath.Join(home, ".config", "opencode"))
+			default:
+				return fmt.Errorf("hooks: unknown tool %q (claude|codex|gemini|opencode|all)", t)
+			}
+			if err == nil {
+				fmt.Printf("Aperture %s hook removed; other hooks untouched\n", t)
+			}
+		default:
+			return fmt.Errorf("hooks: unknown subcommand %q", args[0])
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func cmdSecrets(args []string) error {
