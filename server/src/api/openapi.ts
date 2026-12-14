@@ -57,6 +57,7 @@ export function openapiSpec(): Record<string, unknown> {
       '/api/v1/capture': { get: op('Capture ledger (locators never listed)', 'capture'), post: op('Upload a sealed capture blob (seal-v1 only)', 'capture') },
       '/api/v1/capture/{id}': { get: op('Retrieve + unseal (owner/human admin; vault seed required; audit-logged)', 'capture') },
       '/api/v1/enforce/policy': { get: op('Sensor policy bundle: class rules, host egress rules, revocations, grants — ML-DSA-65 signed when key configured', 'enforcement') },
+      '/api/v1/enforce/policy/cedar': { get: op('Policy bundle rendered as Cedar for external L7 enforcement points (analyst+)', 'enforcement') },
       '/api/v1/enforce/revocations': { get: op('Active revocations (human analyst+)', 'enforcement') },
       '/api/v1/enforce/revoke': { post: op('Revoke an agent or * for global halt (human admin)', 'enforcement') },
       '/api/v1/enforce/lift': { post: op('Lift a revocation (human admin)', 'enforcement') },

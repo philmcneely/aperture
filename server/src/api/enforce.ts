@@ -21,6 +21,7 @@ import { signBundle, canonicalTime } from '../policy/signing.js';
 import type { SignableBundle } from '../policy/signing.js';
 import { signCapability } from '../policy/capability.js';
 import type { CapabilityClaims } from '../policy/capability.js';
+import { renderCedarBundle } from '../policy/cedar.js';
 import { sessionCapabilities } from '../db/schema10.js';
 import { createHash } from 'node:crypto';
 import { appendAudit } from '../audit/chain.js';
@@ -90,6 +91,39 @@ export function enforceRoutes(opts: EnforceApiOptions): Hono {
       ? signBundle(opts.policySigningSeed, bundle)
       : undefined;
     return c.json({ ...bundle, ...(signature ? { signature } : {}) });
+  });
+
+  // Cedar export (plan I): the same authoritative bundle rendered for
+  // external L7 enforcement points. Analyst+ (policy is sensitive).
+  app.get('/api/v1/enforce/policy/cedar', async (c) => {
+    const p = await principal(c);
+    if (!p || !requireRole(p, 'analyst')) return c.json({ error: 'analyst required' }, 403);
+    const active = await db.select().from(revocations).where(eq(revocations.active, true)).limit(1000);
+    const classDecisions: Record<string, string> = {};
+    for (const r of DEFAULT_POLICY.rules) {
+      if (r.toolClass !== '*') classDecisions[r.toolClass] = r.decision;
+    }
+    const grants = await db.select().from(policyGrants).where(eq(policyGrants.active, true)).limit(500);
+    const nowMs = Date.now();
+    const caps = await db.select().from(sessionCapabilities).where(eq(sessionCapabilities.revoked, false)).limit(500);
+    const bundle: SignableBundle = {
+      mode: 'enforce',
+      classDecisions,
+      hostDecisions: opts.hostDecisions ?? {},
+      trifectaEscalation: DEFAULT_POLICY.trifectaEscalation,
+      revokedAgents: active.filter((r) => r.agentId !== '*').map((r) => r.agentId).sort(),
+      globalHalt: active.some((r) => r.agentId === '*'),
+      grants: grants.filter((g) => g.expiresAt.getTime() > nowMs)
+        .map((g) => ({ agentId: g.agentId, toolClass: g.toolClass, expiresAt: canonicalTime(g.expiresAt.toISOString()) })),
+      capabilities: caps.filter((cp) => cp.expiresAt.getTime() > nowMs).map((cp) => ({
+        agentId: cp.agentId, sessionId: cp.sessionId, classes: cp.classes, hosts: cp.hosts,
+        issuedAt: canonicalTime(cp.issuedAt.toISOString()),
+        expiresAt: canonicalTime(cp.expiresAt.toISOString()), signature: cp.signature,
+      })),
+      ttlSeconds: 60,
+      issuedAt: canonicalTime(new Date().toISOString()),
+    };
+    return c.text(renderCedarBundle(bundle), 200, { 'Content-Type': 'text/plain; charset=utf-8' });
   });
 
   // ── session capabilities (plan E4) ─────────────────────────────────

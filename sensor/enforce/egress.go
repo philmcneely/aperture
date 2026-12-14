@@ -4,7 +4,8 @@
 // sandbox: the shell command text is parsed for network commands, the
 // destination host extracted, and host policy applied.
 //
-// Honest limits (documented, same spirit as OpenFirma's bypass map):
+// Honest limits (documented openly, like any serious enforcement
+// bypass map):
 // this sees the command STRING. Obfuscated commands (base64 blobs,
 // variable indirection, scripts fetched then run) evade static parsing.
 // Cooperative enforcement stops mistakes and prompt injection, not a
