@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { api, getToken, setToken } from './api.js';
 import type { FindingRow, AgentRow, Agent360, MachineRow, PostureMachine, Projection, HoldRow } from './api.js';
 import { useData } from './hooks.js';
+import { Sparkline } from './sparkline.js';
 import { Sessions, Actions, Governance, Billing, ExportButton } from './pages.js';
 
 type Page = 'overview' | 'sessions' | 'actions' | 'findings' | 'agents' | 'machines' | 'posture' | 'policy' | 'holds' | 'governance' | 'billing';
@@ -40,8 +41,11 @@ function Login({ onOk }: { onOk: () => void }): ReactNode {
 }
 
 function Overview(): ReactNode {
-  const stats = useData(() => api.stats());
-  const findings = useData(() => api.findings('open'));
+  // Live updates: 30s polling (plan K) — no SSE infrastructure needed.
+  const stats = useData(() => api.stats(), [], 30_000);
+  const findings = useData(() => api.findings('open'), [], 30_000);
+  const activity = useData(() => api.activityTrend(30), [], 60_000);
+  const spend = useData(() => api.spendTrend(30), [], 60_000);
   const open = findings.data?.findings ?? [];
   return (
     <>
@@ -51,6 +55,11 @@ function Overview(): ReactNode {
         <div className="kpi"><b>{stats.data?.actions ?? '—'}</b><span>actions</span></div>
         <div className="kpi"><b>{stats.data?.machines ?? '—'}</b><span>machines</span></div>
         <div className="kpi"><b>{open.length}</b><span>open findings</span></div>
+      </div>
+      <div style={{ display: 'flex', gap: '2rem', flexWrap: 'wrap', margin: '1rem 0' }}>
+        <Sparkline title="actions / day (30d)" points={(activity.data?.actions ?? []).map((p) => ({ day: p.day, value: p.count }))} />
+        <Sparkline title="new findings / day (30d)" points={(activity.data?.newFindings ?? []).map((p) => ({ day: p.day, value: p.count }))} color="#e5484d" />
+        <Sparkline title="billed $ / day (30d)" points={(spend.data?.spend ?? []).map((p) => ({ day: p.day, value: p.costUsd }))} color="#46a758" />
       </div>
       <h2>Latest open findings</h2>
       <table>
