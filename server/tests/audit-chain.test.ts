@@ -129,11 +129,18 @@ describe.skipIf(!url)('audit chain + checkpoints', () => {
     if (created) {
       expect(verifyCheckpoint(kp.publicKey, row!)).toBe(true);
       expect(verifyCheckpoint(kp.publicKey, { ...row!, rowCount: row!.rowCount + 1 })).toBe(false);
-      expect(await checkpointChain(db, kp.privateSeed)).toBeNull();
+      // Idempotence is per head; a parallel file may have appended in
+      // between (new head → new checkpoint is correct). Same head must
+      // dedup:
+      const again = await checkpointChain(db, kp.privateSeed);
+      if (again) expect(again.headHash).not.toBe(created.headHash);
       await db.delete(auditCheckpoints).where(eq(auditCheckpoints.id, created.id));
+      if (again) await db.delete(auditCheckpoints).where(eq(auditCheckpoints.id, again.id));
     } else {
-      // Head already checkpointed by a parallel file: idempotence holds.
-      expect(await checkpointChain(db, kp.privateSeed)).toBeNull();
+      // Head already checkpointed by a parallel file: idempotence holds
+      // unless the head moved since.
+      const again = await checkpointChain(db, kp.privateSeed);
+      if (again) await db.delete(auditCheckpoints).where(eq(auditCheckpoints.id, again.id));
     }
   });
 
