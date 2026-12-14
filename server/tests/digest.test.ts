@@ -1,10 +1,8 @@
 import { describe, expect, it, beforeAll, afterAll } from 'vitest';
-import { eq } from 'drizzle-orm';
 import { openDb } from '../src/db/client.js';
 import type { Db } from '../src/db/client.js';
 import { buildDigest, sendWeeklyDigest } from '../src/alerts/digest.js';
 import { memorySink } from '../src/alerts/alerts.js';
-import { auditLog } from '../src/db/schema2.js';
 
 const url = process.env['APERTURE_TEST_DB_URL'];
 
@@ -31,18 +29,15 @@ describe.skipIf(!url)('weekly digest', () => {
 
   it('posts once per ISO week; second call dedups', async () => {
     const sink = memorySink();
-    // Fixed Monday so the week key is deterministic.
-    const monday = new Date('2026-12-07T09:00:00Z');
+    // Unique Monday per run (audit log is append-only — a fixed week
+    // would dedup across runs and break the 'sent' assertion).
+    const monday = new Date(Date.now() + process.pid * 7 * 86_400_000);
+    while (monday.getUTCDay() !== 1) monday.setUTCDate(monday.getUTCDate() + 1);
+    monday.setUTCHours(9, 0, 0, 0);
     const first = await sendWeeklyDigest(db, sink, monday);
     expect(first).toBe('sent');
     const second = await sendWeeklyDigest(db, sink, monday);
     expect(second).toBe('deduped');
     expect(sink.sent).toHaveLength(1);
-    // Cleanup only THIS digest's dedup row (other test files share the DB).
-    const text = sink.sent[0] ?? '';
-    const weekMatch = /\((\d{4}-W\d{2})\)/.exec(text);
-    if (weekMatch?.[1]) {
-      await db.delete(auditLog).where(eq(auditLog.target, `digest:${weekMatch[1]}`));
-    }
   });
 });

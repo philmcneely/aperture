@@ -17,11 +17,11 @@ import { randomUUID } from 'node:crypto';
 import type { Db } from '../db/client.js';
 import { captureBlobs } from '../db/schema5.js';
 import { sessions } from '../db/schema.js';
-import { auditLog } from '../db/schema2.js';
 import { openSealed, ledgerId, sinkFor } from './sink.js';
 import type { CaptureConfig } from './sink.js';
 import type { Principal } from '../auth/auth.js';
 import { requireRole } from '../auth/auth.js';
+import { appendAudit } from '../audit/chain.js';
 
 export interface CaptureApiOptions {
   db: Db;
@@ -87,7 +87,7 @@ export function captureRoutes(opts: CaptureApiOptions): Hono {
       return c.json({ error: 'unseal failed (wrong key?)' }, 500);
     }
     // Every retrieval is evidence — audit-logged with actor.
-    await db.insert(auditLog).values({
+    await appendAudit(db, {
       id: randomUUID(), actor: p.email, action: 'capture.retrieve', target: row.id,
       detail: { sessionId: row.sessionId, kind: row.kind },
     });

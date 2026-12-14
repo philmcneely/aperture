@@ -82,17 +82,23 @@ export const findings = pgTable(
   ],
 );
 
-// ── audit log (append-only) ────────────────────────────────────────────
+// ── audit log (append-only, hash-chained — plan E6) ───────────────────
+// Writes MUST go through audit/chain.ts appendAudit: seq orders the
+// chain, prevHash links to the preceding entryHash, entryHash commits
+// to the row content. Edits/deletions break verification.
 
 export const auditLog = pgTable(
   'audit_log',
   {
     id: text('id').primaryKey(),
+    seq: integer('seq').generatedAlwaysAsIdentity(),
     ts: timestamp('ts', { withTimezone: true }).notNull().defaultNow(),
     actor: text('actor').notNull(), // user email or 'system'
     action: text('action').notNull(), // finding.acknowledge | finding.resolve | …
     target: text('target').notNull(),
     detail: jsonb('detail').$type<Record<string, unknown>>(),
+    prevHash: text('prev_hash'),
+    entryHash: text('entry_hash'),
   },
   (t) => [index('audit_log_ts_idx').on(t.ts)],
 );

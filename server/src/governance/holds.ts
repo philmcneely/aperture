@@ -9,11 +9,12 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { and, eq, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
-import { findings, auditLog } from '../db/schema2.js';
+import { findings } from '../db/schema2.js';
 import { policyDecisions } from '../db/schema3.js';
 import { holds } from '../db/schema5.js';
 import { deliverAlert } from '../alerts/alerts.js';
 import type { AlertSink } from '../alerts/alerts.js';
+import { appendAudit } from '../audit/chain.js';
 
 function holdId(kind: string, sourceId: string): string {
   return 'hold_' + createHash('sha256').update(`${kind}|${sourceId}`).digest('hex').slice(0, 32);
@@ -128,7 +129,7 @@ export async function expireHolds(db: Db): Promise<number> {
     .where(and(eq(holds.status, 'pending'), sql`${holds.expiresAt} < now()`))
     .returning({ id: holds.id });
   for (const r of rows) {
-    await db.insert(auditLog).values({
+    await appendAudit(db, {
       id: randomUUID(), actor: 'system', action: 'hold.expire', target: r.id,
     });
   }
@@ -149,7 +150,7 @@ export async function decideHold(
   await db.update(holds)
     .set({ status: next, decidedBy: actor, decidedAt: sql`now()` })
     .where(and(eq(holds.id, id), eq(holds.status, 'pending')));
-  await db.insert(auditLog).values({
+  await appendAudit(db, {
     id: randomUUID(), actor, action: `hold.${decision}`, target: id,
     detail: { sourceKind: row.sourceKind, sourceId: row.sourceId },
   });
@@ -170,7 +171,7 @@ export async function decideHold(
         target: policyGrants.id,
         set: { active: true, grantedBy: actor, expiresAt: new Date(Date.now() + 4 * 3_600_000) },
       });
-      await db.insert(auditLog).values({
+      await appendAudit(db, {
         id: randomUUID(), actor, action: 'grant.create', target: `grant_${id}`,
         detail: { agentId: row.agentId, toolClass: ctx.toolClass, ttlHours: 4 },
       });

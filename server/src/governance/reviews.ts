@@ -9,9 +9,10 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { and, eq, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
-import { agents, identityEdges, auditLog } from '../db/schema2.js';
+import { agents, identityEdges } from '../db/schema2.js';
 import { actionEvents } from '../db/schema.js';
 import { accessReviews } from '../db/schema5.js';
+import { appendAudit } from '../audit/chain.js';
 
 /** Open reviews for every agent for the given period. Idempotent per (agent, period). */
 export async function openReviewCycle(db: Db, periodStart: Date, periodEnd: Date): Promise<number> {
@@ -61,7 +62,7 @@ export async function attestReview(
   await db.update(accessReviews)
     .set({ status: next, attestedBy: actor, attestedAt: sql`now()` })
     .where(and(eq(accessReviews.id, id), eq(accessReviews.status, 'pending')));
-  await db.insert(auditLog).values({
+  await appendAudit(db, {
     id: randomUUID(), actor, action: `review.${decision}`, target: id,
     detail: { agentId: row.agentId, owner: row.ownerEmail },
   });

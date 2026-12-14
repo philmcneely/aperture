@@ -14,12 +14,12 @@ import { randomUUID } from 'node:crypto';
 import { and, eq, isNull } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import { revocations, policyGrants } from '../db/schema6.js';
-import { auditLog } from '../db/schema2.js';
 import { requireRole } from '../auth/auth.js';
 import type { Principal } from '../auth/auth.js';
 import { DEFAULT_POLICY } from '../policy/engine.js';
 import { signBundle, canonicalTime } from '../policy/signing.js';
 import type { SignableBundle } from '../policy/signing.js';
+import { appendAudit } from '../audit/chain.js';
 
 export interface EnforceApiOptions {
   db: Db;
@@ -139,7 +139,7 @@ export function enforceRoutes(opts: EnforceApiOptions): Hono {
       target: revocations.id,
       set: { active: true, liftedAt: null, reason: body.reason ?? 'manual revocation', revokedBy: p.email },
     });
-    await db.insert(auditLog).values({
+    await appendAudit(db, {
       id: randomUUID(), actor: p.email,
       action: body.agentId === '*' ? 'enforce.halt' : 'enforce.revoke',
       target: id, detail: { agentId: body.agentId, machineId: body.machineId ?? null },
@@ -157,7 +157,7 @@ export function enforceRoutes(opts: EnforceApiOptions): Hono {
       .where(and(eq(revocations.id, body.id), eq(revocations.active, true)))
       .returning({ id: revocations.id, agentId: revocations.agentId });
     if (rows.length === 0) return c.json({ error: 'not found or already lifted' }, 404);
-    await db.insert(auditLog).values({
+    await appendAudit(db, {
       id: randomUUID(), actor: p.email, action: 'enforce.lift', target: body.id,
       detail: { agentId: rows[0]!.agentId },
     });

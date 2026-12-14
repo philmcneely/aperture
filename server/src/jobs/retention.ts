@@ -12,7 +12,7 @@ import { randomUUID } from 'node:crypto';
 import type { Db } from '../db/client.js';
 import { actionEvents, turns } from '../db/schema.js';
 import { policyDecisions } from '../db/schema3.js';
-import { auditLog } from '../db/schema2.js';
+import { appendAudit } from '../audit/chain.js';
 
 export interface RetentionConfig {
   actionDays: number; // default 90
@@ -41,7 +41,7 @@ export async function runRetention(db: Db, cfg: RetentionConfig = DEFAULT_RETENT
   stats.decisionsPruned = d.length;
 
   if (stats.actionsPruned + stats.turnsPruned + stats.decisionsPruned > 0) {
-    await db.insert(auditLog).values({
+    await appendAudit(db, {
       id: randomUUID(), actor: 'system', action: 'retention.run', target: 'db',
       detail: { ...stats, config: cfg },
     });

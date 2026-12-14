@@ -163,7 +163,9 @@ describe.skipIf(!url)('findings engine + identity graph', () => {
     const [f] = (await db.select().from(findings)).filter((r) => r.machineId === attr.machineId);
     // Start from a known state regardless of which finding was picked.
     await db.update(findings).set({ status: 'open' }).where(eq(findings.id, f!.id));
-    await db.delete(auditLog).where(eq(auditLog.target, f!.id));
+    // Audit log is append-only (hash chain) — count the delta instead
+    // of deleting prior rows.
+    const before = (await db.select().from(auditLog)).filter((a) => a.target === f!.id).length;
     const ok1 = await transitionFinding(db, f!.id, 'resolve', 'jane@example.com');
     expect(ok1.ok).toBe(true);
     const double = await transitionFinding(db, f!.id, 'resolve', 'jane@example.com');
@@ -172,8 +174,8 @@ describe.skipIf(!url)('findings engine + identity graph', () => {
     expect(reopen.ok).toBe(true);
     const audit = (await db.select().from(auditLog)).filter((a) => a.target === f!.id);
     // Two SUCCESSFUL transitions (resolve, reopen); the rejected one is not logged.
-    expect(audit.length).toBe(2);
-    expect(audit.every((a) => a.actor === 'jane@example.com')).toBe(true);
+    expect(audit.length - before).toBe(2);
+    expect(audit.slice(before).every((a) => a.actor === 'jane@example.com')).toBe(true);
   });
 
   it('fingerprint is stable and evidence is bounded', async () => {

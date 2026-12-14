@@ -1,9 +1,7 @@
 import { describe, expect, it, beforeAll, afterAll } from 'vitest';
-import { eq } from 'drizzle-orm';
 import { openDb } from '../src/db/client.js';
 import type { Db } from '../src/db/client.js';
 import { deliverAlert, resetAlertEpisode, alertNewFindings, memorySink } from '../src/alerts/alerts.js';
-import { auditLog } from '../src/db/schema2.js';
 
 const url = process.env['APERTURE_TEST_DB_URL'];
 
@@ -56,9 +54,7 @@ describe.skipIf(!url)('alert delivery (audit-log dedup)', () => {
     expect(stats.sent).toBe(1);
     expect(stats.deduped).toBe(1);
     expect(sink.sent).toHaveLength(1);
-    // Cleanup dedup rows for these ids.
-    for (const id of [`f1-${process.pid}`]) {
-      await db.delete(auditLog).where(eq(auditLog.target, `finding:${id}`));
-    }
+    // Episode rows are append-only (hash chain) — unique keys per run
+    // mean no cleanup deletes are needed.
   });
 });

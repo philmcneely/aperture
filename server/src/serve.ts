@@ -33,6 +33,9 @@ import { sendWeeklyDigest } from './alerts/digest.js';
 import { fingerprint } from './findings/engine.js';
 import { governanceRoutes } from './governance/api.js';
 import { createHolds, expireHolds } from './governance/holds.js';
+import { checkpointChain } from './audit/chain.js';
+import { auditRoutes } from './audit/api.js';
+import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
 import { captureRoutes } from './capture/api.js';
 import { captureConfigFromEnv } from './capture/sink.js';
 import { enforceRoutes } from './api/enforce.js';
@@ -188,10 +191,18 @@ async function main(): Promise<void> {
     // tick checks the day/hour so replicas and restarts never double-post.
     const digestDb = db;
     const digestSink = sink;
+    // Audit checkpointing (plan E6): sign the chain head hourly when a
+    // seed is configured. Idempotent per head — replicas never duplicate.
+    const auditSeedB64 = process.env['APERTURE_AUDIT_SIGNING_SEED'] ?? process.env['APERTURE_POLICY_SIGNING_SEED'];
+    const auditSeed = auditSeedB64 ? Uint8Array.from(Buffer.from(auditSeedB64, 'base64')) : undefined;
     const digestTick = async (): Promise<void> => {
       const now = new Date();
       if (now.getUTCDay() === 1 && now.getUTCHours() === 9) {
         await sendWeeklyDigest(digestDb, digestSink, now);
+      }
+      if (auditSeed) {
+        const ckpt = await checkpointChain(digestDb, auditSeed);
+        if (ckpt) console.log(`audit checkpoint: ${ckpt.id} (${ckpt.rows} chained rows)`);
       }
     };
     setInterval(() => { void digestTick().catch(() => undefined); }, 3_600_000).unref();
@@ -276,6 +287,13 @@ async function main(): Promise<void> {
       }
     }
     app.route('/', enforceRoutes({ db: pgDb, authenticate, policySigningSeed, hostDecisions }));
+    // Audit chain (plan E6): verify/checkpoint/export. Reuses the
+    // operational ML-DSA-65 key (policy seed) unless a dedicated audit
+    // seed is set.
+    const auditSeedB64Routes = process.env['APERTURE_AUDIT_SIGNING_SEED'] ?? process.env['APERTURE_POLICY_SIGNING_SEED'];
+    const auditSeedRoutes = auditSeedB64Routes ? Uint8Array.from(Buffer.from(auditSeedB64Routes, 'base64')) : undefined;
+    const auditPub = auditSeedRoutes ? ml_dsa65.keygen(auditSeedRoutes).publicKey : undefined;
+    app.route('/', auditRoutes({ db: pgDb, authenticate, signingSeed: auditSeedRoutes, publicKey: auditPub }));
     app.route('/', providersRoutes({ db: pgDb, authenticate }));
     app.use('/mcp', bodyLimit({ maxSize: 1024 * 1024 }));
     app.route('/', mcpRoutes({ db: pgDb, authenticate }));
