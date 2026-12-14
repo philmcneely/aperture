@@ -24,3 +24,24 @@ export const browserUsage = pgTable(
     index('browser_usage_machine_idx').on(t.machineId),
   ],
 );
+
+/** OS-assistant usage (macOS knowledgeC.db): allowlisted bundle ids,
+ * event counts, first/last use day. Dedup: (machine, bundle). */
+export const assistantUsage = pgTable(
+  'assistant_usage',
+  {
+    id: text('id').primaryKey(), // au_<hash(machine, bundleId)>
+    machineId: text('machine_id').notNull(),
+    bundleId: text('bundle_id').notNull(),
+    uses: integer('uses').notNull().default(0),
+    firstDay: text('first_day').notNull(),
+    lastDay: text('last_day').notNull(),
+    source: text('source').notNull(),
+    firstSeenAt: timestamp('first_seen_at', { withTimezone: true }).notNull().defaultNow(),
+    lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('assistant_usage_uq').on(t.machineId, t.bundleId),
+    index('assistant_usage_machine_idx').on(t.machineId),
+  ],
+);
