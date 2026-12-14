@@ -70,6 +70,7 @@ func McpServers() []contract.McpServerObservation {
 			case e.Command != "":
 				obs.Transport = "stdio"
 				obs.Command = filepath.Base(e.Command)
+				obs.BinaryPath, obs.BinaryHash = resolveBinary(e.Command)
 			case e.URL != "":
 				obs.Transport = "http"
 				if e.Type == "sse" || strings.Contains(e.Type, "sse") {

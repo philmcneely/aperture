@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/aperture-security/aperture/sensor/appidentity"
+	"github.com/aperture-security/aperture/sensor/browseruse"
 	"github.com/aperture-security/aperture/sensor/collector"
 	"github.com/aperture-security/aperture/sensor/contract"
 	"github.com/aperture-security/aperture/sensor/crypto"
@@ -206,6 +207,7 @@ func collect(sinceMS int64) (*contract.IngestBatch, []string, error) {
 	batch.Hooks = hooks.Hooks
 	batch.Skills = scan.Skills()
 	batch.AppAccounts = appidentity.Scan()
+	batch.BrowserUse = browseruse.Scan()
 	// Bound the batch: discovery surfaces ride the FIRST chunk only.
 	// Interleave adapters round-robin so a single busy source can't starve
 	// the others out of the capped batch.

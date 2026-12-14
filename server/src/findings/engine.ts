@@ -269,10 +269,50 @@ export async function runDetections(db: Db): Promise<UpsertStats> {
     });
   }
 
+  // ── supply-chain drift (plan G) ─────────────────────────────────────
+  // A skill/hook/MCP binary whose content hash changed between scans
+  // is a lead: legitimate update OR silent tampering (typosquat swap,
+  // poisoned skill). Hashes only — content never ships.
+  const { agentSkills: skillsTbl, agentHooks: hooksTbl, mcpServers: mcpTbl } = await import('../db/schema.js');
+  for (const sk of await db.select().from(skillsTbl).limit(1000)) {
+    if (!sk.prevContentHash || !sk.contentHash || sk.prevContentHash === sk.contentHash) continue;
+    await raise({
+      rule: 'skill_drift',
+      severity: 'warn',
+      anchor: sk.id,
+      machineId: sk.machineId,
+      ownerEmail: ownerByMachine.get(sk.machineId),
+      title: `Skill ${sk.name} (${sk.tool}) content changed since last scan`,
+      evidence: { tool: sk.tool, name: sk.name, path: sk.path, prevHash: sk.prevContentHash, newHash: sk.contentHash },
+    });
+  }
+  for (const h of await db.select().from(hooksTbl).limit(1000)) {
+    if (!h.prevContentHash || !h.contentHash || h.prevContentHash === h.contentHash) continue;
+    await raise({
+      rule: 'hook_drift',
+      severity: 'high',
+      anchor: h.id,
+      machineId: h.machineId,
+      ownerEmail: ownerByMachine.get(h.machineId),
+      title: `Hook script for ${h.tool} ${h.event} changed since last scan`,
+      evidence: { tool: h.tool, event: h.event, source: h.source, prevHash: h.prevContentHash, newHash: h.contentHash },
+    });
+  }
+  for (const m of await db.select().from(mcpTbl).limit(1000)) {
+    if (!m.prevBinaryHash || !m.binaryHash || m.prevBinaryHash === m.binaryHash) continue;
+    await raise({
+      rule: 'mcp_binary_drift',
+      severity: 'high',
+      anchor: m.id,
+      machineId: m.machineId,
+      ownerEmail: ownerByMachine.get(m.machineId),
+      title: `MCP server ${m.name} (${m.tool}) binary changed since last scan`,
+      evidence: { tool: m.tool, name: m.name, binaryPath: m.binaryPath, prevHash: m.prevBinaryHash, newHash: m.binaryHash },
+    });
+  }
+
   return stats;
 }
-
-// ── lifecycle (human actions, audit-logged) ────────────────────────────
 
 const TRANSITIONS: Record<string, string[]> = {
   acknowledge: ['open'],

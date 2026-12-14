@@ -124,6 +124,9 @@ export const McpServerObservationSchema = z.object({
   envKeys: z.array(z.string().max(200)).max(50).optional(),
   hasInlineSecret: z.boolean(),
   source: z.string().max(1024),
+  /** Resolved executable provenance (metadata only). */
+  binaryPath: z.string().max(1024).optional(),
+  binaryHash: z.string().regex(/^[0-9a-f]{64}$/).optional(),
 });
 export type McpServerObservation = z.infer<typeof McpServerObservationSchema>;
 
@@ -178,6 +181,8 @@ export const HookObservationSchema = z.object({
   remoteScript: z.boolean(),
   worldReadable: z.boolean(),
   source: z.string().max(1024),
+  /** sha256 of the local script file (drift detection; hash only). */
+  contentHash: z.string().regex(/^[0-9a-f]{64}$/).optional(),
 });
 export type HookObservation = z.infer<typeof HookObservationSchema>;
 
@@ -189,8 +194,24 @@ export const SkillObservationSchema = z.object({
   hasSkillMd: z.boolean(),
   kind: z.enum(['skill', 'command']).default('skill'),
   description: z.string().max(300).optional(),
+  /** sha256 of SKILL.md / command file (drift detection; hash only). */
+  contentHash: z.string().regex(/^[0-9a-f]{64}$/).optional(),
 });
 export type SkillObservation = z.infer<typeof SkillObservationSchema>;
+
+/** AI-web-chat usage metadata — allowlisted domains, visit counts,
+ * first/last visit DAY. Never URLs, paths, titles, or content. */
+export const BrowserUseObservationSchema = z.object({
+  browser: z.string().min(1).max(50),
+  source: z.string().max(1024),
+  domains: z.array(z.object({
+    domain: z.string().min(1).max(253),
+    visits: z.number().int().min(0).max(1_000_000),
+    firstDay: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    lastDay: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  })).max(20),
+});
+export type BrowserUseObservation = z.infer<typeof BrowserUseObservationSchema>;
 
 /** One push batch from a sensor. Every payload is ALSO sealed (ML-KEM). */
 export const IngestBatchSchema = z.object({
@@ -205,5 +226,6 @@ export const IngestBatchSchema = z.object({
   hooks: z.array(HookObservationSchema).max(100).optional(),
   skills: z.array(SkillObservationSchema).max(200).optional(),
   appAccounts: z.array(AppAccountSchema).max(50).optional(),
+  browserUse: z.array(BrowserUseObservationSchema).max(20).optional(),
 });
 export type IngestBatch = z.infer<typeof IngestBatchSchema>;

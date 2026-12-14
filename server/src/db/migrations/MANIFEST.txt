@@ -12,3 +12,4 @@
 0008_app_accounts
 0009_audit_chain
 0010_session_capabilities
+0011_browser_supplychain
