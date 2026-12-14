@@ -8,9 +8,10 @@
  */
 import { createHash } from 'node:crypto';
 import { randomUUID } from 'node:crypto';
-import { eq, and } from 'drizzle-orm';
+import { eq, and, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import { auditLog } from '../db/schema2.js';
+import { appendAudit } from '../audit/chain.js';
 
 export interface Alert {
   /** Dedup key — stable per episode (finding id, machine silence, …). */
@@ -53,16 +54,24 @@ function dedupId(key: string): string {
  * the right trade for notifications).
  */
 export async function deliverAlert(db: Db, sink: AlertSink, alert: Alert): Promise<'sent' | 'deduped' | 'failed'> {
-  const id = dedupId(alert.key);
-  const [prior] = await db.select().from(auditLog).where(eq(auditLog.id, id)).limit(1);
-  if (prior) return 'deduped';
-  await db.insert(auditLog).values({
-    id,
+  const episode = dedupId(alert.key);
+  // Latest entry for this episode decides: a live delivery dedups; an
+  // alert.reset re-arms. The log is strictly append-only — each entry
+  // has a unique row id; the episode key lives in `target`.
+  const [prior] = await db
+    .select({ action: auditLog.action })
+    .from(auditLog)
+    .where(and(eq(auditLog.target, alert.key), eq(auditLog.actor, 'system')))
+    .orderBy(sql`${auditLog.seq} DESC`)
+    .limit(1);
+  if (prior && prior.action !== 'alert.reset') return 'deduped';
+  await appendAudit(db, {
+    id: `${episode}_${randomUUID().slice(0, 8)}`,
     actor: 'system',
     action: 'alert.deliver',
     target: alert.key,
     detail: { text: alert.text.slice(0, 500) },
-  }).onConflictDoNothing();
+  });
   try {
     await sink.send(alert.text);
     return 'sent';
@@ -71,9 +80,15 @@ export async function deliverAlert(db: Db, sink: AlertSink, alert: Alert): Promi
   }
 }
 
-/** Reset a dedup episode (e.g. a sensor came back; next silence re-alerts). */
+/** Reset a dedup episode (e.g. a sensor came back; next silence re-alerts).
+ * Appends a reset entry — never deletes (hash chain stays intact). */
 export async function resetAlertEpisode(db: Db, key: string): Promise<void> {
-  await db.delete(auditLog).where(and(eq(auditLog.id, dedupId(key)), eq(auditLog.action, 'alert.deliver')));
+  await appendAudit(db, {
+    id: `${dedupId(key)}_${randomUUID().slice(0, 8)}`,
+    actor: 'system',
+    action: 'alert.reset',
+    target: key,
+  });
 }
 
 export interface CriticalFinding {

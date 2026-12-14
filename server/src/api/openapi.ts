@@ -38,6 +38,12 @@ export function openapiSpec(): Record<string, unknown> {
       '/api/v1/agents/{id}': { get: op('Agent 360: reach + recent actions', 'identity') },
       '/api/v1/graph/rebuild': { post: op('Rebuild identity graph + detections (human analyst+)', 'identity') },
       '/api/v1/audit': { get: op('Audit log (human analyst+)', 'governance') },
+      '/api/v1/audit/verify': { get: op('Recompute the hash-chained audit log (analyst+)', 'governance') },
+      '/api/v1/audit/checkpoint': {
+        get: op('Latest ML-DSA-65 audit checkpoint + signature validity (analyst+)', 'governance'),
+        post: op('Sign the current audit chain head (human admin)', 'governance'),
+      },
+      '/api/v1/audit/export': { get: op('Full audit chain + checkpoint for offline verification (analyst+)', 'governance') },
       '/api/v1/holds': { get: op('Approval holds (filter: status)', 'governance') },
       '/api/v1/holds/refresh': { post: op('Create holds from critical findings + would_block (human analyst+)', 'governance') },
       '/api/v1/holds/{id}/decide': { post: op('Approve/deny a hold (human analyst+; approve grants a time-boxed exception)', 'governance') },

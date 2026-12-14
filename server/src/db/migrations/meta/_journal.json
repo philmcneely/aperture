@@ -64,6 +64,13 @@
       "when": 1796867615252,
       "tag": "0008_app_accounts",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797211038500,
+      "tag": "0009_audit_chain",
+      "breakpoints": true
     }
   ]
 }

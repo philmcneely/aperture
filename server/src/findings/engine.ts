@@ -23,7 +23,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { and, eq, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import { actionEvents, sessions, mcpServers, credentialFindings, agentHooks } from '../db/schema.js';
-import { findings, auditLog, agents } from '../db/schema2.js';
+import { findings, agents } from '../db/schema2.js';
+import { appendAudit } from '../audit/chain.js';
 
 export type Severity = 'info' | 'warn' | 'high' | 'critical';
 
@@ -295,7 +296,7 @@ export async function transitionFinding(
   }
   const next = action === 'reopen' ? 'open' : action === 'acknowledge' ? 'acknowledged' : action === 'resolve' ? 'resolved' : 'ignored';
   await db.update(findings).set({ status: next }).where(and(eq(findings.id, id), eq(findings.status, row.status)));
-  await db.insert(auditLog).values({
+  await appendAudit(db, {
     id: randomUUID(),
     actor,
     action: `finding.${action}`,
