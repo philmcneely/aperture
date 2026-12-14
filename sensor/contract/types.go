@@ -148,6 +148,22 @@ type BrowserUseObservation struct {
 	Domains []BrowserDomainUse `json:"domains"`
 }
 
+// AssistantBundleUse is OS-assistant usage metadata for one allowlisted
+// bundle id: event count + first/last use DAY. Never content.
+type AssistantBundleUse struct {
+	BundleID string `json:"bundleId"`
+	Uses     int    `json:"uses"`
+	FirstDay string `json:"firstDay"`
+	LastDay  string `json:"lastDay"`
+}
+
+// AssistantUseObservation is macOS assistant/Apple Intelligence usage
+// metadata from knowledgeC.db (TCC Full Disk Access gated).
+type AssistantUseObservation struct {
+	Source  string               `json:"source"`
+	Bundles []AssistantBundleUse `json:"bundles"`
+}
+
 // AppAccount is identity metadata for an app's signed-in account.
 type AppAccount struct {
 	App          string `json:"app"`
@@ -159,18 +175,19 @@ type AppAccount struct {
 
 // IngestBatch is one sensor push. Transport is additionally ML-KEM sealed.
 type IngestBatch struct {
-	BatchID         string                  `json:"batchId"`
-	SchemaVersion   int                     `json:"schemaVersion"`
-	Attribution     Attribution             `json:"attribution"`
-	PushedAt        string                  `json:"pushedAt"`
-	Sessions        []Session               `json:"sessions"`
-	McpServers      []McpServerObservation  `json:"mcpServers,omitempty"`
-	SecretExposures []SecretExposure        `json:"secretExposures,omitempty"`
-	Inventory       []InventoryItem         `json:"inventory,omitempty"`
-	Hooks           []HookObservation       `json:"hooks,omitempty"`
-	Skills          []SkillObservation      `json:"skills,omitempty"`
-	AppAccounts     []AppAccount            `json:"appAccounts,omitempty"`
-	BrowserUse      []BrowserUseObservation `json:"browserUse,omitempty"`
+	BatchID         string                    `json:"batchId"`
+	SchemaVersion   int                       `json:"schemaVersion"`
+	Attribution     Attribution               `json:"attribution"`
+	PushedAt        string                    `json:"pushedAt"`
+	Sessions        []Session                 `json:"sessions"`
+	McpServers      []McpServerObservation    `json:"mcpServers,omitempty"`
+	SecretExposures []SecretExposure          `json:"secretExposures,omitempty"`
+	Inventory       []InventoryItem           `json:"inventory,omitempty"`
+	Hooks           []HookObservation         `json:"hooks,omitempty"`
+	Skills          []SkillObservation        `json:"skills,omitempty"`
+	AppAccounts     []AppAccount              `json:"appAccounts,omitempty"`
+	BrowserUse      []BrowserUseObservation   `json:"browserUse,omitempty"`
+	AssistantUse    []AssistantUseObservation `json:"assistantUse,omitempty"`
 }
 
 var (
@@ -289,6 +306,22 @@ func Validate(b *IngestBatch) error {
 		for j, d := range bu.Domains {
 			if d.Domain == "" || d.Visits < 0 || d.FirstDay == "" || d.LastDay == "" {
 				return fmt.Errorf("browserUse[%d].domains[%d]: domain/visits/days required", i, j)
+			}
+		}
+	}
+	if len(b.AssistantUse) > 5 {
+		return fmt.Errorf("assistantUse: max 5")
+	}
+	for i, au := range b.AssistantUse {
+		if au.Source == "" {
+			return fmt.Errorf("assistantUse[%d]: source required", i)
+		}
+		if len(au.Bundles) > 20 {
+			return fmt.Errorf("assistantUse[%d]: max 20 bundles", i)
+		}
+		for j, bu := range au.Bundles {
+			if bu.BundleID == "" || bu.Uses < 0 || bu.FirstDay == "" || bu.LastDay == "" {
+				return fmt.Errorf("assistantUse[%d].bundles[%d]: bundleId/uses/days required", i, j)
 			}
 		}
 	}

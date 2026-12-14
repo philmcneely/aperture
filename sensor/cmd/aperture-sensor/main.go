@@ -25,6 +25,7 @@ import (
 	"github.com/aperture-security/aperture/sensor/enforce"
 	"github.com/aperture-security/aperture/sensor/hooksinstall"
 	"github.com/aperture-security/aperture/sensor/mcpproxy"
+	"github.com/aperture-security/aperture/sensor/osassistant"
 	"github.com/aperture-security/aperture/sensor/paths"
 	"github.com/aperture-security/aperture/sensor/push"
 	"github.com/aperture-security/aperture/sensor/redact"
@@ -208,6 +209,7 @@ func collect(sinceMS int64) (*contract.IngestBatch, []string, error) {
 	batch.Skills = scan.Skills()
 	batch.AppAccounts = appidentity.Scan()
 	batch.BrowserUse = browseruse.Scan()
+	batch.AssistantUse = osassistant.Scan()
 	// Bound the batch: discovery surfaces ride the FIRST chunk only.
 	// Interleave adapters round-robin so a single busy source can't starve
 	// the others out of the capped batch.

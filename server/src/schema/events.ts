@@ -213,6 +213,20 @@ export const BrowserUseObservationSchema = z.object({
 });
 export type BrowserUseObservation = z.infer<typeof BrowserUseObservationSchema>;
 
+/** macOS assistant / Apple Intelligence usage metadata (knowledgeC.db,
+ * TCC Full Disk Access gated). Allowlisted bundle ids + event counts +
+ * first/last use DAY. Never content. */
+export const AssistantUseObservationSchema = z.object({
+  source: z.string().max(1024),
+  bundles: z.array(z.object({
+    bundleId: z.string().min(1).max(253),
+    uses: z.number().int().min(0).max(1_000_000),
+    firstDay: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    lastDay: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  })).max(20),
+});
+export type AssistantUseObservation = z.infer<typeof AssistantUseObservationSchema>;
+
 /** One push batch from a sensor. Every payload is ALSO sealed (ML-KEM). */
 export const IngestBatchSchema = z.object({
   batchId: z.string().min(1).max(128),
@@ -227,5 +241,6 @@ export const IngestBatchSchema = z.object({
   skills: z.array(SkillObservationSchema).max(200).optional(),
   appAccounts: z.array(AppAccountSchema).max(50).optional(),
   browserUse: z.array(BrowserUseObservationSchema).max(20).optional(),
+  assistantUse: z.array(AssistantUseObservationSchema).max(5).optional(),
 });
 export type IngestBatch = z.infer<typeof IngestBatchSchema>;

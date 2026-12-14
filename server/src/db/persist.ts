@@ -168,6 +168,23 @@ export async function persistBatch(db: Db, batch: IngestBatch): Promise<PersistS
     }
   }
 
+  for (const au of batch.assistantUse ?? []) {
+    const { assistantUsage } = await import('./schema11.js');
+    for (const b of au.bundles) {
+      const id = hashId('au', machineId, b.bundleId);
+      await db.insert(assistantUsage).values({
+        id, machineId, bundleId: b.bundleId, uses: b.uses,
+        firstDay: b.firstDay, lastDay: b.lastDay, source: au.source,
+      }).onConflictDoUpdate({
+        target: assistantUsage.id,
+        set: {
+          lastSeenAt: sql`now()`, uses: b.uses, lastDay: b.lastDay,
+          firstDay: sql`LEAST(${assistantUsage.firstDay}, ${b.firstDay})`,
+        },
+      });
+    }
+  }
+
   for (const a of batch.appAccounts ?? []) {
     const { appAccounts } = await import('./schema8.js');
     const id = hashId('acct', machineId, a.app, a.accountEmail);
