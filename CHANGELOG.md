@@ -4,6 +4,25 @@ All notable changes are documented here. Releases are cut automatically
 every 5 commits to `main` (see `docs/RELEASES.md`); this file summarizes
 each released version.
 
+## v0.11.0
+
+Coverage + interop arc:
+
+- Capability-scoped sessions: ML-DSA-65-signed per-session authority
+  (classes + host patterns + expiry); capabilities only narrow — a
+  grant cannot widen a signed scope
+- Browser AI-chat usage metadata: allowlisted domains, visit counts,
+  first/last day — never URLs/titles/content
+- Supply-chain drift: content hashes for skills/hooks, binary
+  provenance for MCP servers; changed-hash findings (skill/hook/
+  mcp_binary drift)
+- Dashboard trends + live updates: dependency-free SVG sparklines
+  (actions, findings, billed spend per day), 30s polling
+- macOS assistant visibility: knowledgeC.db usage metadata (Siri /
+  Apple Intelligence), TCC-gated, allowlisted bundles only
+- Cedar policy export for external L7 enforcement points
+  (process-level interop; deterministic, forbid-wins-safe rendering)
+
 ## v0.10.0
 
 Enforcement arc — from cooperative gates to verifiable, destination-aware

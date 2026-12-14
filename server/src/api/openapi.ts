@@ -46,6 +46,7 @@ export function openapiSpec(): Record<string, unknown> {
       '/api/v1/audit/export': { get: op('Full audit chain + checkpoint for offline verification (analyst+)', 'governance') },
       '/api/v1/trends/activity': { get: op('Daily action volume + new findings (sparklines)', 'read') },
       '/api/v1/trends/spend': { get: op('Daily billed spend (provider plane only)', 'read') },
+      '/api/v1/otlp/v1/logs': { post: op('OTLP/JSON logs ingest: runtime actor telemetry → identity graph, lineage, findings (sensor/admin)', 'ingest') },
       '/api/v1/holds': { get: op('Approval holds (filter: status)', 'governance') },
       '/api/v1/holds/refresh': { post: op('Create holds from critical findings + would_block (human analyst+)', 'governance') },
       '/api/v1/holds/{id}/decide': { post: op('Approve/deny a hold (human analyst+; approve grants a time-boxed exception)', 'governance') },

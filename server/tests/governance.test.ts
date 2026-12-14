@@ -46,15 +46,14 @@ describe.skipIf(!url)('governance: holds, decoys, reviews', () => {
 
   it('holds: created from critical findings + would_block, idempotent, decided once', async () => {
     const sink = memorySink();
-    const first = await createHolds(db, sink);
-    expect(first.created).toBeGreaterThanOrEqual(1);
-    const second = await createHolds(db, sink);
-    // Global created-count is unstable (parallel files add holds);
-    // assert THIS fixture's sources dedup on the second pass.
+    await createHolds(db, sink);
+    // Global created-count is unstable (parallel files add/dedup holds
+    // concurrently); assert THIS fixture's holds exist and dedup.
     const mine = await db.select().from(holds).where(eq(holds.machineId, machine));
-    const mineIds = new Set(mine.map((h) => h.id));
     expect(mine.length).toBeGreaterThanOrEqual(1);
-    void second; void mineIds;
+    await createHolds(db, sink);
+    const mine2 = await db.select().from(holds).where(eq(holds.machineId, machine));
+    expect(mine2.length).toBe(mine.length); // idempotent for our sources
 
     const pending = await db.select().from(holds).where(and(eq(holds.machineId, machine), eq(holds.status, 'pending')));
     expect(pending.length).toBeGreaterThanOrEqual(1);
