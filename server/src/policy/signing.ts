@@ -20,6 +20,17 @@ export interface SignableGrant {
   expiresAt: string;
 }
 
+/** Signed capability as carried in the bundle (claims + signature). */
+export interface SignableCapability {
+  agentId: string;
+  sessionId: string;
+  classes: string[];
+  hosts: string[];
+  issuedAt: string;
+  expiresAt: string;
+  signature: string;
+}
+
 export interface SignableBundle {
   mode: string;
   classDecisions: Record<string, string>;
@@ -28,6 +39,8 @@ export interface SignableBundle {
   revokedAgents: string[];
   globalHalt: boolean;
   grants: SignableGrant[];
+  capabilities?: SignableCapability[];
+  revokedCapabilities?: string[];
   ttlSeconds: number;
   issuedAt: string;
 }
@@ -56,6 +69,13 @@ export function canonicalBundleBytes(b: SignableBundle): Uint8Array {
   const grants = (b.grants ?? []).map(
     (g) => `{"agentId":${jstr(g.agentId)},"toolClass":${jstr(g.toolClass)},"expiresAt":${jstr(canonicalTime(g.expiresAt))}}`,
   );
+  const caps = (b.capabilities ?? []).map(
+    (c) =>
+      `{"agentId":${jstr(c.agentId)},"sessionId":${jstr(c.sessionId)},` +
+      `"classes":${JSON.stringify([...c.classes].sort())},"hosts":${JSON.stringify([...c.hosts].sort())},` +
+      `"issuedAt":${jstr(canonicalTime(c.issuedAt))},"expiresAt":${jstr(canonicalTime(c.expiresAt))},` +
+      `"signature":${jstr(c.signature)}}`,
+  );
   const s =
     `{"mode":${jstr(b.mode)},` +
     `"classDecisions":${sortedMap(b.classDecisions ?? {})},` +
@@ -64,6 +84,8 @@ export function canonicalBundleBytes(b: SignableBundle): Uint8Array {
     `"revokedAgents":${JSON.stringify(b.revokedAgents ?? [])},` +
     `"globalHalt":${b.globalHalt ? 'true' : 'false'},` +
     `"grants":[${grants.join(',')}],` +
+    `"capabilities":[${caps.join(',')}],` +
+    `"revokedCapabilities":${JSON.stringify([...(b.revokedCapabilities ?? [])].sort())},` +
     `"ttlSeconds":${b.ttlSeconds},` +
     `"issuedAt":${jstr(b.issuedAt)}}`;
   return new TextEncoder().encode(s);

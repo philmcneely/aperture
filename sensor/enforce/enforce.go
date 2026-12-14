@@ -58,8 +58,16 @@ type Policy struct {
 	RevokedAgents    []string          `json:"revokedAgents"`
 	GlobalHalt       bool              `json:"globalHalt"`
 	Grants           []Grant           `json:"grants"`
-	FetchedAt        time.Time         `json:"-"`
-	TTL              time.Duration     `json:"-"`
+	// Capabilities: signed per-session scopes (plan E4). When non-empty,
+	// requests carrying a sessionId MUST present a valid capability.
+	Capabilities        []Capability  `json:"capabilities"`
+	RevokedCapabilities []string      `json:"revokedCapabilities"`
+	FetchedAt           time.Time     `json:"-"`
+	TTL                 time.Duration `json:"-"`
+	// PolicyPub verifies capability signatures (set by sync when a
+	// policy key is configured). Nil = capabilities cannot be verified
+	// and session-scoped requests hold (fail-closed).
+	PolicyPub []byte `json:"-"`
 }
 
 // DefaultPolicy: reads/writes allow, destructive/sensitive hold,
@@ -130,6 +138,10 @@ type Request struct {
 	ToolName    string   `json:"toolName"`
 	ToolClass   string   `json:"toolClass"`
 	RiskSignals []string `json:"riskSignals"`
+	// SessionID opts the call into capability scoping (plan E4): when
+	// the policy carries capabilities, a session-scoped call must match
+	// a valid signed scope or it is held/blocked.
+	SessionID string `json:"sessionId,omitempty"`
 	// Command is the shell command text for shell/exec tools (optional).
 	// When present, network commands are classified as network.egress
 	// with the destination host extracted — the exfil path is gated at
@@ -227,6 +239,15 @@ func (e *Engine) evaluate(req Request) Decision {
 	if req.ToolClass == "" {
 		return Decision{Decision: "hold", Rule: "unclassified", Reason: "tool class missing — fail closed"}
 	}
+	// Capability scoping (plan E4): when the policy carries capabilities,
+	// a session-scoped request must match a valid signed scope. Scope
+	// violations BLOCK (a grant cannot widen a signed scope); missing/
+	// invalid/expired/revoked capabilities HOLD (fail-closed, approvable).
+	if len(p.Capabilities) > 0 && req.SessionID != "" {
+		if d, done := e.checkCapability(p, req); done {
+			return d
+		}
+	}
 	if p.TrifectaEscalate {
 		has := map[string]bool{}
 		for _, s := range req.RiskSignals {
@@ -270,6 +291,41 @@ func (e *Engine) evaluate(req Request) Decision {
 		return Decision{Decision: "hold", Rule: "no-match", Reason: "no policy rule for class — fail closed"}
 	}
 	return e.applyDecision(p, req, d, "class:"+req.ToolClass, req.ToolClass)
+}
+
+// checkCapability enforces the signed session scope. Returns done=true
+// when the decision is final (violation or invalid scope); done=false
+// means a valid capability matched and class/host rules still apply.
+func (e *Engine) checkCapability(p *Policy, req Request) (Decision, bool) {
+	var matched *Capability
+	for i := range p.Capabilities {
+		c := &p.Capabilities[i]
+		if c.AgentID == req.AgentID && c.SessionID == req.SessionID {
+			matched = c
+			break
+		}
+	}
+	if matched == nil {
+		return e.modeDecision(p, "hold", "capability:missing"), true
+	}
+	for _, id := range p.RevokedCapabilities {
+		if id == matched.id() {
+			return Decision{Decision: "block", Rule: "capability:revoked", Reason: "session scope revoked"}, true
+		}
+	}
+	if len(p.PolicyPub) == 0 {
+		return e.modeDecision(p, "hold", "capability:unverifiable"), true
+	}
+	if err := VerifyCapability(matched, p.PolicyPub, time.Now()); err != nil {
+		return e.modeDecision(p, "hold", "capability:invalid"), true
+	}
+	if !capAllowsClass(matched, req.ToolClass) {
+		return e.modeDecision(p, "block", "capability:class-out-of-scope"), true
+	}
+	if hosts := egressHosts(req); len(hosts) > 0 && !capAllowsHosts(matched, hosts) {
+		return e.modeDecision(p, "block", "capability:host-out-of-scope"), true
+	}
+	return Decision{}, false
 }
 
 // egressHosts collects destinations from the request: explicit target

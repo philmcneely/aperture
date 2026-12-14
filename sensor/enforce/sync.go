@@ -24,15 +24,17 @@ import (
 
 // PolicyBundle is the server's /api/v1/enforce/policy response.
 type PolicyBundle struct {
-	Mode             string            `json:"mode"`
-	ClassDecisions   map[string]string `json:"classDecisions"`
-	HostDecisions    map[string]string `json:"hostDecisions,omitempty"`
-	TrifectaEscalate bool              `json:"trifectaEscalation"`
-	RevokedAgents    []string          `json:"revokedAgents"`
-	GlobalHalt       bool              `json:"globalHalt"`
-	Grants           []Grant           `json:"grants"`
-	TTLSeconds       int               `json:"ttlSeconds"`
-	IssuedAt         string            `json:"issuedAt,omitempty"`
+	Mode                string            `json:"mode"`
+	ClassDecisions      map[string]string `json:"classDecisions"`
+	HostDecisions       map[string]string `json:"hostDecisions,omitempty"`
+	TrifectaEscalate    bool              `json:"trifectaEscalation"`
+	RevokedAgents       []string          `json:"revokedAgents"`
+	GlobalHalt          bool              `json:"globalHalt"`
+	Grants              []Grant           `json:"grants"`
+	Capabilities        []Capability      `json:"capabilities,omitempty"`
+	RevokedCapabilities []string          `json:"revokedCapabilities,omitempty"`
+	TTLSeconds          int               `json:"ttlSeconds"`
+	IssuedAt            string            `json:"issuedAt,omitempty"`
 	// Signature is base64 ML-DSA-65 over CanonicalBundleBytes.
 	Signature string `json:"signature,omitempty"`
 }
@@ -110,11 +112,13 @@ func FetchPolicy(e *Engine, serverURL, token, machineID string, policyPub ...[]b
 	if len(b.ClassDecisions) == 0 {
 		return fmt.Errorf("policy fetch: empty class rules — refusing to apply")
 	}
+	var appliedPub []byte
 	for _, pub := range policyPub {
 		if len(pub) > 0 {
 			if err := verifyBundle(&b, pub); err != nil {
 				return err
 			}
+			appliedPub = pub
 			break // first configured key is authoritative
 		}
 	}
@@ -123,14 +127,17 @@ func FetchPolicy(e *Engine, serverURL, token, machineID string, policyPub ...[]b
 		ttl = 60 * time.Second
 	}
 	e.Update(&Policy{
-		Mode:             b.Mode,
-		ClassDecisions:   b.ClassDecisions,
-		HostDecisions:    b.HostDecisions,
-		TrifectaEscalate: b.TrifectaEscalate,
-		RevokedAgents:    b.RevokedAgents,
-		GlobalHalt:       b.GlobalHalt,
-		Grants:           b.Grants,
-		TTL:              ttl,
+		Mode:                b.Mode,
+		ClassDecisions:      b.ClassDecisions,
+		HostDecisions:       b.HostDecisions,
+		TrifectaEscalate:    b.TrifectaEscalate,
+		RevokedAgents:       b.RevokedAgents,
+		GlobalHalt:          b.GlobalHalt,
+		Grants:              b.Grants,
+		Capabilities:        b.Capabilities,
+		RevokedCapabilities: b.RevokedCapabilities,
+		TTL:                 ttl,
+		PolicyPub:           appliedPub,
 	})
 	return nil
 }

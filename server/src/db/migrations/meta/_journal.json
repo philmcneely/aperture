@@ -71,6 +71,13 @@
       "when": 1797211038500,
       "tag": "0009_audit_chain",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797216874310,
+      "tag": "0010_session_capabilities",
+      "breakpoints": true
     }
   ]
 }

@@ -4,6 +4,23 @@ All notable changes are documented here. Releases are cut automatically
 every 5 commits to `main` (see `docs/RELEASES.md`); this file summarizes
 each released version.
 
+## v0.10.0
+
+Enforcement arc — from cooperative gates to verifiable, destination-aware
+enforcement with a human circuit-breaker:
+
+- ML-DSA-65 signed policy bundles: unsigned/forged/replayed bundles
+  refused; a stolen bearer token alone cannot weaken policy
+- Egress destination policy at the tool-call layer: shell network
+  commands (curl/nc/ssh/…) classified, host rules (exact + wildcard,
+  strictest wins), unmatched hosts hold when rules configured
+- STEP_UP loop: live holds → Slack + dashboard approval → time-boxed
+  agent+class grant; grants never override block/revocation/halt
+- Hook coverage: Codex, Gemini CLI, OpenCode (dual v1/v2 plugin API)
+  join Claude Code on the decision endpoint
+- Tamper-evident audit: hash-chained append-only log + hourly ML-DSA-65
+  checkpoints; offline-verifiable export
+
 ## v0.9.0
 
 - Adapter coverage complete: 21 source surfaces (VS Code/Copilot Chat
