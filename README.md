@@ -141,6 +141,11 @@ Common production additions:
   transcript retrieval
 - `APERTURE_SLACK_WEBHOOK_URL` — finding and STEP_UP alerts
 - `APERTURE_OIDC_*` — federated sign-in
+- `APERTURE_AUTH_FAILURE_LIMIT` / `APERTURE_AUTH_FAILURE_WINDOW_SECONDS` —
+  per-client bearer throttling (defaults: 10 failures / 60 seconds);
+  successful auth resets the window
+- `APERTURE_TRUST_PROXY=1` — trust `X-Forwarded-For` only when a trusted
+  proxy overwrites it (otherwise socket addresses are used)
 
 ### Enforcement (opt-in)
 

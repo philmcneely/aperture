@@ -9,6 +9,7 @@
 import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono } from 'hono';
+import type { Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { sql } from 'drizzle-orm';
 import { ingestRoutes } from './api/ingest.js';
@@ -22,6 +23,8 @@ import { runDetections } from './findings/engine.js';
 import { evaluateNewActions, projectionReport, DEFAULT_POLICY } from './policy/engine.js';
 import { dashboardRoutes } from './dashboard/dashboard.js';
 import { resolvePrincipal, requireRole } from './auth/auth.js';
+import { FailureLimiter, authenticateWithLimit, authClientKey } from './auth/ratelimit.js';
+import type { AuthDecision } from './auth/ratelimit.js';
 import type { Principal } from './auth/auth.js';
 import { authRoutes } from './auth/api.js';
 import { oidcRoutes, oidcConfigFromEnv } from './auth/oidc.js';
@@ -50,6 +53,14 @@ import { openapiSpec } from './api/openapi.js';
 import { mcpRoutes } from './mcp/server.js';
 import { sessions, actionEvents, machines } from './db/schema.js';
 import type { IngestBatch } from './schema/events.js';
+
+function envInt(name: string, def: number, min: number, max: number): number {
+  const raw = process.env[name];
+  if (!raw) return def;
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return def;
+  return Math.min(max, Math.max(min, Math.trunc(n)));
+}
 
 async function main(): Promise<void> {
   const seedB64 = process.env['APERTURE_INGEST_PRIVATE_SEED'];
@@ -86,13 +97,22 @@ async function main(): Promise<void> {
   // Read-API auth gate: every /api/v1 read surface requires a valid
   // bearer (sensor token or user token). Ingest/checkin carry their own
   // route-level auth; mutations enforce roles in their handlers.
-  const requireBearer = async (c: { req: { header: (n: string) => string | undefined } }): Promise<boolean> => {
+  // Failed credentials are throttled per client address; successful
+  // auth resets the window so normal polling can never trip the limit.
+  const authFailures = new FailureLimiter(
+    envInt('APERTURE_AUTH_FAILURE_LIMIT', 10, 1, 1000),
+    envInt('APERTURE_AUTH_FAILURE_WINDOW_SECONDS', 60, 1, 86_400) * 1000,
+  );
+  const trustProxy = process.env['APERTURE_TRUST_PROXY'] === '1';
+  const bearerDecision = async (c: Context): Promise<AuthDecision> => {
     const auth = c.req.header('Authorization') ?? '';
     const bearer = auth.startsWith('Bearer ') ? auth.slice(7) : '';
-    if (bearer === '') return false;
-    if (tokens.includes(bearer)) return true;
-    if (db) return (await resolvePrincipal(db, bearer)) !== null;
-    return false;
+    return authenticateWithLimit(bearer, authClientKey(c, trustProxy), async () => {
+      if (bearer === '') return false;
+      if (tokens.includes(bearer)) return true;
+      if (db) return (await resolvePrincipal(db, bearer)) !== null;
+      return false;
+    }, authFailures);
   };
   app.use('/api/v1/*', async (c, next) => {
     // Routes with their own auth (ingest, checkin, capture upload,
@@ -102,9 +122,13 @@ async function main(): Promise<void> {
       '/api/v1/collector/checkin',
     ];
     if (selfAuthed.includes(c.req.path)) return next();
-    if (!(await requireBearer(c))) {
-      return c.json({ error: 'unauthorized' }, 401);
+    const decision = await bearerDecision(c);
+    if (decision.kind === 'throttle') {
+      const retryAfter = Math.max(1, Math.ceil(decision.retryAfterMs / 1000));
+      c.header('Retry-After', String(retryAfter));
+      return c.json({ error: 'too many authentication failures', retryAfterSeconds: retryAfter }, 429);
     }
+    if (decision.kind === 'deny') return c.json({ error: 'unauthorized' }, 401);
     return next();
   });
 
