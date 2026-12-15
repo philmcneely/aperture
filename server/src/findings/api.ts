@@ -6,13 +6,15 @@
  * API records decisions, it never auto-resolves.
  */
 import { Hono } from 'hono';
-import { desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import { findings, auditLog } from '../db/schema2.js';
 import { agents } from '../db/schema2.js';
 import { runDetections, transitionFinding } from './engine.js';
 import { rebuildIdentityGraph, agent360 } from './identity.js';
 import { requireRole } from '../auth/auth.js';
+import { intParam } from '../api/params.js';
+import { afterCursor, cursorIsValid, decodeCursor, renderPage } from '../api/pagination.js';
 import type { Principal } from '../auth/auth.js';
 
 export interface FindingsApiOptions {
@@ -59,13 +61,50 @@ export function findingsRoutes(opts: FindingsApiOptions): Hono {
 
   app.get('/api/v1/findings', async (c) => {
     if (!(await authed(c.req.header('Authorization')))) return c.json({ error: 'unauthorized' }, 401);
+    const limit = intParam(c.req.query('limit'), 200, 1, 500);
     const status = c.req.query('status');
     const severity = c.req.query('severity');
+    const machineId = c.req.query('machine');
+    const rawCursor = c.req.query('after');
+    if (!cursorIsValid(rawCursor)) return c.json({ error: 'invalid cursor' }, 422);
+    const cursor = decodeCursor(rawCursor);
     let q = db.select().from(findings).$dynamic();
-    if (status) q = q.where(eq(findings.status, status));
-    if (severity) q = q.where(eq(findings.severity, severity));
-    const rows = await q.orderBy(desc(findings.lastSeenAt)).limit(200);
-    return c.json({ findings: rows });
+    const conditions = [];
+    if (status) conditions.push(eq(findings.status, status));
+    if (severity) conditions.push(eq(findings.severity, severity));
+    if (machineId) conditions.push(eq(findings.machineId, machineId));
+    if (cursor) conditions.push(afterCursor(findings.lastSeenAt, findings.id, cursor));
+    if (conditions.length > 0) q = q.where(and(...conditions));
+    const fetched = await q
+      .orderBy(desc(findings.lastSeenAt), desc(findings.id))
+      .limit(limit + 1);
+    const page = renderPage(fetched, limit, (r) => r.lastSeenAt, (r) => r.id);
+    return c.json({ findings: page.rows, nextCursor: page.nextCursor });
+  });
+
+  // Bulk lifecycle actions for a selected page of findings. Same human
+  // analyst gate + per-row state machine + audit chain as the single-id
+  // route; partial failures are reported, never silently hidden.
+  app.post('/api/v1/findings/bulk', async (c) => {
+    const p = await humanAnalyst(c.req.header('Authorization'));
+    if (!p) return c.json({ error: 'human analyst required' }, 403);
+    const body = (await c.req.json().catch(() => ({}))) as { ids?: unknown; action?: unknown };
+    if (!Array.isArray(body.ids) || body.ids.length === 0 || body.ids.length > 100 || !body.ids.every((x) => typeof x === 'string')) {
+      return c.json({ error: 'ids must be 1–100 strings' }, 422);
+    }
+    if (!['acknowledge', 'resolve', 'ignore', 'reopen'].includes(String(body.action))) {
+      return c.json({ error: 'invalid action' }, 422);
+    }
+    const action = String(body.action) as 'acknowledge' | 'resolve' | 'ignore' | 'reopen';
+    const ids = [...new Set(body.ids as string[])];
+    const failed: { id: string; error: string }[] = [];
+    let processed = 0;
+    for (const id of ids) {
+      const result = await transitionFinding(db, id, action, p.email);
+      if (result.ok) processed++;
+      else failed.push({ id, error: result.error ?? 'failed' });
+    }
+    return c.json({ ok: failed.length === 0, processed, failed });
   });
 
   app.post('/api/v1/findings/:id/:action', async (c) => {
