@@ -7,7 +7,7 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { api, getToken } from './api.js';
-import type { SessionRow, ReviewRow, DecoyRow, SpendRow, ReconRow } from './api.js';
+import type { SessionRow, ReviewRow, DecoyRow, SpendRow, ReconRow, BrowseFilters } from './api.js';
 import { useData, useCursorPages } from './hooks.js';
 import { Loading, EmptyState, ErrorState } from './states.js';
 
@@ -33,9 +33,46 @@ export function ExportButton({ dataset }: { dataset: string }): ReactNode {
   );
 }
 
+function FilterForm({ value, onChange, onApply, onReset }: {
+  value: BrowseFilters;
+  onChange: (next: BrowseFilters) => void;
+  onApply: () => void;
+  onReset: () => void;
+}): ReactNode {
+  const field = (key: keyof BrowseFilters, label: string, type = 'text', placeholder = ''): ReactNode => (
+    <label style={{ display: 'flex', flexDirection: 'column', gap: '.2rem' }}>
+      <span className="muted">{label}</span>
+      <input
+        type={type}
+        value={value[key] ?? ''}
+        placeholder={placeholder}
+        onChange={(e) => onChange({ ...value, [key]: e.target.value })}
+        style={{ background: 'var(--bg)', color: 'var(--text)', border: '1px solid var(--border)', padding: '.35rem' }}
+      />
+    </label>
+  );
+  return (
+    <form
+      style={{ display: 'flex', gap: '.8rem', alignItems: 'flex-end', flexWrap: 'wrap', margin: '.8rem 0' }}
+      onSubmit={(e) => { e.preventDefault(); onApply(); }}
+    >
+      {field('machine', 'machine', 'text', 'm_…')}
+      {field('tool', 'tool', 'text', 'claude-code')}
+      {field('user', 'user email', 'email', 'owner@…')}
+      {field('from', 'from (UTC)', 'date')}
+      {field('to', 'to (UTC)', 'date')}
+      <button type="submit">apply filters</button>
+      <button type="button" onClick={onReset}>clear</button>
+    </form>
+  );
+}
+
 export function Sessions(): ReactNode {
-  const list = useCursorPages((cursor) =>
-    api.sessions(200, cursor).then((page) => ({ items: page.sessions, nextCursor: page.nextCursor })),
+  const [draft, setDraft] = useState<BrowseFilters>({});
+  const [filters, setFilters] = useState<BrowseFilters>({});
+  const list = useCursorPages(
+    (cursor) => api.sessions(200, cursor, filters).then((page) => ({ items: page.sessions, nextCursor: page.nextCursor })),
+    [filters.machine, filters.tool, filters.user, filters.from, filters.to],
   );
   const [selected, setSelected] = useState<SessionRow | undefined>(undefined);
   const timeline = useCursorPages(
@@ -76,6 +113,12 @@ export function Sessions(): ReactNode {
   return (
     <>
       <h1>Sessions <ExportButton dataset="sessions" /></h1>
+      <FilterForm
+        value={draft}
+        onChange={setDraft}
+        onApply={() => setFilters(draft)}
+        onReset={() => { setDraft({}); setFilters({}); }}
+      />
       {list.error && <ErrorState message={list.error} onRetry={list.reload} />}
       {list.loading && list.items.length === 0 && <Loading label="Loading sessions…" />}
       {!list.loading && !list.error && list.items.length === 0 && (
@@ -102,9 +145,12 @@ export function Sessions(): ReactNode {
 
 export function Actions(): ReactNode {
   const [cls, setCls] = useState<string>('');
+  const [draft, setDraft] = useState<BrowseFilters>({});
+  const [filters, setFilters] = useState<BrowseFilters>({});
   const list = useCursorPages(
-    (cursor) => api.actions(cls || undefined, 200, cursor).then((page) => ({ items: page.actions, nextCursor: page.nextCursor })),
-    [cls],
+    (cursor) => api.actions(cls || undefined, 200, cursor, undefined, filters)
+      .then((page) => ({ items: page.actions, nextCursor: page.nextCursor })),
+    [cls, filters.machine, filters.tool, filters.user, filters.from, filters.to],
   );
   const classes = ['', 'read', 'write', 'destructive', 'sensitive', 'dangerous'];
   return (
@@ -117,6 +163,12 @@ export function Actions(): ReactNode {
           </button>
         ))}
       </p>
+      <FilterForm
+        value={draft}
+        onChange={setDraft}
+        onApply={() => setFilters(draft)}
+        onReset={() => { setDraft({}); setFilters({}); }}
+      />
       {list.error && <ErrorState message={list.error} onRetry={list.reload} />}
       {list.loading && list.items.length === 0 && <Loading label="Loading actions…" />}
       {!list.loading && !list.error && list.items.length === 0 && <EmptyState>No actions match this view yet.</EmptyState>}

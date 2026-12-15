@@ -35,6 +35,19 @@ export function cursorIsValid(raw: string | undefined): boolean {
   return raw === undefined || decodeCursor(raw) !== undefined;
 }
 
+/** Inclusive UTC date bounds from YYYY-MM-DD query values. The end is
+ * exclusive at the next UTC day so an entire "to" day is included. */
+export function parseDateRange(from?: string, to?: string): { ok: true; from?: Date; before?: Date } | { ok: false } {
+  const day = /^\d{4}-\d{2}-\d{2}$/;
+  const start = from ? new Date(`${from}T00:00:00.000Z`) : undefined;
+  const end = to ? new Date(`${to}T00:00:00.000Z`) : undefined;
+  if (from && (!day.test(from) || Number.isNaN(start!.getTime()))) return { ok: false };
+  if (to && (!day.test(to) || Number.isNaN(end!.getTime()))) return { ok: false };
+  const before = end ? new Date(end.getTime() + 86_400_000) : undefined;
+  if (start && before && start >= before) return { ok: false };
+  return { ok: true, from: start, before };
+}
+
 /** WHERE clause after a cursor (strictly older rows in the fixed order). */
 export function afterCursor(tsCol: AnyPgColumn, idCol: AnyPgColumn, cursor: PageCursor) {
   const ts = new Date(cursor.ts).toISOString();
