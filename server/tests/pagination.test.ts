@@ -120,6 +120,26 @@ describe.skipIf(!url)('keyset browse + bulk findings', () => {
     expect(p2.findings[0]?.id).toBe([...findingIds.slice(0, 3)].sort()[0]);
   });
 
+  it('browser filters combine with keyset pagination and validate dates', async () => {
+    const app = browseRoutes({ db, authenticate });
+    const q = `machine=${machine}&tool=x&user=u%40example.com&from=2026-12-15&to=2026-12-15&limit=1`;
+    const p1 = await (await app.request(`/api/v1/sessions?${q}`, { headers: auth })).json() as { sessions: unknown[]; nextCursor?: string };
+    expect(p1.sessions).toHaveLength(1);
+    expect(p1.nextCursor).toBeTruthy();
+    const p2 = await (await app.request(`/api/v1/sessions?${q}&after=${encodeURIComponent(p1.nextCursor!)}`, { headers: auth })).json() as { sessions: unknown[]; nextCursor?: string };
+    expect(p2.sessions).toHaveLength(1);
+    expect(p2.nextCursor).toBeTruthy();
+    const p3 = await (await app.request(`/api/v1/sessions?${q}&after=${encodeURIComponent(p2.nextCursor!)}`, { headers: auth })).json() as { sessions: unknown[]; nextCursor?: string };
+    expect(p3.sessions).toHaveLength(1);
+    expect(p3.nextCursor).toBeUndefined();
+    const wrongDay = await (await app.request(`/api/v1/actions?machine=${machine}&tool=Bash&user=u%40example.com&from=2026-12-14&to=2026-12-14`, { headers: auth })).json() as { actions: unknown[] };
+    expect(wrongDay.actions).toHaveLength(0);
+    const inDay = await (await app.request(`/api/v1/actions?machine=${machine}&tool=Bash&user=u%40example.com&from=2026-12-15&to=2026-12-15`, { headers: auth })).json() as { actions: unknown[] };
+    expect(inDay.actions).toHaveLength(5);
+    expect((await app.request(`/api/v1/sessions?from=2026-12-16&to=2026-12-15`, { headers: auth })).status).toBe(422);
+    expect((await app.request(`/api/v1/actions?from=not-a-date`, { headers: auth })).status).toBe(422);
+  });
+
   it('bulk acknowledge updates selected findings; machine tokens are denied', async () => {
     const app = findingsRoutes({ db, tokens: new Set(), authenticate });
     const denied = await app.request('/api/v1/findings/bulk', {

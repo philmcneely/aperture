@@ -86,6 +86,15 @@ export interface HoldRow {
   context?: { toolClass?: string; toolName?: string; rule?: string; stepUp?: boolean };
 }
 
+export interface BrowseFilters {
+  machine?: string;
+  tool?: string;
+  user?: string;
+  /** Inclusive UTC day, YYYY-MM-DD. */
+  from?: string;
+  to?: string;
+}
+
 export interface ActionRow {
   id: string;
   sessionId: string;
@@ -184,12 +193,20 @@ export const api = {
     post<{ ok: boolean }>(`/api/v1/holds/${id}/decide`, { decision }),
   decideFinding: (id: string, action: 'acknowledge' | 'resolve' | 'ignore') =>
     post<{ ok: boolean }>(`/api/v1/findings/${id}/${action}`, {}),
-  sessions: (limit = 200, after?: string) =>
-    get<{ sessions: SessionRow[]; nextCursor?: string }>(`/api/v1/sessions?limit=${limit}${after ? `&after=${encodeURIComponent(after)}` : ''}`),
-  actions: (cls?: string, limit = 200, after?: string, sessionId?: string) =>
-    get<{ actions: ActionRow[]; nextCursor?: string }>(
-      `/api/v1/actions?limit=${limit}${cls ? `&class=${encodeURIComponent(cls)}` : ''}${after ? `&after=${encodeURIComponent(after)}` : ''}${sessionId ? `&session=${encodeURIComponent(sessionId)}` : ''}`,
-    ),
+  sessions: (limit = 200, after?: string, filters?: BrowseFilters) => {
+    const q = new URLSearchParams({ limit: String(limit) });
+    if (after) q.set('after', after);
+    for (const [key, value] of Object.entries(filters ?? {})) if (value) q.set(key, value);
+    return get<{ sessions: SessionRow[]; nextCursor?: string }>(`/api/v1/sessions?${q}`);
+  },
+  actions: (cls?: string, limit = 200, after?: string, sessionId?: string, filters?: BrowseFilters) => {
+    const q = new URLSearchParams({ limit: String(limit) });
+    if (cls) q.set('class', cls);
+    if (after) q.set('after', after);
+    if (sessionId) q.set('session', sessionId);
+    for (const [key, value] of Object.entries(filters ?? {})) if (value) q.set(key, value);
+    return get<{ actions: ActionRow[]; nextCursor?: string }>(`/api/v1/actions?${q}`);
+  },
   reviews: (status?: string) =>
     get<{ reviews: ReviewRow[] }>(`/api/v1/reviews${status ? `?status=${status}` : ''}`),
   attestReview: (id: string, decision: 'attest' | 'revoke') =>
