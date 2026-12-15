@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version: '1.27'
+          go-version: '1.27.5'
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -50,9 +50,26 @@ jobs:
         run: |
           TITLE="Nightly security audit: dependency vulnerabilities found"
           EXISTING=$(gh issue list --state open --search "$TITLE in:title" --json number --jq '.[0].number // empty')
-          BODY="The nightly audit ($(date -u +%F)) found high+ vulnerabilities. Run \`npm audit\` in server/ and web/ and \`govulncheck ./...\` in sensor/ for details. See docs/RELEASES.md and the security-analysis process."
+          if [ "${{ steps.npm.outputs.fail }}" = "1" ]; then SOURCE="npm audit"; else SOURCE="govulncheck (Go reachability/toolchain)"; fi
+          BODY="The nightly audit ($(date -u +%F)) found high+ vulnerabilities via ${SOURCE}. See ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}, then run \`npm audit\` in server/ and web/ and \`govulncheck ./...\` in sensor/ for details."
           if [ -n "$EXISTING" ]; then
-            gh issue comment "$EXISTING" --body "Still failing on $(date -u +%F)."
+            gh issue comment "$EXISTING" --body "Still failing on $(date -u +%F) via ${SOURCE}."
           else
             gh issue create --title "$TITLE" --body "$BODY" --label security || gh issue create --title "$TITLE" --body "$BODY"
           fi
+
+      - name: Close resolved audit issue
+        if: steps.npm.outputs.fail != '1' && steps.govuln.outputs.fail != '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TITLE="Nightly security audit: dependency vulnerabilities found"
+          EXISTING=$(gh issue list --state open --search "$TITLE in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$EXISTING" ]; then
+            gh issue comment "$EXISTING" --body "Resolved on $(date -u +%F): npm audit and govulncheck both passed."
+            gh issue close "$EXISTING" --reason completed
+          fi
+
+      - name: Fail workflow on findings
+        if: always() && (steps.npm.outputs.fail == '1' || steps.govuln.outputs.fail == '1')
+        run: exit 1

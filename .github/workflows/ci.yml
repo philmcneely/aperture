@@ -40,7 +40,7 @@ jobs:
           ref: ${{ github.head_ref || github.ref }}
       - uses: actions/setup-go@v5
         with:
-          go-version: '1.27'
+          go-version: '1.27.5'
       - run: go vet ./...
       - run: go test ./...
       - name: Cross-compile matrix + size budget (<20 MB)
@@ -72,7 +72,7 @@ jobs:
           ref: ${{ github.head_ref || github.ref }}
       - uses: actions/setup-go@v5
         with:
-          go-version: '1.27'
+          go-version: '1.27.5'
       - run: go vet ./...
       - run: go test ./...
 
@@ -172,7 +172,7 @@ jobs:
           ref: ${{ github.head_ref || github.ref }}
       - uses: actions/setup-go@v5
         with:
-          go-version: '1.27'
+          go-version: '1.27.5'
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

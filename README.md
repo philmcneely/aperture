@@ -4,7 +4,7 @@
 
 [![CI](https://github.com/therandomsecurityguy/aperture/actions/workflows/ci.yml/badge.svg)](https://github.com/therandomsecurityguy/aperture/actions/workflows/ci.yml)
 [![BSD 3-Clause](https://img.shields.io/badge/License-BSD_3--Clause-blue.svg)](LICENSE)
-[![Go 1.27](https://img.shields.io/badge/Go-1.27-00ADD8.svg?logo=go&logoColor=white)](https://go.dev)
+[![Go 1.27.5](https://img.shields.io/badge/Go-1.27.5-00ADD8.svg?logo=go&logoColor=white)](https://go.dev)
 [![Node.js 22](https://img.shields.io/badge/Node.js-22-339933.svg)](https://nodejs.org)
 [![PQC-only](https://img.shields.io/badge/crypto-PQC--only-b5432a.svg)](docs/HOUSE-RULES.md)
 
@@ -160,7 +160,7 @@ mid-flight; approving a hold grants a time-boxed, scoped exception.
 ## Development
 
 ```bash
-cd sensor && go test ./...                   # Go >= 1.27
+cd sensor && go test ./...                   # Go 1.27.5 (toolchain pinned in go.mod)
 cd server && npm install && npm test         # Node >= 22 (DB tier needs APERTURE_TEST_DB_URL)
 cd web && npm install && npm run build
 node scripts/interop.mjs                     # cross-language PQC contract

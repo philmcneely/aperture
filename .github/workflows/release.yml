@@ -69,7 +69,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-go@v5
         with:
-          go-version: '1.27'
+          go-version: '1.27.5'
       - name: Build sensor binaries (all 6 targets)
         working-directory: sensor
         run: |
