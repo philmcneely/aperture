@@ -36,11 +36,12 @@ services:
       APERTURE_AUTH_FAILURE_LIMIT: ${APERTURE_AUTH_FAILURE_LIMIT:-10}
       APERTURE_AUTH_FAILURE_WINDOW_SECONDS: ${APERTURE_AUTH_FAILURE_WINDOW_SECONDS:-60}
       APERTURE_TRUST_PROXY: ${APERTURE_TRUST_PROXY:-0}
+      APERTURE_LOG_FORMAT: ${APERTURE_LOG_FORMAT:-text}
     ports:
       - '${APERTURE_PORT:-8788}:8788'
     restart: unless-stopped
     healthcheck:
-      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:8788/healthz').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:8788/readyz').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
       interval: 10s
       timeout: 5s
       retries: 6

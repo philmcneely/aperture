@@ -120,7 +120,9 @@ Captured from the deterministic demo fleet above:
 
 `.env.example` documents the supported settings. The server image runs
 as a non-root user, applies append-only migrations at boot, and exposes
-`GET /healthz`. Run the readiness doctor after changing configuration:
+`GET /healthz` (liveness) plus `GET /readyz` (DB readiness). SIGTERM/SIGINT
+allow in-flight requests to finish before Postgres is closed. Run the
+readiness doctor after changing configuration:
 
 ```bash
 docker compose exec server node dist/cli/main.js doctor
@@ -146,6 +148,9 @@ Common production additions:
   successful auth resets the window
 - `APERTURE_TRUST_PROXY=1` — trust `X-Forwarded-For` only when a trusted
   proxy overwrites it (otherwise socket addresses are used)
+- `APERTURE_LOG_FORMAT=json` — emit timestamped JSON lifecycle/metric
+  lines with credential-shaped fields redacted (default: human-readable
+  text)
 
 ### Enforcement (opt-in)
 

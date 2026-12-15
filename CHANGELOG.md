@@ -13,6 +13,8 @@ each released version.
 - Authentication-failure throttling per client (default 10 failures/60s),
   configurable trusted-proxy handling, and successful-auth window reset
 - Pure in-memory audit tamper tests eliminate shared-DB chain races
+- Structured JSON server logging with credential redaction, `/readyz`
+  DB readiness, and graceful SIGTERM/SIGINT shutdown
 
 ## v0.12.0
 
