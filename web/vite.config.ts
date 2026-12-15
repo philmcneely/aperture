@@ -10,6 +10,9 @@ export default defineConfig({
     },
   },
   build: {
+    // Server routes the SPA under /app. Root-absolute asset URLs 404
+    // behind the production reverse proxy unless the base is pinned.
+    base: '/app/',
     outDir: 'dist',
     sourcemap: false,
   },

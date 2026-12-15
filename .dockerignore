@@ -1,0 +1,14 @@
+.git
+.github
+.env
+.env.*
+!.env.example
+**/node_modules
+**/dist
+**/bin
+**/*.log
+sensor/bin
+server/node_modules
+web/node_modules
+client/node_modules
+.DS_Store

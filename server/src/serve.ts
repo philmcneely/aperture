@@ -331,17 +331,11 @@ async function main(): Promise<void> {
       return null;
     }));
     app.get('/api/v1/policy/projection', async (c) => {
-      const auth = c.req.header('Authorization') ?? '';
-      if (!tokens.includes(auth.startsWith('Bearer ') ? auth.slice(7) : '')) {
-        return c.json({ error: 'unauthorized' }, 401);
-      }
+      if (!(await authenticate(c.req.header('Authorization') ?? ''))) return c.json({ error: 'unauthorized' }, 401);
       return c.json(await projectionReport(pgDb, DEFAULT_POLICY));
     });
     app.get('/api/v1/posture', async (c) => {
-      const auth = c.req.header('Authorization') ?? '';
-      if (!tokens.includes(auth.startsWith('Bearer ') ? auth.slice(7) : '')) {
-        return c.json({ error: 'unauthorized' }, 401);
-      }
+      if (!(await authenticate(c.req.header('Authorization') ?? ''))) return c.json({ error: 'unauthorized' }, 401);
       return c.json({
         machines: await machinePosture(pgDb),
         credentials: await credentialPosture(pgDb),

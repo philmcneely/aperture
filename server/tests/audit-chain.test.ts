@@ -82,21 +82,40 @@ describe.skipIf(!url)('audit chain + checkpoints', () => {
     const b = await append('test.del.b');
     const c = await append('test.del.c');
     const [rb] = await db.select().from(auditLog).where(eq(auditLog.id, b));
-    await db.delete(auditLog).where(eq(auditLog.id, b));
-    const v = await verifyChain(db);
-    expect(v.ok).toBe(false);
-    expect(v.brokenAt).toBe(c);
-    expect(v.reason).toContain('deletion');
-    // Heal the shared chain: restore the row with its ORIGINAL seq
-    // (overriding the identity column) so ordering and hashes match.
-    await db.execute(sql`
-      INSERT INTO audit_log (id, seq, ts, actor, action, target, detail, prev_hash, entry_hash)
-      OVERRIDING SYSTEM VALUE
-      VALUES (${rb!.id}, ${rb!.seq}, ${rb!.ts.toISOString()}, ${rb!.actor}, ${rb!.action}, ${rb!.target},
-              ${JSON.stringify(rb!.detail ?? null)}::jsonb, ${rb!.prevHash}, ${rb!.entryHash})
-    `);
-    void a;
-    expect((await verifyChain(db)).ok).toBe(true);
+    // The chain is global and parallel test files append through the
+    // same advisory lock. Hold it across delete → verify → restore so a
+    // writer cannot interleave and fork the suffix on the disposable DB.
+    type Reserved = {
+      <T>(strings: TemplateStringsArray, ...values: unknown[]): Promise<T>;
+      release(): void;
+    };
+    const client = (db as unknown as { $client: { reserve(): Promise<Reserved> } }).$client;
+    const conn = await client.reserve();
+    await conn`SELECT pg_advisory_lock(7241901)`;
+    try {
+      await db.delete(auditLog).where(eq(auditLog.id, b));
+      const v = await verifyChain(db);
+      expect(v.ok).toBe(false);
+      expect(v.brokenAt).toBe(c);
+      expect(v.reason).toContain('deletion');
+      void a;
+    } finally {
+      // ALWAYS heal the shared chain, even when an assertion above
+      // fails. A deliberately-deleted row otherwise poisons every later
+      // test run on the disposable DB.
+      try {
+        await db.execute(sql`
+          INSERT INTO audit_log (id, seq, ts, actor, action, target, detail, prev_hash, entry_hash)
+          OVERRIDING SYSTEM VALUE
+          VALUES (${rb!.id}, ${rb!.seq}, ${rb!.ts.toISOString()}, ${rb!.actor}, ${rb!.action}, ${rb!.target},
+                  ${JSON.stringify(rb!.detail ?? null)}::jsonb, ${rb!.prevHash}, ${rb!.entryHash})
+        `);
+        expect((await verifyChain(db)).ok).toBe(true);
+      } finally {
+        await conn`SELECT pg_advisory_unlock(7241901)`;
+        conn.release();
+      }
+    }
   });
 
   it('concurrent appends never fork the chain', async () => {

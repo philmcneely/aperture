@@ -303,6 +303,10 @@ export function App(): ReactNode {
   const [page, setPage] = useState<Page>('overview');
   if (!authed) return <Login onOk={() => setAuthed(true)} />;
   const current = PAGES.find((p) => p.id === page) ?? PAGES[0]!;
+  // Mount the selected page as a component. Calling current.el()
+  // directly merges its hooks into App's hook list, so navigating
+  // between pages with different hook counts corrupts React state.
+  const Current = current.el;
   return (
     <div className="shell">
       <nav>
@@ -314,7 +318,7 @@ export function App(): ReactNode {
         ))}
         <a onClick={() => { setToken(''); setAuthed(false); }}>sign out</a>
       </nav>
-      <main>{current.el()}</main>
+      <main><Current /></main>
     </div>
   );
 }

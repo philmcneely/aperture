@@ -42,22 +42,58 @@ What makes it different:
 
 ## Status
 
-**v0.9.x** — feature-complete: all planned phases shipped (see
+**v0.11.x** — feature-complete: detection, enforcement, governance,
+coverage, interop, and dashboard surfaces are all shipped (see
 `docs/RELEASES.md` and the CHANGELOG). Releases are cut automatically
 every 5 commits to main, with signed checksums and six prebuilt sensor
 binaries.
 
 | Component | What ships |
 |---|---|
-| `sensor/` (Go) | **21 source surfaces** (Claude Code, Codex, Cursor IDE + CLI, OpenCode, Gemini CLI, Copilot CLI, VS Code/Copilot Chat, Roo/Cline family, Goose, Aider, Warp, Zed, Continue, Amp, LM Studio, Qwen Code, Kiro, OpenHands, Claude Desktop/Cowork, ChatGPT Desktop); MCP/credential/hook/skill/inventory discovery; **prompt-secret detection + prevention hook**; on-device redaction; lossless sealed push; self-healing collector (launchd/systemd/Scheduled Task); sealed capture; opt-in enforcement (decision endpoint, kill switch, MCP proxy with result redaction); decoy planting/watch; **vault migration** (Bitwarden MCP preferred, bw/op CLI); release verification |
-| `server/` (TypeScript) | Sealed ingest (dedup, fail-closed); Postgres persistence + append-only migrations; identity graph + Agent 360; findings engine; observe-mode policy + projections; enforcement control plane (revocations, grants); governance (holds, decoys, access reviews); credential-posture grades; RBAC + OIDC; export registry (10 datasets); Slack alerts; retention; React dashboard |
-| `web/` (React) | Token-gated SPA at `/app`: overview, findings, agents, machines, posture, policy, holds |
+| `sensor/` (Go) | **21 source surfaces** (Claude Code, Codex, Cursor IDE + CLI, OpenCode, Gemini CLI, Copilot CLI, VS Code/Copilot Chat, Roo/Cline family, Goose, Aider, Warp, Zed, Continue, Amp, LM Studio, Qwen Code, Kiro, OpenHands, Claude Desktop/Cowork, ChatGPT Desktop); browser/OS-assistant usage metadata; MCP/credential/hook/skill/inventory discovery; **prompt-secret detection + prevention hook**; on-device redaction; lossless sealed push; self-healing collector (launchd/systemd/Scheduled Task); sealed capture; opt-in enforcement (decision endpoint, kill switch, MCP proxy with result redaction); decoy planting/watch; **vault migration** (Bitwarden MCP preferred, bw/op CLI); release verification |
+| `server/` (TypeScript) | Sealed ingest (dedup, fail-closed); Postgres persistence + append-only migrations; identity graph + Agent 360; findings engine; observe-mode policy + projections; signed policy bundles + session capabilities; destination policy; governance (holds, decoys, access reviews); tamper-evident audit chain; credential-posture grades; RBAC + OIDC; export registry (13 datasets); Slack alerts; retention; trends; OTLP ingest; Docker image + dashboard |
+| `web/` (React) | Token-gated SPA at `/app`: overview with trend sparklines, sessions, actions, findings, agents, machines, posture, policy, holds, governance, billing, coverage |
 | `client/` (TS) | `@aperture/client` — zero-dependency SDK; OpenAPI 3.1 at `/api/openapi.json`; read-only MCP tools at `/mcp` |
 | `contract/` | Shared event fixtures + cross-language PQC vectors, tested by both pipelines |
 
 ## Quick start
 
-Download a sensor binary from the [latest release](https://github.com/therandomsecurityguy/aperture/releases/latest), then:
+### Server + dashboard (one command)
+
+Requires Docker with Compose v2. From the repository root:
+
+```bash
+./scripts/quickstart.sh --no-open
+# omit --no-open to open the dashboard automatically on macOS/Linux
+```
+
+The script will:
+
+1. copy `.env.example` to `.env` (gitignored, mode `0600`),
+2. build the server + dashboard image,
+3. generate an ML-KEM-1024 ingest keypair into `.env`,
+4. start Postgres and the server, then
+5. seed a clearly synthetic fleet (3 sessions, 25 actions, findings,
+   browser/assistant usage, and spend trends) and mint a human
+   dashboard token.
+
+Open **http://127.0.0.1:8788/app** and enter the **Dashboard token** it
+prints. Repeat runs reuse the same login and are idempotent. Set
+`APERTURE_DEMO=0` for an empty server; the demo password/token are for
+local evaluation only — replace them before exposing the server.
+
+To point a sensor at the same server, use the **Sensor token** and
+public key printed by the script (the sensor uses a different credential
+class from the dashboard):
+
+```bash
+export APERTURE_SERVER_URL=http://127.0.0.1:8788
+export APERTURE_TOKEN=<sensor-token>
+export APERTURE_INGEST_PUBLIC_KEY=<public-key-from-.env>
+./aperture-sensor push
+```
+
+The sensor is independently distributed:
 
 ```bash
 # Verify the release (ML-DSA-87 root signature)
@@ -70,25 +106,30 @@ shasum -a 256 -c SHA256SUMS.txt
 ./aperture-sensor doctor             # sources, state, remote auth, collector
 ```
 
-### Run the server
+### Dashboard preview
 
-```bash
-docker compose up -d postgres
-cd sensor && go run ./cmd/aperture-sensor capture keygen   # vault the private seed!
-cd ../server && npm install
-APERTURE_DB_URL=postgres://aperture:aperture@127.0.0.1:5435/aperture \
-APERTURE_INGEST_PRIVATE_SEED=<seed> APERTURE_TOKENS=<token> \
-APERTURE_CAPTURE_PUBLIC_KEY=<public> npm run serve
-```
+Captured from the deterministic demo fleet above:
 
-Then point a sensor at it (`APERTURE_SERVER_URL`, `APERTURE_TOKEN`,
-`APERTURE_INGEST_PUBLIC_KEY`) and `push`. Open `http://127.0.0.1:8788/app`
-for the dashboard. Optional: `APERTURE_SLACK_WEBHOOK_URL` (alerts),
-`APERTURE_OIDC_*` (federated sign-in), `APERTURE_CAPTURE_PRIVATE_SEED`
-(vault-only, enables sealed-transcript retrieval),
-`APERTURE_POLICY_SIGNING_SEED` (vault-only ML-DSA-65 seed — signs policy
-bundles; sensors refuse unsigned bundles), `APERTURE_HOST_POLICY` (JSON
-egress rules, e.g. `{"paste.rs":"block","*.corp.example.com":"allow"}`).
+| Overview | Findings | Approval holds |
+|---|---|---|
+| ![Aperture overview](docs/images/dashboard-overview.png) | ![Aperture findings](docs/images/dashboard-findings.png) | ![Aperture approval holds](docs/images/dashboard-holds.png) |
+
+![Aperture coverage page](docs/images/dashboard-coverage.png)
+
+### Server configuration
+
+`.env.example` documents the supported settings. The server image runs
+as a non-root user, applies append-only migrations at boot, and exposes
+`GET /healthz`. Common production additions:
+
+- `APERTURE_POLICY_SIGNING_SEED` — vault-only ML-DSA-65 seed that signs
+  policy bundles; sensors refuse unsigned bundles when a key is configured
+- `APERTURE_HOST_POLICY` — JSON egress rules, e.g.
+  `{"paste.rs":"block","*.corp.example.com":"allow"}`
+- `APERTURE_CAPTURE_PUBLIC_KEY` / `APERTURE_CAPTURE_PRIVATE_SEED` — sealed
+  transcript retrieval
+- `APERTURE_SLACK_WEBHOOK_URL` — finding and STEP_UP alerts
+- `APERTURE_OIDC_*` — federated sign-in
 
 ### Enforcement (opt-in)
 
