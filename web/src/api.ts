@@ -191,4 +191,16 @@ export const api = {
     ),
   spendTrend: (days = 30) =>
     get<{ days: number; spend: { day: string; costUsd: number }[] }>(`/api/v1/trends/spend?days=${days}`),
+  coverageAccounts: () =>
+    get<{ accounts: { id: string; machineId: string; app: string; accountEmail: string; plan: string | null; lastSeenAt: string }[] }>('/api/v1/coverage/accounts'),
+  coverageBrowser: () =>
+    get<{ usage: { id: string; machineId: string; browser: string; domain: string; visits: number; firstDay: string; lastDay: string }[] }>('/api/v1/coverage/browser'),
+  coverageAssistant: () =>
+    get<{ usage: { id: string; machineId: string; bundleId: string; uses: number; firstDay: string; lastDay: string }[] }>('/api/v1/coverage/assistant'),
+  coverageSupplyChain: () =>
+    get<{
+      skills: { id: string; machineId: string; tool: string; name: string; kind: string; contentHash: string | null; prevContentHash: string | null }[];
+      hooks: { id: string; machineId: string; tool: string; event: string; contentHash: string | null; prevContentHash: string | null }[];
+      mcp: { id: string; machineId: string; tool: string; name: string; transport: string; binaryPath: string | null; binaryHash: string | null; prevBinaryHash: string | null }[];
+    }>('/api/v1/coverage/supply-chain'),
 };

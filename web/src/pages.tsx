@@ -196,3 +196,86 @@ export function Billing(): ReactNode {
     </>
   );
 }
+
+/** Coverage — the discovery surfaces: app accounts, browser/assistant
+ * usage metadata, supply-chain fingerprints with drift highlighting. */
+export function Coverage(): ReactNode {
+  const accounts = useData(() => api.coverageAccounts());
+  const browser = useData(() => api.coverageBrowser());
+  const assistant = useData(() => api.coverageAssistant());
+  const supply = useData(() => api.coverageSupplyChain());
+  const drifted = (cur: string | null, prev: string | null): boolean => Boolean(cur && prev && cur !== prev);
+  const short = (h: string | null): string => (h ? h.slice(0, 12) : '—');
+  return (
+    <>
+      <h1>Coverage</h1>
+      <p className="muted">Discovery surfaces beyond sessions: identities, web/OS assistant usage (metadata only), supply-chain fingerprints.</p>
+
+      <h2>App accounts ({accounts.data?.accounts.length ?? 0}) <ExportButton dataset="app_accounts" /></h2>
+      <table>
+        <thead><tr><th>app</th><th>account</th><th>plan</th><th>machine</th><th>seen</th></tr></thead>
+        <tbody>
+          {(accounts.data?.accounts ?? []).map((a) => (
+            <tr key={a.id}>
+              <td>{a.app}</td><td>{a.accountEmail}</td><td>{a.plan ?? '—'}</td>
+              <td>{a.machineId}</td><td>{a.lastSeenAt.slice(0, 10)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      <h2>Browser AI-chat usage ({browser.data?.usage.length ?? 0}) <ExportButton dataset="browser_usage" /></h2>
+      <p className="muted">Allowlisted domains only — visit counts and days, never URLs or content.</p>
+      <table>
+        <thead><tr><th>domain</th><th>browser</th><th>visits</th><th>first</th><th>last</th><th>machine</th></tr></thead>
+        <tbody>
+          {(browser.data?.usage ?? []).map((u) => (
+            <tr key={u.id}>
+              <td>{u.domain}</td><td>{u.browser}</td><td>{u.visits.toLocaleString()}</td>
+              <td>{u.firstDay}</td><td>{u.lastDay}</td><td>{u.machineId}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      <h2>OS assistant usage ({assistant.data?.usage.length ?? 0}) <ExportButton dataset="assistant_usage" /></h2>
+      <table>
+        <thead><tr><th>bundle</th><th>uses</th><th>first</th><th>last</th><th>machine</th></tr></thead>
+        <tbody>
+          {(assistant.data?.usage ?? []).map((u) => (
+            <tr key={u.id}>
+              <td>{u.bundleId}</td><td>{u.uses.toLocaleString()}</td>
+              <td>{u.firstDay}</td><td>{u.lastDay}</td><td>{u.machineId}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      <h2>Supply-chain fingerprints</h2>
+      <p className="muted">Hashes only — content never ships. A changed hash since the previous scan is highlighted (drift finding).</p>
+      <table>
+        <thead><tr><th>kind</th><th>tool</th><th>name / event</th><th>hash</th><th>prev</th><th>machine</th></tr></thead>
+        <tbody>
+          {(supply.data?.skills ?? []).map((s) => (
+            <tr key={s.id} className={drifted(s.contentHash, s.prevContentHash) ? 'sev-high' : ''}>
+              <td>skill</td><td>{s.tool}</td><td>{s.name}</td>
+              <td>{short(s.contentHash)}</td><td>{short(s.prevContentHash)}</td><td>{s.machineId}</td>
+            </tr>
+          ))}
+          {(supply.data?.hooks ?? []).map((h) => (
+            <tr key={h.id} className={drifted(h.contentHash, h.prevContentHash) ? 'sev-high' : ''}>
+              <td>hook</td><td>{h.tool}</td><td>{h.event}</td>
+              <td>{short(h.contentHash)}</td><td>{short(h.prevContentHash)}</td><td>{h.machineId}</td>
+            </tr>
+          ))}
+          {(supply.data?.mcp ?? []).map((m) => (
+            <tr key={m.id} className={drifted(m.binaryHash, m.prevBinaryHash) ? 'sev-high' : ''}>
+              <td>mcp</td><td>{m.tool}</td><td>{m.name}</td>
+              <td>{short(m.binaryHash)}</td><td>{short(m.prevBinaryHash)}</td><td>{m.machineId}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>
+  );
+}

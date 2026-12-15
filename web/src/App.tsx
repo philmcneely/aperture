@@ -4,9 +4,9 @@ import { api, getToken, setToken } from './api.js';
 import type { FindingRow, AgentRow, Agent360, MachineRow, PostureMachine, Projection, HoldRow } from './api.js';
 import { useData } from './hooks.js';
 import { Sparkline } from './sparkline.js';
-import { Sessions, Actions, Governance, Billing, ExportButton } from './pages.js';
+import { Sessions, Actions, Governance, Billing, Coverage, ExportButton } from './pages.js';
 
-type Page = 'overview' | 'sessions' | 'actions' | 'findings' | 'agents' | 'machines' | 'posture' | 'policy' | 'holds' | 'governance' | 'billing';
+type Page = 'overview' | 'sessions' | 'actions' | 'findings' | 'agents' | 'machines' | 'posture' | 'policy' | 'holds' | 'governance' | 'billing' | 'coverage';
 
 function Login({ onOk }: { onOk: () => void }): ReactNode {
   const [token, setTok] = useState('');
@@ -283,6 +283,7 @@ const PAGES: { id: Page; label: string; el: () => ReactNode }[] = [
   { id: 'holds', label: 'holds', el: Holds },
   { id: 'governance', label: 'governance', el: Governance },
   { id: 'billing', label: 'billing', el: Billing },
+  { id: 'coverage', label: 'coverage', el: Coverage },
 ];
 
 function readFragmentToken(): string {
