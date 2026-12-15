@@ -4,6 +4,16 @@ All notable changes are documented here. Releases are cut automatically
 every 5 commits to `main` (see `docs/RELEASES.md`); this file summarizes
 each released version.
 
+## v0.13.0 (upcoming)
+
+- Operational readiness doctor: validates tokens, ports, keypairs, Postgres
+  connectivity/migrations, and dashboard assets without printing secrets
+- Dashboard loading/empty/error states and page-level crash boundary
+- Sessions/actions browser filters: machine, tool, user, and UTC date range
+- Authentication-failure throttling per client (default 10 failures/60s),
+  configurable trusted-proxy handling, and successful-auth window reset
+- Pure in-memory audit tamper tests eliminate shared-DB chain races
+
 ## v0.12.0
 
 - One-command Docker first run: production server image, Compose service,
