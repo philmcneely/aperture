@@ -2,6 +2,8 @@ module github.com/aperture-security/aperture/sensor
 
 go 1.27
 
+toolchain go1.27.5
+
 require (
 	github.com/klauspost/compress v1.20.5
 	modernc.org/sqlite v1.64.0
