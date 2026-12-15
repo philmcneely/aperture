@@ -51,3 +51,6 @@ button:hover { border-color: var(--accent); }
 .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(520px, 92vw); background: var(--panel); border-left: 1px solid var(--border); padding: 1.5rem; overflow: auto; z-index: 11; box-shadow: -12px 0 40px rgba(0, 0, 0, .35); }
 .drawer pre { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--muted); font-family: inherit; font-size: .8rem; }
 input[type="checkbox"] { accent-color: var(--accent); }
+.state-panel { border: 1px dashed var(--border); background: var(--panel); padding: .8rem 1rem; margin: .6rem 0; }
+.state-panel.error { border-color: var(--high); color: var(--high); }
+.state-panel button { margin-top: .5rem; }

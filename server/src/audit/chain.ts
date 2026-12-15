@@ -119,6 +119,23 @@ export interface ChainVerifyResult {
  * row must anchor at GENESIS. */
 export async function verifyChain(db: Db, limit = 100_000): Promise<ChainVerifyResult> {
   const rows = await db.select().from(auditLog).orderBy(auditLog.seq).limit(limit);
+  return verifyEntries(rows);
+}
+
+/** One ordered row shape accepted by the pure chain verifier. */
+export interface AuditChainRow {
+  id: string;
+  ts: Date | string;
+  actor: string;
+  action: string;
+  target: string;
+  detail: Record<string, unknown> | null;
+  prevHash: string | null;
+  entryHash: string | null;
+}
+
+/** Verify an already-ordered chain snapshot without mutating shared rows. */
+export function verifyEntries(rows: AuditChainRow[]): ChainVerifyResult {
   let prev = GENESIS;
   let started = false;
   let checked = 0;
@@ -127,7 +144,7 @@ export async function verifyChain(db: Db, limit = 100_000): Promise<ChainVerifyR
       if (started) {
         return { ok: false, checked, brokenAt: r.id, reason: 'unchained row after chain start (insertion or hash stripped)' };
       }
-      continue; // legacy pre-migration row
+      continue;
     }
     started = true;
     checked++;
@@ -135,8 +152,8 @@ export async function verifyChain(db: Db, limit = 100_000): Promise<ChainVerifyR
       return { ok: false, checked, brokenAt: r.id, reason: 'prevHash mismatch (deletion or reorder)' };
     }
     const e: AuditEntry = {
-      id: r.id, ts: r.ts.toISOString(), actor: r.actor, action: r.action,
-      target: r.target, detail: (r.detail as Record<string, unknown> | null) ?? null,
+      id: r.id, ts: r.ts instanceof Date ? r.ts.toISOString() : r.ts, actor: r.actor, action: r.action,
+      target: r.target, detail: r.detail ?? null,
     };
     const h = entryHash(prev, e);
     if (h !== r.entryHash) {
