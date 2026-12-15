@@ -184,6 +184,8 @@ mid-flight; approving a hold grants a time-boxed, scoped exception.
 cd sensor && go test ./...                   # Go 1.27.5 (toolchain pinned in go.mod)
 cd server && npm install && npm test         # Node >= 22 (DB tier needs APERTURE_TEST_DB_URL)
 cd web && npm install && npm run build
+npm --prefix server ci && npm --prefix server run build
+npm --prefix client ci && npm --prefix client run check:openapi  # OpenAPI snapshot + SDK drift gate
 node scripts/interop.mjs                     # cross-language PQC contract
 node scripts/audit-crypto.mjs                # PQC-only rule
 ```

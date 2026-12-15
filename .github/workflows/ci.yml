@@ -132,6 +132,35 @@ jobs:
       - run: npm ci
       - run: npm run build
 
+  client:
+    name: OpenAPI SDK contract
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref || github.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            server/package-lock.json
+            client/package-lock.json
+      - run: npm ci
+        working-directory: server
+      - run: npm run build
+        working-directory: server
+      - run: npm ci
+        working-directory: client
+      - run: npm run typecheck
+        working-directory: client
+      - run: npm run build
+        working-directory: client
+      - name: OpenAPI snapshot + SDK route coverage
+        run: npm run check:openapi
+        working-directory: client
+
   container:
     name: Server container smoke
     runs-on: ubuntu-latest
