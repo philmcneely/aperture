@@ -7,8 +7,8 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { api, getToken } from './api.js';
-import type { SessionRow, ActionRow, ReviewRow, DecoyRow, SpendRow, ReconRow } from './api.js';
-import { useData } from './hooks.js';
+import type { SessionRow, ReviewRow, DecoyRow, SpendRow, ReconRow } from './api.js';
+import { useData, useCursorPages } from './hooks.js';
 
 function downloadUrl(url: string): void {
   // Export endpoints are bearer-gated; fetch with the token and save.
@@ -33,14 +33,18 @@ export function ExportButton({ dataset }: { dataset: string }): ReactNode {
 }
 
 export function Sessions(): ReactNode {
-  const { data } = useData(() => api.sessions(200));
+  const list = useCursorPages((cursor) =>
+    api.sessions(200, cursor).then((page) => ({ items: page.sessions, nextCursor: page.nextCursor })),
+  );
   const [selected, setSelected] = useState<SessionRow | undefined>(undefined);
-  const actions = useData(
-    () => (selected ? api.actions(undefined, 500) : Promise.resolve({ actions: [] as ActionRow[] })),
+  const timeline = useCursorPages(
+    (cursor) => (selected
+      ? api.actions(undefined, 200, cursor, selected.id).then((page) => ({ items: page.actions, nextCursor: page.nextCursor }))
+      : Promise.resolve({ items: [], nextCursor: undefined })),
     [selected?.id],
   );
   if (selected) {
-    const mine = (actions.data?.actions ?? []).filter((a) => a.sessionId === selected.id);
+    const mine = timeline.items;
     return (
       <>
         <h1><a onClick={() => setSelected(undefined)}>sessions</a> / {selected.externalSessionId}</h1>
@@ -59,6 +63,9 @@ export function Sessions(): ReactNode {
             ))}
           </tbody>
         </table>
+      {timeline.error && <div className="error">{timeline.error}</div>}
+      {timeline.loading && <p className="muted">Loading…</p>}
+      {timeline.hasMore && <button onClick={timeline.loadMore}>Load more timeline actions</button>}
       </>
     );
   }
@@ -68,7 +75,7 @@ export function Sessions(): ReactNode {
       <table>
         <thead><tr><th>started</th><th>tool</th><th>agent</th><th>user</th><th>machine</th></tr></thead>
         <tbody>
-          {(data?.sessions ?? []).map((s) => (
+          {list.items.map((s) => (
             <tr key={s.id}>
               <td>{s.startedAt}</td>
               <td><a onClick={() => setSelected(s)}>{s.toolSlug}</a></td>
@@ -77,13 +84,19 @@ export function Sessions(): ReactNode {
           ))}
         </tbody>
       </table>
+      {list.error && <div className="error">{list.error}</div>}
+      {list.loading && <p className="muted">Loading…</p>}
+      {list.hasMore && <button onClick={list.loadMore}>Load more sessions</button>}
     </>
   );
 }
 
 export function Actions(): ReactNode {
   const [cls, setCls] = useState<string>('');
-  const { data } = useData(() => api.actions(cls || undefined, 200), [cls]);
+  const list = useCursorPages(
+    (cursor) => api.actions(cls || undefined, 200, cursor).then((page) => ({ items: page.actions, nextCursor: page.nextCursor })),
+    [cls],
+  );
   const classes = ['', 'read', 'write', 'destructive', 'sensitive', 'dangerous'];
   return (
     <>
@@ -98,7 +111,7 @@ export function Actions(): ReactNode {
       <table>
         <thead><tr><th>ts</th><th>tool</th><th>class</th><th>input</th><th>agent</th><th>signals</th></tr></thead>
         <tbody>
-          {(data?.actions ?? []).map((a) => (
+          {list.items.map((a) => (
             <tr key={a.id}>
               <td>{a.ts}</td><td>{a.toolName}</td>
               <td className={a.toolClass === 'dangerous' || a.toolClass === 'destructive' ? 'sev-high' : 'muted'}>{a.toolClass}</td>
@@ -108,6 +121,9 @@ export function Actions(): ReactNode {
           ))}
         </tbody>
       </table>
+      {list.error && <div className="error">{list.error}</div>}
+      {list.loading && <p className="muted">Loading…</p>}
+      {list.hasMore && <button onClick={list.loadMore}>Load more actions</button>}
     </>
   );
 }

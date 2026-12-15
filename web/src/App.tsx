@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { api, getToken, setToken } from './api.js';
 import type { FindingRow, AgentRow, Agent360, MachineRow, PostureMachine, Projection, HoldRow } from './api.js';
-import { useData } from './hooks.js';
+import { useData, useCursorPages } from './hooks.js';
 import { Sparkline } from './sparkline.js';
 import { Sessions, Actions, Governance, Billing, Coverage, ExportButton } from './pages.js';
 
@@ -79,31 +79,64 @@ function Overview(): ReactNode {
 
 function Findings(): ReactNode {
   const [sev, setSev] = useState<string>('');
-  const { data, error, reload } = useData(() => api.findings());
+  const [selected, setSelected] = useState<FindingRow | undefined>(undefined);
+  const [checked, setChecked] = useState<Set<string>>(new Set());
+  const list = useCursorPages(
+    (cursor) => api.findings(undefined, sev || undefined, cursor, 100)
+      .then((page) => ({ items: page.findings, nextCursor: page.nextCursor })),
+    [sev],
+  );
+  const toggle = (id: string): void => {
+    setChecked((old) => {
+      const next = new Set(old);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  };
   const act = async (f: FindingRow, action: 'acknowledge' | 'resolve' | 'ignore'): Promise<void> => {
     await api.decideFinding(f.id, action);
-    reload();
+    setChecked((old) => { const next = new Set(old); next.delete(f.id); return next; });
+    list.reload();
   };
-  if (error) return <div className="error">{error}</div>;
-  const rows = (data?.findings ?? []).filter((f) => !sev || f.severity === sev);
+  const bulkAcknowledge = async (): Promise<void> => {
+    const ids = [...checked].filter((id) => list.items.some((f) => f.id === id && f.status === 'open'));
+    if (ids.length === 0) return;
+    await api.bulkFindings(ids, 'acknowledge');
+    setChecked(new Set());
+    list.reload();
+  };
+  const openOnPage = list.items.filter((f) => f.status === 'open');
   return (
     <>
       <h1>Findings <ExportButton dataset="findings" /></h1>
-      <p className="muted">Leads for a human, not proof. Every decision is audit-logged.</p>
+      <p className="muted">Leads for a human, not proof. Every decision is audit-logged. Click a title to inspect redacted evidence.</p>
       <p>
         {['', 'critical', 'high', 'warn', 'info'].map((s) => (
-          <button key={s} onClick={() => setSev(s)} style={sev === s ? { borderColor: 'var(--accent)' } : {}}>
+          <button key={s} onClick={() => { setSev(s); setChecked(new Set()); }} style={sev === s ? { borderColor: 'var(--accent)' } : {}}>
             {s || 'all'}
           </button>
         ))}
       </p>
+      {checked.size > 0 && (
+        <p>
+          <button onClick={() => void bulkAcknowledge()}>ack selected ({checked.size})</button>{' '}
+          <button onClick={() => setChecked(new Set())}>clear selection</button>
+        </p>
+      )}
       <table>
-        <thead><tr><th>severity</th><th>rule</th><th>status</th><th>title</th><th>×</th><th>actions</th></tr></thead>
+        <thead><tr><th></th><th>severity</th><th>rule</th><th>status</th><th>title</th><th>×</th><th>actions</th></tr></thead>
         <tbody>
-          {rows.map((f) => (
+          {list.items.map((f) => (
             <tr key={f.id}>
+              <td>
+                {f.status === 'open' && (
+                  <input type="checkbox" checked={checked.has(f.id)} onChange={() => toggle(f.id)} aria-label={`Select ${f.id}`} />
+                )}
+              </td>
               <td className={`sev-${f.severity}`}>{f.severity}</td>
-              <td>{f.rule}</td><td>{f.status}</td><td>{f.title}</td><td>{f.occurrenceCount}</td>
+              <td>{f.rule}</td><td>{f.status}</td>
+              <td><a onClick={() => setSelected(f)}>{f.title}</a></td>
+              <td>{f.occurrenceCount}</td>
               <td>
                 {f.status === 'open' && (
                   <>
@@ -117,6 +150,40 @@ function Findings(): ReactNode {
           ))}
         </tbody>
       </table>
+      {openOnPage.length > 0 && (
+        <p>
+          <button onClick={() => setChecked(new Set(openOnPage.map((f) => f.id)))}>select open on page</button>
+        </p>
+      )}
+      {list.error && <div className="error">{list.error}</div>}
+      {list.loading && <p className="muted">Loading…</p>}
+      {list.hasMore && <button onClick={list.loadMore}>Load more findings</button>}
+      {selected && (
+        <>
+          <div className="drawer-backdrop" onClick={() => setSelected(undefined)} />
+          <aside className="drawer" aria-label="Finding evidence">
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem' }}>
+              <h1>Finding evidence</h1>
+              <button onClick={() => setSelected(undefined)}>close</button>
+            </div>
+            <p className={`sev-${selected.severity}`}>{selected.severity} · {selected.rule}</p>
+            <p>{selected.title}</p>
+            <table>
+              <tbody>
+                <tr><th>status</th><td>{selected.status}</td></tr>
+                <tr><th>occurrences</th><td>{selected.occurrenceCount}</td></tr>
+                <tr><th>agent</th><td>{selected.agentId ?? '—'}</td></tr>
+                <tr><th>machine</th><td>{selected.machineId ?? '—'}</td></tr>
+                <tr><th>owner</th><td>{selected.ownerEmail ?? '—'}</td></tr>
+                <tr><th>first seen</th><td>{selected.firstSeenAt}</td></tr>
+                <tr><th>last seen</th><td>{selected.lastSeenAt}</td></tr>
+              </tbody>
+            </table>
+            <h2>Evidence (redacted)</h2>
+            <pre>{selected.evidence ? JSON.stringify(selected.evidence, null, 2) : 'No evidence stored.'}</pre>
+          </aside>
+        </>
+      )}
     </>
   );
 }

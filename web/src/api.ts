@@ -23,9 +23,12 @@ export interface FindingRow {
   status: string;
   title: string;
   machineId: string | null;
+  agentId: string | null;
   ownerEmail: string | null;
   occurrenceCount: number;
+  firstSeenAt: string;
   lastSeenAt: string;
+  evidence: Record<string, unknown> | null;
 }
 
 export interface AgentRow {
@@ -162,8 +165,15 @@ async function post<T>(path: string, body: unknown): Promise<T> {
 export const api = {
   me: () => get<{ email: string; role: string }>('/api/v1/me'),
   stats: () => get<{ sessions: number; actions: number; machines: number }>('/api/v1/stats'),
-  findings: (status?: string) =>
-    get<{ findings: FindingRow[] }>(`/api/v1/findings${status ? `?status=${status}` : ''}`),
+  findings: (status?: string, severity?: string, after?: string, limit = 200) => {
+    const q = new URLSearchParams({ limit: String(limit) });
+    if (status) q.set('status', status);
+    if (severity) q.set('severity', severity);
+    if (after) q.set('after', after);
+    return get<{ findings: FindingRow[]; nextCursor?: string }>(`/api/v1/findings?${q}`);
+  },
+  bulkFindings: (ids: string[], action: 'acknowledge' | 'resolve' | 'ignore' | 'reopen') =>
+    post<{ ok: boolean; processed: number; failed: { id: string; error: string }[] }>('/api/v1/findings/bulk', { ids, action }),
   agents: () => get<{ agents: AgentRow[] }>('/api/v1/agents'),
   agent360: (id: string) => get<Agent360>(`/api/v1/agents/${id}`),
   machines: () => get<{ machines: MachineRow[] }>('/api/v1/machines/db'),
@@ -174,9 +184,12 @@ export const api = {
     post<{ ok: boolean }>(`/api/v1/holds/${id}/decide`, { decision }),
   decideFinding: (id: string, action: 'acknowledge' | 'resolve' | 'ignore') =>
     post<{ ok: boolean }>(`/api/v1/findings/${id}/${action}`, {}),
-  sessions: (limit = 100) => get<{ sessions: SessionRow[] }>(`/api/v1/sessions?limit=${limit}`),
-  actions: (cls?: string, limit = 100) =>
-    get<{ actions: ActionRow[] }>(`/api/v1/actions?limit=${limit}${cls ? `&class=${cls}` : ''}`),
+  sessions: (limit = 200, after?: string) =>
+    get<{ sessions: SessionRow[]; nextCursor?: string }>(`/api/v1/sessions?limit=${limit}${after ? `&after=${encodeURIComponent(after)}` : ''}`),
+  actions: (cls?: string, limit = 200, after?: string, sessionId?: string) =>
+    get<{ actions: ActionRow[]; nextCursor?: string }>(
+      `/api/v1/actions?limit=${limit}${cls ? `&class=${encodeURIComponent(cls)}` : ''}${after ? `&after=${encodeURIComponent(after)}` : ''}${sessionId ? `&session=${encodeURIComponent(sessionId)}` : ''}`,
+    ),
   reviews: (status?: string) =>
     get<{ reviews: ReviewRow[] }>(`/api/v1/reviews${status ? `?status=${status}` : ''}`),
   attestReview: (id: string, decision: 'attest' | 'revoke') =>

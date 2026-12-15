@@ -47,3 +47,7 @@ button:hover { border-color: var(--accent); }
 .error { color: var(--high); margin: .5rem 0; }
 .muted { color: var(--muted); }
 .pill { display: inline-block; padding: .1rem .5rem; border: 1px solid var(--border); border-radius: 10px; font-size: .75rem; margin-right: .3rem; }
+.drawer-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, .6); z-index: 10; }
+.drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(520px, 92vw); background: var(--panel); border-left: 1px solid var(--border); padding: 1.5rem; overflow: auto; z-index: 11; box-shadow: -12px 0 40px rgba(0, 0, 0, .35); }
+.drawer pre { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--muted); font-family: inherit; font-size: .8rem; }
+input[type="checkbox"] { accent-color: var(--accent); }

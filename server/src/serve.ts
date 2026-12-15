@@ -10,8 +10,7 @@ import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
-import { intParam } from './api/params.js';
-import { desc, sql } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
 import { ingestRoutes } from './api/ingest.js';
 import { collectorRoutes, classify } from './api/collector.js';
 import { openDb } from './db/client.js';
@@ -38,6 +37,7 @@ import { auditRoutes } from './audit/api.js';
 import { trendsRoutes } from './api/trends.js';
 import { otlpRoutes } from './api/otlp.js';
 import { coverageRoutes } from './api/coverage.js';
+import { browseRoutes } from './api/browse.js';
 import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
 import { captureRoutes } from './capture/api.js';
 import { captureConfigFromEnv } from './capture/sink.js';
@@ -262,6 +262,7 @@ async function main(): Promise<void> {
   if (db) {
     const pgDb = db;
     app.route('/', findingsRoutes({ db: pgDb, tokens: new Set(tokens), authenticate }));
+    app.route('/', browseRoutes({ db: pgDb, authenticate }));
     app.route('/', authRoutes({ db: pgDb, authenticate }));
     const oidcCfg = oidcConfigFromEnv();
     if (oidcCfg) {
@@ -340,19 +341,6 @@ async function main(): Promise<void> {
         machines: await machinePosture(pgDb),
         credentials: await credentialPosture(pgDb),
       });
-    });
-    app.get('/api/v1/sessions', async (c) => {
-      const limit = intParam(c.req.query('limit'), 50, 1, 200);
-      const rows = await pgDb.select().from(sessions).orderBy(desc(sessions.startedAt)).limit(limit);
-      return c.json({ sessions: rows });
-    });
-    app.get('/api/v1/actions', async (c) => {
-      const limit = intParam(c.req.query('limit'), 100, 1, 500);
-      const cls = c.req.query('class');
-      const rows = cls
-        ? await pgDb.select().from(actionEvents).where(sql`${actionEvents.toolClass} = ${cls}`).orderBy(desc(actionEvents.ts)).limit(limit)
-        : await pgDb.select().from(actionEvents).orderBy(desc(actionEvents.ts)).limit(limit);
-      return c.json({ actions: rows });
     });
     // DB-backed machines view (health recomputed at read time).
     app.get('/api/v1/machines/db', async (c) => {
