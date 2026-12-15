@@ -84,6 +84,22 @@ describe.skipIf(!url)('sensor token cannot perform human actions (live routes)',
     expect(bundle.status).toBe(200);
   });
 
+  it('human tokens can read findings and agents (dashboard auth)', async () => {
+    const app = findingsRoutes({ db, tokens: new Set(['sensor-tok']), authenticate });
+    expect((await app.request('/api/v1/findings', { headers: { Authorization: 'Bearer human-tok' } })).status).toBe(200);
+    expect((await app.request('/api/v1/agents', { headers: { Authorization: 'Bearer human-tok' } })).status).toBe(200);
+    // A viewer can read, but still cannot mutate.
+    const viewer = { ...human, userId: 'v1', role: 'viewer' as const };
+    const viewerApp = findingsRoutes({
+      db, tokens: new Set(['sensor-tok']),
+      authenticate: async (h) => (h === 'Bearer viewer-tok' ? viewer : authenticate(h)),
+    });
+    expect((await viewerApp.request('/api/v1/findings', { headers: { Authorization: 'Bearer viewer-tok' } })).status).toBe(200);
+    expect((await viewerApp.request('/api/v1/findings/whatever/resolve', {
+      method: 'POST', headers: { Authorization: 'Bearer viewer-tok', 'Content-Type': 'application/json' }, body: '{}',
+    })).status).toBe(403);
+  });
+
   it('cannot resolve findings or rebuild the graph', async () => {
     const app = findingsRoutes({ db, tokens: new Set(['sensor-tok']), authenticate });
     const resolve = await app.request('/api/v1/findings/whatever/resolve', {

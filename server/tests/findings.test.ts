@@ -3,7 +3,7 @@
  * via APERTURE_TEST_DB_URL; skipped otherwise).
  */
 import { describe, expect, it, beforeAll, afterAll } from 'vitest';
-import { sql, eq } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { openDb } from '../src/db/client.js';
 import type { Db } from '../src/db/client.js';
 import { sessions, actionEvents, agentHooks, mcpServers, credentialFindings, turns } from '../src/db/schema.js';
@@ -152,11 +152,15 @@ describe.skipIf(!url)('findings engine + identity graph', () => {
     // owns edges point user → agent (fromId is the user, not the agent).
     const owns = await db.select().from(identityEdges).where(eq(identityEdges.toId, agent!.id));
     expect(owns.some((e) => e.kind === 'owns')).toBe(true);
-    // Rebuild is idempotent.
-    const edgesBefore = await db.select({ n: sql<number>`count(*)::int` }).from(identityEdges);
+    // Rebuild is idempotent for THIS agent. The graph is global and
+    // parallel files may add their own edges concurrently, so a global
+    // count assertion would test the scheduler, not idempotence.
+    const edgesForAgent = async (): Promise<typeof identityEdges.$inferSelect[]> =>
+      (await db.select().from(identityEdges)).filter((e) => e.fromId === agent!.id || e.toId === agent!.id);
+    const edgesBefore = await edgesForAgent();
     await rebuildIdentityGraph(db);
-    const edgesAfter = await db.select({ n: sql<number>`count(*)::int` }).from(identityEdges);
-    expect(edgesAfter[0]?.n).toBe(edgesBefore[0]?.n);
+    const edgesAfter = await edgesForAgent();
+    expect(edgesAfter.length).toBe(edgesBefore.length);
   });
 
   it('lifecycle transitions are guarded and audit-logged', async () => {
@@ -186,7 +190,7 @@ describe.skipIf(!url)('findings engine + identity graph', () => {
       rule: 'bound_test', severity: 'info', anchor: 'bound-1',
       title: 'bounded', evidence: big,
     });
-    const [row] = await db.select().from(findings).where(sql`${findings.rule} = 'bound_test'`);
+    const [row] = await db.select().from(findings).where(eq(findings.rule, 'bound_test'));
     expect(JSON.stringify(row?.evidence).length).toBeLessThanOrEqual(1024);
   });
 });

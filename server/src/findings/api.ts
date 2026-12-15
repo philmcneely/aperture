@@ -27,35 +27,38 @@ export function findingsRoutes(opts: FindingsApiOptions): Hono {
   const app = new Hono();
   const { db } = opts;
 
-  const authed = (auth: string | undefined): boolean => {
+  const authed = async (auth: string | undefined): Promise<boolean> => {
     const token = auth?.startsWith('Bearer ') ? auth.slice(7) : '';
-    return opts.tokens.has(token);
+    if (opts.tokens.has(token)) return true;
+    // Human dashboard tokens are first-class readers too. Machine
+    // tokens still never satisfy the human mutation gate below.
+    if (opts.authenticate && auth) return (await opts.authenticate(auth)) !== null;
+    return false;
   };
 
   /** Mutation gate: human analyst+ only. Sensor tokens fail closed. */
   const humanAnalyst = async (auth: string | undefined): Promise<Principal | null> => {
     if (!opts.authenticate) return null;
-    const bearer = auth?.startsWith('Bearer ') ? auth.slice(7) : '';
-    const p = await opts.authenticate(bearer);
+    const p = await opts.authenticate(auth ?? '');
     if (!p || !requireRole(p, 'analyst')) return null;
     return p;
   };
 
   app.get('/api/v1/agents', async (c) => {
-    if (!authed(c.req.header('Authorization'))) return c.json({ error: 'unauthorized' }, 401);
+    if (!(await authed(c.req.header('Authorization')))) return c.json({ error: 'unauthorized' }, 401);
     const rows = await db.select().from(agents).orderBy(desc(agents.lastSeenAt)).limit(200);
     return c.json({ agents: rows });
   });
 
   app.get('/api/v1/agents/:id', async (c) => {
-    if (!authed(c.req.header('Authorization'))) return c.json({ error: 'unauthorized' }, 401);
+    if (!(await authed(c.req.header('Authorization')))) return c.json({ error: 'unauthorized' }, 401);
     const view = await agent360(db, c.req.param('id'));
     if (!view) return c.json({ error: 'not found' }, 404);
     return c.json(view);
   });
 
   app.get('/api/v1/findings', async (c) => {
-    if (!authed(c.req.header('Authorization'))) return c.json({ error: 'unauthorized' }, 401);
+    if (!(await authed(c.req.header('Authorization')))) return c.json({ error: 'unauthorized' }, 401);
     const status = c.req.query('status');
     const severity = c.req.query('severity');
     let q = db.select().from(findings).$dynamic();

@@ -120,10 +120,13 @@ describe.skipIf(!url)('STEP_UP + signed policy bundles', () => {
     expect(myHolds).toHaveLength(1);
     expect(myHolds[0]?.title).toContain('STEP_UP');
     expect(myHolds[0]?.ownerEmail).toBe('owner@corp.example.com');
-    // Re-tick: dedup — never a second alert for the same hold.
-    const before = sink.sent.length;
+    // Re-tick: never a second alert for THIS hold. Other files may
+    // create their own holds concurrently and legitimately add alerts
+    // to this local sink.
+    const mineAlerts = (): number => sink.sent.filter((s) => s.includes('STEP_UP') && s.includes(agent)).length;
+    const before = mineAlerts();
     await createHolds(db, sink);
-    expect(sink.sent.length).toBe(before);
+    expect(mineAlerts()).toBe(before);
 
     // Human approves → grant scoped to agent+class, 4h.
     const decide = await a.request(`/api/v1/holds/${myHolds[0]!.id}/decide`, {

@@ -12,7 +12,7 @@ allowance, almost entirely macOS.
 
 | Trigger | Matrix | Approx billed minutes |
 |---|---|---|
-| Pull request | Linux only (all jobs) | ~15–20 |
+| Pull request | Linux only (all jobs + container smoke) | ~20–25 |
 | Push to main (merge) | Full 3-OS matrix | ~80–120 |
 | Nightly 06:00 UTC | Full 3-OS matrix | ~80–120 |
 
@@ -23,6 +23,9 @@ allowance, almost entirely macOS.
   branch (force-pushes during review no longer double-bill).
 - OS-specific test failures are caught at merge time, before release,
   and nightly catches drift between merges.
+- The container smoke job builds the production image, boots the server,
+  and verifies `/healthz`, non-root execution, `/app` HTML, and `/app/assets`
+  loading — catches deployment-only regressions on every PR.
 
 Estimated steady state: ~10 PRs/month (~200) + ~20 merges (~2,000)…
 if merge volume is high, drop the main-push matrix to Linux-only too
