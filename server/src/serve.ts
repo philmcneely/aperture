@@ -6,6 +6,8 @@
  *   APERTURE_TOKENS               comma-separated sensor bearer tokens
  *   APERTURE_PORT                 default 8788
  */
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono } from 'hono';
@@ -50,6 +52,7 @@ import { runRetention } from './jobs/retention.js';
 import { providersRoutes } from './providers/api.js';
 import { syncProvider } from './providers/billing.js';
 import { openapiSpec } from './api/openapi.js';
+import { createLogger } from './observability/logger.js';
 import { mcpRoutes } from './mcp/server.js';
 import { sessions, actionEvents, machines } from './db/schema.js';
 import type { IngestBatch } from './schema/events.js';
@@ -70,16 +73,19 @@ async function main(): Promise<void> {
     .filter((t) => t !== '');
   const port = Number(process.env['APERTURE_PORT'] ?? 8788);
   const dbUrl = process.env['APERTURE_DB_URL'];
+  const log = createLogger(process.env['APERTURE_LOG_FORMAT'] === 'json' ? 'json' : 'text');
 
   let db: Db | undefined;
+  let dbClose: (() => Promise<void>) | undefined;
   const slackUrl = process.env['APERTURE_SLACK_WEBHOOK_URL'];
   const sink: AlertSink | undefined = slackUrl ? slackSink(slackUrl) : undefined;
   if (dbUrl) {
     const opened = await openDb(dbUrl);
     db = opened.db;
-    console.log('postgres persistence enabled (migrations applied)');
+    dbClose = opened.close;
+    log.info('postgres.persistence_enabled', { migrations: 'applied/current' });
   } else {
-    console.log('APERTURE_DB_URL not set — in-memory mode (solo/dev)');
+    log.info('server.persistence_mode', { mode: 'memory' });
   }
 
   const app = new Hono();
@@ -91,6 +97,15 @@ async function main(): Promise<void> {
     return bodyLimit({ maxSize: 1024 * 1024 })(c, next);
   });
   app.get('/healthz', (c) => c.json({ ok: true, persistence: db ? 'postgres' : 'memory' }));
+  app.get('/readyz', async (c) => {
+    if (!db) return c.json({ ready: true, persistence: 'memory' });
+    try {
+      await db.execute(sql`SELECT 1`);
+      return c.json({ ready: true, persistence: 'postgres' });
+    } catch {
+      return c.json({ ready: false, persistence: 'postgres' }, 503);
+    }
+  });
   // Machine-readable API contract (public; no data).
   app.get('/api/openapi.json', (c) => c.json(openapiSpec()));
 
@@ -142,17 +157,24 @@ async function main(): Promise<void> {
         const actions = b.sessions.reduce((n, s) => n + s.actions.length, 0);
         if (db) {
           const stats = await persistBatch(db, b);
-          console.log(
-            `ingest: ${b.batchId} — ${stats.dedupedBatch ? 'DEDUPED replay' : `${stats.sessions} sessions, ${stats.actions} actions persisted`}`,
-          );
+          log.info('ingest.batch_persisted', {
+            batchId: b.batchId,
+            deduped: stats.dedupedBatch,
+            sessions: stats.sessions,
+            actions: stats.actions,
+          });
           if (!stats.dedupedBatch) {
             // Derived planes refresh after new data lands (idempotent).
             const identity = await rebuildIdentityGraph(db);
             const detections = await runDetections(db);
             const policy = await evaluateNewActions(db, DEFAULT_POLICY);
-            console.log(
-              `derived: ${identity.agents} agents, ${identity.edges} edges; findings +${detections.created} new / ${detections.recurred} recurring; policy ${policy.evaluated} evaluated`,
-            );
+            log.info('ingest.derived_planes_refreshed', {
+              agents: identity.agents,
+              edges: identity.edges,
+              findingsCreated: detections.created,
+              findingsRecurred: detections.recurred,
+              policyEvaluated: policy.evaluated,
+            });
             if (sink && detections.createdFindings.length > 0) {
               const alertable = detections.createdFindings.map((f) => ({
                 id: fingerprint(f.rule, f.anchor),
@@ -163,17 +185,17 @@ async function main(): Promise<void> {
                 ownerEmail: f.ownerEmail ?? null,
               }));
               const alerted = await alertNewFindings(db, sink, alertable);
-              if (alerted.sent > 0) console.log(`alerts: ${alerted.sent} sent, ${alerted.deduped} deduped`);
+              if (alerted.sent > 0) log.info('alerts.delivered', { sent: alerted.sent, deduped: alerted.deduped });
             }
             // Governance: critical findings + would_block decisions become
             // approval holds (idempotent); expired holds are recorded.
             await expireHolds(db);
             const holdStats = await createHolds(db, sink);
-            if (holdStats.created > 0) console.log(`holds: ${holdStats.created} new, ${holdStats.deduped} existing`);
+            if (holdStats.created > 0) log.info('governance.holds_created', { created: holdStats.created, deduped: holdStats.deduped });
           }
         } else {
           batches.push(b);
-          console.log(`ingest: ${b.batchId} — ${b.sessions.length} sessions, ${actions} actions (memory)`);
+          log.info('ingest.batch_buffered', { batchId: b.batchId, sessions: b.sessions.length, actions });
         }
       },
     }),
@@ -229,7 +251,7 @@ async function main(): Promise<void> {
       }
       if (auditSeed) {
         const ckpt = await checkpointChain(digestDb, auditSeed);
-        if (ckpt) console.log(`audit checkpoint: ${ckpt.id} (${ckpt.rows} chained rows)`);
+        if (ckpt) log.info('audit.checkpoint_created', { checkpointId: ckpt.id, rows: ckpt.rows });
       }
     };
     setInterval(() => { void digestTick().catch(() => undefined); }, 3_600_000).unref();
@@ -256,7 +278,7 @@ async function main(): Promise<void> {
     const ret = async (): Promise<void> => {
       const stats = await runRetention(retDb);
       if (stats.actionsPruned + stats.turnsPruned + stats.decisionsPruned > 0) {
-        console.log(`retention: pruned ${stats.actionsPruned} actions, ${stats.turnsPruned} turns, ${stats.decisionsPruned} decisions`);
+        log.info('retention.completed', { actions: stats.actionsPruned, turns: stats.turnsPruned, decisions: stats.decisionsPruned });
       }
     };
     setInterval(() => { void ret().catch(() => undefined); }, 24 * 3_600_000).unref();
@@ -291,7 +313,7 @@ async function main(): Promise<void> {
     const oidcCfg = oidcConfigFromEnv();
     if (oidcCfg) {
       app.route('/', oidcRoutes(pgDb, oidcCfg));
-      console.log('OIDC sign-in enabled: /auth/oidc/login (issuer: ' + oidcCfg.issuer + ')');
+      log.info('oidc.enabled', { issuer: oidcCfg.issuer });
     }
     app.route('/', exportRoutes({ db: pgDb, authenticate }));
     app.route('/', governanceRoutes({ db: pgDb, authenticate, sink }));
@@ -299,7 +321,7 @@ async function main(): Promise<void> {
     // rules from APERTURE_HOST_POLICY (JSON pattern→decision map).
     const policySeedB64 = process.env['APERTURE_POLICY_SIGNING_SEED'];
     const policySigningSeed = policySeedB64 ? Uint8Array.from(Buffer.from(policySeedB64, 'base64')) : undefined;
-    if (!policySigningSeed) console.warn('APERTURE_POLICY_SIGNING_SEED not set — policy bundles UNSIGNED (key-configured sensors will refuse them)');
+    if (!policySigningSeed) log.warn('policy.signing_disabled', { reason: 'APERTURE_POLICY_SIGNING_SEED not set; key-configured sensors will refuse unsigned bundles' });
     let hostDecisions: Record<string, string> = {};
     const hostPolicyRaw = process.env['APERTURE_HOST_POLICY'];
     if (hostPolicyRaw) {
@@ -310,7 +332,7 @@ async function main(): Promise<void> {
           hostDecisions[pattern.toLowerCase()] = d;
         }
       } catch (e) {
-        console.error('APERTURE_HOST_POLICY invalid — ignoring (no host gating):', e);
+        log.error('policy.host_rules_invalid', { action: 'ignoring; no host gating', error: e });
         hostDecisions = {};
       }
     }
@@ -335,8 +357,8 @@ async function main(): Promise<void> {
     const billingTick = async (): Promise<void> => {
       for (const p of ['anthropic', 'openai'] as const) {
         const r = await syncProvider(billingDb, p);
-        if (r.rows > 0) console.log(`billing: ${r.provider} ${r.rows} rows`);
-        else if (r.error && !r.error.includes('skipped')) console.warn(`billing: ${r.provider}: ${r.error}`);
+        if (r.rows > 0) log.info('billing.sync', { provider: r.provider, rows: r.rows });
+        else if (r.error && !r.error.includes('skipped')) log.warn('billing.sync_failed', { provider: r.provider, reason: r.error });
       }
     };
     setInterval(() => { void billingTick().catch(() => undefined); }, 3_600_000).unref();
@@ -348,7 +370,7 @@ async function main(): Promise<void> {
       authenticate,
       retrievalSeed: retrievalSeedB64 ? Uint8Array.from(Buffer.from(retrievalSeedB64, 'base64')) : undefined,
     }));
-    if (captureCfg.publicKey) console.log('sealed capture enabled (key: ' + captureCfg.keyId + ')');
+    if (captureCfg.publicKey) log.info('capture.enabled', { keyId: captureCfg.keyId });
     app.route('/', dashboardRoutes(pgDb, async (bearer) => {
       const user = await resolvePrincipal(pgDb, bearer);
       if (user) return user;
@@ -382,15 +404,52 @@ async function main(): Promise<void> {
   }
 
   if (!seedB64) {
-    console.warn('APERTURE_INGEST_PRIVATE_SEED not set — ingest will fail closed (503)');
+    log.warn('ingest.disabled', { reason: 'APERTURE_INGEST_PRIVATE_SEED not set; ingest will fail closed (503)' });
   }
   // React dashboard (web/dist) served at /app when built; the
-  // server-rendered views remain at / as the zero-build fallback.
-  app.use('/app/*', serveStatic({ root: '../web/dist', rewriteRequestPath: (p) => p.replace(/^\/app/, '') }));
-  app.get('/app', serveStatic({ path: '../web/dist/index.html' }));
-  serve({ fetch: app.fetch, port }, (info) => {
-    console.log(`aperture-server listening on :${info.port}`);
+  // server-rendered views remain at / as the zero-build fallback. Resolve
+  // from this module (not CWD) so `node server/dist/serve.js` works too.
+  const dashboardRoot = fileURLToPath(new URL('../../web/dist/', import.meta.url));
+  if (existsSync(`${dashboardRoot}index.html`)) {
+    app.use('/app/*', serveStatic({ root: dashboardRoot, rewriteRequestPath: (p) => p.replace(/^\/app/, '') }));
+    app.get('/app', serveStatic({ path: `${dashboardRoot}index.html` }));
+  } else {
+    log.warn('dashboard.unavailable', { path: dashboardRoot });
+  }
+  const server = serve({ fetch: app.fetch, port }, (info) => {
+    log.info('server.listening', { port: info.port, logFormat: process.env['APERTURE_LOG_FORMAT'] === 'json' ? 'json' : 'text' });
   });
+
+  // Graceful container lifecycle: stop accepting new connections, let
+  // in-flight ingest finish, then close Postgres. The force timer is a
+  // final guard against a hung connection; timers above are unref'd.
+  let shuttingDown = false;
+  const shutdown = (signal: string): void => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    log.info('server.shutdown_started', { signal });
+    const force = setTimeout(() => {
+      log.error('server.shutdown_timeout', { timeoutSeconds: 10 });
+      process.exit(1);
+    }, 10_000);
+    force.unref();
+    server.close(() => {
+      void (async () => {
+        try {
+          await dbClose?.();
+          log.info('server.shutdown_complete', { signal });
+          clearTimeout(force);
+          process.exit(0);
+        } catch (err) {
+          log.error('server.shutdown_failed', { signal, error: err });
+          clearTimeout(force);
+          process.exit(1);
+        }
+      })();
+    });
+  };
+  process.once('SIGTERM', () => shutdown('SIGTERM'));
+  process.once('SIGINT', () => shutdown('SIGINT'));
 }
 
 void main();

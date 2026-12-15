@@ -152,6 +152,7 @@ jobs:
             sleep 2
           done
           curl -fsS http://127.0.0.1:8788/healthz
+          curl -fsS http://127.0.0.1:8788/readyz
           test "$(docker inspect --format '{{.Config.User}}' aperture-ci)" = "node"
           html="$(curl -fsS http://127.0.0.1:8788/app)"
           grep -q 'src="/app/assets/' <<<"$html"
