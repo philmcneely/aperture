@@ -4,7 +4,14 @@ All notable changes are documented here. Releases are cut automatically
 every 5 commits to `main` (see `docs/RELEASES.md`); this file summarizes
 each released version.
 
-## v0.13.0 (upcoming)
+## v0.14.0 (upcoming)
+
+- Zero-dependency SDK brought current with the full public API surface
+- Committed OpenAPI snapshot + CI route-coverage gate; new API operations
+  fail CI until wrapped in the SDK or explicitly classified as machine/
+  binary-only
+
+## v0.13.0
 
 - Operational readiness doctor: validates tokens, ports, keypairs, Postgres
   connectivity/migrations, and dashboard assets without printing secrets

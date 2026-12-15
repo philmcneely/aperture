@@ -25,6 +25,7 @@ export function openapiSpec(): Record<string, unknown> {
     },
     paths: {
       '/healthz': { get: { summary: 'Liveness + persistence mode', tags: ['meta'], responses: { '200': { description: 'OK' } } } },
+      '/readyz': { get: { summary: 'Readiness + database connectivity', tags: ['meta'], responses: { '200': { description: 'Ready' }, '503': { description: 'Not ready' } } } },
       '/api/v1/ingest/batch': { post: op('Upload a sealed ingest batch (seal-v1 body)', 'ingest', { requestBody: { content: { 'application/octet-stream': {} } } }) },
       '/api/v1/collector/checkin': { post: op('Sensor health checkin', 'ingest') },
       '/api/v1/stats': { get: op('Fleet counters', 'read') },
