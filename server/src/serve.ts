@@ -36,6 +36,7 @@ import { createHolds, expireHolds } from './governance/holds.js';
 import { checkpointChain } from './audit/chain.js';
 import { auditRoutes } from './audit/api.js';
 import { trendsRoutes } from './api/trends.js';
+import { otlpRoutes } from './api/otlp.js';
 import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
 import { captureRoutes } from './capture/api.js';
 import { captureConfigFromEnv } from './capture/sink.js';
@@ -289,6 +290,7 @@ async function main(): Promise<void> {
     }
     app.route('/', enforceRoutes({ db: pgDb, authenticate, policySigningSeed, hostDecisions }));
     app.route('/', trendsRoutes({ db: pgDb, authenticate }));
+    app.route('/', otlpRoutes({ db: pgDb, authenticate }));
     // Audit chain (plan E6): verify/checkpoint/export. Reuses the
     // operational ML-DSA-65 key (policy seed) unless a dedicated audit
     // seed is set.
