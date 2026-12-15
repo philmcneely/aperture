@@ -12,7 +12,7 @@ import type { Db } from '../src/db/client.js';
 import { auditLog } from '../src/db/schema2.js';
 import { auditCheckpoints } from '../src/db/schema9.js';
 import {
-  appendAudit, verifyChain, checkpointChain, verifyCheckpoint, entryHash, GENESIS,
+  appendAudit, verifyChain, verifyEntries, checkpointChain, verifyCheckpoint, entryHash, GENESIS,
 } from '../src/audit/chain.js';
 import { auditRoutes } from '../src/audit/api.js';
 import { generateSignKey } from '../src/crypto/sign.js';
@@ -67,55 +67,29 @@ describe.skipIf(!url)('audit chain + checkpoints', () => {
 
   it('editing a row breaks verification at that row', async () => {
     const id = await append('test.edit', { secret: 'original' });
-    await db.update(auditLog).set({ action: 'test.tampered' }).where(eq(auditLog.id, id));
-    const v = await verifyChain(db);
+    const snapshot = await db.select().from(auditLog).orderBy(auditLog.seq).limit(100_000);
+    // Tamper only an in-memory snapshot: the shared chain is never
+    // modified, so a failed assertion cannot poison later tests.
+    const tampered = snapshot.map((r) => (r.id === id ? { ...r, action: 'test.tampered' } : r));
+    const v = verifyEntries(tampered);
     expect(v.ok).toBe(false);
     expect(v.brokenAt).toBe(id);
     expect(v.reason).toContain('edited');
-    // Restore so the shared chain is healthy for other tests.
-    await db.update(auditLog).set({ action: 'test.edit' }).where(eq(auditLog.id, id));
-    expect((await verifyChain(db)).ok).toBe(true);
+    expect(verifyEntries(snapshot).ok).toBe(true);
   });
 
   it('deleting a middle row breaks the link', async () => {
-    const a = await append('test.del.a');
+    await append('test.del.a');
     const b = await append('test.del.b');
     const c = await append('test.del.c');
-    const [rb] = await db.select().from(auditLog).where(eq(auditLog.id, b));
-    // The chain is global and parallel test files append through the
-    // same advisory lock. Hold it across delete → verify → restore so a
-    // writer cannot interleave and fork the suffix on the disposable DB.
-    type Reserved = {
-      <T>(strings: TemplateStringsArray, ...values: unknown[]): Promise<T>;
-      release(): void;
-    };
-    const client = (db as unknown as { $client: { reserve(): Promise<Reserved> } }).$client;
-    const conn = await client.reserve();
-    await conn`SELECT pg_advisory_lock(7241901)`;
-    try {
-      await db.delete(auditLog).where(eq(auditLog.id, b));
-      const v = await verifyChain(db);
-      expect(v.ok).toBe(false);
-      expect(v.brokenAt).toBe(c);
-      expect(v.reason).toContain('deletion');
-      void a;
-    } finally {
-      // ALWAYS heal the shared chain, even when an assertion above
-      // fails. A deliberately-deleted row otherwise poisons every later
-      // test run on the disposable DB.
-      try {
-        await db.execute(sql`
-          INSERT INTO audit_log (id, seq, ts, actor, action, target, detail, prev_hash, entry_hash)
-          OVERRIDING SYSTEM VALUE
-          VALUES (${rb!.id}, ${rb!.seq}, ${rb!.ts.toISOString()}, ${rb!.actor}, ${rb!.action}, ${rb!.target},
-                  ${JSON.stringify(rb!.detail ?? null)}::jsonb, ${rb!.prevHash}, ${rb!.entryHash})
-        `);
-        expect((await verifyChain(db)).ok).toBe(true);
-      } finally {
-        await conn`SELECT pg_advisory_unlock(7241901)`;
-        conn.release();
-      }
-    }
+    const snapshot = await db.select().from(auditLog).orderBy(auditLog.seq).limit(100_000);
+    // Delete from the snapshot only — exercises the real verifier's
+    // deletion path without ever leaving the shared DB chain broken.
+    const v = verifyEntries(snapshot.filter((r) => r.id !== b));
+    expect(v.ok).toBe(false);
+    expect(v.brokenAt).toBe(c);
+    expect(v.reason).toContain('deletion');
+    expect(verifyEntries(snapshot).ok).toBe(true);
   });
 
   it('concurrent appends never fork the chain', async () => {

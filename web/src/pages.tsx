@@ -9,6 +9,7 @@ import type { ReactNode } from 'react';
 import { api, getToken } from './api.js';
 import type { SessionRow, ReviewRow, DecoyRow, SpendRow, ReconRow } from './api.js';
 import { useData, useCursorPages } from './hooks.js';
+import { Loading, EmptyState, ErrorState } from './states.js';
 
 function downloadUrl(url: string): void {
   // Export endpoints are bearer-gated; fetch with the token and save.
@@ -50,6 +51,9 @@ export function Sessions(): ReactNode {
         <h1><a onClick={() => setSelected(undefined)}>sessions</a> / {selected.externalSessionId}</h1>
         <p className="muted">{selected.toolSlug} · {selected.agentId} · {selected.userEmail} · {selected.hostname}</p>
         <h2>Action timeline ({mine.length})</h2>
+        {timeline.error && <ErrorState message={timeline.error} onRetry={timeline.reload} />}
+        {timeline.loading && mine.length === 0 && <Loading label="Loading action timeline…" />}
+        {!timeline.loading && !timeline.error && mine.length === 0 && <EmptyState>No actions recorded for this session yet.</EmptyState>}
         <table>
           <thead><tr><th>ts</th><th>tool</th><th>class</th><th>input</th><th>signals</th></tr></thead>
           <tbody>
@@ -72,6 +76,11 @@ export function Sessions(): ReactNode {
   return (
     <>
       <h1>Sessions <ExportButton dataset="sessions" /></h1>
+      {list.error && <ErrorState message={list.error} onRetry={list.reload} />}
+      {list.loading && list.items.length === 0 && <Loading label="Loading sessions…" />}
+      {!list.loading && !list.error && list.items.length === 0 && (
+        <EmptyState>No sessions yet. Point a sensor at this server and push, or run <code>./scripts/quickstart.sh</code> to seed the demo fleet.</EmptyState>
+      )}
       <table>
         <thead><tr><th>started</th><th>tool</th><th>agent</th><th>user</th><th>machine</th></tr></thead>
         <tbody>
@@ -108,6 +117,9 @@ export function Actions(): ReactNode {
           </button>
         ))}
       </p>
+      {list.error && <ErrorState message={list.error} onRetry={list.reload} />}
+      {list.loading && list.items.length === 0 && <Loading label="Loading actions…" />}
+      {!list.loading && !list.error && list.items.length === 0 && <EmptyState>No actions match this view yet.</EmptyState>}
       <table>
         <thead><tr><th>ts</th><th>tool</th><th>class</th><th>input</th><th>agent</th><th>signals</th></tr></thead>
         <tbody>
@@ -139,6 +151,9 @@ export function Governance(): ReactNode {
     <>
       <h1>Governance</h1>
       <h2>Access reviews — pending ({reviews.data?.reviews.length ?? 0}) <ExportButton dataset="access_reviews" /></h2>
+      {reviews.error && <ErrorState message={reviews.error} onRetry={reviews.reload} />}
+      {reviews.loading && !reviews.data && <Loading label="Loading access reviews…" />}
+      {!reviews.loading && !reviews.error && reviews.data?.reviews.length === 0 && <EmptyState>No pending access reviews.</EmptyState>}
       <table>
         <thead><tr><th>agent</th><th>owner</th><th>period</th><th>scope</th><th>decide</th></tr></thead>
         <tbody>
@@ -156,6 +171,9 @@ export function Governance(): ReactNode {
         </tbody>
       </table>
       <h2>Decoy credentials ({decoys.data?.decoys.length ?? 0})</h2>
+      {decoys.error && <ErrorState message={decoys.error} onRetry={decoys.reload} />}
+      {decoys.loading && !decoys.data && <Loading label="Loading decoy ledger…" />}
+      {!decoys.loading && !decoys.error && decoys.data?.decoys.length === 0 && <EmptyState>No decoy credentials planted.</EmptyState>}
       <table>
         <thead><tr><th>path</th><th>machine</th><th>pattern</th><th>planted</th><th>touched</th></tr></thead>
         <tbody>
@@ -179,6 +197,13 @@ export function Billing(): ReactNode {
     <>
       <h1>Billing</h1>
       <p className="muted">Billed spend is a separate plane from device estimates — compared, never summed.</p>
+      {spend.error && <ErrorState message={spend.error} onRetry={spend.reload} />}
+      {recon.error && <ErrorState message={recon.error} onRetry={recon.reload} />}
+      {spend.loading && !spend.data && <Loading label="Loading billed spend…" />}
+      {recon.loading && !recon.data && <Loading label="Computing reconciliation…" />}
+      {!spend.loading && !spend.error && spend.data && Object.keys(spend.data.byProvider).length === 0 && (
+        <EmptyState>No provider billing data yet. Configure provider credentials to compare billed spend with device coverage.</EmptyState>
+      )}
       <div className="kpis">
         {Object.entries(spend.data?.byProvider ?? {}).map(([p, usd]) => (
           <div className="kpi" key={p}><b>${usd.toFixed(2)}</b><span>{p} (30d)</span></div>
@@ -226,6 +251,11 @@ export function Coverage(): ReactNode {
     <>
       <h1>Coverage</h1>
       <p className="muted">Discovery surfaces beyond sessions: identities, web/OS assistant usage (metadata only), supply-chain fingerprints.</p>
+      {accounts.error && <ErrorState message={accounts.error} onRetry={accounts.reload} />}
+      {browser.error && <ErrorState message={browser.error} onRetry={browser.reload} />}
+      {assistant.error && <ErrorState message={assistant.error} onRetry={assistant.reload} />}
+      {supply.error && <ErrorState message={supply.error} onRetry={supply.reload} />}
+      {(accounts.loading || browser.loading || assistant.loading || supply.loading) && <Loading label="Loading discovery coverage…" />}
 
       <h2>App accounts ({accounts.data?.accounts.length ?? 0}) <ExportButton dataset="app_accounts" /></h2>
       <table>

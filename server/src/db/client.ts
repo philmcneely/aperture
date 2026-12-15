@@ -26,7 +26,9 @@ const allSchema = { ...schema, ...schema2, ...schema3, ...schema4, ...schema5, .
 export type Db = ReturnType<typeof drizzle<typeof allSchema>>;
 
 export async function openDb(url: string): Promise<{ db: Db; close: () => Promise<void> }> {
-  const sql = postgres(url, { max: 5 });
+  // Migrations legitimately emit NOTICE for IF NOT EXISTS objects;
+  // suppress PostgreSQL's verbose notice frames in normal server logs.
+  const sql = postgres(url, { max: 5, onnotice: () => undefined });
   const db = drizzle(sql, { schema: allSchema });
   // Test files open the same disposable DB in parallel; serialize the
   // migrator with a Postgres advisory lock so concurrent CREATE TABLE

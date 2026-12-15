@@ -120,7 +120,18 @@ Captured from the deterministic demo fleet above:
 
 `.env.example` documents the supported settings. The server image runs
 as a non-root user, applies append-only migrations at boot, and exposes
-`GET /healthz`. Common production additions:
+`GET /healthz`. Run the readiness doctor after changing configuration:
+
+```bash
+docker compose exec server node dist/cli/main.js doctor
+```
+
+It checks token strength, port, ingest/policy/capture keys (fingerprints
+only — secrets are never printed), capture keypair consistency, Postgres
+connectivity + migrations, and dashboard assets. Blocking checks fail the
+command; warnings highlight demo credentials or optional features.
+
+Common production additions:
 
 - `APERTURE_POLICY_SIGNING_SEED` — vault-only ML-DSA-65 seed that signs
   policy bundles; sensors refuse unsigned bundles when a key is configured

@@ -4,6 +4,7 @@ import { api, getToken, setToken } from './api.js';
 import type { FindingRow, AgentRow, Agent360, MachineRow, PostureMachine, Projection, HoldRow } from './api.js';
 import { useData, useCursorPages } from './hooks.js';
 import { Sparkline } from './sparkline.js';
+import { Loading, EmptyState, ErrorState, ErrorBoundary } from './states.js';
 import { Sessions, Actions, Governance, Billing, Coverage, ExportButton } from './pages.js';
 
 type Page = 'overview' | 'sessions' | 'actions' | 'findings' | 'agents' | 'machines' | 'posture' | 'policy' | 'holds' | 'governance' | 'billing' | 'coverage';
@@ -50,6 +51,9 @@ function Overview(): ReactNode {
   return (
     <>
       <h1>Overview</h1>
+      {stats.error && <ErrorState message={stats.error} onRetry={stats.reload} />}
+      {findings.error && <ErrorState message={findings.error} onRetry={findings.reload} />}
+      {(stats.loading || findings.loading) && !stats.data && <Loading label="Loading fleet overview…" />}
       <div className="kpis">
         <div className="kpi"><b>{stats.data?.sessions ?? '—'}</b><span>sessions</span></div>
         <div className="kpi"><b>{stats.data?.actions ?? '—'}</b><span>actions</span></div>
@@ -61,18 +65,23 @@ function Overview(): ReactNode {
         <Sparkline title="new findings / day (30d)" points={(activity.data?.newFindings ?? []).map((p) => ({ day: p.day, value: p.count }))} color="#e5484d" />
         <Sparkline title="billed $ / day (30d)" points={(spend.data?.spend ?? []).map((p) => ({ day: p.day, value: p.costUsd }))} color="#46a758" />
       </div>
-      <h2>Latest open findings</h2>
-      <table>
-        <thead><tr><th>severity</th><th>rule</th><th>title</th><th>seen</th></tr></thead>
-        <tbody>
-          {open.slice(0, 10).map((f) => (
-            <tr key={f.id}>
-              <td className={`sev-${f.severity}`}>{f.severity}</td>
-              <td>{f.rule}</td><td>{f.title}</td><td>×{f.occurrenceCount}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      {!findings.loading && !findings.error && open.length === 0 && <EmptyState>No open findings. The fleet is quiet.</EmptyState>}
+      {open.length > 0 && (
+        <>
+          <h2>Latest open findings</h2>
+          <table>
+            <thead><tr><th>severity</th><th>rule</th><th>title</th><th>seen</th></tr></thead>
+            <tbody>
+              {open.slice(0, 10).map((f) => (
+                <tr key={f.id}>
+                  <td className={`sev-${f.severity}`}>{f.severity}</td>
+                  <td>{f.rule}</td><td>{f.title}</td><td>×{f.occurrenceCount}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
     </>
   );
 }
@@ -123,6 +132,9 @@ function Findings(): ReactNode {
           <button onClick={() => setChecked(new Set())}>clear selection</button>
         </p>
       )}
+      {list.error && <ErrorState message={list.error} onRetry={list.reload} />}
+      {list.loading && list.items.length === 0 && <Loading label="Loading findings…" />}
+      {!list.loading && !list.error && list.items.length === 0 && <EmptyState>No findings in this view. That’s a good sign — keep the sensor running.</EmptyState>}
       <table>
         <thead><tr><th></th><th>severity</th><th>rule</th><th>status</th><th>title</th><th>×</th><th>actions</th></tr></thead>
         <tbody>
@@ -223,6 +235,9 @@ function Agents(): ReactNode {
   return (
     <>
       <h1>Agents</h1>
+      {list.error && <ErrorState message={list.error} onRetry={list.reload} />}
+      {list.loading && !list.data && <Loading label="Loading agents…" />}
+      {!list.loading && !list.error && list.data?.agents.length === 0 && <EmptyState>No agent sessions recorded yet.</EmptyState>}
       <table>
         <thead><tr><th>agent</th><th>owner</th><th>machine</th><th>sessions</th><th>actions</th></tr></thead>
         <tbody>
@@ -239,10 +254,13 @@ function Agents(): ReactNode {
 }
 
 function Machines(): ReactNode {
-  const { data } = useData(() => api.machines());
+  const { data, error, loading, reload } = useData(() => api.machines());
   return (
     <>
       <h1>Machines</h1>
+      {error && <ErrorState message={error} onRetry={reload} />}
+      {loading && !data && <Loading label="Loading machines…" />}
+      {!loading && !error && data?.machines.length === 0 && <EmptyState>No machine check-ins yet. Start a sensor and configure its server URL.</EmptyState>}
       <table>
         <thead><tr><th>health</th><th>hostname</th><th>owner</th><th>interval</th><th>last checkin</th><th>sources</th></tr></thead>
         <tbody>
@@ -260,11 +278,14 @@ function Machines(): ReactNode {
 }
 
 function Posture(): ReactNode {
-  const { data } = useData(() => api.posture());
+  const { data, error, loading, reload } = useData(() => api.posture());
   return (
     <>
       <h1>Credential posture</h1>
       <p className="muted">Deterministic grades from exposure, age, and configuration signals. Worst first.</p>
+      {error && <ErrorState message={error} onRetry={reload} />}
+      {loading && !data && <Loading label="Scoring credential posture…" />}
+      {!loading && !error && data?.machines.length === 0 && <EmptyState>No posture observations yet — nothing has reported credential exposures.</EmptyState>}
       <table>
         <thead><tr><th>grade</th><th>score</th><th>machine</th><th>creds</th><th>world-readable</th><th>&gt;30d</th><th>inline MCP</th><th>remote hooks</th></tr></thead>
         <tbody>
@@ -282,12 +303,15 @@ function Posture(): ReactNode {
 }
 
 function Policy(): ReactNode {
-  const { data } = useData(() => api.projection());
+  const { data, error, loading, reload } = useData(() => api.projection());
   const p: Projection | undefined = data;
   return (
     <>
       <h1>Policy — observe mode</h1>
       <p className="muted">What the policy <b>would</b> do; execution unchanged. This projection is the enforcement evidence.</p>
+      {error && <ErrorState message={error} onRetry={reload} />}
+      {loading && !data && <Loading label="Building policy projection…" />}
+      {!loading && !error && p && p.total === 0 && <EmptyState>No actions evaluated yet. Policy projections appear after the first ingest.</EmptyState>}
       <div className="kpis">
         {Object.entries(p?.byDecision ?? {}).map(([d, n]) => (
           <div className="kpi" key={d}><b>{n}</b><span>{d}</span></div>
@@ -307,7 +331,7 @@ function Policy(): ReactNode {
 }
 
 function Holds(): ReactNode {
-  const { data, reload } = useData(() => api.holds());
+  const { data, error, loading, reload } = useData(() => api.holds());
   const decide = async (h: HoldRow, decision: 'approve' | 'deny'): Promise<void> => {
     await api.decideHold(h.id, decision);
     reload();
@@ -316,6 +340,9 @@ function Holds(): ReactNode {
     <>
       <h1>Approval holds</h1>
       <p className="muted">Decisions are recorded in the system of record with the actor. Approving a STEP_UP hold grants a time-boxed, agent+class-scoped exception (4h) — never a blanket allow.</p>
+      {error && <ErrorState message={error} onRetry={reload} />}
+      {loading && !data && <Loading label="Loading approval holds…" />}
+      {!loading && !error && data?.holds.length === 0 && <EmptyState>No pending approval holds. The queue is clear.</EmptyState>}
       <table>
         <thead><tr><th>source</th><th>title</th><th>scope</th><th>owner</th><th>expires</th><th>decide</th></tr></thead>
         <tbody>
@@ -385,7 +412,7 @@ export function App(): ReactNode {
         ))}
         <a onClick={() => { setToken(''); setAuthed(false); }}>sign out</a>
       </nav>
-      <main><Current /></main>
+      <main><ErrorBoundary key={page}><Current /></ErrorBoundary></main>
     </div>
   );
 }

@@ -4,6 +4,20 @@ All notable changes are documented here. Releases are cut automatically
 every 5 commits to `main` (see `docs/RELEASES.md`); this file summarizes
 each released version.
 
+## v0.12.0
+
+- One-command Docker first run: production server image, Compose service,
+  automated ML-KEM key generation, deterministic synthetic fleet, and
+  human dashboard token
+- Keyset pagination for sessions/actions/findings, server-side session
+  timelines, evidence drawer, and bulk finding acknowledgement
+- Container smoke CI validates health, non-root execution, and `/app`
+  asset loading
+- Go toolchain pinned to 1.27.5 (fixes four reachable stdlib findings);
+  nightly audits now fail on findings and auto-close resolved issues
+- Shared-DB test hardening: fixture-scoped cancellation, idempotence, and
+  pure snapshot verification for audit tamper scenarios
+
 ## v0.11.0
 
 Coverage + interop arc:

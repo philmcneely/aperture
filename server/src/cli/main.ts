@@ -7,6 +7,7 @@ import { IngestBatchSchema } from '../schema/events.js';
 import { openDb } from '../db/client.js';
 import { seedDemoData } from './demo.js';
 import { addUser, mintToken } from '../auth/auth.js';
+import { runDoctor, formatDoctor } from '../doctor/doctor.js';
 
 function usage(): void {
   process.stderr.write(`aperture-server — agentic security observability
@@ -16,6 +17,7 @@ Usage:
   aperture-server capture keygen        generate an ML-KEM-1024 capture keypair
   aperture-server demo seed             insert deterministic synthetic fleet data (APERTURE_DB_URL)
   aperture-server demo token            mint a demo human-admin dashboard token (APERTURE_DB_URL)
+  aperture-server doctor                 check configuration, keys, DB, and dashboard assets
   aperture-server validate <batch.json> validate an ingest batch against schema v1
 `);
 }
@@ -72,6 +74,12 @@ async function main(): Promise<void> {
     } finally {
       await close();
     }
+    return;
+  }
+  if (cmd === 'doctor') {
+    const report = await runDoctor();
+    console.log(formatDoctor(report));
+    if (!report.ok) process.exitCode = 1;
     return;
   }
   if (cmd === 'validate' && sub) {

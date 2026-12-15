@@ -2,17 +2,19 @@ import { useEffect, useState, useCallback } from 'react';
 
 /** Fetch-on-mount hook with reload; shared by all dashboard pages.
  * pollMs > 0 re-fetches on an interval (live updates without SSE). */
-export function useData<T>(fn: () => Promise<T>, deps: unknown[] = [], pollMs = 0): { data: T | undefined; error: string | undefined; reload: () => void } {
+export function useData<T>(fn: () => Promise<T>, deps: unknown[] = [], pollMs = 0): { data: T | undefined; error: string | undefined; loading: boolean; reload: () => void } {
   const [data, setData] = useState<T | undefined>(undefined);
   const [error, setError] = useState<string | undefined>(undefined);
+  const [loading, setLoading] = useState(true);
   const [tick, setTick] = useState(0);
   const reload = useCallback(() => setTick((t) => t + 1), []);
   useEffect(() => {
     let live = true;
     const run = (): void => {
+      setLoading(true);
       fn().then(
-        (d) => { if (live) { setData(d); setError(undefined); } },
-        (e: unknown) => { if (live) setError(e instanceof Error ? e.message : String(e)); },
+        (d) => { if (live) { setData(d); setError(undefined); setLoading(false); } },
+        (e: unknown) => { if (live) { setError(e instanceof Error ? e.message : String(e)); setLoading(false); } },
       );
     };
     run();
@@ -20,7 +22,7 @@ export function useData<T>(fn: () => Promise<T>, deps: unknown[] = [], pollMs = 
     return () => { live = false; if (id !== undefined) clearInterval(id); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...deps, tick, pollMs]);
-  return { data, error, reload };
+  return { data, error, loading, reload };
 }
 
 export interface CursorPage<T> {
