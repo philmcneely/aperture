@@ -15,6 +15,9 @@ each released version.
 - Pure in-memory audit tamper tests eliminate shared-DB chain races
 - Structured JSON server logging with credential redaction, `/readyz`
   DB readiness, and graceful SIGTERM/SIGINT shutdown
+- Keyboard-accessible navigation, skip link, semantic login form, and
+  focus-trapped evidence dialog (Escape/restore); axe scans clean across
+  all 12 pages and login
 
 ## v0.12.0
 

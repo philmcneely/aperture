@@ -85,7 +85,7 @@ export function Sessions(): ReactNode {
     const mine = timeline.items;
     return (
       <>
-        <h1><a onClick={() => setSelected(undefined)}>sessions</a> / {selected.externalSessionId}</h1>
+        <h1><button type="button" className="link-button" onClick={() => setSelected(undefined)}>sessions</button> / {selected.externalSessionId}</h1>
         <p className="muted">{selected.toolSlug} · {selected.agentId} · {selected.userEmail} · {selected.hostname}</p>
         <h2>Action timeline ({mine.length})</h2>
         {timeline.error && <ErrorState message={timeline.error} onRetry={timeline.reload} />}
@@ -130,7 +130,7 @@ export function Sessions(): ReactNode {
           {list.items.map((s) => (
             <tr key={s.id}>
               <td>{s.startedAt}</td>
-              <td><a onClick={() => setSelected(s)}>{s.toolSlug}</a></td>
+              <td><button type="button" className="link-button" onClick={() => setSelected(s)}>{s.toolSlug}</button></td>
               <td>{s.agentId}</td><td>{s.userEmail}</td><td>{s.hostname}</td>
             </tr>
           ))}

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { api, getToken, setToken } from './api.js';
 import type { FindingRow, AgentRow, Agent360, MachineRow, PostureMachine, Projection, HoldRow } from './api.js';
@@ -22,22 +22,25 @@ function Login({ onOk }: { onOk: () => void }): ReactNode {
     }
   };
   return (
-    <div className="login">
-      <h1>Aperture</h1>
-      <p className="muted">Agentic security observability. Enter an API token (sensor token or user token).</p>
-      <input
-        type="password"
-        value={token}
-        placeholder="apt_… or sensor token"
-        onChange={(e) => setTok(e.target.value)}
-        onKeyDown={(e) => { if (e.key === 'Enter') void submit(); }}
-      />
-      {err && <div className="error">{err}</div>}
-      <button onClick={() => void submit()}>Sign in</button>
-      <p className="muted" style={{ marginTop: '1rem' }}>
-        or <a href="/auth/oidc/login">sign in with your identity provider</a> (when configured)
-      </p>
-    </div>
+    <main className="login">
+      <form onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+        <h1>Aperture</h1>
+        <p className="muted">Agentic security observability. Enter an API token (sensor token or user token).</p>
+        <input
+          type="password"
+          aria-label="API token"
+          autoComplete="off"
+          value={token}
+          placeholder="apt_… or sensor token"
+          onChange={(e) => setTok(e.target.value)}
+        />
+        {err && <div className="error" role="alert">{err}</div>}
+        <button type="submit">Sign in</button>
+        <p className="muted" style={{ marginTop: '1rem' }}>
+          or <a href="/auth/oidc/login">sign in with your identity provider</a> (when configured)
+        </p>
+      </form>
+    </main>
   );
 }
 
@@ -90,6 +93,31 @@ function Findings(): ReactNode {
   const [sev, setSev] = useState<string>('');
   const [selected, setSelected] = useState<FindingRow | undefined>(undefined);
   const [checked, setChecked] = useState<Set<string>>(new Set());
+  const drawerRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!selected) return;
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
+    const root = drawerRef.current;
+    requestAnimationFrame(() => root?.querySelector<HTMLElement>('button')?.focus());
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        setSelected(undefined);
+        return;
+      }
+      if (event.key !== 'Tab' || !root) return;
+      const nodes = [...root.querySelectorAll<HTMLElement>('button, [href], input, [tabindex="0"]')]
+        .filter((el) => !el.hasAttribute('disabled'));
+      const first = nodes[0];
+      const last = nodes[nodes.length - 1];
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      previous?.focus();
+    };
+  }, [selected]);
   const list = useCursorPages(
     (cursor) => api.findings(undefined, sev || undefined, cursor, 100)
       .then((page) => ({ items: page.findings, nextCursor: page.nextCursor })),
@@ -136,7 +164,7 @@ function Findings(): ReactNode {
       {list.loading && list.items.length === 0 && <Loading label="Loading findings…" />}
       {!list.loading && !list.error && list.items.length === 0 && <EmptyState>No findings in this view. That’s a good sign — keep the sensor running.</EmptyState>}
       <table>
-        <thead><tr><th></th><th>severity</th><th>rule</th><th>status</th><th>title</th><th>×</th><th>actions</th></tr></thead>
+        <thead><tr><th><span className="sr-only">Select</span></th><th>severity</th><th>rule</th><th>status</th><th>title</th><th>×</th><th>actions</th></tr></thead>
         <tbody>
           {list.items.map((f) => (
             <tr key={f.id}>
@@ -147,7 +175,7 @@ function Findings(): ReactNode {
               </td>
               <td className={`sev-${f.severity}`}>{f.severity}</td>
               <td>{f.rule}</td><td>{f.status}</td>
-              <td><a onClick={() => setSelected(f)}>{f.title}</a></td>
+              <td><button type="button" className="link-button" onClick={() => setSelected(f)}>{f.title}</button></td>
               <td>{f.occurrenceCount}</td>
               <td>
                 {f.status === 'open' && (
@@ -172,10 +200,10 @@ function Findings(): ReactNode {
       {list.hasMore && <button onClick={list.loadMore}>Load more findings</button>}
       {selected && (
         <>
-          <div className="drawer-backdrop" onClick={() => setSelected(undefined)} />
-          <aside className="drawer" aria-label="Finding evidence">
+          <div className="drawer-backdrop" aria-hidden="true" onClick={() => setSelected(undefined)} />
+          <aside ref={drawerRef} className="drawer" role="dialog" aria-modal="true" aria-labelledby="finding-evidence-title">
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem' }}>
-              <h1>Finding evidence</h1>
+              <h1 id="finding-evidence-title">Finding evidence</h1>
               <button onClick={() => setSelected(undefined)}>close</button>
             </div>
             <p className={`sev-${selected.severity}`}>{selected.severity} · {selected.rule}</p>
@@ -211,7 +239,7 @@ function Agents(): ReactNode {
     const d = detail.data;
     return (
       <>
-        <h1><a onClick={() => setSelected(undefined)}>agents</a> / {d.agent.agentId}</h1>
+        <h1><button type="button" className="link-button" onClick={() => setSelected(undefined)}>agents</button> / {d.agent.agentId}</h1>
         <p className="muted">owner: {d.agent.ownerEmail} · machine: {d.agent.hostname}</p>
         <h2>Reach</h2>
         <p>{d.reach.hosts.length > 0 ? d.reach.hosts.map((h) => <span className="pill" key={h}>{h}</span>) : <span className="muted">no egress hosts observed</span>}</p>
@@ -243,7 +271,7 @@ function Agents(): ReactNode {
         <tbody>
           {(list.data?.agents ?? []).map((a) => (
             <tr key={a.id}>
-              <td><a onClick={() => setSelected(a)}>{a.agentId}</a></td>
+              <td><button type="button" className="link-button" onClick={() => setSelected(a)}>{a.agentId}</button></td>
               <td>{a.ownerEmail}</td><td>{a.hostname}</td><td>{a.sessionCount}</td><td>{a.actionCount}</td>
             </tr>
           ))}
@@ -401,18 +429,31 @@ export function App(): ReactNode {
   // directly merges its hooks into App's hook list, so navigating
   // between pages with different hook counts corrupts React state.
   const Current = current.el;
+  const navigate = (id: Page): void => {
+    setPage(id);
+    // Move focus to the new page so keyboard/screen-reader users do not
+    // stay on the navigation control after a client-side route change.
+    requestAnimationFrame(() => document.getElementById('main-content')?.focus());
+  };
   return (
     <div className="shell">
-      <nav>
+      <a className="skip-link" href="#main-content">Skip to content</a>
+      <nav aria-label="Dashboard pages">
         <div className="brand">◉ aperture</div>
         {PAGES.map((p) => (
-          <a key={p.id} className={p.id === page ? 'active' : ''} onClick={() => setPage(p.id)}>
+          <button
+            key={p.id}
+            type="button"
+            className={p.id === page ? 'active' : ''}
+            aria-current={p.id === page ? 'page' : undefined}
+            onClick={() => navigate(p.id)}
+          >
             {p.label}
-          </a>
+          </button>
         ))}
-        <a onClick={() => { setToken(''); setAuthed(false); }}>sign out</a>
+        <button type="button" onClick={() => { setToken(''); setAuthed(false); }}>sign out</button>
       </nav>
-      <main><ErrorBoundary key={page}><Current /></ErrorBoundary></main>
+      <main id="main-content" tabIndex={-1}><ErrorBoundary key={page}><Current /></ErrorBoundary></main>
     </div>
   );
 }
