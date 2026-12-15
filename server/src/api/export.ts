@@ -119,6 +119,30 @@ export const DATASETS: Record<string, Dataset> = {
       return rows as unknown as Record<string, unknown>[];
     },
   },
+  app_accounts: {
+    description: 'App signed-in accounts (identity metadata only)',
+    columns: cols(['id', 'machineId', 'app', 'accountEmail', 'plan', 'orgId', 'source', 'firstSeenAt', 'lastSeenAt']),
+    fetch: async (db, _email, limit) => {
+      const { appAccounts } = await import('../db/schema8.js');
+      return (await db.select().from(appAccounts).limit(limit)) as unknown as Record<string, unknown>[];
+    },
+  },
+  browser_usage: {
+    description: 'Browser AI-chat usage metadata (allowlisted domains)',
+    columns: cols(['id', 'machineId', 'browser', 'domain', 'visits', 'firstDay', 'lastDay', 'lastSeenAt']),
+    fetch: async (db, _email, limit) => {
+      const { browserUsage } = await import('../db/schema11.js');
+      return (await db.select().from(browserUsage).limit(limit)) as unknown as Record<string, unknown>[];
+    },
+  },
+  assistant_usage: {
+    description: 'macOS assistant usage metadata (allowlisted bundles)',
+    columns: cols(['id', 'machineId', 'bundleId', 'uses', 'firstDay', 'lastDay', 'lastSeenAt']),
+    fetch: async (db, _email, limit) => {
+      const { assistantUsage } = await import('../db/schema11.js');
+      return (await db.select().from(assistantUsage).limit(limit)) as unknown as Record<string, unknown>[];
+    },
+  },
   posture: {
     description: 'Machine credential-posture grades (derived)',
     columns: [
