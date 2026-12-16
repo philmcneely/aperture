@@ -25,7 +25,7 @@ import { runDetections } from './findings/engine.js';
 import { evaluateNewActions, projectionReport, DEFAULT_POLICY } from './policy/engine.js';
 import { dashboardRoutes } from './dashboard/dashboard.js';
 import { resolvePrincipal, requireRole, scopedEmail } from './auth/auth.js';
-import { FailureLimiter, authenticateWithLimit, authClientKey } from './auth/ratelimit.js';
+import { FailureLimiter, PostgresFailureLimiter, authenticateWithLimit, authClientKey } from './auth/ratelimit.js';
 import type { AuthDecision } from './auth/ratelimit.js';
 import type { Principal } from './auth/auth.js';
 import { authRoutes } from './auth/api.js';
@@ -122,12 +122,21 @@ async function main(): Promise<void> {
   // Read-API auth gate: every /api/v1 read surface requires a valid
   // bearer (sensor token or user token). Ingest/checkin carry their own
   // route-level auth; mutations enforce roles in their handlers.
-  // Failed credentials are throttled per client address; successful
-  // auth resets the window so normal polling can never trip the limit.
-  const authFailures = new FailureLimiter(
-    envInt('APERTURE_AUTH_FAILURE_LIMIT', 10, 1, 1000),
-    envInt('APERTURE_AUTH_FAILURE_WINDOW_SECONDS', 60, 1, 86_400) * 1000,
-  );
+  // Failures consume independent client-IP and credential-fingerprint
+  // buckets. Postgres shares them across replicas; valid credentials pass
+  // without consuming either bucket, even during a token flood.
+  const authLimit = envInt('APERTURE_AUTH_FAILURE_LIMIT', 10, 1, 1000);
+  const authWindow = envInt('APERTURE_AUTH_FAILURE_WINDOW_SECONDS', 60, 1, 86_400) * 1000;
+  const authFailures = db
+    ? new PostgresFailureLimiter(db, authLimit, authWindow)
+    : new FailureLimiter(authLimit, authWindow);
+  if (authFailures instanceof PostgresFailureLimiter) {
+    // Unref'd: maintenance never keeps a process alive and every replica
+    // may safely prune the same expired buckets.
+    setInterval(() => {
+      void authFailures.pruneExpired().catch(() => undefined);
+    }, 60_000).unref();
+  }
   const trustProxy = process.env['APERTURE_TRUST_PROXY'] === '1';
   const bearerDecision = async (c: Context): Promise<AuthDecision> => {
     const auth = c.req.header('Authorization') ?? '';
@@ -396,7 +405,11 @@ async function main(): Promise<void> {
       if (user) return user;
       if (tokens.includes(bearer)) return { userId: 'sensor-token', email: 'sensor@machine', role: 'admin', kind: 'sensor' };
       return null;
-    }, { secureCookie: process.env['APERTURE_TLS_TERMINATED'] === '1', trustProxy }));
+    }, {
+      secureCookie: process.env['APERTURE_TLS_TERMINATED'] === '1',
+      trustProxy,
+      failureLimiter: authFailures,
+    }));
     app.get('/api/v1/policy/projection', async (c) => {
       const p = await authenticate(c.req.header('Authorization') ?? '');
       if (!p) return c.json({ error: 'unauthorized' }, 401);

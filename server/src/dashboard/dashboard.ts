@@ -18,6 +18,7 @@ import { holds, accessReviews } from '../db/schema5.js';
 import type { Principal } from '../auth/auth.js';
 import type { Context, Next } from 'hono';
 import { FailureLimiter, authenticateWithLimit, authClientKey } from '../auth/ratelimit.js';
+import type { AuthFailureLimiter } from '../auth/ratelimit.js';
 
 const loginPage = (message = ''): string => '<!doctype html><meta charset="utf-8"><title>Aperture</title>' +
   '<body style="font-family:monospace;background:#0d1117;color:#e6edf3;display:grid;place-items:center;height:100vh">' +
@@ -30,6 +31,8 @@ const loginPage = (message = ''): string => '<!doctype html><meta charset="utf-8
 export interface DashboardOptions {
   secureCookie?: boolean;
   trustProxy?: boolean;
+  /** Server wiring injects the same limiter used by API authentication. */
+  failureLimiter?: AuthFailureLimiter;
 }
 
 type DashboardEnv = { Variables: { aperturePrincipal: Principal } };
@@ -70,7 +73,7 @@ export function dashboardRoutes(
   // intercepted.
   if (authenticate) {
     const auth = authenticate;
-    const failures = new FailureLimiter(10, 60_000);
+    const failures = options.failureLimiter ?? new FailureLimiter(10, 60_000);
     app.post('/auth/local-login', async (c: Context<DashboardEnv>) => {
       const form = await c.req.parseBody().catch(() => ({}));
       const token = String((form as Record<string, unknown>)['token'] ?? '');

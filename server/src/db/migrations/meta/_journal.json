@@ -92,6 +92,13 @@
       "when": 1797256674409,
       "tag": "0012_assistant_usage",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797449559877,
+      "tag": "0013_auth_failure_buckets",
+      "breakpoints": true
     }
   ]
 }

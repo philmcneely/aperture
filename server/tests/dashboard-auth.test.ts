@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { dashboardRoutes } from '../src/dashboard/dashboard.js';
+import { FailureLimiter, authenticateWithLimit } from '../src/auth/ratelimit.js';
 import type { Db } from '../src/db/client.js';
 
 // The dashboard gate is testable without a DB: unauthenticated requests
@@ -64,6 +65,56 @@ describe('dashboard auth gate', () => {
     }
     expect(last?.status).toBe(429);
     expect(last?.headers.get('Retry-After')).toBeTruthy();
+  });
+
+  it('shares failure state with API authentication through the injected limiter', async () => {
+    const limiter = new FailureLimiter(1, 60_000);
+    const loginApp = dashboardRoutes(fakeDb, async () => null, { failureLimiter: limiter });
+    expect(await authenticateWithLimit('bad', 'local', async () => false, limiter)).toEqual({ kind: 'deny' });
+    const blocked = await loginApp.request('/auth/local-login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: 'token=bad',
+    });
+    expect(blocked.status).toBe(429);
+    expect(blocked.headers.get('Retry-After')).toBeTruthy();
+  });
+
+  it('allows valid browser login even when the client bucket is full', async () => {
+    const limiter = new FailureLimiter(1, 60_000);
+    await limiter.recordFailures(['client:local']);
+    const loginApp = dashboardRoutes(fakeDb, async (bearer) =>
+      bearer === 'good' ? { userId: 'u', email: 'u@example.com', role: 'admin' } : null,
+    { failureLimiter: limiter });
+    const blocked = await loginApp.request('/auth/local-login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: 'token=bad',
+    });
+    expect(blocked.status).toBe(429);
+    const good = await loginApp.request('/auth/local-login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: 'token=good',
+    });
+    expect(good.status).toBe(303);
+    expect(good.headers.get('Set-Cookie')).toContain('HttpOnly');
+  });
+
+  it('uses trusted forwarding headers for browser login buckets only when explicitly enabled', async () => {
+    const limiter = new FailureLimiter(1, 60_000);
+    const loginApp = dashboardRoutes(fakeDb, async () => null, { trustProxy: true, failureLimiter: limiter });
+    const attempt = (ip: string) => loginApp.request('/auth/local-login', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'X-Forwarded-For': ip,
+      },
+      body: `token=bad-${ip}`,
+    });
+    expect((await attempt('198.51.100.10')).status).toBe(401);
+    expect((await attempt('198.51.100.10')).status).toBe(429);
+    expect((await attempt('203.0.113.20')).status).toBe(401);
   });
 
   it('does not intercept mounted API paths (gate is page-scoped)', async () => {
