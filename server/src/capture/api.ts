@@ -12,7 +12,7 @@
  */
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
-import { eq, and } from 'drizzle-orm';
+import { eq, and, inArray } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import type { Db } from '../db/client.js';
 import { captureBlobs } from '../db/schema5.js';
@@ -98,12 +98,19 @@ export function captureRoutes(opts: CaptureApiOptions): Hono {
     const p = await principal(c);
     if (!p) return c.json({ error: 'unauthorized' }, 401);
     const sessionId = c.req.query('session');
-    const q = db.select({
+    let q = db.select({
       id: captureBlobs.id, sessionId: captureBlobs.sessionId, kind: captureBlobs.kind,
       keyId: captureBlobs.keyId, bytes: captureBlobs.bytes, createdAt: captureBlobs.createdAt,
     }).from(captureBlobs).$dynamic();
-    const rows = sessionId ? await q.where(eq(captureBlobs.sessionId, sessionId)).limit(100) : await q.limit(100);
-    void and;
+    const conditions = [];
+    if (sessionId) conditions.push(eq(captureBlobs.sessionId, sessionId));
+    if (p.role === 'viewer') {
+      const owned = await db.select({ id: sessions.id }).from(sessions).where(eq(sessions.userEmail, p.email)).limit(1000);
+      if (owned.length === 0) return c.json({ captures: [] });
+      conditions.push(inArray(captureBlobs.sessionId, owned.map((s) => s.id)));
+    }
+    if (conditions.length > 0) q = q.where(and(...conditions));
+    const rows = await q.limit(100);
     return c.json({ captures: rows }); // locators never listed
   });
 

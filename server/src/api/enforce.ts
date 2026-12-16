@@ -14,7 +14,7 @@ import { randomUUID } from 'node:crypto';
 import { and, eq, isNull } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import { revocations, policyGrants } from '../db/schema6.js';
-import { requireRole } from '../auth/auth.js';
+import { isSensor, requireRole } from '../auth/auth.js';
 import type { Principal } from '../auth/auth.js';
 import { DEFAULT_POLICY } from '../policy/engine.js';
 import { signBundle, canonicalTime } from '../policy/signing.js';
@@ -47,6 +47,7 @@ export function enforceRoutes(opts: EnforceApiOptions): Hono {
   app.get('/api/v1/enforce/policy', async (c) => {
     const p = await principal(c);
     if (!p) return c.json({ error: 'unauthorized' }, 401);
+    if (!isSensor(p) && !requireRole(p, 'analyst')) return c.json({ error: 'sensor or analyst required' }, 403);
     const active = await db.select().from(revocations).where(eq(revocations.active, true)).limit(1000);
     const machineId = c.req.query('machine');
     const relevant = active.filter((r) => !r.machineId || !machineId || r.machineId === machineId);

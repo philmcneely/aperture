@@ -4,7 +4,7 @@
  * every decision is audit-logged in the engine layer.
  */
 import { Hono } from 'hono';
-import { desc, eq } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import { holds, decoys, accessReviews } from '../db/schema5.js';
 import { createHolds, expireHolds, decideHold } from './holds.js';
@@ -31,7 +31,11 @@ export function governanceRoutes(opts: GovernanceOptions): Hono {
     const p = await principal(c);
     if (!p) return c.json({ error: 'unauthorized' }, 401);
     const status = c.req.query('status') ?? 'pending';
-    const rows = await db.select().from(holds).where(eq(holds.status, status)).orderBy(desc(holds.createdAt)).limit(200);
+    // Analysts/admins see the team queue; viewers see only holds routed
+    // to their own identity. Sensor credentials retain fleet read access.
+    const rows = p.role === 'viewer'
+      ? await db.select().from(holds).where(and(eq(holds.status, status), eq(holds.ownerEmail, p.email))).orderBy(desc(holds.createdAt)).limit(200)
+      : await db.select().from(holds).where(eq(holds.status, status)).orderBy(desc(holds.createdAt)).limit(200);
     return c.json({ holds: rows });
   });
 

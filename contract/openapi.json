@@ -221,7 +221,7 @@
     },
     "/api/v1/findings": {
       "get": {
-        "summary": "Findings (filters: status, severity; keyset ?limit&after)",
+        "summary": "Findings (filters: status, severity, machine, user; keyset ?limit&after; viewers own rows)",
         "tags": [
           "findings"
         ],
@@ -651,7 +651,7 @@
     },
     "/api/v1/holds": {
       "get": {
-        "summary": "Approval holds (filter: status)",
+        "summary": "Approval holds (filter: status; viewers own rows)",
         "tags": [
           "governance"
         ],
@@ -865,7 +865,7 @@
     },
     "/api/v1/capture": {
       "get": {
-        "summary": "Capture ledger (locators never listed)",
+        "summary": "Capture ledger (owner-scoped for viewers; locators never listed)",
         "tags": [
           "capture"
         ],
@@ -1221,7 +1221,7 @@
     },
     "/api/v1/providers/spend": {
       "get": {
-        "summary": "Billed spend (separate plane from device estimates)",
+        "summary": "Billed spend (separate plane from device estimates; analyst/admin)",
         "tags": [
           "billing"
         ],

@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { ml_kem1024 } from '@noble/post-quantum/ml-kem.js';
 import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
 import { openDb } from '../db/client.js';
+import { guardDeployment } from '../config/deployguard.js';
 
 export type CheckStatus = 'pass' | 'warn' | 'fail';
 export interface DoctorCheck {
@@ -130,10 +131,13 @@ async function dbCheck(env: Record<string, string | undefined>): Promise<DoctorC
 export async function runDoctor(opts: DoctorOptions = {}): Promise<DoctorReport> {
   const env = opts.env ?? process.env;
   const cwd = opts.cwd ?? process.cwd();
-  const checks = [
+  const deployment = guardDeployment(env, env['APERTURE_BIND_HOST'] ?? '0.0.0.0');
+  const checks: DoctorCheck[] = deployment.errors.map<DoctorCheck>((detail) => ({ name: 'deployment', status: 'fail', detail }));
+  checks.push(...deployment.warnings.map<DoctorCheck>((detail) => ({ name: 'deployment', status: 'warn', detail })));
+  checks.push(
     tokenCheck(env), portCheck(env), ingestKeyCheck(env), policyKeyCheck(env),
     captureKeyCheck(env), dashboardCheck(cwd), await dbCheck(env),
-  ];
+  );
   return { ok: checks.every((c) => c.status !== 'fail'), checks };
 }
 

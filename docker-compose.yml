@@ -6,7 +6,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-aperture}
       POSTGRES_DB: aperture
     ports:
-      - '5435:5432'
+      - '127.0.0.1:${POSTGRES_PORT:-5435}:5432'
     volumes:
       - aperture-pg:/var/lib/postgresql/data
     healthcheck:
@@ -26,6 +26,10 @@ services:
     environment:
       APERTURE_DB_URL: postgres://aperture:${POSTGRES_PASSWORD:-aperture}@postgres:5432/aperture
       APERTURE_PORT: 8788
+      APERTURE_BIND_HOST: ${APERTURE_BIND_HOST:-0.0.0.0}
+      APERTURE_DEMO: ${APERTURE_DEMO:-1}
+      APERTURE_TLS_TERMINATED: ${APERTURE_TLS_TERMINATED:-0}
+      APERTURE_ALLOW_PLAINTEXT: ${APERTURE_ALLOW_PLAINTEXT:-0}
       APERTURE_TOKENS: ${APERTURE_TOKENS:-dev-token-change-me}
       APERTURE_INGEST_PRIVATE_SEED: ${APERTURE_INGEST_PRIVATE_SEED:-}
       APERTURE_CAPTURE_PUBLIC_KEY: ${APERTURE_CAPTURE_PUBLIC_KEY:-}
@@ -38,7 +42,7 @@ services:
       APERTURE_TRUST_PROXY: ${APERTURE_TRUST_PROXY:-0}
       APERTURE_LOG_FORMAT: ${APERTURE_LOG_FORMAT:-text}
     ports:
-      - '${APERTURE_PORT:-8788}:8788'
+      - '127.0.0.1:${APERTURE_PORT:-8788}:8788'
     restart: unless-stopped
     healthcheck:
       test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:8788/readyz').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]

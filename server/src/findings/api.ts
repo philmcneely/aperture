@@ -12,7 +12,7 @@ import { findings, auditLog } from '../db/schema2.js';
 import { agents } from '../db/schema2.js';
 import { runDetections, transitionFinding } from './engine.js';
 import { rebuildIdentityGraph, agent360 } from './identity.js';
-import { requireRole } from '../auth/auth.js';
+import { requireRole, scopedEmail } from '../auth/auth.js';
 import { intParam } from '../api/params.js';
 import { afterCursor, cursorIsValid, decodeCursor, renderPage } from '../api/pagination.js';
 import type { Principal } from '../auth/auth.js';
@@ -29,13 +29,18 @@ export function findingsRoutes(opts: FindingsApiOptions): Hono {
   const app = new Hono();
   const { db } = opts;
 
-  const authed = async (auth: string | undefined): Promise<boolean> => {
-    const token = auth?.startsWith('Bearer ') ? auth.slice(7) : '';
-    if (opts.tokens.has(token)) return true;
+  const reader = async (auth: string | undefined): Promise<Principal | null> => {
     // Human dashboard tokens are first-class readers too. Machine
     // tokens still never satisfy the human mutation gate below.
-    if (opts.authenticate && auth) return (await opts.authenticate(auth)) !== null;
-    return false;
+    if (opts.authenticate && auth) {
+      const p = await opts.authenticate(auth);
+      if (p) return p;
+    }
+    const token = auth?.startsWith('Bearer ') ? auth.slice(7) : '';
+    if (opts.tokens.has(token)) {
+      return { userId: 'sensor-token', email: 'sensor@machine', role: 'admin', kind: 'sensor' };
+    }
+    return null;
   };
 
   /** Mutation gate: human analyst+ only. Sensor tokens fail closed. */
@@ -47,24 +52,32 @@ export function findingsRoutes(opts: FindingsApiOptions): Hono {
   };
 
   app.get('/api/v1/agents', async (c) => {
-    if (!(await authed(c.req.header('Authorization')))) return c.json({ error: 'unauthorized' }, 401);
-    const rows = await db.select().from(agents).orderBy(desc(agents.lastSeenAt)).limit(200);
+    const p = await reader(c.req.header('Authorization'));
+    if (!p) return c.json({ error: 'unauthorized' }, 401);
+    const user = scopedEmail(p, c.req.query('user'));
+    const rows = user
+      ? await db.select().from(agents).where(eq(agents.ownerEmail, user)).orderBy(desc(agents.lastSeenAt)).limit(200)
+      : await db.select().from(agents).orderBy(desc(agents.lastSeenAt)).limit(200);
     return c.json({ agents: rows });
   });
 
   app.get('/api/v1/agents/:id', async (c) => {
-    if (!(await authed(c.req.header('Authorization')))) return c.json({ error: 'unauthorized' }, 401);
+    const p = await reader(c.req.header('Authorization'));
+    if (!p) return c.json({ error: 'unauthorized' }, 401);
     const view = await agent360(db, c.req.param('id'));
     if (!view) return c.json({ error: 'not found' }, 404);
+    if (p.role === 'viewer' && view.agent.ownerEmail !== p.email) return c.json({ error: 'not found' }, 404);
     return c.json(view);
   });
 
   app.get('/api/v1/findings', async (c) => {
-    if (!(await authed(c.req.header('Authorization')))) return c.json({ error: 'unauthorized' }, 401);
+    const p = await reader(c.req.header('Authorization'));
+    if (!p) return c.json({ error: 'unauthorized' }, 401);
     const limit = intParam(c.req.query('limit'), 200, 1, 500);
     const status = c.req.query('status');
     const severity = c.req.query('severity');
     const machineId = c.req.query('machine');
+    const user = scopedEmail(p, c.req.query('user'));
     const rawCursor = c.req.query('after');
     if (!cursorIsValid(rawCursor)) return c.json({ error: 'invalid cursor' }, 422);
     const cursor = decodeCursor(rawCursor);
@@ -73,6 +86,7 @@ export function findingsRoutes(opts: FindingsApiOptions): Hono {
     if (status) conditions.push(eq(findings.status, status));
     if (severity) conditions.push(eq(findings.severity, severity));
     if (machineId) conditions.push(eq(findings.machineId, machineId));
+    if (user) conditions.push(eq(findings.ownerEmail, user));
     if (cursor) conditions.push(afterCursor(findings.lastSeenAt, findings.id, cursor));
     if (conditions.length > 0) q = q.where(and(...conditions));
     const fetched = await q

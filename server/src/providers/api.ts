@@ -36,6 +36,7 @@ export function providersRoutes(opts: ProvidersApiOptions): Hono {
   app.get('/api/v1/providers/spend', async (c) => {
     const p = await principal(c);
     if (!p) return c.json({ error: 'unauthorized' }, 401);
+    if (p.role === 'viewer') return c.json({ error: 'analyst required' }, 403);
     const days = intParam(c.req.query('days'), 30, 1, 365);
     const since = new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
     const rows = await db.select().from(providerSpend)

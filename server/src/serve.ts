@@ -13,7 +13,7 @@ import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono } from 'hono';
 import type { Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { ingestRoutes } from './api/ingest.js';
 import { collectorRoutes, classify } from './api/collector.js';
 import { openDb } from './db/client.js';
@@ -24,7 +24,7 @@ import { rebuildIdentityGraph } from './findings/identity.js';
 import { runDetections } from './findings/engine.js';
 import { evaluateNewActions, projectionReport, DEFAULT_POLICY } from './policy/engine.js';
 import { dashboardRoutes } from './dashboard/dashboard.js';
-import { resolvePrincipal, requireRole } from './auth/auth.js';
+import { resolvePrincipal, requireRole, scopedEmail } from './auth/auth.js';
 import { FailureLimiter, authenticateWithLimit, authClientKey } from './auth/ratelimit.js';
 import type { AuthDecision } from './auth/ratelimit.js';
 import type { Principal } from './auth/auth.js';
@@ -53,6 +53,8 @@ import { providersRoutes } from './providers/api.js';
 import { syncProvider } from './providers/billing.js';
 import { openapiSpec } from './api/openapi.js';
 import { createLogger } from './observability/logger.js';
+import { guardDeployment } from './config/deployguard.js';
+import { securityHeaders } from './security/headers.js';
 import { mcpRoutes } from './mcp/server.js';
 import { sessions, actionEvents, machines } from './db/schema.js';
 import type { IngestBatch } from './schema/events.js';
@@ -72,8 +74,15 @@ async function main(): Promise<void> {
     .map((t) => t.trim())
     .filter((t) => t !== '');
   const port = Number(process.env['APERTURE_PORT'] ?? 8788);
+  const bindHost = process.env['APERTURE_BIND_HOST'] ?? '0.0.0.0';
   const dbUrl = process.env['APERTURE_DB_URL'];
   const log = createLogger(process.env['APERTURE_LOG_FORMAT'] === 'json' ? 'json' : 'text');
+  const guard = guardDeployment(process.env, bindHost);
+  if (guard.errors.length > 0) {
+    for (const error of guard.errors) log.error('deployment.guard_failed', { reason: error });
+    process.exit(1);
+  }
+  for (const warning of guard.warnings) log.warn('deployment.guard_warning', { reason: warning });
 
   let db: Db | undefined;
   let dbClose: (() => Promise<void>) | undefined;
@@ -89,6 +98,7 @@ async function main(): Promise<void> {
   }
 
   const app = new Hono();
+  app.use('*', securityHeaders(process.env['APERTURE_TLS_TERMINATED'] === '1'));
   // Global JSON body cap (memory-exhaustion guard); binary upload routes
   // set their own larger limits at the route level.
   app.use('/api/*', async (c, next) => {
@@ -293,15 +303,25 @@ async function main(): Promise<void> {
   }
 
   app.get('/api/v1/stats', async (c) => {
+    const p = await authenticate(c.req.header('Authorization') ?? '');
+    if (!p) return c.json({ error: 'unauthorized' }, 401);
+    const owner = scopedEmail(p, undefined);
     if (db) {
-      const [s] = await db.select({ n: sql<number>`count(*)::int` }).from(sessions);
-      const [a] = await db.select({ n: sql<number>`count(*)::int` }).from(actionEvents);
-      const [b] = await db.select({ n: sql<number>`count(*)::int` }).from(machines);
+      const [s] = owner
+        ? await db.select({ n: sql<number>`count(*)::int` }).from(sessions).where(eq(sessions.userEmail, owner))
+        : await db.select({ n: sql<number>`count(*)::int` }).from(sessions);
+      const [a] = owner
+        ? await db.select({ n: sql<number>`count(*)::int` }).from(actionEvents).where(eq(actionEvents.userEmail, owner))
+        : await db.select({ n: sql<number>`count(*)::int` }).from(actionEvents);
+      const [b] = owner
+        ? await db.select({ n: sql<number>`count(*)::int` }).from(machines).where(eq(machines.userEmail, owner))
+        : await db.select({ n: sql<number>`count(*)::int` }).from(machines);
       return c.json({ sessions: s?.n ?? 0, actions: a?.n ?? 0, machines: b?.n ?? 0 });
     }
+    const visible = owner ? batches.filter((b) => b.attribution.userEmail === owner) : batches;
     return c.json({
-      batches: batches.length,
-      sessions: batches.reduce((n, b) => n + b.sessions.length, 0),
+      batches: visible.length,
+      sessions: visible.reduce((n, b) => n + b.sessions.length, 0),
     });
   });
 
@@ -376,13 +396,17 @@ async function main(): Promise<void> {
       if (user) return user;
       if (tokens.includes(bearer)) return { userId: 'sensor-token', email: 'sensor@machine', role: 'admin', kind: 'sensor' };
       return null;
-    }));
+    }, { secureCookie: process.env['APERTURE_TLS_TERMINATED'] === '1', trustProxy }));
     app.get('/api/v1/policy/projection', async (c) => {
-      if (!(await authenticate(c.req.header('Authorization') ?? ''))) return c.json({ error: 'unauthorized' }, 401);
+      const p = await authenticate(c.req.header('Authorization') ?? '');
+      if (!p) return c.json({ error: 'unauthorized' }, 401);
+      if (p.role === 'viewer') return c.json({ error: 'analyst required' }, 403);
       return c.json(await projectionReport(pgDb, DEFAULT_POLICY));
     });
     app.get('/api/v1/posture', async (c) => {
-      if (!(await authenticate(c.req.header('Authorization') ?? ''))) return c.json({ error: 'unauthorized' }, 401);
+      const p = await authenticate(c.req.header('Authorization') ?? '');
+      if (!p) return c.json({ error: 'unauthorized' }, 401);
+      if (p.role === 'viewer') return c.json({ error: 'analyst required' }, 403);
       return c.json({
         machines: await machinePosture(pgDb),
         credentials: await credentialPosture(pgDb),
@@ -390,7 +414,10 @@ async function main(): Promise<void> {
     });
     // DB-backed machines view (health recomputed at read time).
     app.get('/api/v1/machines/db', async (c) => {
-      const rows = await pgDb.select().from(machines);
+      const p = await authenticate(c.req.header('Authorization') ?? '');
+      if (!p) return c.json({ error: 'unauthorized' }, 401);
+      const owner = scopedEmail(p, undefined);
+      const rows = owner ? await pgDb.select().from(machines).where(eq(machines.userEmail, owner)) : await pgDb.select().from(machines);
       const nowMs = Date.now();
       return c.json({
         machines: rows.map((m) => ({
@@ -416,7 +443,7 @@ async function main(): Promise<void> {
   } else {
     log.warn('dashboard.unavailable', { path: dashboardRoot });
   }
-  const server = serve({ fetch: app.fetch, port }, (info) => {
+  const server = serve({ fetch: app.fetch, port, hostname: bindHost }, (info) => {
     log.info('server.listening', { port: info.port, logFormat: process.env['APERTURE_LOG_FORMAT'] === 'json' ? 'json' : 'text' });
   });
 

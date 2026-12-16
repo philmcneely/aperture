@@ -27,6 +27,45 @@ describe('dashboard auth gate', () => {
     expect(res.status).toBe(401);
   });
 
+  it('refuses query-string credentials and authenticates via throttled POST login', async () => {
+    expect((await app.request('/?token=good')).status).toBe(401);
+    const bad = await app.request('/auth/local-login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: 'token=bad',
+    });
+    expect(bad.status).toBe(401);
+    expect(bad.headers.get('Set-Cookie')).toBeNull();
+    expect(await bad.text()).toContain('method="post"');
+
+    const secureApp = dashboardRoutes(fakeDb, async (bearer) =>
+      bearer === 'good' ? { userId: 'u', email: 'u@example.com', role: 'admin' } : null,
+    { secureCookie: true });
+    const good = await secureApp.request('/auth/local-login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: 'token=good',
+    });
+    expect(good.status).toBe(303);
+    expect(good.headers.get('Set-Cookie')).toContain('HttpOnly');
+    expect(good.headers.get('Set-Cookie')).toContain('SameSite=Strict');
+    expect(good.headers.get('Set-Cookie')).toContain('Secure');
+  });
+
+  it('throttles the browser login endpoint too', async () => {
+    const loginApp = dashboardRoutes(fakeDb, async () => null);
+    let last;
+    for (let i = 0; i < 12; i++) {
+      last = await loginApp.request('/auth/local-login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: 'token=bad',
+      });
+    }
+    expect(last?.status).toBe(429);
+    expect(last?.headers.get('Retry-After')).toBeTruthy();
+  });
+
   it('does not intercept mounted API paths (gate is page-scoped)', async () => {
     // /api/* is not a dashboard page; the gate must not 401 it with HTML.
     const res = await app.request('/api/v1/stats');

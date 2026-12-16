@@ -91,7 +91,7 @@ export async function authenticateWithLimit(
  * could arbitrarily reset/bypass a forwarding-header bucket.
  */
 export function authClientKey(c: Context, trustProxy: boolean): string {
-  const env = c.env as { incoming?: { socket?: { remoteAddress?: string } } };
+  const env = (c.env ?? {}) as { incoming?: { socket?: { remoteAddress?: string } } };
   const remote = env.incoming?.socket?.remoteAddress ?? 'local';
   if (trustProxy) {
     const first = (c.req.header('x-forwarded-for') ?? '').split(',')[0]?.trim() ?? '';
