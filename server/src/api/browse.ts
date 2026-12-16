@@ -9,6 +9,7 @@ import type { Db } from '../db/client.js';
 import { sessions, actionEvents } from '../db/schema.js';
 import { intParam } from './params.js';
 import { afterCursor, cursorIsValid, decodeCursor, renderPage, parseDateRange } from './pagination.js';
+import { scopedEmail } from '../auth/auth.js';
 import type { Principal } from '../auth/auth.js';
 
 export interface BrowseApiOptions {
@@ -31,7 +32,9 @@ export function browseRoutes(opts: BrowseApiOptions): Hono {
     const cursor = decodeCursor(raw);
     const machineId = c.req.query('machine');
     const tool = c.req.query('tool');
-    const user = c.req.query('user');
+    // Viewers are pinned to their own email regardless of the query;
+    // analysts/admins may filter any user, sensors see fleet telemetry.
+    const user = scopedEmail(p, c.req.query('user'));
     const range = parseDateRange(c.req.query('from'), c.req.query('to'));
     if (!range.ok) return c.json({ error: 'invalid date range' }, 422);
     let q = db.select().from(sessions).$dynamic();
@@ -59,7 +62,9 @@ export function browseRoutes(opts: BrowseApiOptions): Hono {
     const sessionId = c.req.query('session');
     const machineId = c.req.query('machine');
     const tool = c.req.query('tool');
-    const user = c.req.query('user');
+    // Viewers are pinned to their own email regardless of the query;
+    // analysts/admins may filter any user, sensors see fleet telemetry.
+    const user = scopedEmail(p, c.req.query('user'));
     const range = parseDateRange(c.req.query('from'), c.req.query('to'));
     if (!range.ok) return c.json({ error: 'invalid date range' }, 422);
     let q = db.select().from(actionEvents).$dynamic();

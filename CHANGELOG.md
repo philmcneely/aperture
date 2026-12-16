@@ -12,6 +12,10 @@ each released version.
   binary-only
 - Dark/light dashboard themes with system preference, manual toggle, and
   local persistence; both themes pass axe accessibility scans
+- Security-assessment remediation: loopback-only demo bindings and random
+  quickstart secrets, deployment preflight, viewer row-scoping across
+  direct reads and fallback pages, POST-only throttled dashboard login,
+  Secure cookies behind TLS, and browser security headers
 
 ## v0.13.0
 

@@ -12,10 +12,26 @@ if ! command -v docker >/dev/null 2>&1 || ! docker compose version >/dev/null 2>
   exit 1
 fi
 
+rewrite_env() {
+  local key="$1" value="$2" tmp
+  tmp="$(mktemp)"
+  awk -v k="$key" -v v="$value" 'index($0, k "=") == 1 { print k "=" v; next } { print }' .env > "$tmp"
+  mv "$tmp" .env
+}
+
 if [[ ! -f .env ]]; then
   cp .env.example .env
+  if command -v openssl >/dev/null 2>&1; then
+    RANDOM_TOKEN="$(openssl rand -hex 32)"
+    RANDOM_PG_PASSWORD="$(openssl rand -hex 24)"
+  else
+    RANDOM_TOKEN="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
+    RANDOM_PG_PASSWORD="$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')"
+  fi
+  rewrite_env APERTURE_TOKENS "$RANDOM_TOKEN"
+  rewrite_env POSTGRES_PASSWORD "$RANDOM_PG_PASSWORD"
   chmod 600 .env
-  echo "Created .env (gitignored; chmod 600)."
+  echo "Created .env (gitignored, chmod 600) with unique generated credentials."
 fi
 
 echo "Building the Aperture server image…"

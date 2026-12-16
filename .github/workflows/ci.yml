@@ -172,7 +172,7 @@ jobs:
       - name: Build image
         run: docker build -t aperture-server:ci .
       - name: Start container (in-memory server)
-        run: docker run -d --name aperture-ci -p 8788:8788 aperture-server:ci
+        run: docker run -d --name aperture-ci -p 127.0.0.1:8788:8788 -e APERTURE_DEMO=1 -e APERTURE_TOKENS=ci-smoke-token-00000000000000000000000000000000 aperture-server:ci
       - name: Verify health, non-root user, and SPA assets
         shell: bash
         run: |

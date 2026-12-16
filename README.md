@@ -79,8 +79,11 @@ The script will:
 
 Open **http://127.0.0.1:8788/app** and enter the **Dashboard token** it
 prints. Repeat runs reuse the same login and are idempotent. Set
-`APERTURE_DEMO=0` for an empty server; the demo password/token are for
-local evaluation only — replace them before exposing the server.
+`APERTURE_DEMO=0` for an empty server; quickstart generates unique random
+credentials and binds published host ports to loopback only. For a real
+deployment set `APERTURE_DEMO=0`, use unique secrets, and set
+`APERTURE_TLS_TERMINATED=1` behind a trusted TLS proxy — the server refuses
+demo credentials and plaintext non-loopback startup outside demo mode.
 
 To point a sensor at the same server, use the **Sensor token** and
 public key printed by the script (the sensor uses a different credential

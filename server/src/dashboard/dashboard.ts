@@ -8,7 +8,7 @@
 import { Hono } from 'hono';
 import { html, raw } from 'hono/html';
 import type { Db } from '../db/client.js';
-import { desc, sql } from 'drizzle-orm';
+import { desc, eq, sql } from 'drizzle-orm';
 import { sessions, actionEvents, machines } from '../db/schema.js';
 import { findings, agents } from '../db/schema2.js';
 import { projectionReport, DEFAULT_POLICY } from '../policy/engine.js';
@@ -16,6 +16,23 @@ import { classify } from '../api/collector.js';
 import { machinePosture, credentialPosture } from '../analytics/posture.js';
 import { holds, accessReviews } from '../db/schema5.js';
 import type { Principal } from '../auth/auth.js';
+import type { Context, Next } from 'hono';
+import { FailureLimiter, authenticateWithLimit, authClientKey } from '../auth/ratelimit.js';
+
+const loginPage = (message = ''): string => '<!doctype html><meta charset="utf-8"><title>Aperture</title>' +
+  '<body style="font-family:monospace;background:#0d1117;color:#e6edf3;display:grid;place-items:center;height:100vh">' +
+  '<form method="post" action="/auth/local-login" style="background:#161b22;padding:2rem;border:1px solid #21262d">' +
+  '<h1>Aperture</h1><p>Enter an API token to view the dashboard.</p>' +
+  (message ? `<p style="color:#ff7b72">${message}</p>` : '') +
+  '<input name="token" type="password" aria-label="API token" autocomplete="off" style="width:100%;padding:.5rem;background:#0d1117;color:#e6edf3;border:1px solid #21262d">' +
+  '<p><button type="submit">Sign in</button></p></form></body>';
+
+export interface DashboardOptions {
+  secureCookie?: boolean;
+  trustProxy?: boolean;
+}
+
+type DashboardEnv = { Variables: { aperturePrincipal: Principal } };
 
 function page(title: string, body: ReturnType<typeof html>): ReturnType<typeof html> {
   return html`<!doctype html>
@@ -40,50 +57,71 @@ ${body}
 </body></html>`;
 }
 
-export function dashboardRoutes(db: Db, authenticate?: (bearer: string) => Promise<Principal | null>): Hono {
-  const app = new Hono();
+export function dashboardRoutes(
+  db: Db,
+  authenticate?: (bearer: string) => Promise<Principal | null>,
+  options: DashboardOptions = {},
+): Hono<DashboardEnv> {
+  const app = new Hono<DashboardEnv>();
 
-  // Dashboard auth gate: when an authenticator is provided (Postgres
-  // mode), every page requires a valid token via cookie or query param
-  // (the SPA links carry ?token=). Solo/memory mode stays open for
-  // localhost development. Scoped to page paths so mounted API routes
-  // are never intercepted.
+  // Dashboard auth: credentials come from the HttpOnly login cookie,
+  // never URL query strings. Solo/memory mode stays open for loopback
+  // development. Scoped to page paths so mounted API routes are never
+  // intercepted.
   if (authenticate) {
     const auth = authenticate;
-    const gate = async (c: { req: { header: (n: string) => string | undefined; query: (n: string) => string | undefined }; html: (h: string, s?: number) => Response; header: (n: string, v: string) => void }, next: () => Promise<void>): Promise<Response | void> => {
+    const failures = new FailureLimiter(10, 60_000);
+    app.post('/auth/local-login', async (c: Context<DashboardEnv>) => {
+      const form = await c.req.parseBody().catch(() => ({}));
+      const token = String((form as Record<string, unknown>)['token'] ?? '');
+      const decision = await authenticateWithLimit(
+        token,
+        authClientKey(c, options.trustProxy === true),
+        async () => Boolean(token) && Boolean(await auth(token)),
+        failures,
+      );
+      if (decision.kind === 'throttle') {
+        c.header('Retry-After', String(Math.max(1, Math.ceil(decision.retryAfterMs / 1000))));
+        return c.html(loginPage('Too many failed logins. Try again shortly.'), 429);
+      }
+      if (decision.kind === 'deny') return c.html(loginPage('Token rejected — check APERTURE_TOKENS or mint a user token.'), 401);
+      const secure = options.secureCookie ? '; Secure' : '';
+      c.header('Set-Cookie', `aperture_token=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Strict${secure}`);
+      return c.redirect('/', 303);
+    });
+    const gate = async (c: Context<DashboardEnv>, next: Next): Promise<Response | void> => {
       const cookie = c.req.header('Cookie') ?? '';
       const m = /aperture_token=([^;]+)/.exec(cookie);
-      const bearer = c.req.query('token') ?? (m?.[1] ? decodeURIComponent(m[1]) : '');
+      const bearer = m?.[1] ? decodeURIComponent(m[1]) : '';
       const p = bearer ? await auth(bearer) : null;
-      if (!p) {
-        return c.html(
-          '<!doctype html><meta charset="utf-8"><title>Aperture</title>' +
-          '<body style="font-family:monospace;background:#0d1117;color:#e6edf3;display:grid;place-items:center;height:100vh">' +
-          '<form method="get" style="background:#161b22;padding:2rem;border:1px solid #21262d">' +
-          '<h1>Aperture</h1><p>Enter an API token to view the dashboard.</p>' +
-          '<input name="token" type="password" style="width:100%;padding:.5rem;background:#0d1117;color:#e6edf3;border:1px solid #21262d">' +
-          '<p><button type="submit">Sign in</button></p></form></body>',
-          401,
-        );
-      }
-      // Persist the token as a cookie so subsequent navigation works.
-      if (c.req.query('token')) {
-        c.header('Set-Cookie', `aperture_token=${encodeURIComponent(bearer)}; Path=/; HttpOnly; SameSite=Strict`);
-      }
+      if (!p) return c.html(loginPage(), 401);
+      c.set('aperturePrincipal', p);
       return next();
     };
     // Page paths only — never intercept mounted /api or /auth routes.
     for (const p of ['/', '/findings', '/agents', '/agents/*', '/machines', '/policy', '/posture', '/governance']) {
-      app.use(p, gate as never);
+      app.use(p, gate);
     }
   }
 
   app.get('/', async (c) => {
-    const [s] = await db.select({ n: sql<number>`count(*)::int` }).from(sessions);
-    const [a] = await db.select({ n: sql<number>`count(*)::int` }).from(actionEvents);
-    const [ag] = await db.select({ n: sql<number>`count(*)::int` }).from(agents);
-    const [f] = await db.select({ n: sql<number>`count(*)::int` }).from(findings);
-    const open = await db.select().from(findings).where(sql`${findings.status} = 'open'`).orderBy(desc(findings.lastSeenAt)).limit(10);
+    const p = c.get('aperturePrincipal') as Principal | undefined;
+    const owner = p?.role === 'viewer' ? p.email : undefined;
+    const [s] = owner
+      ? await db.select({ n: sql<number>`count(*)::int` }).from(sessions).where(eq(sessions.userEmail, owner))
+      : await db.select({ n: sql<number>`count(*)::int` }).from(sessions);
+    const [a] = owner
+      ? await db.select({ n: sql<number>`count(*)::int` }).from(actionEvents).where(eq(actionEvents.userEmail, owner))
+      : await db.select({ n: sql<number>`count(*)::int` }).from(actionEvents);
+    const [ag] = owner
+      ? await db.select({ n: sql<number>`count(*)::int` }).from(agents).where(eq(agents.ownerEmail, owner))
+      : await db.select({ n: sql<number>`count(*)::int` }).from(agents);
+    const [f] = owner
+      ? await db.select({ n: sql<number>`count(*)::int` }).from(findings).where(eq(findings.ownerEmail, owner))
+      : await db.select({ n: sql<number>`count(*)::int` }).from(findings);
+    const open = owner
+      ? await db.select().from(findings).where(sql`${findings.status} = 'open' AND ${findings.ownerEmail} = ${owner}`).orderBy(desc(findings.lastSeenAt)).limit(10)
+      : await db.select().from(findings).where(sql`${findings.status} = 'open'`).orderBy(desc(findings.lastSeenAt)).limit(10);
     return c.html(page('Overview', html`
       <div>
         <span class="kpi"><b>${s?.n ?? 0}</b>sessions</span>
@@ -98,7 +136,10 @@ export function dashboardRoutes(db: Db, authenticate?: (bearer: string) => Promi
   });
 
   app.get('/findings', async (c) => {
-    const rows = await db.select().from(findings).orderBy(desc(findings.lastSeenAt)).limit(200);
+    const p = c.get('aperturePrincipal') as Principal | undefined;
+    const rows = p?.role === 'viewer'
+      ? await db.select().from(findings).where(eq(findings.ownerEmail, p.email)).orderBy(desc(findings.lastSeenAt)).limit(200)
+      : await db.select().from(findings).orderBy(desc(findings.lastSeenAt)).limit(200);
     return c.html(page('Findings', html`
       <p>Findings are leads for a human, not proof. Lifecycle actions via the API.</p>
       <table><tr><th>severity</th><th>rule</th><th>status</th><th>title</th><th>machine</th><th>×</th></tr>
@@ -107,7 +148,10 @@ export function dashboardRoutes(db: Db, authenticate?: (bearer: string) => Promi
   });
 
   app.get('/agents', async (c) => {
-    const rows = await db.select().from(agents).orderBy(desc(agents.actionCount)).limit(200);
+    const p = c.get('aperturePrincipal') as Principal | undefined;
+    const rows = p?.role === 'viewer'
+      ? await db.select().from(agents).where(eq(agents.ownerEmail, p.email)).orderBy(desc(agents.actionCount)).limit(200)
+      : await db.select().from(agents).orderBy(desc(agents.actionCount)).limit(200);
     return c.html(page('Agents', html`
       <table><tr><th>agent</th><th>owner</th><th>machine</th><th>sessions</th><th>actions</th></tr>
       ${rows.map((r) => html`<tr><td><a href="/agents/${r.id}">${r.agentId}</a></td><td>${r.ownerEmail}</td><td>${r.hostname}</td><td>${r.sessionCount}</td><td>${r.actionCount}</td></tr>`)}
@@ -118,6 +162,8 @@ export function dashboardRoutes(db: Db, authenticate?: (bearer: string) => Promi
     const { agent360 } = await import('../findings/identity.js');
     const view = await agent360(db, c.req.param('id'));
     if (!view) return c.text('not found', 404);
+    const p = c.get('aperturePrincipal') as Principal | undefined;
+    if (p?.role === 'viewer' && view.agent.ownerEmail !== p.email) return c.text('not found', 404);
     return c.html(page(`Agent ${view.agent.agentId}`, html`
       <p>owner: ${view.agent.ownerEmail} · machine: ${view.agent.hostname}</p>
       <h2>Reach</h2>
@@ -130,7 +176,10 @@ export function dashboardRoutes(db: Db, authenticate?: (bearer: string) => Promi
   });
 
   app.get('/machines', async (c) => {
-    const rows = await db.select().from(machines);
+    const p = c.get('aperturePrincipal') as Principal | undefined;
+    const rows = p?.role === 'viewer'
+      ? await db.select().from(machines).where(eq(machines.userEmail, p.email))
+      : await db.select().from(machines);
     const nowMs = Date.now();
     return c.html(page('Machines', html`
       <table><tr><th>health</th><th>hostname</th><th>owner</th><th>interval</th><th>last checkin</th><th>sources</th></tr>
@@ -144,6 +193,8 @@ export function dashboardRoutes(db: Db, authenticate?: (bearer: string) => Promi
   });
 
   app.get('/policy', async (c) => {
+    const p = c.get('aperturePrincipal') as Principal | undefined;
+    if (p?.role === 'viewer') return c.text('analyst required', 403);
     const report = await projectionReport(db, DEFAULT_POLICY);
     return c.html(page('Policy — observe mode', html`
       <p>Observe mode records what the policy <b>would</b> do; execution is unchanged. This projection is the evidence for the enforcement conversation.</p>
@@ -161,6 +212,8 @@ export function dashboardRoutes(db: Db, authenticate?: (bearer: string) => Promi
   });
 
   app.get('/posture', async (c) => {
+    const p = c.get('aperturePrincipal') as Principal | undefined;
+    if (p?.role === 'viewer') return c.text('analyst required', 403);
     const machines = await machinePosture(db);
     const creds = await credentialPosture(db);
     const high = creds.filter((r) => r.risk === 'high');
@@ -177,8 +230,13 @@ export function dashboardRoutes(db: Db, authenticate?: (bearer: string) => Promi
   });
 
   app.get('/governance', async (c) => {
-    const pendingHolds = await db.select().from(holds).where(sql`${holds.status} = 'pending'`).limit(50);
-    const pendingReviews = await db.select().from(accessReviews).where(sql`${accessReviews.status} = 'pending'`).limit(50);
+    const p = c.get('aperturePrincipal') as Principal | undefined;
+    const pendingHolds = p?.role === 'viewer'
+      ? await db.select().from(holds).where(sql`${holds.status} = 'pending' AND ${holds.ownerEmail} = ${p.email}`).limit(50)
+      : await db.select().from(holds).where(sql`${holds.status} = 'pending'`).limit(50);
+    const pendingReviews = p?.role === 'viewer'
+      ? await db.select().from(accessReviews).where(sql`${accessReviews.status} = 'pending' AND ${accessReviews.ownerEmail} = ${p.email}`).limit(50)
+      : await db.select().from(accessReviews).where(sql`${accessReviews.status} = 'pending'`).limit(50);
     return c.html(page('Governance', html`
       <h2>Pending approval holds (${pendingHolds.length})</h2>
       <p>Decisions via POST /api/v1/holds/:id/decide — recorded in the system of record.</p>
