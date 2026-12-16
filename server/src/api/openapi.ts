@@ -7,8 +7,21 @@
 
 const bearer = [{ bearerAuth: [] as string[] }];
 
-function op(summary: string, tag: string, extra: Record<string, unknown> = {}): Record<string, unknown> {
-  return { summary, tags: [tag], security: bearer, responses: { '200': { description: 'OK' }, '401': { description: 'Unauthorized' }, '403': { description: 'Forbidden' } }, ...extra };
+function op(
+  summary: string,
+  tag: string,
+  extra: Record<string, unknown> = {},
+  throttled = true,
+): Record<string, unknown> {
+  const responses: Record<string, unknown> = {
+    '200': { description: 'OK' },
+    '401': { description: 'Unauthorized' },
+    '403': { description: 'Forbidden' },
+  };
+  if (throttled) {
+    responses['429'] = { $ref: '#/components/responses/AuthenticationThrottled' };
+  }
+  return { summary, tags: [tag], security: bearer, responses, ...extra };
 }
 
 export function openapiSpec(): Record<string, unknown> {
@@ -17,17 +30,23 @@ export function openapiSpec(): Record<string, unknown> {
     info: {
       title: 'Aperture API',
       version: '0.6.0',
-      description: 'Agentic security observability — PQC-only sensor ingest, findings, governance, enforcement. Bearer auth: sensor tokens (machine) or user tokens (role-scoped).',
+      description: 'Agentic security observability — PQC-only sensor ingest, findings, governance, enforcement. Bearer auth: sensor tokens (machine) or user tokens (role-scoped). Authentication failures consume shared client-IP and credential-fingerprint buckets and may return 429 with Retry-After; valid credentials are never throttled.',
       license: { name: 'BSD-3-Clause' },
     },
     components: {
       securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer' } },
+      responses: {
+        AuthenticationThrottled: {
+          description: 'Too many authentication failures',
+          headers: { 'Retry-After': { description: 'Seconds until another attempt is allowed', schema: { type: 'integer', minimum: 1 } } },
+        },
+      },
     },
     paths: {
       '/healthz': { get: { summary: 'Liveness + persistence mode', tags: ['meta'], responses: { '200': { description: 'OK' } } } },
       '/readyz': { get: { summary: 'Readiness + database connectivity', tags: ['meta'], responses: { '200': { description: 'Ready' }, '503': { description: 'Not ready' } } } },
-      '/api/v1/ingest/batch': { post: op('Upload a sealed ingest batch (seal-v1 body)', 'ingest', { requestBody: { content: { 'application/octet-stream': {} } } }) },
-      '/api/v1/collector/checkin': { post: op('Sensor health checkin', 'ingest') },
+      '/api/v1/ingest/batch': { post: op('Upload a sealed ingest batch (seal-v1 body)', 'ingest', { requestBody: { content: { 'application/octet-stream': {} } } }, false) },
+      '/api/v1/collector/checkin': { post: op('Sensor health checkin', 'ingest', {}, false) },
       '/api/v1/stats': { get: op('Fleet counters', 'read') },
       '/api/v1/sessions': { get: op('Sessions (filters: machine, tool, user, from/to; keyset ?limit&after)', 'read') },
       '/api/v1/actions': { get: op('Action audit trail (filters: machine, class, session, tool, user, from/to; keyset ?limit&after)', 'read') },
@@ -83,6 +102,29 @@ export function openapiSpec(): Record<string, unknown> {
       '/api/v1/export': { get: op('List export datasets', 'export') },
       '/api/v1/export/{dataset}': { get: op('Export a dataset (format=csv|json; viewers row-scoped)', 'export') },
       '/api/v1/retention/run': { post: op('Run retention prune (human admin; audit-logged)', 'maintenance') },
+      '/auth/local-login': {
+        post: {
+          summary: 'Browser token login (POST form; HttpOnly cookie)',
+          tags: ['auth'],
+          requestBody: {
+            required: true,
+            content: {
+              'application/x-www-form-urlencoded': {
+                schema: {
+                  type: 'object',
+                  required: ['token'],
+                  properties: { token: { type: 'string', format: 'password' } },
+                },
+              },
+            },
+          },
+          responses: {
+            '303': { description: 'Signed in; See Other to /' },
+            '401': { description: 'Token rejected' },
+            '429': { $ref: '#/components/responses/AuthenticationThrottled' },
+          },
+        },
+      },
       '/api/v1/me': { get: op('Current principal', 'auth') },
       '/api/v1/users': { get: op('List users (human admin)', 'auth'), post: op('Create user (human admin)', 'auth') },
       '/api/v1/users/{email}/token': { post: op('Mint a user token (human admin; shown once)', 'auth') },

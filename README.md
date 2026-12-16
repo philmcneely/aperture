@@ -147,8 +147,10 @@ Common production additions:
 - `APERTURE_SLACK_WEBHOOK_URL` — finding and STEP_UP alerts
 - `APERTURE_OIDC_*` — federated sign-in
 - `APERTURE_AUTH_FAILURE_LIMIT` / `APERTURE_AUTH_FAILURE_WINDOW_SECONDS` —
-  per-client bearer throttling (defaults: 10 failures / 60 seconds);
-  successful auth resets the window
+  shared authentication-failure throttling (defaults: 10 failures / 60
+  seconds). Independent client-IP and credential-fingerprint buckets are
+  stored in Postgres across replicas and shared with browser token login;
+  valid credentials are never throttled
 - `APERTURE_TRUST_PROXY=1` — trust `X-Forwarded-For` only when a trusted
   proxy overwrites it (otherwise socket addresses are used)
 - `APERTURE_LOG_FORMAT=json` — emit timestamped JSON lifecycle/metric

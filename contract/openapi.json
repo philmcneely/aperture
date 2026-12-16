@@ -3,7 +3,7 @@
   "info": {
     "title": "Aperture API",
     "version": "0.6.0",
-    "description": "Agentic security observability — PQC-only sensor ingest, findings, governance, enforcement. Bearer auth: sensor tokens (machine) or user tokens (role-scoped).",
+    "description": "Agentic security observability — PQC-only sensor ingest, findings, governance, enforcement. Bearer auth: sensor tokens (machine) or user tokens (role-scoped). Authentication failures consume shared client-IP and credential-fingerprint buckets and may return 429 with Retry-After; valid credentials are never throttled.",
     "license": {
       "name": "BSD-3-Clause"
     }
@@ -13,6 +13,20 @@
       "bearerAuth": {
         "type": "http",
         "scheme": "bearer"
+      }
+    },
+    "responses": {
+      "AuthenticationThrottled": {
+        "description": "Too many authentication failures",
+        "headers": {
+          "Retry-After": {
+            "description": "Seconds until another attempt is allowed",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
       }
     }
   },
@@ -119,6 +133,9 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
           }
         }
       }
@@ -143,6 +160,9 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
           }
         }
       }
@@ -167,6 +187,9 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
           }
         }
       }
@@ -191,6 +214,9 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
           }
         }
       }
@@ -215,6 +241,9 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
           }
         }
       }
@@ -239,6 +268,9 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
           }
         }
       }
@@ -263,6 +295,9 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
           }
         }
       }
@@ -287,6 +322,9 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
           }
         }
       }
@@ -311,6 +349,9 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
           }
         }
       }
@@ -335,6 +376,9 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
           }
         }
       }
@@ -359,6 +403,9 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
           }
         }
       }
@@ -383,6 +430,9 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
           }
         }
       }
@@ -407,6 +457,9 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
           }
         }
       }
@@ -431,6 +484,9 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
           }
         }
       },
@@ -453,6 +509,9 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
           }
         }
       }
@@ -477,6 +536,9 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
           }
         }
       }
@@ -501,6 +563,9 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
           }
         }
       }
@@ -525,6 +590,9 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
           }
         }
       }
@@ -549,6 +617,9 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
           }
         }
       }
@@ -573,6 +644,9 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
           }
         }
       }
@@ -597,6 +671,9 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
           }
         }
       }
@@ -621,6 +698,9 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
           }
         }
       }
@@ -645,6 +725,9 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
           }
         }
       }
@@ -669,6 +752,9 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
           }
         }
       }
@@ -693,6 +779,9 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
           }
         }
       }
@@ -717,6 +806,9 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
           }
         }
       }
@@ -741,6 +833,9 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
           }
         }
       },
@@ -763,6 +858,9 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
           }
         }
       }
@@ -787,6 +885,9 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
           }
         }
       }
@@ -811,6 +912,9 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
           }
         }
       }
@@ -835,6 +939,9 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
           }
         }
       }
@@ -859,6 +966,9 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
           }
         }
       }
@@ -883,6 +993,9 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
           }
         }
       },
@@ -905,6 +1018,9 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
           }
         }
       }
@@ -929,6 +1045,9 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
           }
         }
       }
@@ -953,6 +1072,9 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
           }
         }
       }
@@ -977,6 +1099,9 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
           }
         }
       }
@@ -1001,6 +1126,9 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
           }
         }
       }
@@ -1025,6 +1153,9 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
           }
         }
       }
@@ -1049,6 +1180,9 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
           }
         }
       }
@@ -1073,6 +1207,9 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
           }
         }
       }
@@ -1097,6 +1234,9 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
           }
         }
       },
@@ -1119,6 +1259,9 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
           }
         }
       }
@@ -1143,6 +1286,9 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
           }
         }
       }
@@ -1167,6 +1313,9 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
           }
         }
       }
@@ -1191,6 +1340,9 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
           }
         }
       }
@@ -1215,6 +1367,9 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
           }
         }
       }
@@ -1239,6 +1394,9 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
           }
         }
       }
@@ -1263,6 +1421,9 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
           }
         }
       }
@@ -1287,6 +1448,9 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
           }
         }
       }
@@ -1311,6 +1475,9 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
           }
         }
       }
@@ -1335,6 +1502,9 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
           }
         }
       }
@@ -1359,6 +1529,47 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
+          }
+        }
+      }
+    },
+    "/auth/local-login": {
+      "post": {
+        "summary": "Browser token login (POST form; HttpOnly cookie)",
+        "tags": [
+          "auth"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "token"
+                ],
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "format": "password"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "303": {
+            "description": "Signed in; See Other to /"
+          },
+          "401": {
+            "description": "Token rejected"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
           }
         }
       }
@@ -1383,6 +1594,9 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
           }
         }
       }
@@ -1407,6 +1621,9 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
           }
         }
       },
@@ -1429,6 +1646,9 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
           }
         }
       }
@@ -1453,6 +1673,9 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
           }
         }
       }
@@ -1477,6 +1700,9 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
           }
         }
       }
@@ -1501,6 +1727,9 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
           }
         }
       }

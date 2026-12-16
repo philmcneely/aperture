@@ -30,6 +30,7 @@ const excluded = new Set([
   'post|/api/v1/capture',            // sealed binary capture upload
   'get|/auth/oidc/login',            // browser redirect flow
   'get|/auth/oidc/callback',         // browser redirect flow
+  'post|/auth/local-login',          // browser cookie login, not JSON SDK
 ]);
 
 function specOperations(doc) {

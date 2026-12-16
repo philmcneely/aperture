@@ -16,6 +16,9 @@ each released version.
   quickstart secrets, deployment preflight, viewer row-scoping across
   direct reads and fallback pages, POST-only throttled dashboard login,
   Secure cookies behind TLS, and browser security headers
+- Shared, replica-consistent failed-auth throttling with independent client
+  and credential-fingerprint buckets, valid-token immunity, trusted-proxy
+  handling, and expired PostgreSQL bucket cleanup
 
 ## v0.13.0
 
