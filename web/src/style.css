@@ -10,6 +10,18 @@
   --high: #ff7b72;
   --critical: #f85149;
 }
+:root[data-theme='light'] {
+  --bg: #f6f8fa;
+  --panel: #ffffff;
+  --border: #d0d7de;
+  --text: #1f2328;
+  --muted: #59636e;
+  --accent: #0969da;
+  --ok: #1a7f37;
+  --warn: #9a6700;
+  --high: #cf222e;
+  --critical: #a40e26;
+}
 * { box-sizing: border-box; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 body { margin: 0; background: var(--bg); color: var(--text); font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 14px; }
@@ -19,6 +31,7 @@ nav { background: var(--panel); border-right: 1px solid var(--border); padding: 
 nav .brand { font-weight: bold; padding: 0 1rem 1rem; font-size: 1.1rem; }
 nav a, nav button { display: block; width: 100%; padding: .5rem 1rem; color: var(--muted); text-align: left; }
 nav button { border: 0; background: none; font-size: inherit; }
+nav .theme-toggle { color: var(--muted); font-size: .78rem; border-bottom: 1px solid var(--border); margin-bottom: .5rem; }
 nav a.active, nav a:hover, nav button.active, nav button:hover { color: var(--text); background: var(--bg); }
 .link-button { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; text-align: left; text-decoration: underline; cursor: pointer; }
 .skip-link { position: fixed; top: .5rem; left: .5rem; z-index: 20; transform: translateY(-200%); background: var(--panel); padding: .5rem .8rem; }

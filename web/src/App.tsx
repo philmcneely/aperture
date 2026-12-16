@@ -8,6 +8,16 @@ import { Loading, EmptyState, ErrorState, ErrorBoundary } from './states.js';
 import { Sessions, Actions, Governance, Billing, Coverage, ExportButton } from './pages.js';
 
 type Page = 'overview' | 'sessions' | 'actions' | 'findings' | 'agents' | 'machines' | 'posture' | 'policy' | 'holds' | 'governance' | 'billing' | 'coverage';
+type Theme = 'dark' | 'light';
+const THEME_KEY = 'aperture.theme';
+
+function initialTheme(): Theme {
+  try {
+    const saved = localStorage.getItem(THEME_KEY);
+    if (saved === 'dark' || saved === 'light') return saved;
+  } catch { /* storage unavailable: fall through to system preference */ }
+  return window.matchMedia?.('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+}
 
 function Login({ onOk }: { onOk: () => void }): ReactNode {
   const [token, setTok] = useState('');
@@ -421,7 +431,12 @@ function readFragmentToken(): string {
 }
 
 export function App(): ReactNode {
+  const [theme, setTheme] = useState<Theme>(initialTheme);
   const [authed, setAuthed] = useState(Boolean(readFragmentToken() || getToken()));
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try { localStorage.setItem(THEME_KEY, theme); } catch { /* storage unavailable: theme still applies this session */ }
+  }, [theme]);
   const [page, setPage] = useState<Page>('overview');
   if (!authed) return <Login onOk={() => setAuthed(true)} />;
   const current = PAGES.find((p) => p.id === page) ?? PAGES[0]!;
@@ -440,6 +455,14 @@ export function App(): ReactNode {
       <a className="skip-link" href="#main-content">Skip to content</a>
       <nav aria-label="Dashboard pages">
         <div className="brand">◉ aperture</div>
+        <button
+          type="button"
+          className="theme-toggle"
+          onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+          aria-label={`theme: ${theme}; switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
+        >
+          ◐ theme: {theme}
+        </button>
         {PAGES.map((p) => (
           <button
             key={p.id}

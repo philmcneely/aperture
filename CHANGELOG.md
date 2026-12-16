@@ -10,6 +10,8 @@ each released version.
 - Committed OpenAPI snapshot + CI route-coverage gate; new API operations
   fail CI until wrapped in the SDK or explicitly classified as machine/
   binary-only
+- Dark/light dashboard themes with system preference, manual toggle, and
+  local persistence; both themes pass axe accessibility scans
 
 ## v0.13.0
 
