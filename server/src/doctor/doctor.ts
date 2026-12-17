@@ -13,6 +13,7 @@ import { ml_kem1024 } from '@noble/post-quantum/ml-kem.js';
 import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
 import { openDb } from '../db/client.js';
 import { guardDeployment } from '../config/deployguard.js';
+import { resolveSecretEnv } from '../config/secrets.js';
 
 export type CheckStatus = 'pass' | 'warn' | 'fail';
 export interface DoctorCheck {
@@ -129,7 +130,19 @@ async function dbCheck(env: Record<string, string | undefined>): Promise<DoctorC
 }
 
 export async function runDoctor(opts: DoctorOptions = {}): Promise<DoctorReport> {
-  const env = opts.env ?? process.env;
+  let env: Record<string, string | undefined>;
+  try {
+    env = resolveSecretEnv(opts.env ?? process.env);
+  } catch (err) {
+    return {
+      ok: false,
+      checks: [{
+        name: 'secret-files',
+        status: 'fail',
+        detail: err instanceof Error ? err.message : String(err),
+      }],
+    };
+  }
   const cwd = opts.cwd ?? process.cwd();
   const deployment = guardDeployment(env, env['APERTURE_BIND_HOST'] ?? '0.0.0.0');
   const checks: DoctorCheck[] = deployment.errors.map<DoctorCheck>((detail) => ({ name: 'deployment', status: 'fail', detail }));

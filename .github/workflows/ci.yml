@@ -171,18 +171,60 @@ jobs:
           ref: ${{ github.head_ref || github.ref }}
       - name: Build image
         run: docker build -t aperture-server:ci .
-      - name: Start container (in-memory server)
-        run: docker run -d --name aperture-ci -p 127.0.0.1:8788:8788 -e APERTURE_DEMO=1 -e APERTURE_TOKENS=ci-smoke-token-00000000000000000000000000000000 aperture-server:ci
-      - name: Verify health, non-root user, and SPA assets
+      - name: Verify Compose keeps secret values out of environment entries
         shell: bash
         run: |
+          docker compose config --format json | python3 -c '
+          import json, sys
+          doc = json.load(sys.stdin)
+          forbidden = {
+              "POSTGRES_PASSWORD", "APERTURE_DB_URL", "APERTURE_TOKENS",
+              "APERTURE_INGEST_PRIVATE_SEED", "APERTURE_CAPTURE_PRIVATE_SEED",
+              "APERTURE_POLICY_SIGNING_SEED", "APERTURE_AUDIT_SIGNING_SEED",
+              "APERTURE_SLACK_WEBHOOK_URL", "APERTURE_OIDC_CLIENT_SECRET",
+              "APERTURE_ANTHROPIC_ADMIN_KEY", "APERTURE_OPENAI_ADMIN_KEY",
+          }
+          for name in ("postgres", "server"):
+              env = doc["services"][name].get("environment", {})
+              bad = forbidden.intersection(env)
+              if bad:
+                  raise SystemExit(f"raw secret environment keys: {sorted(bad)}")
+          server = doc["services"]["server"]["environment"]
+          pointer_keys = [key for key in server if key.endswith("_FILE")]
+          if len(pointer_keys) < 8:
+              raise SystemExit("secret-file wiring missing")
+          if not doc.get("secrets") or any("file" not in item for item in doc["secrets"].values()):
+              raise SystemExit("mounted file secret declarations missing")
+          '
+      - name: Start container with mounted secret (in-memory server)
+        shell: bash
+        run: |
+          secret_dir="$RUNNER_TEMP/aperture-secrets"
+          mkdir -m 700 -p "$secret_dir"
+          printf '%s\n' 'ci-smoke-token-00000000000000000000000000000000' > "$secret_dir/api_tokens"
+          chmod 600 "$secret_dir/api_tokens"
+          docker run -d --name aperture-ci --user "$(id -u):$(id -g)" \
+            --mount "type=bind,src=$secret_dir,dst=/run/secrets,readonly" \
+            -p 127.0.0.1:8788:8788 \
+            -e APERTURE_DEMO=1 -e APERTURE_REQUIRE_SECRET_FILES=1 \
+            -e APERTURE_TOKENS_FILE=/run/secrets/api_tokens \
+            aperture-server:ci
+      - name: Verify health, non-root user, secret isolation, and SPA assets
+        shell: bash
+        run: |
+          token='ci-smoke-token-00000000000000000000000000000000'
           for i in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:8788/healthz >/dev/null 2>&1; then break; fi
             sleep 2
           done
           curl -fsS http://127.0.0.1:8788/healthz
           curl -fsS http://127.0.0.1:8788/readyz
-          test "$(docker inspect --format '{{.Config.User}}' aperture-ci)" = "node"
+          uid="$(id -u)"; gid="$(id -g)"
+          test "$(docker inspect --format '{{.Config.User}}' aperture-ci)" = "$uid:$gid"
+          container_env="$(docker inspect --format '{{json .Config.Env}}' aperture-ci)"
+          if grep -Fq "$token" <<<"$container_env"; then echo 'secret leaked into container environment'; exit 1; fi
+          test "$(docker exec aperture-ci stat -c '%a' /run/secrets/api_tokens)" = '600'
+          test "$(docker exec aperture-ci stat -c '%u:%g' /run/secrets/api_tokens)" = "$uid:$gid"
           html="$(curl -fsS http://127.0.0.1:8788/app)"
           grep -q 'src="/app/assets/' <<<"$html"
           asset="$(sed -n 's/.*src="\([^"]*\)".*/\1/p' <<<"$html" | head -1)"

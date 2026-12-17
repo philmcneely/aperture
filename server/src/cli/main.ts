@@ -8,6 +8,7 @@ import { openDb } from '../db/client.js';
 import { seedDemoData } from './demo.js';
 import { addUser, mintToken } from '../auth/auth.js';
 import { runDoctor, formatDoctor } from '../doctor/doctor.js';
+import { resolveSecretEnv } from '../config/secrets.js';
 
 function usage(): void {
   process.stderr.write(`aperture-server — agentic security observability
@@ -15,8 +16,8 @@ function usage(): void {
 Usage:
   aperture-server ingest keygen         generate the ML-KEM-1024 server ingest keypair
   aperture-server capture keygen        generate an ML-KEM-1024 capture keypair
-  aperture-server demo seed             insert deterministic synthetic fleet data (APERTURE_DB_URL)
-  aperture-server demo token            mint a demo human-admin dashboard token (APERTURE_DB_URL)
+  aperture-server demo seed             insert deterministic synthetic fleet data (APERTURE_DB_URL[_FILE])
+  aperture-server demo token            mint a demo human-admin dashboard token (APERTURE_DB_URL[_FILE])
   aperture-server doctor                 check configuration, keys, DB, and dashboard assets
   aperture-server validate <batch.json> validate an ingest batch against schema v1
 `);
@@ -45,7 +46,7 @@ async function main(): Promise<void> {
     return;
   }
   if (cmd === 'demo' && sub === 'seed') {
-    const url = process.env['APERTURE_DB_URL'];
+    const url = resolveSecretEnv()['APERTURE_DB_URL'];
     if (!url) {
       process.stderr.write('demo seed: APERTURE_DB_URL required\n');
       process.exit(1);
@@ -61,7 +62,7 @@ async function main(): Promise<void> {
     return;
   }
   if (cmd === 'demo' && sub === 'token') {
-    const url = process.env['APERTURE_DB_URL'];
+    const url = resolveSecretEnv()['APERTURE_DB_URL'];
     if (!url) {
       process.stderr.write('demo token: APERTURE_DB_URL required\n');
       process.exit(1);

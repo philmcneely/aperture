@@ -3,6 +3,8 @@
  * the local Compose walkthrough; non-demo runs must supply unique secrets
  * and terminate TLS (or explicitly bind to loopback for development).
  */
+import { secretEnvViolations } from './secrets.js';
+
 export interface DeployGuardResult {
   errors: string[];
   warnings: string[];
@@ -13,7 +15,7 @@ function loopback(host: string): boolean {
 }
 
 export function guardDeployment(env: Record<string, string | undefined>, bindHost: string): DeployGuardResult {
-  const errors: string[] = [];
+  const errors = secretEnvViolations(env);
   const warnings: string[] = [];
   const demo = env['APERTURE_DEMO'] === '1';
   const tokens = (env['APERTURE_TOKENS'] ?? '').split(',').map((t) => t.trim()).filter(Boolean);

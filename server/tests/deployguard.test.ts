@@ -25,6 +25,22 @@ describe('deployment guard', () => {
     expect(guardDeployment(strong, '0.0.0.0').errors).toEqual([]);
   });
 
+  it('requires mounted sources when secret-file policy is enabled', () => {
+    const mounted = {
+      ...strong,
+      APERTURE_REQUIRE_SECRET_FILES: '1',
+      APERTURE_TOKENS_FILE: '/run/secrets/api_tokens',
+      APERTURE_DB_URL_FILE: '/run/secrets/db_url',
+    };
+    expect(guardDeployment(mounted, '0.0.0.0').errors).toEqual([]);
+    const raw = guardDeployment({ ...mounted, APERTURE_SLACK_WEBHOOK_URL: 'https://example.invalid/hook' }, '0.0.0.0');
+    expect(raw.errors.join(' ')).toContain('APERTURE_SLACK_WEBHOOK_URL must be supplied through APERTURE_SLACK_WEBHOOK_URL_FILE');
+    const unmounted = { ...mounted, APERTURE_TOKENS_FILE: undefined, APERTURE_DB_URL_FILE: undefined };
+    const rejected = guardDeployment(unmounted, '0.0.0.0');
+    expect(rejected.errors.join(' ')).toContain('APERTURE_TOKENS_FILE');
+    expect(rejected.errors.join(' ')).toContain('APERTURE_DB_URL_FILE');
+  });
+
   it('refuses plaintext non-loopback unless explicitly allowed', () => {
     const r = guardDeployment({ ...strong, APERTURE_TLS_TERMINATED: '0' }, '0.0.0.0');
     expect(r.errors.join(' ')).toContain('plaintext non-loopback listener refused');
