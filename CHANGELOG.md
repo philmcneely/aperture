@@ -19,6 +19,9 @@ each released version.
 - Shared, replica-consistent failed-auth throttling with independent client
   and credential-fingerprint buckets, valid-token immunity, trusted-proxy
   handling, and expired PostgreSQL bucket cleanup
+- Mounted operational secret files: atomic `<NAME>_FILE` loading, Compose
+  read-only secret mounts, raw-environment refusal in containers, and
+  quickstart migration to mode-0600 host secret files
 
 ## v0.13.0
 

@@ -69,11 +69,14 @@ Requires Docker with Compose v2. From the repository root:
 
 The script will:
 
-1. copy `.env.example` to `.env` (gitignored, mode `0600`),
-2. build the server + dashboard image,
-3. generate an ML-KEM-1024 ingest keypair into `.env`,
-4. start Postgres and the server, then
-5. seed a clearly synthetic fleet (3 sessions, 25 actions, findings,
+1. copy `.env.example` to a **non-secret** `.env` (gitignored, mode `0600`),
+2. create generated credentials/keys in `.secrets/` (directory `0700`, files
+   `0600`) and migrate any legacy secret values out of `.env`,
+3. build the server + dashboard image,
+4. generate an ML-KEM-1024 ingest keypair with the private seed in
+   `.secrets/ingest_private_seed` and the public key in `.env`,
+5. start Postgres and the server with read-only mounted secret files, then
+6. seed a clearly synthetic fleet (3 sessions, 25 actions, findings,
    browser/assistant usage, and spend trends) and mint a human
    dashboard token.
 
@@ -136,16 +139,49 @@ only — secrets are never printed), capture keypair consistency, Postgres
 connectivity + migrations, and dashboard assets. Blocking checks fail the
 command; warnings highlight demo credentials or optional features.
 
+### Operational secret files
+
+Compose never interpolates secret values into container environment
+entries. It mounts files from `${APERTURE_SECRETS_DIR:-./.secrets}` into
+`/run/secrets` read-only; Postgres reads `POSTGRES_PASSWORD_FILE` and the
+server loads each referenced `<NAME>_FILE`. `APERTURE_REQUIRE_SECRET_FILES=1`
+makes startup fail if a supported secret is reintroduced as a raw environment
+value. The file pointer and the direct value are mutually exclusive.
+
+| Secret file | Loaded setting |
+|---|---|
+| `postgres_password` | Postgres native `POSTGRES_PASSWORD_FILE` |
+| `db_url` | `APERTURE_DB_URL` |
+| `api_tokens` | `APERTURE_TOKENS` (comma-separated) |
+| `ingest_private_seed` | `APERTURE_INGEST_PRIVATE_SEED` |
+| `capture_public_key`, `capture_private_seed` | capture keypair |
+| `policy_signing_seed`, `audit_signing_seed` | ML-DSA signing seeds |
+| `host_policy` | host egress policy JSON |
+| `slack_webhook_url`, `oidc_client_secret` | optional integrations |
+| `anthropic_admin_key`, `openai_admin_key` | optional provider billing |
+| `aws_credentials` | standard AWS credential file |
+| `demo_token` | quickstart-reused dashboard token (not read by the server) |
+
+Empty optional files leave their feature disabled. Keep host files owned by
+the same UID/GID configured in `APERTURE_UID`/`APERTURE_GID` (quickstart sets
+these), with directory mode `0700` and file mode `0600`. For direct Linux
+process runs, the same `<NAME>_FILE` convention is supported; keep secrets out
+of `.env` and container definitions in every deployment. If you relocate the
+secret directory, keep it outside the image build context or add an explicit
+`.dockerignore` exclusion.
+
 Common production additions:
 
-- `APERTURE_POLICY_SIGNING_SEED` — vault-only ML-DSA-65 seed that signs
-  policy bundles; sensors refuse unsigned bundles when a key is configured
-- `APERTURE_HOST_POLICY` — JSON egress rules, e.g.
+- `APERTURE_POLICY_SIGNING_SEED_FILE` — mounted vault-only ML-DSA-65 seed
+  that signs policy bundles; sensors refuse unsigned bundles when a key is
+  configured
+- `APERTURE_HOST_POLICY_FILE` — mounted JSON egress rules, e.g.
   `{"paste.rs":"block","*.corp.example.com":"allow"}`
-- `APERTURE_CAPTURE_PUBLIC_KEY` / `APERTURE_CAPTURE_PRIVATE_SEED` — sealed
-  transcript retrieval
-- `APERTURE_SLACK_WEBHOOK_URL` — finding and STEP_UP alerts
-- `APERTURE_OIDC_*` — federated sign-in
+- `APERTURE_CAPTURE_PUBLIC_KEY_FILE` / `APERTURE_CAPTURE_PRIVATE_SEED_FILE` —
+  sealed transcript retrieval
+- `APERTURE_SLACK_WEBHOOK_URL_FILE` — finding and STEP_UP alerts
+- `APERTURE_OIDC_*` — federated sign-in, with `APERTURE_OIDC_CLIENT_SECRET_FILE`
+  for the confidential-client secret
 - `APERTURE_AUTH_FAILURE_LIMIT` / `APERTURE_AUTH_FAILURE_WINDOW_SECONDS` —
   shared authentication-failure throttling (defaults: 10 failures / 60
   seconds). Independent client-IP and credential-fingerprint buckets are

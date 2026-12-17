@@ -55,6 +55,34 @@ describe('server doctor', () => {
     expect(text).toMatch(/public-key fingerprint [0-9a-f]{16}/);
   });
 
+  it('resolves mounted secret files and never prints their values', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'aperture-doctor-files-'));
+    const token = 't'.repeat(64);
+    const seed = b64(generateCaptureKey().privateSeed);
+    const tokenFile = join(root, 'api_tokens');
+    const seedFile = join(root, 'ingest_private_seed');
+    writeFileSync(tokenFile, `${token}\n`, { mode: 0o600 });
+    writeFileSync(seedFile, `${seed}\n`, { mode: 0o600 });
+    const report = await runDoctor({
+      cwd: root,
+      env: { APERTURE_TOKENS_FILE: tokenFile, APERTURE_INGEST_PRIVATE_SEED_FILE: seedFile },
+    });
+    expect(report.checks.find((c) => c.name === 'api-token')?.status).toBe('pass');
+    expect(report.checks.find((c) => c.name === 'ingest-key')?.status).toBe('pass');
+    const text = JSON.stringify(report);
+    expect(text).not.toContain(token);
+    expect(text).not.toContain(seed);
+  });
+
+  it('returns a blocking redacted check for an unreadable secret file', async () => {
+    const report = await runDoctor({
+      env: { APERTURE_TOKENS_FILE: join(tmpdir(), `missing-aperture-secret-${process.pid}`) },
+    });
+    expect(report.ok).toBe(false);
+    expect(report.checks[0]).toMatchObject({ name: 'secret-files', status: 'fail' });
+    expect(report.checks[0]?.detail).toContain('APERTURE_TOKENS_FILE');
+  });
+
   it('rejects mismatched capture keypairs and default demo credentials', async () => {
     const capture = generateCaptureKey();
     const other = generateCaptureKey();

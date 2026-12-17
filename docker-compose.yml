@@ -3,12 +3,14 @@ services:
     image: postgres:17
     environment:
       POSTGRES_USER: aperture
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-aperture}
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
       POSTGRES_DB: aperture
+    secrets:
+      - postgres_password
     ports:
       - '127.0.0.1:${POSTGRES_PORT:-5435}:5432'
     volumes:
-      - aperture-pg:/var/lib/postgresql/data
+      - aperture-pg:/var/lib/postgresgres/data
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U aperture']
       interval: 5s
@@ -20,27 +22,59 @@ services:
       context: .
       dockerfile: Dockerfile
     image: aperture-server:local
+    # Match the host UID/GID that owns the mode-0600 secret files.
+    user: '${APERTURE_UID:-1000}:${APERTURE_GID:-1000}'
     depends_on:
       postgres:
         condition: service_healthy
     environment:
-      APERTURE_DB_URL: postgres://aperture:${POSTGRES_PASSWORD:-aperture}@postgres:5432/aperture
+      # Non-secret settings only. Secret file pointers reveal no values.
+      APERTURE_REQUIRE_SECRET_FILES: '1'
+      APERTURE_DB_URL_FILE: /run/secrets/db_url
+      APERTURE_TOKENS_FILE: /run/secrets/api_tokens
+      APERTURE_INGEST_PRIVATE_SEED_FILE: /run/secrets/ingest_private_seed
+      APERTURE_CAPTURE_PUBLIC_KEY_FILE: /run/secrets/capture_public_key
+      APERTURE_CAPTURE_PRIVATE_SEED_FILE: /run/secrets/capture_private_seed
+      APERTURE_POLICY_SIGNING_SEED_FILE: /run/secrets/policy_signing_seed
+      APERTURE_AUDIT_SIGNING_SEED_FILE: /run/secrets/audit_signing_seed
+      APERTURE_HOST_POLICY_FILE: /run/secrets/host_policy
+      APERTURE_SLACK_WEBHOOK_URL_FILE: /run/secrets/slack_webhook_url
+      APERTURE_OIDC_CLIENT_SECRET_FILE: /run/secrets/oidc_client_secret
+      APERTURE_ANTHROPIC_ADMIN_KEY_FILE: /run/secrets/anthropic_admin_key
+      APERTURE_OPENAI_ADMIN_KEY_FILE: /run/secrets/openai_admin_key
+      AWS_SHARED_CREDENTIALS_FILE: /run/secrets/aws_credentials
       APERTURE_PORT: 8788
       APERTURE_BIND_HOST: ${APERTURE_BIND_HOST:-0.0.0.0}
       APERTURE_DEMO: ${APERTURE_DEMO:-1}
       APERTURE_TLS_TERMINATED: ${APERTURE_TLS_TERMINATED:-0}
       APERTURE_ALLOW_PLAINTEXT: ${APERTURE_ALLOW_PLAINTEXT:-0}
-      APERTURE_TOKENS: ${APERTURE_TOKENS:-dev-token-change-me}
-      APERTURE_INGEST_PRIVATE_SEED: ${APERTURE_INGEST_PRIVATE_SEED:-}
-      APERTURE_CAPTURE_PUBLIC_KEY: ${APERTURE_CAPTURE_PUBLIC_KEY:-}
-      APERTURE_CAPTURE_PRIVATE_SEED: ${APERTURE_CAPTURE_PRIVATE_SEED:-}
-      APERTURE_POLICY_SIGNING_SEED: ${APERTURE_POLICY_SIGNING_SEED:-}
-      APERTURE_HOST_POLICY: ${APERTURE_HOST_POLICY:-}
-      APERTURE_SLACK_WEBHOOK_URL: ${APERTURE_SLACK_WEBHOOK_URL:-}
+      APERTURE_OIDC_ISSUER: ${APERTURE_OIDC_ISSUER:-}
+      APERTURE_OIDC_CLIENT_ID: ${APERTURE_OIDC_CLIENT_ID:-}
+      APERTURE_OIDC_REDIRECT_URI: ${APERTURE_OIDC_REDIRECT_URI:-}
+      APERTURE_CAPTURE_S3_BUCKET: ${APERTURE_CAPTURE_S3_BUCKET:-}
+      APERTURE_CAPTURE_S3_PREFIX: ${APERTURE_CAPTURE_S3_PREFIX:-aperture-capture}
+      APERTURE_CAPTURE_S3_REGION: ${APERTURE_CAPTURE_S3_REGION:-us-east-1}
+      APERTURE_CAPTURE_S3_ENDPOINT: ${APERTURE_CAPTURE_S3_ENDPOINT:-}
+      APERTURE_CAPTURE_KEY_ID: ${APERTURE_CAPTURE_KEY_ID:-capture-key-1}
+      APERTURE_CAPTURE_DIR: ${APERTURE_CAPTURE_DIR:-/tmp/aperture-capture}
       APERTURE_AUTH_FAILURE_LIMIT: ${APERTURE_AUTH_FAILURE_LIMIT:-10}
       APERTURE_AUTH_FAILURE_WINDOW_SECONDS: ${APERTURE_AUTH_FAILURE_WINDOW_SECONDS:-60}
       APERTURE_TRUST_PROXY: ${APERTURE_TRUST_PROXY:-0}
       APERTURE_LOG_FORMAT: ${APERTURE_LOG_FORMAT:-text}
+    secrets:
+      - db_url
+      - api_tokens
+      - ingest_private_seed
+      - capture_public_key
+      - capture_private_seed
+      - policy_signing_seed
+      - audit_signing_seed
+      - host_policy
+      - slack_webhook_url
+      - oidc_client_secret
+      - anthropic_admin_key
+      - openai_admin_key
+      - aws_credentials
     ports:
       - '127.0.0.1:${APERTURE_PORT:-8788}:8788'
     restart: unless-stopped
@@ -50,6 +84,36 @@ services:
       timeout: 5s
       retries: 6
       start_period: 20s
+
+secrets:
+  postgres_password:
+    file: ${APERTURE_SECRETS_DIR:-./.secrets}/postgres_password
+  db_url:
+    file: ${APERTURE_SECRETS_DIR:-./.secrets}/db_url
+  api_tokens:
+    file: ${APERTURE_SECRETS_DIR:-./.secrets}/api_tokens
+  ingest_private_seed:
+    file: ${APERTURE_SECRETS_DIR:-./.secrets}/ingest_private_seed
+  capture_public_key:
+    file: ${APERTURE_SECRETS_DIR:-./.secrets}/capture_public_key
+  capture_private_seed:
+    file: ${APERTURE_SECRETS_DIR:-./.secrets}/capture_private_seed
+  policy_signing_seed:
+    file: ${APERTURE_SECRETS_DIR:-./.secrets}/policy_signing_seed
+  audit_signing_seed:
+    file: ${APERTURE_SECRETS_DIR:-./.secrets}/audit_signing_seed
+  host_policy:
+    file: ${APERTURE_SECRETS_DIR:-./.secrets}/host_policy
+  slack_webhook_url:
+    file: ${APERTURE_SECRETS_DIR:-./.secrets}/slack_webhook_url
+  oidc_client_secret:
+    file: ${APERTURE_SECRETS_DIR:-./.secrets}/oidc_client_secret
+  anthropic_admin_key:
+    file: ${APERTURE_SECRETS_DIR:-./.secrets}/anthropic_admin_key
+  openai_admin_key:
+    file: ${APERTURE_SECRETS_DIR:-./.secrets}/openai_admin_key
+  aws_credentials:
+    file: ${APERTURE_SECRETS_DIR:-./.secrets}/aws_credentials
 
 volumes:
   aperture-pg:

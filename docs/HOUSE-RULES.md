@@ -54,6 +54,17 @@ Adopted house rules for Aperture, plus security-specific rules.
 4. Non-loopback push URLs must be HTTPS, and every push payload is
    additionally sealed at the application layer (ML-KEM + AES-256-GCM).
 
+## Operational secrets
+
+- Server secrets enter through mounted `<NAME>_FILE` inputs. Container
+  definitions and `.env` files must never contain raw tokens, passwords,
+  private seeds, webhook URLs, or provider credentials.
+- Compose enforces `APERTURE_REQUIRE_SECRET_FILES=1`; the server refuses any
+  supported raw environment value when that policy is enabled.
+- Secret-file values are loaded once at startup, never logged, written back,
+  or allowed to coexist with an ambiguous direct setting.
+- Vault migration values still travel only through CLI stdin.
+
 ## Testing
 
 - Both pipelines validate the same `contract/` fixtures — schema drift is a

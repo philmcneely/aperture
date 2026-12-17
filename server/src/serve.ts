@@ -2,9 +2,12 @@
  * aperture-server — minimal Phase-1 server: sealed ingest endpoint.
  *
  * Env:
- *   APERTURE_INGEST_PRIVATE_SEED  base64 64-byte ML-KEM seed (vault) — required
- *   APERTURE_TOKENS               comma-separated sensor bearer tokens
- *   APERTURE_PORT                 default 8788
+ *   APERTURE_INGEST_PRIVATE_SEED_FILE  vault-mounted base64 ML-KEM seed
+ *   APERTURE_TOKENS_FILE               comma-separated sensor bearer tokens
+ *   APERTURE_PORT                      default 8788
+ *
+ * All operational secrets also accept matching <NAME>_FILE values; see
+ * config/secrets.ts. Compose requires that file-based path.
  */
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -54,6 +57,7 @@ import { syncProvider } from './providers/billing.js';
 import { openapiSpec } from './api/openapi.js';
 import { createLogger } from './observability/logger.js';
 import { guardDeployment } from './config/deployguard.js';
+import { loadSecretFiles } from './config/secrets.js';
 import { securityHeaders } from './security/headers.js';
 import { mcpRoutes } from './mcp/server.js';
 import { sessions, actionEvents, machines } from './db/schema.js';
@@ -68,6 +72,15 @@ function envInt(name: string, def: number, min: number, max: number): number {
 }
 
 async function main(): Promise<void> {
+  const log = createLogger(process.env['APERTURE_LOG_FORMAT'] === 'json' ? 'json' : 'text');
+  let loadedSecrets: number;
+  try {
+    loadedSecrets = loadSecretFiles().length;
+  } catch (err) {
+    log.error('secret_files.load_failed', { error: err instanceof Error ? err.message : String(err) });
+    process.exit(1);
+  }
+  if (loadedSecrets > 0) log.info('secret_files.loaded', { count: loadedSecrets });
   const seedB64 = process.env['APERTURE_INGEST_PRIVATE_SEED'];
   const tokens = (process.env['APERTURE_TOKENS'] ?? '')
     .split(',')
@@ -76,7 +89,6 @@ async function main(): Promise<void> {
   const port = Number(process.env['APERTURE_PORT'] ?? 8788);
   const bindHost = process.env['APERTURE_BIND_HOST'] ?? '0.0.0.0';
   const dbUrl = process.env['APERTURE_DB_URL'];
-  const log = createLogger(process.env['APERTURE_LOG_FORMAT'] === 'json' ? 'json' : 'text');
   const guard = guardDeployment(process.env, bindHost);
   if (guard.errors.length > 0) {
     for (const error of guard.errors) log.error('deployment.guard_failed', { reason: error });
