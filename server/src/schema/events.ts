@@ -33,6 +33,40 @@ export const RiskSignalSchema = z.enum([
 ]);
 export type RiskSignal = z.infer<typeof RiskSignalSchema>;
 
+/** Closed normalized activity vocabulary (schema v2). */
+export const EventTypeSchema = z.enum([
+  'session.start', 'session.end',
+  'prompt.user',
+  'command.exec', 'command.result',
+  'file.read', 'file.write', 'file.delete',
+  'network.indicator',
+  'tool.call', 'tool.result',
+  'permission.requested', 'permission.approved', 'permission.denied',
+  'config.mcp',
+]);
+export type EventType = z.infer<typeof EventTypeSchema>;
+
+export const SourceTypeSchema = z.enum(['artifact', 'hook', 'otel']);
+export type SourceType = z.infer<typeof SourceTypeSchema>;
+
+export const ConfidenceSchema = z.enum(['high', 'medium', 'low']);
+export type Confidence = z.infer<typeof ConfidenceSchema>;
+
+export const CommandDialectSchema = z.enum(['posix', 'powershell', 'cmd']);
+export type CommandDialect = z.infer<typeof CommandDialectSchema>;
+
+export const DecisionSchema = z.enum(['allow', 'deny', 'ask', 'hold', 'block']);
+export type Decision = z.infer<typeof DecisionSchema>;
+
+/** Native source provenance for an event. Paths are metadata; content is
+ * never stored here. */
+export const SourceRefSchema = z.object({
+  sourcePath: z.string().min(1).max(1024).optional(),
+  recordIndex: z.number().int().nonnegative().max(10_000_000).optional(),
+  recordSha256: z.string().regex(/^[0-9a-f]{64}$/).optional(),
+}).strict();
+export type SourceRef = z.infer<typeof SourceRefSchema>;
+
 /**
  * One agent tool invocation — the action-grain audit trail. Redacted and
  * bounded ON DEVICE so raw secrets never ship or persist.
@@ -56,6 +90,21 @@ export const ActionEventSchema = z.object({
   /** File path touched, when applicable (bounded). */
   targetPath: z.string().max(1024).optional(),
   riskSignals: z.array(RiskSignalSchema).max(8).optional(),
+  /** Normalized event category. Required for schema v2; optional in v1. */
+  eventType: EventTypeSchema.optional(),
+  /** Correlates request, result, and permission records for one action. */
+  toolCallId: z.string().min(1).max(200).optional(),
+  /** Stable child identity when a source reports per-event attribution. */
+  subAgentId: z.string().min(1).max(200).optional(),
+  sourceType: SourceTypeSchema.optional(),
+  sourceRef: SourceRefSchema.optional(),
+  confidence: ConfidenceSchema.optional(),
+  commandDialect: CommandDialectSchema.optional(),
+  decision: DecisionSchema.optional(),
+  exitCode: z.number().int().min(-2_147_483_648).max(2_147_483_647).optional(),
+  durationMs: z.number().int().nonnegative().max(31_536_000_000).optional(),
+  diffSha256: z.string().regex(/^[0-9a-f]{64}$/).optional(),
+  diffBytes: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),
 });
 export type ActionEvent = z.infer<typeof ActionEventSchema>;
 
@@ -106,6 +155,10 @@ export const SessionSchema = z.object({
   endedAt: z.string().datetime({ offset: true }).optional(),
   repoRemote: z.string().max(500).optional(),
   gitBranch: z.string().max(250).optional(),
+  /** Source-reported session lineage; absent means unknown, never inferred. */
+  parentSessionId: z.string().min(1).max(200).optional(),
+  sessionTreeId: z.string().min(1).max(200).optional(),
+  subAgentId: z.string().min(1).max(200).optional(),
   turns: z.array(TurnSchema).max(2000),
   actions: z.array(ActionEventSchema).max(5000),
   tags: z.array(z.string().max(200)).max(50).optional(),
@@ -227,10 +280,12 @@ export const AssistantUseObservationSchema = z.object({
 });
 export type AssistantUseObservation = z.infer<typeof AssistantUseObservationSchema>;
 
-/** One push batch from a sensor. Every payload is ALSO sealed (ML-KEM). */
-export const IngestBatchSchema = z.object({
+/** One push batch from a sensor. Every payload is ALSO sealed (ML-KEM).
+ * v1 remains accepted for rolling upgrades; v2 requires normalized event
+ * types while adding optional correlation, outcome, lineage, and evidence
+ * metadata. */
+const IngestBatchBaseSchema = z.object({
   batchId: z.string().min(1).max(128),
-  schemaVersion: z.literal(1),
   attribution: AttributionSchema,
   pushedAt: z.string().datetime({ offset: true }),
   sessions: z.array(SessionSchema).max(500),
@@ -243,4 +298,26 @@ export const IngestBatchSchema = z.object({
   browserUse: z.array(BrowserUseObservationSchema).max(20).optional(),
   assistantUse: z.array(AssistantUseObservationSchema).max(5).optional(),
 });
+
+export const IngestBatchV1Schema = IngestBatchBaseSchema.extend({
+  schemaVersion: z.literal(1),
+});
+export const IngestBatchV2Schema = IngestBatchBaseSchema.extend({
+  schemaVersion: z.literal(2),
+}).superRefine((batch, ctx) => {
+  batch.sessions.forEach((session, si) => {
+    session.actions.forEach((action, ai) => {
+      if (!action.eventType) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['sessions', si, 'actions', ai, 'eventType'],
+          message: 'schema v2 requires eventType on every action',
+        });
+      }
+    });
+  });
+});
+export const IngestBatchSchema = z.union([IngestBatchV1Schema, IngestBatchV2Schema]);
+export type IngestBatchV1 = z.infer<typeof IngestBatchV1Schema>;
+export type IngestBatchV2 = z.infer<typeof IngestBatchV2Schema>;
 export type IngestBatch = z.infer<typeof IngestBatchSchema>;

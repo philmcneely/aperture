@@ -33,11 +33,18 @@ export const sessions = pgTable(
     endedAt: timestamp('ended_at', { withTimezone: true }),
     repoRemote: text('repo_remote'),
     gitBranch: text('git_branch'),
+    parentSessionId: text('parent_session_id'),
+    sessionTreeId: text('session_tree_id'),
+    subAgentId: text('sub_agent_id'),
     tags: jsonb('tags').$type<string[]>(),
     firstSeenAt: timestamp('first_seen_at', { withTimezone: true }).notNull().defaultNow(),
     lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex('sessions_tool_external_uq').on(t.toolSlug, t.externalSessionId)],
+  (t) => [
+    uniqueIndex('sessions_tool_external_uq').on(t.toolSlug, t.externalSessionId),
+    index('sessions_parent_idx').on(t.parentSessionId),
+    index('sessions_tree_idx').on(t.sessionTreeId),
+  ],
 );
 
 export const turns = pgTable(
@@ -77,6 +84,22 @@ export const actionEvents = pgTable(
     targetHost: text('target_host'),
     targetPath: text('target_path'),
     riskSignals: jsonb('risk_signals').$type<string[]>(),
+    // Schema v2 normalized activity/correlation/outcome/provenance.
+    eventType: text('event_type'),
+    toolCallId: text('tool_call_id'),
+    subAgentId: text('sub_agent_id'),
+    sourceType: text('source_type'),
+    sourcePath: text('source_path'),
+    sourceRecordIndex: integer('source_record_index'),
+    sourceRecordSha256: text('source_record_sha256'),
+    confidence: text('confidence'),
+    commandDialect: text('command_dialect'),
+    decision: text('decision'),
+    exitCode: integer('exit_code'),
+    // bigint: long-running commands and diff sizes may exceed int4.
+    durationMs: bigint('duration_ms', { mode: 'number' }),
+    diffSha256: text('diff_sha256'),
+    diffBytes: bigint('diff_bytes', { mode: 'number' }),
     userEmail: text('user_email').notNull(),
     machineId: text('machine_id').notNull(),
     agentId: text('agent_id').notNull(),
@@ -85,6 +108,8 @@ export const actionEvents = pgTable(
     index('action_events_session_idx').on(t.sessionId),
     index('action_events_ts_idx').on(t.ts),
     index('action_events_class_idx').on(t.toolClass),
+    index('action_events_tool_call_idx').on(t.toolCallId),
+    index('action_events_event_type_idx').on(t.eventType),
   ],
 );
 

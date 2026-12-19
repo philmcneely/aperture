@@ -142,7 +142,7 @@
     },
     "/api/v1/sessions": {
       "get": {
-        "summary": "Sessions (filters: machine, tool, user, from/to; keyset ?limit&after)",
+        "summary": "Sessions (filters: machine, tool, user, from/to; keyset ?limit&after; source-reported lineage)",
         "tags": [
           "read"
         ],
@@ -169,7 +169,7 @@
     },
     "/api/v1/actions": {
       "get": {
-        "summary": "Action audit trail (filters: machine, class, session, tool, user, from/to; keyset ?limit&after)",
+        "summary": "Normalized action trail with correlation/outcome/provenance (filters: machine, class, session, tool, user, from/to; keyset ?limit&after)",
         "tags": [
           "read"
         ],

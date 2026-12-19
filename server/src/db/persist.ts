@@ -208,7 +208,9 @@ async function persistSession(db: Db, s: Session): Promise<void> {
     toolSlug: a.toolSlug, agentId: a.agentId, userEmail: a.userEmail,
     machineId: a.machineId, hostname: a.hostname,
     startedAt: new Date(s.startedAt), endedAt: s.endedAt ? new Date(s.endedAt) : null,
-    repoRemote: s.repoRemote, gitBranch: s.gitBranch, tags: s.tags,
+    repoRemote: s.repoRemote, gitBranch: s.gitBranch,
+    parentSessionId: s.parentSessionId, sessionTreeId: s.sessionTreeId,
+    subAgentId: s.subAgentId, tags: s.tags,
   }).onConflictDoUpdate({
     target: sessions.id,
     set: {
@@ -216,6 +218,9 @@ async function persistSession(db: Db, s: Session): Promise<void> {
       endedAt: sql`GREATEST(COALESCE(${sessions.endedAt}, EXCLUDED.ended_at), COALESCE(EXCLUDED.ended_at, ${sessions.endedAt}))`,
       lastSeenAt: sql`now()`,
       repoRemote: sql`COALESCE(EXCLUDED.repo_remote, ${sessions.repoRemote})`,
+      parentSessionId: sql`COALESCE(EXCLUDED.parent_session_id, ${sessions.parentSessionId})`,
+      sessionTreeId: sql`COALESCE(EXCLUDED.session_tree_id, ${sessions.sessionTreeId})`,
+      subAgentId: sql`COALESCE(EXCLUDED.sub_agent_id, ${sessions.subAgentId})`,
     },
   });
 
@@ -245,7 +250,16 @@ async function persistSession(db: Db, s: Session): Promise<void> {
         seq: ev.seq, ts: new Date(ev.ts), toolName: ev.toolName,
         kind: ev.kind, toolClass: ev.toolClass, input: ev.input,
         targetHost: ev.targetHost, targetPath: ev.targetPath,
-        riskSignals: ev.riskSignals, userEmail: a.userEmail,
+        riskSignals: ev.riskSignals,
+        eventType: ev.eventType, toolCallId: ev.toolCallId,
+        subAgentId: ev.subAgentId, sourceType: ev.sourceType,
+        sourcePath: ev.sourceRef?.sourcePath,
+        sourceRecordIndex: ev.sourceRef?.recordIndex,
+        sourceRecordSha256: ev.sourceRef?.recordSha256,
+        confidence: ev.confidence, commandDialect: ev.commandDialect,
+        decision: ev.decision, exitCode: ev.exitCode,
+        durationMs: ev.durationMs, diffSha256: ev.diffSha256,
+        diffBytes: ev.diffBytes, userEmail: a.userEmail,
         machineId: a.machineId, agentId: a.agentId,
       })),
     ).onConflictDoNothing();

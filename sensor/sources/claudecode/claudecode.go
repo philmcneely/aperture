@@ -171,6 +171,10 @@ func parseFile(fp string, attr contract.Attribution) *contract.Session {
 				ToolClass:   class,
 				Input:       input,
 				RiskSignals: signals,
+				EventType:   contract.DefaultEventType(kind),
+				SourceType:  "artifact",
+				Confidence:  "high",
+				SourceRef:   &contract.SourceRef{SourcePath: redact.Cap(fp, 1024)},
 			}
 			if kind == "fetch" {
 				a.TargetHost = sources.TargetHost(input)

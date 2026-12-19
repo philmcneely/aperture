@@ -18,6 +18,7 @@ import (
 
 	"github.com/aperture-security/aperture/sensor/appidentity"
 	"github.com/aperture-security/aperture/sensor/browseruse"
+	"github.com/aperture-security/aperture/sensor/capabilities"
 	"github.com/aperture-security/aperture/sensor/collector"
 	"github.com/aperture-security/aperture/sensor/contract"
 	"github.com/aperture-security/aperture/sensor/crypto"
@@ -71,6 +72,7 @@ Usage:
   aperture-sensor hooks install|uninstall [--tool claude|codex|gemini|opencode|all]
                                               wire agent pre-tool hooks to the decision endpoint (opt-in; writes agent config)
   aperture-sensor paths [--json] [--all]      discover known source paths
+  aperture-sensor capabilities [--json]       declared endpoint coverage matrix
   aperture-sensor doctor                      config / sources / state health
   aperture-sensor capture keygen              generate an ML-KEM-1024 capture keypair
   aperture-sensor validate <batch.json>       validate an ingest batch against schema v1
@@ -111,6 +113,8 @@ func main() {
 		err = cmdHooks(args[1:])
 	case "paths":
 		err = cmdPaths(args[1:])
+	case "capabilities":
+		err = cmdCapabilities(args[1:])
 	case "doctor":
 		err = cmdDoctor()
 	case "capture":
@@ -179,7 +183,7 @@ func collect(sinceMS int64) (*contract.IngestBatch, []string, error) {
 	var bySource [][]contract.Session
 	batch := &contract.IngestBatch{
 		BatchID:       fmt.Sprintf("batch_%d", time.Now().UnixNano()),
-		SchemaVersion: 1,
+		SchemaVersion: contract.CurrentSchemaVersion,
 		Attribution:   sources.LocalAttribution("sensor"),
 		PushedAt:      time.Now().UTC().Format(time.RFC3339),
 		Sessions:      []contract.Session{},
@@ -214,6 +218,11 @@ func collect(sinceMS int64) (*contract.IngestBatch, []string, error) {
 	// Interleave adapters round-robin so a single busy source can't starve
 	// the others out of the capped batch.
 	batch.Sessions = interleave(bySource, MaxSessionsPerBatch)
+	for si := range batch.Sessions {
+		for ai := range batch.Sessions[si].Actions {
+			contract.ApplyActionDefaults(&batch.Sessions[si].Actions[ai], "artifact")
+		}
+	}
 	if err := contract.Validate(batch); err != nil {
 		return nil, warnings, fmt.Errorf("collected batch failed schema validation: %w", err)
 	}
@@ -817,6 +826,30 @@ func cmdPaths(args []string) error {
 	}
 	for _, d := range discovered {
 		fmt.Printf("%-32s %-12s %s\n", d.Bundle.Slug, d.Bundle.Kind, d.Resolved)
+	}
+	return nil
+}
+
+func cmdCapabilities(args []string) error {
+	fs := flag.NewFlagSet("capabilities", flag.ContinueOnError)
+	jsonOut := fs.Bool("json", false, "JSON output")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	list := capabilities.All()
+	if *jsonOut {
+		return emitJSON(list)
+	}
+	fmt.Printf("%-20s %-8s %-5s %-9s %-7s %s\n", "AGENT", "FORENSIC", "LIVE", "PRE-ACT", "MANAGED", "VERIFICATION")
+	yes := func(v bool) string {
+		if v {
+			return "yes"
+		}
+		return "no"
+	}
+	for _, s := range list {
+		fmt.Printf("%-20s %-8s %-5s %-9s %-7s %s\n",
+			s.Agent, yes(s.Forensic), yes(s.LiveCapture), yes(s.PreAction), yes(s.Managed), s.Verification)
 	}
 	return nil
 }

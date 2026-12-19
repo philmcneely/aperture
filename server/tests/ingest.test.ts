@@ -9,6 +9,9 @@ const kp = generateCaptureKey();
 const fixture = JSON.parse(
   readFileSync(join(import.meta.dirname, '../../contract/events/batch-valid-001.json'), 'utf8'),
 ) as IngestBatch;
+const fixtureV2 = JSON.parse(
+  readFileSync(join(import.meta.dirname, '../../contract/events/batch-valid-v2.json'), 'utf8'),
+) as IngestBatch;
 
 function app(onBatch?: (b: IngestBatch) => void) {
   return ingestRoutes({
@@ -40,6 +43,19 @@ describe('ingest endpoint', () => {
     expect(body.acked).toBe(true);
     expect(body.sessions).toBe(1);
     expect(got?.batchId).toBe(fixture.batchId);
+  });
+
+  it('accepts schema v2 batches and preserves correlation metadata', async () => {
+    let got: IngestBatch | undefined;
+    const res = await post(app((b) => { got = b; }), fixtureV2);
+    expect(res.status).toBe(200);
+    expect(got?.schemaVersion).toBe(2);
+    if (got?.schemaVersion === 2) {
+      const actions = got.sessions[0]?.actions ?? [];
+      expect(actions.some((a) => a.eventType === 'command.result' && a.toolCallId === 'call_v2_2')).toBe(true);
+      expect(actions.some((a) => a.eventType === 'permission.denied')).toBe(true);
+      expect(actions.some((a) => a.sourceRef?.recordIndex === 7)).toBe(true);
+    }
   });
 
   it('dedups replays without re-processing', async () => {
@@ -74,7 +90,7 @@ describe('ingest endpoint', () => {
     });
     expect(tampered.status).toBe(400);
 
-    const bad = { ...fixture, batchId: 'batch_bad', schemaVersion: 2 } as unknown as IngestBatch;
+    const bad = { ...fixture, batchId: 'batch_bad', schemaVersion: 99 } as unknown as IngestBatch;
     const res = await post(a, bad);
     expect(res.status).toBe(422);
   });

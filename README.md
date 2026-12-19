@@ -109,8 +109,13 @@ shasum -a 256 -c SHA256SUMS.txt
 # Scan this machine — read-only, nothing leaves the box
 ./aperture-sensor scan
 ./aperture-sensor push --dry-run     # preview what would ship
+./aperture-sensor capabilities       # declared forensic/live/pre-action coverage
 ./aperture-sensor doctor             # sources, state, remote auth, collector
 ```
+
+Schema v2 batches add normalized event types, tool-call/result/permission
+correlation, source-reported session lineage, outcome metadata, and native
+source provenance while schema v1 remains accepted during rolling upgrades.
 
 ### Dashboard preview
 

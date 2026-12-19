@@ -22,6 +22,10 @@ each released version.
 - Mounted operational secret files: atomic `<NAME>_FILE` loading, Compose
   read-only secret mounts, raw-environment refusal in containers, and
   quickstart migration to mode-0600 host secret files
+- Event schema v2 foundation: additive normalized event types, tool-call /
+  result / permission correlation, session lineage, outcome metadata,
+  source provenance, append-only migration, export allowlists, and a
+  declared endpoint capability registry (schema v1 remains accepted)
 
 ## v0.13.0
 
