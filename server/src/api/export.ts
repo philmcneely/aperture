@@ -44,7 +44,7 @@ export const DATASETS: Record<string, Dataset> = {
   sessions: {
     description: 'Agent sessions with attribution',
     emailColumn: 'userEmail',
-    columns: cols(['id', 'externalSessionId', 'toolSlug', 'agentId', 'userEmail', 'machineId', 'hostname', 'startedAt', 'endedAt', 'repoRemote', 'gitBranch']),
+    columns: cols(['id', 'externalSessionId', 'toolSlug', 'agentId', 'userEmail', 'machineId', 'hostname', 'startedAt', 'endedAt', 'repoRemote', 'gitBranch', 'parentSessionId', 'sessionTreeId', 'subAgentId']),
     fetch: async (db, email, limit) => {
       const q = db.select().from(sessions).$dynamic();
       const rows = email ? await q.where(eq(sessions.userEmail, email)).limit(limit) : await q.limit(limit);
@@ -54,7 +54,7 @@ export const DATASETS: Record<string, Dataset> = {
   actions: {
     description: 'Action-grain audit trail (redacted inputs)',
     emailColumn: 'userEmail',
-    columns: cols(['id', 'sessionId', 'ts', 'toolName', 'kind', 'toolClass', 'input', 'targetHost', 'targetPath', 'riskSignals', 'userEmail', 'machineId', 'agentId']),
+    columns: cols(['id', 'sessionId', 'ts', 'toolName', 'kind', 'toolClass', 'input', 'targetHost', 'targetPath', 'riskSignals', 'eventType', 'toolCallId', 'subAgentId', 'sourceType', 'sourcePath', 'sourceRecordIndex', 'sourceRecordSha256', 'confidence', 'commandDialect', 'decision', 'exitCode', 'durationMs', 'diffSha256', 'diffBytes', 'userEmail', 'machineId', 'agentId']),
     fetch: async (db, email, limit) => {
       const q = db.select().from(actionEvents).$dynamic();
       const rows = email ? await q.where(eq(actionEvents.userEmail, email)).limit(limit) : await q.limit(limit);

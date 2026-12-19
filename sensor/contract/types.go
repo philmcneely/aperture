@@ -13,21 +13,47 @@ import (
 	"time"
 )
 
-// ActionEvent is one redacted, bounded agent tool invocation.
-type ActionEvent struct {
-	EventID     string   `json:"eventId"`
-	SessionID   string   `json:"sessionId"`
-	TurnID      string   `json:"turnId,omitempty"`
-	Seq         int      `json:"seq"`
-	TS          string   `json:"ts"`
-	ToolName    string   `json:"toolName"`
-	Kind        string   `json:"kind"`
-	ToolClass   string   `json:"toolClass"`
-	Input       string   `json:"input,omitempty"`
-	TargetHost  string   `json:"targetHost,omitempty"`
-	TargetPath  string   `json:"targetPath,omitempty"`
-	RiskSignals []string `json:"riskSignals,omitempty"`
+// SourceRef identifies the originating source artifact without storing its
+// content. Native paths are retained for offline investigation.
+type SourceRef struct {
+	SourcePath   string `json:"sourcePath,omitempty"`
+	RecordIndex  *int   `json:"recordIndex,omitempty"`
+	RecordSHA256 string `json:"recordSha256,omitempty"`
 }
+
+// ActionEvent is one redacted, bounded agent event. Schema v2 adds the
+// normalized eventType, correlation/outcome fields, and evidence metadata;
+// v1 records leave them empty.
+type ActionEvent struct {
+	EventID        string     `json:"eventId"`
+	SessionID      string     `json:"sessionId"`
+	TurnID         string     `json:"turnId,omitempty"`
+	Seq            int        `json:"seq"`
+	TS             string     `json:"ts"`
+	ToolName       string     `json:"toolName"`
+	Kind           string     `json:"kind"`
+	ToolClass      string     `json:"toolClass"`
+	Input          string     `json:"input,omitempty"`
+	TargetHost     string     `json:"targetHost,omitempty"`
+	TargetPath     string     `json:"targetPath,omitempty"`
+	RiskSignals    []string   `json:"riskSignals,omitempty"`
+	EventType      string     `json:"eventType,omitempty"`
+	ToolCallID     string     `json:"toolCallId,omitempty"`
+	SubAgentID     string     `json:"subAgentId,omitempty"`
+	SourceType     string     `json:"sourceType,omitempty"`
+	SourceRef      *SourceRef `json:"sourceRef,omitempty"`
+	Confidence     string     `json:"confidence,omitempty"`
+	CommandDialect string     `json:"commandDialect,omitempty"`
+	Decision       string     `json:"decision,omitempty"`
+	ExitCode       *int       `json:"exitCode,omitempty"`
+	DurationMS     *int64     `json:"durationMs,omitempty"`
+	DiffSHA256     string     `json:"diffSha256,omitempty"`
+	DiffBytes      *int64     `json:"diffBytes,omitempty"`
+}
+
+// CurrentSchemaVersion is emitted by the sensor. Validate also accepts v1
+// for rolling upgrades.
+const CurrentSchemaVersion = 2
 
 // Attribution is stamped by the sensor at push time.
 type Attribution struct {
@@ -66,6 +92,9 @@ type Session struct {
 	EndedAt           string            `json:"endedAt,omitempty"`
 	RepoRemote        string            `json:"repoRemote,omitempty"`
 	GitBranch         string            `json:"gitBranch,omitempty"`
+	ParentSessionID   string            `json:"parentSessionId,omitempty"`
+	SessionTreeID     string            `json:"sessionTreeId,omitempty"`
+	SubAgentID        string            `json:"subAgentId,omitempty"`
 	Turns             []Turn            `json:"turns"`
 	Actions           []ActionEvent     `json:"actions"`
 	Tags              []string          `json:"tags,omitempty"`
@@ -193,6 +222,7 @@ type IngestBatch struct {
 var (
 	evtIDRe  = regexp.MustCompile(`^evt_[0-9a-f]{16,64}$`)
 	sessIDRe = regexp.MustCompile(`^sess_[0-9a-f]{16,64}$`)
+	sha256Re = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 	actionKinds = setOf("bash", "edit", "write", "read", "search", "fetch", "mcp", "agent", "other")
 	toolClasses = setOf("read", "write", "destructive", "sensitive", "dangerous")
@@ -201,7 +231,48 @@ var (
 	transports  = setOf("stdio", "http", "sse", "unknown")
 	detectedVia = setOf("binary", "app_bundle", "vscode_extension", "ide_extension",
 		"browser_extension", "data_path", "config_path")
+	eventTypes = setOf("session.start", "session.end", "prompt.user",
+		"command.exec", "command.result", "file.read", "file.write", "file.delete",
+		"network.indicator", "tool.call", "tool.result",
+		"permission.requested", "permission.approved", "permission.denied", "config.mcp")
+	sourceTypes = setOf("artifact", "hook", "otel")
+	confidence  = setOf("high", "medium", "low")
+	dialects    = setOf("posix", "powershell", "cmd")
+	decisions   = setOf("allow", "deny", "ask", "hold", "block")
 )
+
+// DefaultEventType maps the legacy coarse kind to the normalized v2 event
+// vocabulary. Explicit source-specific types always win.
+func DefaultEventType(kind string) string {
+	switch kind {
+	case "bash":
+		return "command.exec"
+	case "edit", "write":
+		return "file.write"
+	case "read":
+		return "file.read"
+	case "fetch":
+		return "network.indicator"
+	case "mcp", "search", "agent", "other":
+		return "tool.call"
+	default:
+		return "tool.call"
+	}
+}
+
+// ApplyActionDefaults fills v2 metadata when an adapter has not supplied
+// more specific classification or provenance.
+func ApplyActionDefaults(a *ActionEvent, sourceType string) {
+	if a.EventType == "" {
+		a.EventType = DefaultEventType(a.Kind)
+	}
+	if a.SourceType == "" {
+		a.SourceType = sourceType
+	}
+	if a.Confidence == "" {
+		a.Confidence = "high"
+	}
+}
 
 func setOf(xs ...string) map[string]bool {
 	m := make(map[string]bool, len(xs))
@@ -217,8 +288,8 @@ func Validate(b *IngestBatch) error {
 	if b.BatchID == "" || len(b.BatchID) > 128 {
 		return fmt.Errorf("batchId: required, ≤128 chars")
 	}
-	if b.SchemaVersion != 1 {
-		return fmt.Errorf("schemaVersion: must be 1, got %d", b.SchemaVersion)
+	if b.SchemaVersion != 1 && b.SchemaVersion != 2 {
+		return fmt.Errorf("schemaVersion: must be 1 or 2, got %d", b.SchemaVersion)
 	}
 	if err := validateAttribution(&b.Attribution); err != nil {
 		return fmt.Errorf("attribution: %w", err)
@@ -230,7 +301,7 @@ func Validate(b *IngestBatch) error {
 		return fmt.Errorf("sessions: max 500, got %d", len(b.Sessions))
 	}
 	for i := range b.Sessions {
-		if err := validateSession(&b.Sessions[i]); err != nil {
+		if err := validateSession(&b.Sessions[i], b.SchemaVersion); err != nil {
 			return fmt.Errorf("sessions[%d]: %w", i, err)
 		}
 	}
@@ -342,7 +413,7 @@ func validateTS(s string) error {
 	return nil
 }
 
-func validateSession(s *Session) error {
+func validateSession(s *Session, schemaVersion int) error {
 	if !sessIDRe.MatchString(s.SessionID) {
 		return fmt.Errorf("sessionId %q must match sess_<hex16-64>", s.SessionID)
 	}
@@ -359,6 +430,9 @@ func validateSession(s *Session) error {
 		if err := validateTS(s.EndedAt); err != nil {
 			return fmt.Errorf("endedAt: %w", err)
 		}
+	}
+	if len(s.ParentSessionID) > 200 || len(s.SessionTreeID) > 200 || len(s.SubAgentID) > 200 {
+		return fmt.Errorf("session lineage ids: max 200 chars")
 	}
 	if len(s.Turns) > 2000 {
 		return fmt.Errorf("turns: max 2000")
@@ -380,6 +454,9 @@ func validateSession(s *Session) error {
 	for i := range s.Actions {
 		if err := validateAction(&s.Actions[i]); err != nil {
 			return fmt.Errorf("actions[%d]: %w", i, err)
+		}
+		if schemaVersion >= 2 && s.Actions[i].EventType == "" {
+			return fmt.Errorf("actions[%d]: schema v2 requires eventType", i)
 		}
 	}
 	if len(s.Tags) > 50 {
@@ -428,6 +505,47 @@ func validateAction(a *ActionEvent) error {
 		if !riskSignals[rs] {
 			return fmt.Errorf("riskSignal %q not in taxonomy", rs)
 		}
+	}
+	if a.EventType != "" && !eventTypes[a.EventType] {
+		return fmt.Errorf("eventType %q not in taxonomy", a.EventType)
+	}
+	if len(a.ToolCallID) > 200 || len(a.SubAgentID) > 200 {
+		return fmt.Errorf("toolCallId/subAgentId: max 200 chars")
+	}
+	if a.SourceType != "" && !sourceTypes[a.SourceType] {
+		return fmt.Errorf("sourceType %q not in taxonomy", a.SourceType)
+	}
+	if a.Confidence != "" && !confidence[a.Confidence] {
+		return fmt.Errorf("confidence %q not in taxonomy", a.Confidence)
+	}
+	if a.CommandDialect != "" && !dialects[a.CommandDialect] {
+		return fmt.Errorf("commandDialect %q not in taxonomy", a.CommandDialect)
+	}
+	if a.Decision != "" && !decisions[a.Decision] {
+		return fmt.Errorf("decision %q not in taxonomy", a.Decision)
+	}
+	if a.SourceRef != nil {
+		if len(a.SourceRef.SourcePath) > 1024 {
+			return fmt.Errorf("sourceRef.sourcePath: max 1024 chars")
+		}
+		if a.SourceRef.RecordIndex != nil && (*a.SourceRef.RecordIndex < 0 || *a.SourceRef.RecordIndex > 10_000_000) {
+			return fmt.Errorf("sourceRef.recordIndex: must be 0..10000000")
+		}
+		if a.SourceRef.RecordSHA256 != "" && !sha256Re.MatchString(a.SourceRef.RecordSHA256) {
+			return fmt.Errorf("sourceRef.recordSha256: must be lowercase sha256 hex")
+		}
+	}
+	if a.ExitCode != nil && (*a.ExitCode < -2147483648 || *a.ExitCode > 2147483647) {
+		return fmt.Errorf("exitCode: must fit signed 32-bit integer")
+	}
+	if a.DurationMS != nil && (*a.DurationMS < 0 || *a.DurationMS > 31_536_000_000) {
+		return fmt.Errorf("durationMs: must be 0..31536000000")
+	}
+	if a.DiffSHA256 != "" && !sha256Re.MatchString(a.DiffSHA256) {
+		return fmt.Errorf("diffSha256: must be lowercase sha256 hex")
+	}
+	if a.DiffBytes != nil && *a.DiffBytes < 0 {
+		return fmt.Errorf("diffBytes: must be nonnegative")
 	}
 	return nil
 }

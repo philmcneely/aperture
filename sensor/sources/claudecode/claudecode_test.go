@@ -59,8 +59,12 @@ func TestScanDedupsStreamingReemissions(t *testing.T) {
 	if len(s.Actions) != 2 {
 		t.Fatalf("fullest chunk must win (2 calls), got %d", len(s.Actions))
 	}
+	if s.Actions[0].EventType != "command.exec" || s.Actions[0].SourceType != "artifact" ||
+		s.Actions[0].SourceRef == nil || s.Actions[0].SourceRef.SourcePath == "" {
+		t.Fatalf("normalized action metadata/provenance missing: %+v", s.Actions[0])
+	}
 	if err := contract.Validate(&contract.IngestBatch{
-		BatchID: "b", SchemaVersion: 1, Attribution: attr(),
+		BatchID: "b", SchemaVersion: 2, Attribution: attr(),
 		PushedAt: s.StartedAt, Sessions: []contract.Session{s},
 	}); err != nil {
 		t.Fatal("emitted session must pass schema:", err)

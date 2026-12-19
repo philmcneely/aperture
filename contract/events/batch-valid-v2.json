@@ -1,0 +1,184 @@
+{
+  "batchId": "batch_fixture_v2_0001",
+  "schemaVersion": 2,
+  "attribution": {
+    "userEmail": "jane@example.com",
+    "machineId": "m_v2fixture0000001",
+    "hostname": "jane-mbp",
+    "agentId": "claude-code:default",
+    "toolSlug": "claude-code"
+  },
+  "pushedAt": "2026-12-03T18:05:00Z",
+  "sessions": [
+    {
+      "sessionId": "sess_abcdef0123456789abcdef0123456789",
+      "externalSessionId": "v2-fixture-session",
+      "attribution": {
+        "userEmail": "jane@example.com",
+        "machineId": "m_v2fixture0000001",
+        "hostname": "jane-mbp",
+        "agentId": "claude-code:default",
+        "toolSlug": "claude-code"
+      },
+      "startedAt": "2026-12-03T17:50:00Z",
+      "endedAt": "2026-12-03T17:55:00Z",
+      "gitBranch": "feat/event-v2",
+      "sessionTreeId": "tree_fixture_0001",
+      "subAgentId": "main",
+      "turns": [
+        {
+          "turnId": "t_v2_1",
+          "ts": "2026-12-03T17:50:01Z",
+          "modelProvider": "anthropic",
+          "modelSlug": "claude-sonnet-4-5",
+          "inputTokens": 100,
+          "outputTokens": 50,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "toolCallCount": 2
+        },
+        {
+          "turnId": "t_v2_2",
+          "ts": "2026-12-03T17:52:00Z",
+          "modelProvider": "anthropic",
+          "modelSlug": "claude-sonnet-4-5",
+          "inputTokens": 80,
+          "outputTokens": 40,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "toolCallCount": 3
+        }
+      ],
+      "actions": [
+        {
+          "eventId": "evt_a1b2c3d4e5f60718293a4b5c6d7e8f01",
+          "sessionId": "sess_abcdef0123456789abcdef0123456789",
+          "turnId": "t_v2_1",
+          "seq": 0,
+          "ts": "2026-12-03T17:50:02Z",
+          "toolName": "Read",
+          "kind": "read",
+          "toolClass": "read",
+          "input": "src/auth.ts",
+          "targetPath": "src/auth.ts",
+          "eventType": "file.read",
+          "toolCallId": "call_v2_1",
+          "sourceType": "artifact",
+          "confidence": "high",
+          "sourceRef": {
+            "sourcePath": "/Users/jane/.claude/projects/demo/session.jsonl",
+            "recordIndex": 0,
+            "recordSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        },
+        {
+          "eventId": "evt_a1b2c3d4e5f60718293a4b5c6d7e8f02",
+          "sessionId": "sess_abcdef0123456789abcdef0123456789",
+          "turnId": "t_v2_1",
+          "seq": 1,
+          "ts": "2026-12-03T17:50:04Z",
+          "toolName": "Bash",
+          "kind": "bash",
+          "toolClass": "write",
+          "input": "npm test -- --filter auth",
+          "eventType": "command.exec",
+          "toolCallId": "call_v2_2",
+          "sourceType": "artifact",
+          "confidence": "high",
+          "commandDialect": "posix",
+          "sourceRef": {
+            "sourcePath": "/Users/jane/.claude/projects/demo/session.jsonl",
+            "recordIndex": 1
+          }
+        },
+        {
+          "eventId": "evt_a1b2c3d4e5f60718293a4b5c6d7e8f03",
+          "sessionId": "sess_abcdef0123456789abcdef0123456789",
+          "turnId": "t_v2_1",
+          "seq": 2,
+          "ts": "2026-12-03T17:50:09Z",
+          "toolName": "Bash",
+          "kind": "bash",
+          "toolClass": "write",
+          "input": "npm test -- --filter auth",
+          "eventType": "command.result",
+          "toolCallId": "call_v2_2",
+          "sourceType": "artifact",
+          "confidence": "high",
+          "exitCode": 0,
+          "durationMs": 5000
+        },
+        {
+          "eventId": "evt_a1b2c3d4e5f60718293a4b5c6d7e8f04",
+          "sessionId": "sess_abcdef0123456789abcdef0123456789",
+          "turnId": "t_v2_2",
+          "seq": 0,
+          "ts": "2026-12-03T17:52:01Z",
+          "toolName": "WebFetch",
+          "kind": "fetch",
+          "toolClass": "sensitive",
+          "input": "https://docs.example.com/api",
+          "targetHost": "docs.example.com",
+          "riskSignals": ["untrusted_content", "egress_path"],
+          "eventType": "network.indicator",
+          "toolCallId": "call_v2_3",
+          "sourceType": "artifact",
+          "confidence": "medium"
+        },
+        {
+          "eventId": "evt_a1b2c3d4e5f60718293a4b5c6d7e8f05",
+          "sessionId": "sess_abcdef0123456789abcdef0123456789",
+          "turnId": "t_v2_2",
+          "seq": 1,
+          "ts": "2026-12-03T17:52:02Z",
+          "toolName": "WebFetch",
+          "kind": "fetch",
+          "toolClass": "sensitive",
+          "eventType": "permission.denied",
+          "toolCallId": "call_v2_3",
+          "decision": "deny",
+          "sourceType": "hook",
+          "confidence": "high"
+        },
+        {
+          "eventId": "evt_a1b2c3d4e5f60718293a4b5c6d7e8f06",
+          "sessionId": "sess_abcdef0123456789abcdef0123456789",
+          "turnId": "t_v2_2",
+          "seq": 2,
+          "ts": "2026-12-03T17:52:03Z",
+          "toolName": "mcp__github__create_pull_request",
+          "kind": "mcp",
+          "toolClass": "write",
+          "input": "example-org/service-api feat/event-v2",
+          "riskSignals": ["egress_path"],
+          "eventType": "tool.call",
+          "toolCallId": "call_v2_4",
+          "subAgentId": "researcher",
+          "sourceType": "artifact",
+          "confidence": "high",
+          "sourceRef": {
+            "sourcePath": "/Users/jane/.claude/projects/demo/session.jsonl",
+            "recordIndex": 7,
+            "recordSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        },
+        {
+          "eventId": "evt_a1b2c3d4e5f60718293a4b5c6d7e8f07",
+          "sessionId": "sess_abcdef0123456789abcdef0123456789",
+          "turnId": "t_v2_2",
+          "seq": 3,
+          "ts": "2026-12-03T17:52:05Z",
+          "toolName": "mcp__github__create_pull_request",
+          "kind": "mcp",
+          "toolClass": "write",
+          "eventType": "tool.result",
+          "toolCallId": "call_v2_4",
+          "decision": "allow",
+          "sourceType": "hook",
+          "confidence": "high"
+        }
+      ],
+      "tags": ["fixture:schema-v2"]
+    }
+  ]
+}
