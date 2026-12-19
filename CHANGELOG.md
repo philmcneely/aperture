@@ -26,6 +26,10 @@ each released version.
   result / permission correlation, session lineage, outcome metadata,
   source provenance, append-only migration, export allowlists, and a
   declared endpoint capability registry (schema v1 remains accepted)
+- Declarative detection-rule foundation: strict YAML compiler and canonical
+  JSON IR, bounded match predicates and ordered sequence windows, shared
+  Go/TypeScript parity fixtures, companion rule tests, operator overrides,
+  built-in starter rules, and `rules check|list|test` CLI commands
 
 ## v0.13.0
 

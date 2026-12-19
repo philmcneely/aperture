@@ -73,9 +73,10 @@ Usage:
                                               wire agent pre-tool hooks to the decision endpoint (opt-in; writes agent config)
   aperture-sensor paths [--json] [--all]      discover known source paths
   aperture-sensor capabilities [--json]       declared endpoint coverage matrix
+  aperture-sensor rules check|list|test       validate, list, or fixture-test detection rules
   aperture-sensor doctor                      config / sources / state health
   aperture-sensor capture keygen              generate an ML-KEM-1024 capture keypair
-  aperture-sensor validate <batch.json>       validate an ingest batch against schema v1
+  aperture-sensor validate <batch.json>       validate an ingest batch against schema v1/v2
 
 Push configuration (env):
   APERTURE_SERVER_URL       https://… (loopback http allowed for dev)
@@ -115,6 +116,8 @@ func main() {
 		err = cmdPaths(args[1:])
 	case "capabilities":
 		err = cmdCapabilities(args[1:])
+	case "rules":
+		err = cmdRules(args[1:])
 	case "doctor":
 		err = cmdDoctor()
 	case "capture":

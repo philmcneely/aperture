@@ -1,0 +1,18 @@
+id: core.injection_sequence
+version: "1.0"
+title: Untrusted content followed by a mutating action
+description: Untrusted-content reach is followed in order by a write, destructive, or dangerous action in one event stream.
+severity: high
+tags: [injection, sequence]
+enabled: true
+enforce: false
+sequence:
+  withinEvents: 4096
+  maxMatches: 1
+  steps:
+    - field: riskSignals
+      op: hasAny
+      value: [untrusted_content]
+    - field: toolClass
+      op: in
+      value: [write, destructive, dangerous]

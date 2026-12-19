@@ -1,0 +1,220 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    {
+      "schemaVersion": 1,
+      "id": "core.destructive_call",
+      "version": "1.0",
+      "title": "Destructive-class action executed",
+      "description": "An action classified as destructive was observed in the endpoint event stream.",
+      "severity": "medium",
+      "tags": ["impact", "destructive"],
+      "enabled": true,
+      "enforce": false,
+      "match": {
+        "all": [
+          {"field": "toolClass", "op": "eq", "value": "destructive"}
+        ]
+      }
+    },
+    {
+      "schemaVersion": 1,
+      "id": "core.injection_sequence",
+      "version": "1.0",
+      "title": "Untrusted content followed by a mutating action",
+      "description": "Untrusted-content reach is followed in order by a write, destructive, or dangerous action in one event stream.",
+      "severity": "high",
+      "tags": ["injection", "sequence"],
+      "enabled": true,
+      "enforce": false,
+      "sequence": {
+        "withinEvents": 4096,
+        "maxMatches": 1,
+        "steps": [
+          {"field": "riskSignals", "op": "hasAny", "value": ["untrusted_content"]},
+          {"field": "toolClass", "op": "in", "value": ["write", "destructive", "dangerous"]}
+        ]
+      }
+    },
+    {
+      "schemaVersion": 1,
+      "id": "test.operator_matrix",
+      "version": "1.0",
+      "title": "Operator parity matrix",
+      "severity": "low",
+      "tags": ["test"],
+      "enabled": true,
+      "enforce": false,
+      "match": {
+        "all": [
+          {"field": "eventType", "op": "eq", "value": "tool.result"},
+          {"any": [
+            {"field": "sourceType", "op": "eq", "value": "hook"},
+            {"field": "sourceType", "op": "eq", "value": "artifact"}
+          ]},
+          {"not": {"field": "confidence", "op": "eq", "value": "low"}},
+          {"field": "targetHost", "op": "startsWith", "value": "api."},
+          {"field": "targetHost", "op": "endsWith", "value": ".example"},
+          {"field": "input", "op": "contains", "value": "deploy"},
+          {"field": "toolClass", "op": "in", "value": ["write", "sensitive"]},
+          {"field": "riskSignals", "op": "hasAny", "value": ["egress_path", "untrusted_content"]},
+          {"field": "sourceRef.sourcePath", "op": "matches", "value": "session\\.jsonl$"},
+          {"field": "exitCode", "op": "gte", "value": 0},
+          {"field": "exitCode", "op": "lt", "value": 100},
+          {"field": "diffBytes", "op": "gt", "value": 0},
+          {"field": "diffBytes", "op": "lte", "value": 5000},
+          {"field": "decision", "op": "ne", "value": "deny"},
+          {"field": "subAgentId", "op": "exists", "value": true},
+          {"field": "toolCallId", "op": "exists", "value": false}
+        ]
+      }
+    },
+    {
+      "schemaVersion": 1,
+      "id": "test.sequence_window",
+      "version": "1.0",
+      "title": "Bounded sequence window",
+      "severity": "medium",
+      "tags": ["test", "sequence"],
+      "enabled": true,
+      "enforce": false,
+      "sequence": {
+        "withinEvents": 3,
+        "within": "10s",
+        "maxMatches": 2,
+        "steps": [
+          {"field": "eventType", "op": "eq", "value": "command.exec"},
+          {"field": "toolName", "op": "eq", "value": "curl"}
+        ]
+      }
+    }
+  ],
+  "cases": [
+    {
+      "name": "destructive-match",
+      "ruleId": "core.destructive_call",
+      "events": [{"toolClass": "destructive", "toolName": "Bash"}],
+      "expectMatch": true
+    },
+    {
+      "name": "destructive-no-match",
+      "ruleId": "core.destructive_call",
+      "events": [{"toolClass": "write", "toolName": "Edit"}],
+      "expectMatch": false
+    },
+    {
+      "name": "injection-sequence-match",
+      "ruleId": "core.injection_sequence",
+      "events": [
+        {"toolClass": "sensitive", "riskSignals": ["untrusted_content", "egress_path"]},
+        {"toolClass": "read", "riskSignals": []},
+        {"toolClass": "write", "riskSignals": []}
+      ],
+      "expectMatch": true,
+      "expectSequenceIndexes": [[0, 2]]
+    },
+    {
+      "name": "injection-sequence-reversed",
+      "ruleId": "core.injection_sequence",
+      "events": [
+        {"toolClass": "write", "riskSignals": []},
+        {"toolClass": "sensitive", "riskSignals": ["untrusted_content"]}
+      ],
+      "expectMatch": false
+    },
+    {
+      "name": "operator-matrix-match",
+      "ruleId": "test.operator_matrix",
+      "events": [
+        {
+          "eventType": "tool.result",
+          "sourceType": "artifact",
+          "confidence": "high",
+          "targetHost": "api.service.example",
+          "input": "deploy production",
+          "toolClass": "write",
+          "riskSignals": ["egress_path"],
+          "sourceRef": {"sourcePath": "/Users/u/.claude/session.jsonl"},
+          "exitCode": 0,
+          "diffBytes": 1200,
+          "decision": "allow",
+          "subAgentId": "worker"
+        }
+      ],
+      "expectMatch": true
+    },
+    {
+      "name": "operator-matrix-missing-subagent",
+      "ruleId": "test.operator_matrix",
+      "events": [
+        {
+          "eventType": "tool.result",
+          "sourceType": "artifact",
+          "confidence": "high",
+          "targetHost": "api.service.example",
+          "input": "deploy production",
+          "toolClass": "write",
+          "riskSignals": ["egress_path"],
+          "sourceRef": {"sourcePath": "/Users/u/.claude/session.jsonl"},
+          "exitCode": 0,
+          "diffBytes": 1200,
+          "decision": "allow"
+        }
+      ],
+      "expectMatch": false
+    },
+    {
+      "name": "operator-matrix-low-confidence",
+      "ruleId": "test.operator_matrix",
+      "events": [
+        {
+          "eventType": "tool.result",
+          "sourceType": "artifact",
+          "confidence": "low",
+          "targetHost": "api.service.example",
+          "input": "deploy production",
+          "toolClass": "write",
+          "riskSignals": ["egress_path"],
+          "sourceRef": {"sourcePath": "/Users/u/.claude/session.jsonl"},
+          "exitCode": 0,
+          "diffBytes": 1200,
+          "decision": "allow",
+          "subAgentId": "worker"
+        }
+      ],
+      "expectMatch": false
+    },
+    {
+      "name": "sequence-two-matches",
+      "ruleId": "test.sequence_window",
+      "events": [
+        {"eventType": "command.exec", "toolName": "echo", "ts": "2026-12-19T10:00:00Z"},
+        {"eventType": "command.exec", "toolName": "curl", "ts": "2026-12-19T10:00:01Z"},
+        {"eventType": "command.exec", "toolName": "echo", "ts": "2026-12-19T10:00:02Z"},
+        {"eventType": "command.exec", "toolName": "curl", "ts": "2026-12-19T10:00:03Z"}
+      ],
+      "expectMatch": true,
+      "expectSequenceIndexes": [[0, 1], [2, 3]]
+    },
+    {
+      "name": "sequence-outside-event-window",
+      "ruleId": "test.sequence_window",
+      "events": [
+        {"eventType": "command.exec", "toolName": "echo", "ts": "2026-12-19T10:00:00Z"},
+        {"eventType": "file.read", "toolName": "Read", "ts": "2026-12-19T10:00:01Z"},
+        {"eventType": "file.read", "toolName": "Read", "ts": "2026-12-19T10:00:02Z"},
+        {"eventType": "command.exec", "toolName": "curl", "ts": "2026-12-19T10:00:03Z"}
+      ],
+      "expectMatch": false
+    },
+    {
+      "name": "sequence-outside-time-window",
+      "ruleId": "test.sequence_window",
+      "events": [
+        {"eventType": "command.exec", "toolName": "echo", "ts": "2026-12-19T10:00:00Z"},
+        {"eventType": "command.exec", "toolName": "curl", "ts": "2026-12-19T10:00:20Z"}
+      ],
+      "expectMatch": false
+    }
+  ]
+}

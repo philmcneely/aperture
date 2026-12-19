@@ -1,0 +1,13 @@
+id: core.destructive_call
+version: "1.0"
+title: Destructive-class action executed
+description: An action classified as destructive was observed in the endpoint event stream.
+severity: medium
+tags: [impact, destructive]
+enabled: true
+enforce: false
+match:
+  all:
+    - field: toolClass
+      op: eq
+      value: destructive

@@ -6,6 +6,7 @@ toolchain go1.27.5
 
 require (
 	github.com/klauspost/compress v1.20.5
+	go.yaml.in/yaml/v3 v3.0.5
 	modernc.org/sqlite v1.64.0
 )
 
