@@ -1,0 +1,12 @@
+ruleId: core.destructive_call
+cases:
+  - name: destructive-action
+    expect: match
+    events:
+      - toolClass: destructive
+        toolName: Bash
+  - name: benign-write
+    expect: no_match
+    events:
+      - toolClass: write
+        toolName: Edit

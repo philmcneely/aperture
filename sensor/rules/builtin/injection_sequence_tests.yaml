@@ -1,0 +1,16 @@
+ruleId: core.injection_sequence
+cases:
+  - name: untrusted-then-write
+    expect: match
+    events:
+      - toolClass: sensitive
+        riskSignals: [untrusted_content, egress_path]
+      - toolClass: write
+        riskSignals: []
+  - name: write-then-untrusted-is-not-a-chain
+    expect: no_match
+    events:
+      - toolClass: write
+        riskSignals: []
+      - toolClass: sensitive
+        riskSignals: [untrusted_content]

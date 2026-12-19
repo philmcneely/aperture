@@ -110,6 +110,7 @@ shasum -a 256 -c SHA256SUMS.txt
 ./aperture-sensor scan
 ./aperture-sensor push --dry-run     # preview what would ship
 ./aperture-sensor capabilities       # declared forensic/live/pre-action coverage
+./aperture-sensor rules check        # validate built-in/operator rules + companion tests
 ./aperture-sensor doctor             # sources, state, remote auth, collector
 ```
 
@@ -243,6 +244,7 @@ truth (Go mirrors them via shared fixtures), migrations append-only,
 ## Documentation
 
 - [`docs/HOUSE-RULES.md`](docs/HOUSE-RULES.md) — engineering + crypto rules
+- [`docs/RULES.md`](docs/RULES.md) — declarative detection rule format, tests, and CLI
 - [`docs/RELEASES.md`](docs/RELEASES.md) — release cadence, signing, verification
 - [`docs/CI-MINUTES.md`](docs/CI-MINUTES.md) — CI budget + self-hosted runners
 - [`docs/WINDOWS-PATHS.md`](docs/WINDOWS-PATHS.md) — Windows path verification status
