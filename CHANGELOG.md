@@ -52,6 +52,12 @@ each released version.
   (`scan --spool`), and restart-safe `ship` through existing ML-KEM sealed
   ingest with SQLite offsets, bounded batches, deterministic replay IDs,
   exponential backoff/jitter, and case-bundle input support
+- Local OTLP/HTTP logs collector (`collect`): loopback-only default
+  `127.0.0.1:4318`, mode-0600 per-user token-file bearer auth, 4 MiB
+  compressed/decompressed and depth/count bounds, gzip, OTLP/JSON and bounded
+  protobuf logs decoding, standard GenAI/tool/agent semantic mapping into v2
+  sessions/actions and usage turns, and private spool output without storing
+  raw log bodies or prompts
 
 ## v0.13.0
 

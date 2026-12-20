@@ -67,6 +67,8 @@ Usage:
   aperture-sensor push [--dry-run]            scan and push to the central server
   aperture-sensor ship [--dry-run] [--max-attempts N] [--ignore-backoff]
                                               drain private NDJSON spool via ML-KEM sealed ingest
+  aperture-sensor collect [--bind 127.0.0.1] [--port 4318] [--token-file PATH]
+                                              loopback OTLP/HTTP logs collector -> v2 events/spool
   aperture-sensor collector install|status|repair|uninstall
                                               background push schedule (launchd/systemd/schtasks)
   aperture-sensor enforce [--port N] [--token-file PATH]
@@ -113,6 +115,8 @@ func main() {
 		err = cmdPush(args[1:])
 	case "ship":
 		err = cmdShip(args[1:])
+	case "collect":
+		err = cmdCollect(args[1:])
 	case "collector":
 		err = cmdCollector(args[1:])
 	case "enforce":
