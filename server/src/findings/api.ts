@@ -6,7 +6,7 @@
  * API records decisions, it never auto-resolves.
  */
 import { Hono } from 'hono';
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import { findings, auditLog } from '../db/schema2.js';
 import { agents } from '../db/schema2.js';
@@ -143,8 +143,17 @@ export function findingsRoutes(opts: FindingsApiOptions): Hono {
   app.get('/api/v1/audit', async (c) => {
     const p = await humanAnalyst(c.req.header('Authorization'));
     if (!p) return c.json({ error: 'human analyst required' }, 403);
-    const rows = await db.select().from(auditLog).orderBy(sql`${auditLog.ts} DESC`).limit(100);
-    return c.json({ audit: rows });
+    const limit = intParam(c.req.query('limit'), 100, 1, 500);
+    const rawCursor = c.req.query('after');
+    if (!cursorIsValid(rawCursor)) return c.json({ error: 'invalid cursor' }, 422);
+    const cursor = decodeCursor(rawCursor);
+    let q = db.select().from(auditLog).$dynamic();
+    if (cursor) q = q.where(afterCursor(auditLog.ts, auditLog.id, cursor));
+    const fetched = await q
+      .orderBy(desc(auditLog.ts), desc(auditLog.id))
+      .limit(limit + 1);
+    const page = renderPage(fetched, limit, (r) => r.ts, (r) => r.id);
+    return c.json({ audit: page.rows, nextCursor: page.nextCursor });
   });
 
   return app;

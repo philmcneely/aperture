@@ -49,24 +49,29 @@ describe.skipIf(!url)('OTLP telemetry ingest', () => {
     await close?.();
   });
 
-  function app() {
+  const authenticate = async (h: string) => {
+    if (h === 'Bearer sensor') return { userId: 's', email: 'sensor@machine', role: 'admin' as const, kind: 'sensor' as const };
+    if (h === 'Bearer admin') return { userId: 'a', email: 'admin@example.com', role: 'admin' as const };
+    if (h === 'Bearer analyst') return { userId: 'b', email: 'b@example.com', role: 'analyst' as const };
+    return null;
+  };
+
+  function app(maxRecords?: number) {
     return otlpRoutes({
       db,
-      authenticate: async (h) => {
-        if (h === 'Bearer sensor') return { userId: 's', email: 'sensor@machine', role: 'admin' as const, kind: 'sensor' as const };
-        if (h === 'Bearer admin') return { userId: 'a', email: 'admin@example.com', role: 'admin' as const };
-        if (h === 'Bearer analyst') return { userId: 'b', email: 'b@example.com', role: 'analyst' as const };
-        return null;
-      },
+      authenticate,
+      ...(maxRecords !== undefined ? { maxRecords } : {}),
     });
   }
 
-  const post = (body: unknown, token = 'sensor') =>
-    app().request('/api/v1/otlp/v1/logs', {
+  const send = (a: ReturnType<typeof app>, body: unknown, token = 'sensor') =>
+    a.request('/api/v1/otlp/v1/logs', {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     });
+
+  const post = (body: unknown, token = 'sensor') => send(app(), body, token);
 
   it('RBAC: sensor/admin write; analyst/viewer cannot; invalid payload 422', async () => {
     expect((await post(payload([]), 'analyst')).status).toBe(403);
@@ -116,5 +121,40 @@ describe.skipIf(!url)('OTLP telemetry ingest', () => {
       { attributes: [attr('aperture.event.kind', 'lifecycle')] },
     ], tenant));
     expect(res.status).toBe(200);
+  });
+
+  it('caps total log records before any writes and aggregates repeated actor upserts', async () => {
+    const capTenant = `otlpcap${process.pid}`;
+    const capMachine = `otlp:${capTenant}`;
+    const capRecords = [
+      { attributes: [attr('aperture.actor.id', 'cap-root'), attr('aperture.event.kind', 'lifecycle')] },
+      { attributes: [attr('aperture.actor.id', 'cap-child'), attr('aperture.actor.parent', 'cap-root'), attr('aperture.event.kind', 'lifecycle')] },
+      { attributes: [attr('aperture.actor.id', 'cap-child'), attr('aperture.actor.parent', 'cap-root'), attr('aperture.event.kind', 'lifecycle')] },
+    ];
+    try {
+      const rejected = await send(app(2), payload(capRecords, capTenant));
+      expect(rejected.status).toBe(413);
+      const body = (await rejected.json()) as { maxRecords: number; records: number };
+      expect(body).toMatchObject({ maxRecords: 2, records: 3 });
+      expect(await db.select().from(agents).where(eq(agents.machineId, capMachine))).toHaveLength(0);
+
+      const accepted = await send(app(3), payload(capRecords, capTenant));
+      expect(accepted.status).toBe(200);
+      // Repeated records for the same actor/parent/edge aggregate to 2 agents + 1 edge.
+      const actors = await db.select().from(agents).where(eq(agents.machineId, capMachine));
+      expect(actors).toHaveLength(2);
+      const ids = new Set(actors.map((a) => a.id));
+      const edges = (await db.select().from(identityEdges).where(eq(identityEdges.kind, 'spawned')))
+        .filter((e) => ids.has(e.fromId) && ids.has(e.toId));
+      expect(edges).toHaveLength(1);
+    } finally {
+      await db.delete(findings).where(eq(findings.machineId, capMachine));
+      const actorIds = (await db.select({ id: agents.id }).from(agents).where(eq(agents.machineId, capMachine))).map((a) => a.id);
+      for (const id of actorIds) {
+        await db.delete(identityEdges).where(like(identityEdges.fromId, id));
+        await db.delete(identityEdges).where(like(identityEdges.toId, id));
+      }
+      await db.delete(agents).where(eq(agents.machineId, capMachine));
+    }
   });
 });

@@ -161,7 +161,9 @@ export class ApertureClient {
   attestReview(id: string, decision: 'attest' | 'revoke'): Promise<unknown> {
     return this.post(`/api/v1/reviews/${encodeURIComponent(id)}/attest`, { decision });
   }
-  auditLog(): Promise<unknown> { return this.get('/api/v1/audit'); }
+  auditLog(opts: { limit?: number; after?: string } = {}): Promise<unknown> {
+    return this.get(query('/api/v1/audit', { ...opts }));
+  }
   verifyAudit(): Promise<unknown> { return this.get('/api/v1/audit/verify'); }
   auditCheckpoint(): Promise<unknown> { return this.get('/api/v1/audit/checkpoint'); }
   checkpointAudit(): Promise<unknown> { return this.post('/api/v1/audit/checkpoint'); }

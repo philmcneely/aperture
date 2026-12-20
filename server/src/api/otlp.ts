@@ -76,6 +76,8 @@ function hashId(prefix: string, ...parts: string[]): string {
 export interface OtlpApiOptions {
   db: Db;
   authenticate: (bearer: string) => Promise<Principal | null>;
+  /** Total log-record cap per request (default 2000, max 5000). */
+  maxRecords?: number;
 }
 
 export interface OtlpStats {
@@ -99,8 +101,20 @@ export function otlpRoutes(opts: OtlpApiOptions): Hono {
     }
     const parsed = OtlpLogsSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: 'invalid OTLP logs payload' }, 422);
+    const maxRecords = Math.min(Math.max(Math.trunc(opts.maxRecords ?? 2000), 1), 5000);
+    let totalRecords = 0;
+    for (const rl of parsed.data.resourceLogs) {
+      for (const sl of rl.scopeLogs) totalRecords += sl.logRecords.length;
+    }
+    if (totalRecords > maxRecords) {
+      return c.json({ error: `OTLP payload exceeds ${maxRecords} log records`, records: totalRecords, maxRecords }, 413);
+    }
 
     const stats: OtlpStats = { records: 0, actors: 0, lineageEdges: 0, findings: 0, skipped: 0 };
+    // Aggregate identity writes within one request: repeated telemetry
+    // for the same actor/edge does not re-issue upserts per record.
+    const seenAgents = new Set<string>();
+    const seenEdges = new Set<string>();
 
     for (const rl of parsed.data.resourceLogs) {
       const resAttrs = rl.resource?.attributes ?? [];
@@ -116,12 +130,15 @@ export function otlpRoutes(opts: OtlpApiOptions): Hono {
           const agentId = `actor:${actorId.slice(0, 150)}${uid ? ':' + uid.slice(0, 40) : ''}`;
           const kind = attrString(attrs, 'aperture.event.kind') ?? 'lifecycle';
 
-          // Actor → agent in the identity graph.
+          // Actor → agent in the identity graph (once per request).
           const agentRowId = hashId('agent', machine, agentId);
-          await db.insert(agents).values({
-            id: agentRowId, agentId, toolSlug: 'substrate', machineId: machine,
-            hostname: tenant.slice(0, 200), ownerEmail: 'otlp@unresolved',
-          }).onConflictDoUpdate({ target: agents.id, set: { lastSeenAt: new Date() } });
+          if (!seenAgents.has(agentRowId)) {
+            seenAgents.add(agentRowId);
+            await db.insert(agents).values({
+              id: agentRowId, agentId, toolSlug: 'substrate', machineId: machine,
+              hostname: tenant.slice(0, 200), ownerEmail: 'otlp@unresolved',
+            }).onConflictDoUpdate({ target: agents.id, set: { lastSeenAt: new Date() } });
+          }
           stats.actors++;
 
           // Lineage: parent → child edge ("who made this sub-agent").
@@ -129,15 +146,21 @@ export function otlpRoutes(opts: OtlpApiOptions): Hono {
           if (parent) {
             const parentAgentId = `actor:${parent.slice(0, 150)}`;
             const parentId = hashId('agent', machine, parentAgentId);
-            await db.insert(agents).values({
-              id: parentId, agentId: parentAgentId, toolSlug: 'substrate', machineId: machine,
-              hostname: tenant.slice(0, 200), ownerEmail: 'otlp@unresolved',
-            }).onConflictDoNothing();
+            if (!seenAgents.has(parentId)) {
+              seenAgents.add(parentId);
+              await db.insert(agents).values({
+                id: parentId, agentId: parentAgentId, toolSlug: 'substrate', machineId: machine,
+                hostname: tenant.slice(0, 200), ownerEmail: 'otlp@unresolved',
+              }).onConflictDoNothing();
+            }
             const edgeId = hashId('edge', 'spawned', parentId, agentRowId);
-            await db.insert(identityEdges).values({
-              id: edgeId, kind: 'spawned', fromId: parentId, toId: agentRowId,
-              method: 'telemetry', confidence: 'high',
-            }).onConflictDoUpdate({ target: identityEdges.id, set: { lastSeenAt: new Date() } });
+            if (!seenEdges.has(edgeId)) {
+              seenEdges.add(edgeId);
+              await db.insert(identityEdges).values({
+                id: edgeId, kind: 'spawned', fromId: parentId, toId: agentRowId,
+                method: 'telemetry', confidence: 'high',
+              }).onConflictDoUpdate({ target: identityEdges.id, set: { lastSeenAt: new Date() } });
+            }
             stats.lineageEdges++;
           }
 

@@ -86,6 +86,16 @@ pattern. Bodies are parsed in memory only and never stored; prompts,
 messages, tool argument bodies outside redacted/capped `input`, and raw log
 records never enter the spool or server payloads.
 
+## Server-side OTLP ingest bounds
+
+The server endpoint (`POST /api/v1/otlp/v1/logs`) accepts OTLP/JSON only for
+the documented `aperture.*` attribute vocabulary, with a 4 MiB body cap and a
+total log-record cap (`APERTURE_OTLP_MAX_RECORDS`, default 2,000, max 5,000)
+enforced before any database writes; oversized payloads return `413`.
+Repeated actor/parent/lineage records in one request aggregate to one
+agent/edge upsert. Log bodies are accepted but never stored. See
+`docs/VOLUME.md` for all retention/volume controls.
+
 ## Storage and privacy
 
 - Normalized session/event records are appended to the private spool
