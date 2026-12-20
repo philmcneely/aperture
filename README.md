@@ -204,15 +204,21 @@ Common production additions:
 
 ```bash
 ./aperture-sensor enforce --port 8790        # loopback decision endpoint
-./aperture-sensor hooks install --tool all   # wire Claude Code, Codex, Gemini CLI, OpenCode (opt-in; writes agent config; says so)
+./aperture-sensor hooks install --tool all   # wire supported hosts (opt-in; writes agent config; says so)
+./aperture-sensor hooks status --tool all    # inspect installed targets
 ./aperture-sensor mcp-proxy -- <mcp-server>  # gate tools/call before forwarding
 ```
 
-Per-tool: `--tool claude|codex|gemini|opencode`. Codex requires trust
-review (`/hooks`) before its hook runs; Gemini's harness treats hook
-crashes as warnings (our script exits 2 on any error so reachable
-failures still block); the OpenCode plugin supports both v1 and v2
-plugin APIs.
+Supported hook targets: `claude`, `codex`, `gemini`, `opencode`, `cursor`,
+`copilot` (shared CLI/VS Code config), `windsurf`, and `qwen`. Six support
+`--scope managed` policy paths. Hooks read a per-user `0600` token file
+(`~/.aperture/enforce.token` by default) — raw tokens are never embedded in
+agent configuration. `--dry-run`, `--settings`, `hooks status`, and
+`hooks uninstall` are available; see [`docs/HOOKS.md`](docs/HOOKS.md) for host
+trust gates and failure semantics. Codex requires trust review (`/hooks`)
+before its hook runs; Gemini's harness treats hook crashes as warnings (our
+script exits 2 on reachable errors); the OpenCode plugin supports both v1 and
+v2 plugin APIs.
 
 Policy bundles are ML-DSA-65 signed (server seed in vault; public key
 committed at `contract/policy-signing.pub`, embedded in the binary) —
@@ -246,6 +252,7 @@ truth (Go mirrors them via shared fixtures), migrations append-only,
 
 - [`docs/HOUSE-RULES.md`](docs/HOUSE-RULES.md) — engineering + crypto rules
 - [`docs/RULES.md`](docs/RULES.md) — declarative detection rule format, tests, and CLI
+- [`docs/HOOKS.md`](docs/HOOKS.md) — live hook adapters, managed scopes, local auth, host limits
 - [`docs/RELEASES.md`](docs/RELEASES.md) — release cadence, signing, verification
 - [`docs/CI-MINUTES.md`](docs/CI-MINUTES.md) — CI budget + self-hosted runners
 - [`docs/WINDOWS-PATHS.md`](docs/WINDOWS-PATHS.md) — Windows path verification status

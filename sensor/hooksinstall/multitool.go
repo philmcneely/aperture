@@ -44,14 +44,64 @@ func loadDoc(path string) (map[string]any, error) {
 }
 
 func writeDoc(path string, doc map[string]any) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
+	_, err := writeDocOpt(path, doc, false)
+	return err
+}
+
+// writeDocOpt preserves the first pre-Aperture config as <path>.aperture.bak
+// and writes atomically with mode 0600. Dry-run compares intent without
+// touching the filesystem.
+func writeDocOpt(path string, doc map[string]any, dryRun bool) (bool, error) {
 	out, err := json.MarshalIndent(doc, "", "  ")
 	if err != nil {
-		return err
+		return false, err
 	}
-	return os.WriteFile(path, out, 0o600)
+	return writeRawOpt(path, append(out, '\n'), dryRun)
+}
+
+func writeRawOpt(path string, data []byte, dryRun bool) (bool, error) {
+	existing, readErr := os.ReadFile(path)
+	if readErr == nil && string(existing) == string(data) {
+		return false, nil
+	}
+	if readErr != nil && !os.IsNotExist(readErr) {
+		return false, readErr
+	}
+	if dryRun {
+		return true, nil
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return false, err
+	}
+	if readErr == nil {
+		backup := path + ".aperture.bak"
+		if _, err := os.Stat(backup); os.IsNotExist(err) {
+			if err := os.WriteFile(backup, existing, 0o600); err != nil {
+				return false, fmt.Errorf("hooks: backup existing config: %w", err)
+			}
+		}
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".aperture-hook-*")
+	if err != nil {
+		return false, err
+	}
+	tmpName := tmp.Name()
+	defer func() { _ = os.Remove(tmpName) }()
+	if err := tmp.Chmod(0o600); err != nil {
+		_ = tmp.Close()
+		return false, err
+	}
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		return false, err
+	}
+	if err := tmp.Close(); err != nil {
+		return false, err
+	}
+	if err := os.Rename(tmpName, path); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // upsertHook replaces any previous Aperture entry (marker-identified)
@@ -121,18 +171,20 @@ func removeHook(doc map[string]any, event string) {
 // registers it in opencode.json's plugins array if that file exists.
 // The plugin file is OURS (not agent source); the config edit is
 // announced by the CLI like every hooks install.
-func InstallOpenCode(configDir, endpoint, token string) error {
-	pluginDir := filepath.Join(configDir, "plugin")
-	if err := os.MkdirAll(pluginDir, 0o755); err != nil {
-		return err
-	}
+func InstallOpenCode(configDir, endpoint, tokenFile string) error {
+	_, err := installOpenCodeOpt(configDir, endpoint, tokenFile, false)
+	return err
+}
+
+func installOpenCodeOpt(configDir, endpoint, tokenFile string, dryRun bool) (bool, error) {
+	pluginPath := filepath.Join(configDir, "plugin", "aperture-decision.js")
 	js := strings.ReplaceAll(opencodePluginTemplate, "__APERTURE_ENDPOINT__", endpoint)
-	js = strings.ReplaceAll(js, "__APERTURE_TOKEN__", token)
-	if err := os.WriteFile(filepath.Join(pluginDir, "aperture-decision.js"), []byte(js), 0o600); err != nil {
-		return err
-	}
-	// Register in opencode.json when present (some versions require
-	// explicit registration; the plugin dir auto-load covers the rest).
+	js = strings.ReplaceAll(js, "__APERTURE_TOKEN_FILE__", pyString(tokenFile))
+
+	// Validate/update the optional registration document in memory first so
+	// malformed config never leaves a half-installed plugin behind.
+	var configPath string
+	var configDoc map[string]any
 	for _, name := range []string{"opencode.json", "opencode.jsonc"} {
 		path := filepath.Join(configDir, name)
 		if _, err := os.Stat(path); err != nil {
@@ -140,10 +192,9 @@ func InstallOpenCode(configDir, endpoint, token string) error {
 		}
 		doc, err := loadDoc(path)
 		if err != nil {
-			return err
+			return false, err
 		}
 		plugins, _ := doc["plugins"].([]any)
-		entry := "./plugin/aperture-decision.js"
 		found := false
 		for _, p := range plugins {
 			if s, ok := p.(string); ok && strings.Contains(s, "aperture-decision") {
@@ -151,14 +202,24 @@ func InstallOpenCode(configDir, endpoint, token string) error {
 			}
 		}
 		if !found {
-			doc["plugins"] = append(plugins, entry)
-			if err := writeDoc(path, doc); err != nil {
-				return err
-			}
+			doc["plugins"] = append(plugins, "./plugin/aperture-decision.js")
 		}
+		configPath, configDoc = path, doc
 		break
 	}
-	return nil
+
+	pluginChanged, err := writeRawOpt(pluginPath, []byte(js), dryRun)
+	if err != nil {
+		return false, err
+	}
+	configChanged := false
+	if configPath != "" {
+		configChanged, err = writeDocOpt(configPath, configDoc, dryRun)
+		if err != nil {
+			return false, err
+		}
+	}
+	return pluginChanged || configChanged, nil
 }
 
 // UninstallOpenCode removes the plugin file and its config registration.
@@ -198,21 +259,26 @@ func UninstallOpenCode(configDir string) error {
 // InstallCodex adds the PreToolUse hook to ~/.codex/hooks.json.
 // Codex requires interactive trust review (/hooks) before a new hook
 // runs — the installer says so.
-func InstallCodex(hooksPath, endpoint, token string) error {
+func InstallCodex(hooksPath, endpoint, tokenFile string) error {
+	_, err := installCodexOpt(hooksPath, endpoint, tokenFile, false)
+	return err
+}
+
+func installCodexOpt(hooksPath, endpoint, tokenFile string, dryRun bool) (bool, error) {
 	doc, err := loadDoc(hooksPath)
 	if err != nil {
-		return err
+		return false, err
 	}
 	upsertHook(doc, "PreToolUse", map[string]any{
 		"matcher": "*",
 		"hooks": []any{map[string]any{
 			"type":      "command",
-			"command":   buildCodexCommand(endpoint, token),
+			"command":   buildCodexCommand(endpoint, tokenFile),
 			"timeout":   10, // seconds (Codex convention)
 			"onFailure": "block",
 		}},
 	})
-	return writeDoc(hooksPath, doc)
+	return writeDocOpt(hooksPath, doc, dryRun)
 }
 
 // UninstallCodex removes the Aperture hook, leaving everything else.
@@ -228,19 +294,14 @@ func UninstallCodex(hooksPath string) error {
 // buildCodexCommand: Claude-compatible deny shape; hold renders as
 // deny (Codex has no "ask"); any script error exits 2 (block) so an
 // unreachable endpoint fails closed even on older Codex versions.
-func buildCodexCommand(endpoint, token string) string {
-	header := ""
-	if token != "" {
-		header = `,"Authorization":"Bearer ` + token + `"`
-	}
+func buildCodexCommand(endpoint, tokenFile string) string {
 	return `# ` + marker + `
-python3 -c 'import json,sys,urllib.request
-try:
+python3 -c 'import json,sys,urllib.request` + "\n" + pyAuthHeaders(tokenFile) + `try:
     d=json.load(sys.stdin)
     ti=d.get("tool_input") or {}
     cmd=ti.get("command","") if isinstance(ti,dict) else ""
     body=json.dumps({"agentId":"codex:default","toolName":d.get("tool_name",""),"toolClass":"","riskSignals":[],"command":cmd}).encode()
-    req=urllib.request.Request("` + endpoint + `/decide",body,{"Content-Type":"application/json"` + header + `})
+    req=urllib.request.Request(` + pyString(endpoint+"/decide") + `,body,_headers())
     r=json.load(urllib.request.urlopen(req,timeout=2))
     dec=r.get("decision","hold")
     if dec=="allow":
@@ -258,21 +319,26 @@ except Exception:
 // ── Gemini CLI ───────────────────────────────────────────────────────
 
 // InstallGemini adds the BeforeTool hook to ~/.gemini/settings.json.
-func InstallGemini(settingsPath, endpoint, token string) error {
+func InstallGemini(settingsPath, endpoint, tokenFile string) error {
+	_, err := installGeminiOpt(settingsPath, endpoint, tokenFile, false)
+	return err
+}
+
+func installGeminiOpt(settingsPath, endpoint, tokenFile string, dryRun bool) (bool, error) {
 	doc, err := loadDoc(settingsPath)
 	if err != nil {
-		return err
+		return false, err
 	}
 	upsertHook(doc, "BeforeTool", map[string]any{
 		"matcher": "*",
 		"hooks": []any{map[string]any{
 			"name":    "aperture-decision",
 			"type":    "command",
-			"command": buildGeminiCommand(endpoint, token),
+			"command": buildGeminiCommand(endpoint, tokenFile),
 			"timeout": 10000, // milliseconds (Gemini convention)
 		}},
 	})
-	return writeDoc(settingsPath, doc)
+	return writeDocOpt(settingsPath, doc, dryRun)
 }
 
 // UninstallGemini removes the Aperture hook, leaving everything else.
@@ -289,19 +355,14 @@ func UninstallGemini(settingsPath string) error {
 // with the approval instruction (Gemini has no "ask" either); script
 // errors exit 2 (system block). Harness-level crash/timeout remains
 // fail-open in Gemini itself — a documented limit, not ours to fix.
-func buildGeminiCommand(endpoint, token string) string {
-	header := ""
-	if token != "" {
-		header = `,"Authorization":"Bearer ` + token + `"`
-	}
+func buildGeminiCommand(endpoint, tokenFile string) string {
 	return `# ` + marker + `
-python3 -c 'import json,sys,urllib.request
-try:
+python3 -c 'import json,sys,urllib.request` + "\n" + pyAuthHeaders(tokenFile) + `try:
     d=json.load(sys.stdin)
     ti=d.get("tool_input") or {}
     cmd=ti.get("command","") if isinstance(ti,dict) else ""
     body=json.dumps({"agentId":"gemini-cli:default","toolName":d.get("tool_name",""),"toolClass":"","riskSignals":[],"command":cmd}).encode()
-    req=urllib.request.Request("` + endpoint + `/decide",body,{"Content-Type":"application/json"` + header + `})
+    req=urllib.request.Request(` + pyString(endpoint+"/decide") + `,body,_headers())
     r=json.load(urllib.request.urlopen(req,timeout=2))
     dec=r.get("decision","hold")
     if dec=="allow":

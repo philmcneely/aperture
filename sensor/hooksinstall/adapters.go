@@ -1,0 +1,385 @@
+package hooksinstall
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
+	"sort"
+	"strings"
+)
+
+type Scope string
+
+const (
+	ScopeUser    Scope = "user"
+	ScopeManaged Scope = "managed"
+)
+
+type InstallOptions struct {
+	Endpoint     string
+	TokenFile    string
+	Scope        Scope
+	SettingsPath string
+	DryRun       bool
+}
+
+type Change struct {
+	Adapter string   `json:"adapter"`
+	Path    string   `json:"path"`
+	Changed bool     `json:"changed"`
+	DryRun  bool     `json:"dryRun"`
+	Notes   []string `json:"notes,omitempty"`
+}
+
+type Status struct {
+	Adapter   string   `json:"adapter"`
+	Path      string   `json:"path"`
+	Installed bool     `json:"installed"`
+	Warnings  []string `json:"warnings,omitempty"`
+}
+
+type AdapterInfo struct {
+	ID       string   `json:"id"`
+	Name     string   `json:"name"`
+	Agents   []string `json:"agents"`
+	Events   []string `json:"events"`
+	Scopes   []string `json:"scopes"`
+	Requires string   `json:"requires,omitempty"`
+	Notes    []string `json:"notes,omitempty"`
+}
+
+type Adapter interface {
+	Info() AdapterInfo
+	Install(home string, opts InstallOptions) (Change, error)
+	Uninstall(home string, opts InstallOptions) (Change, error)
+	Status(home string, opts InstallOptions) (Status, error)
+}
+
+type adapterDef struct {
+	info         AdapterInfo
+	userPath     func(home string) string
+	managedPaths map[string]string
+	install      func(path string, opts InstallOptions) (bool, error)
+	uninstall    func(path string) error
+	status       func(path string) (bool, []string, error)
+}
+
+func (a *adapterDef) Info() AdapterInfo {
+	info := a.info
+	info.Agents = append([]string(nil), info.Agents...)
+	info.Events = append([]string(nil), info.Events...)
+	info.Scopes = append([]string(nil), info.Scopes...)
+	info.Notes = append([]string(nil), info.Notes...)
+	return info
+}
+
+func (a *adapterDef) resolvePath(home string, opts InstallOptions) (string, error) {
+	if opts.SettingsPath != "" {
+		return opts.SettingsPath, nil
+	}
+	scope := opts.Scope
+	if scope == "" {
+		scope = ScopeUser
+	}
+	switch scope {
+	case ScopeUser:
+		return a.userPath(home), nil
+	case ScopeManaged:
+		p := a.managedPaths[runtime.GOOS]
+		if p == "" {
+			return "", fmt.Errorf("adapter %s does not support managed scope on %s", a.info.ID, runtime.GOOS)
+		}
+		return p, nil
+	default:
+		return "", fmt.Errorf("unknown hook scope %q (user|managed)", scope)
+	}
+}
+
+func (a *adapterDef) Install(home string, opts InstallOptions) (Change, error) {
+	if opts.TokenFile == "" {
+		return Change{}, fmt.Errorf("local auth token file path is required")
+	}
+	if err := ensureAbsoluteEndpoint(opts.Endpoint); err != nil {
+		return Change{}, err
+	}
+	path, err := a.resolvePath(home, opts)
+	if err != nil {
+		return Change{}, err
+	}
+	changed, err := a.install(path, opts)
+	if err != nil {
+		return Change{}, err
+	}
+	return Change{
+		Adapter: a.info.ID, Path: path, Changed: changed, DryRun: opts.DryRun,
+		Notes: append([]string(nil), a.info.Notes...),
+	}, nil
+}
+
+func (a *adapterDef) Uninstall(home string, opts InstallOptions) (Change, error) {
+	path, err := a.resolvePath(home, opts)
+	if err != nil {
+		return Change{}, err
+	}
+	status, err := a.Status(home, opts)
+	if err != nil {
+		return Change{}, err
+	}
+	if opts.DryRun || !status.Installed {
+		return Change{Adapter: a.info.ID, Path: path, Changed: status.Installed, DryRun: opts.DryRun}, nil
+	}
+	if err := a.uninstall(path); err != nil {
+		return Change{}, err
+	}
+	return Change{Adapter: a.info.ID, Path: path, Changed: true, DryRun: false}, nil
+}
+
+func (a *adapterDef) Status(home string, opts InstallOptions) (Status, error) {
+	path, err := a.resolvePath(home, opts)
+	if err != nil {
+		return Status{}, err
+	}
+	installed, warnings, err := a.status(path)
+	if err != nil {
+		return Status{}, err
+	}
+	return Status{Adapter: a.info.ID, Path: path, Installed: installed, Warnings: warnings}, nil
+}
+
+func managedPathFor(goos, id string) string {
+	paths := map[string]map[string]string{
+		"claude": {
+			"darwin":  "/Library/Application Support/ClaudeCode/managed-settings.d/aperture.json",
+			"linux":   "/etc/claude-code/managed-settings.d/aperture.json",
+			"windows": `C:\Program Files\ClaudeCode\managed-settings.d\aperture.json`,
+		},
+		"gemini": {
+			"darwin":  "/Library/Application Support/GeminiCli/settings.json",
+			"linux":   "/etc/gemini-cli/settings.json",
+			"windows": `C:\ProgramData\gemini-cli\settings.json`,
+		},
+		"cursor": {
+			"darwin":  "/Library/Application Support/Cursor/hooks.json",
+			"linux":   "/etc/cursor/hooks.json",
+			"windows": `C:\ProgramData\Cursor\hooks.json`,
+		},
+		"copilot": {
+			"darwin":  "/Library/Application Support/github-copilot/policy.d/aperture.json",
+			"linux":   "/etc/github-copilot/policy.d/aperture.json",
+			"windows": `C:\ProgramData\GitHub\Copilot\policy.d\aperture.json`,
+		},
+		"windsurf": {
+			"darwin":  "/Library/Application Support/Windsurf/hooks.json",
+			"linux":   "/etc/windsurf/hooks.json",
+			"windows": `C:\ProgramData\Windsurf\hooks.json`,
+		},
+		"qwen": {
+			"darwin":  "/Library/Application Support/QwenCode/settings.json",
+			"linux":   "/etc/qwen-code/settings.json",
+			"windows": `C:\ProgramData\qwen-code\settings.json`,
+		},
+	}
+	return paths[id][goos]
+}
+
+func managedMap(id string) map[string]string {
+	return map[string]string{
+		"darwin":  managedPathFor("darwin", id),
+		"linux":   managedPathFor("linux", id),
+		"windows": managedPathFor("windows", id),
+	}
+}
+
+func scopesFor(id string) []string {
+	if managedPathFor("linux", id) != "" {
+		return []string{string(ScopeUser), string(ScopeManaged)}
+	}
+	return []string{string(ScopeUser)}
+}
+
+var allAdapters = []Adapter{
+	&adapterDef{
+		info: AdapterInfo{
+			ID: "claude", Name: "Claude Code", Agents: []string{"claude-code"},
+			Events: []string{"PreToolUse", "UserPromptSubmit"}, Scopes: scopesFor("claude"),
+			Notes: []string{"UserPromptSubmit secret prevention fails open if the local endpoint is unavailable by design."},
+		},
+		userPath:     func(home string) string { return filepath.Join(home, ".claude", "settings.json") },
+		managedPaths: managedMap("claude"),
+		install: func(path string, opts InstallOptions) (bool, error) {
+			return installClaudeOpt(path, opts.Endpoint, opts.TokenFile, opts.DryRun)
+		},
+		uninstall: func(path string) error { return UninstallClaude(path) },
+		status: func(path string) (bool, []string, error) {
+			return fileAdapterStatus(path, func(doc map[string]any) bool {
+				return nestedEventInstalled(doc, "PreToolUse") && nestedEventInstalled(doc, "UserPromptSubmit")
+			})
+		},
+	},
+	&adapterDef{
+		info: AdapterInfo{
+			ID: "codex", Name: "Codex", Agents: []string{"codex"},
+			Events: []string{"PreToolUse"}, Scopes: scopesFor("codex"),
+			Notes: []string{"Codex requires interactive hook trust review (/hooks); onFailure:block makes hook errors deny."},
+		},
+		userPath:     func(home string) string { return filepath.Join(home, ".codex", "hooks.json") },
+		managedPaths: map[string]string{},
+		install: func(path string, opts InstallOptions) (bool, error) {
+			return installCodexOpt(path, opts.Endpoint, opts.TokenFile, opts.DryRun)
+		},
+		uninstall: func(path string) error { return UninstallCodex(path) },
+		status: func(path string) (bool, []string, error) {
+			return fileAdapterStatus(path, func(doc map[string]any) bool { return nestedEventInstalled(doc, "PreToolUse") })
+		},
+	},
+	&adapterDef{
+		info: AdapterInfo{
+			ID: "gemini", Name: "Gemini CLI", Agents: []string{"gemini-cli"},
+			Events: []string{"BeforeTool"}, Scopes: scopesFor("gemini"),
+			Notes: []string{"Gemini hook crash/timeout is upstream fail-open; generated script exits 2 on reachable errors."},
+		},
+		userPath:     func(home string) string { return filepath.Join(home, ".gemini", "settings.json") },
+		managedPaths: managedMap("gemini"),
+		install: func(path string, opts InstallOptions) (bool, error) {
+			return installGeminiOpt(path, opts.Endpoint, opts.TokenFile, opts.DryRun)
+		},
+		uninstall: func(path string) error { return UninstallGemini(path) },
+		status: func(path string) (bool, []string, error) {
+			return fileAdapterStatus(path, func(doc map[string]any) bool { return nestedEventInstalled(doc, "BeforeTool") })
+		},
+	},
+	&adapterDef{
+		info: AdapterInfo{
+			ID: "opencode", Name: "OpenCode", Agents: []string{"opencode"},
+			Events: []string{"tool.execute.before"}, Scopes: scopesFor("opencode"),
+			Notes: []string{"Plugin fails closed if the local endpoint is unreachable."},
+		},
+		userPath:     func(home string) string { return filepath.Join(home, ".config", "opencode") },
+		managedPaths: map[string]string{},
+		install: func(path string, opts InstallOptions) (bool, error) {
+			return installOpenCodeOpt(path, opts.Endpoint, opts.TokenFile, opts.DryRun)
+		},
+		uninstall: func(path string) error { return UninstallOpenCode(path) },
+		status: func(path string) (bool, []string, error) {
+			plugin := filepath.Join(path, "plugin", "aperture-decision.js")
+			data, err := os.ReadFile(plugin)
+			if os.IsNotExist(err) {
+				return false, []string{"plugin file does not exist"}, nil
+			}
+			if err != nil {
+				return false, nil, err
+			}
+			installed := containsMarkerValue(string(data))
+			return installed, nil, nil
+		},
+	},
+	&adapterDef{
+		info: AdapterInfo{
+			ID: "cursor", Name: "Cursor", Agents: []string{"cursor"},
+			Events: []string{"preToolUse", "beforeReadFile"}, Scopes: scopesFor("cursor"),
+			Notes: []string{"Uses Cursor native permission deny response; endpoint failures emit deny and exit 2."},
+		},
+		userPath:     func(home string) string { return filepath.Join(home, ".cursor", "hooks.json") },
+		managedPaths: managedMap("cursor"),
+		install: func(path string, opts InstallOptions) (bool, error) {
+			return installCursorOpt(path, opts.Endpoint, opts.TokenFile, opts.DryRun)
+		},
+		uninstall: func(path string) error { return UninstallCursor(path) },
+		status: func(path string) (bool, []string, error) {
+			return fileAdapterStatus(path, func(doc map[string]any) bool {
+				return flatEventInstalled(doc, "preToolUse") && flatEventInstalled(doc, "beforeReadFile")
+			})
+		},
+	},
+	&adapterDef{
+		info: AdapterInfo{
+			ID: "copilot", Name: "Copilot CLI / VS Code Copilot",
+			Agents: []string{"copilot-cli", "vscode"},
+			Events: []string{"preToolUse"}, Scopes: scopesFor("copilot"),
+			Notes: []string{"Shared Copilot hook file; non-zero hook exit requests deny."},
+		},
+		userPath:     func(home string) string { return filepath.Join(home, ".copilot", "hooks", "aperture.json") },
+		managedPaths: managedMap("copilot"),
+		install: func(path string, opts InstallOptions) (bool, error) {
+			return installCopilotOpt(path, opts.Endpoint, opts.TokenFile, opts.DryRun)
+		},
+		uninstall: func(path string) error { return UninstallCopilot(path) },
+		status: func(path string) (bool, []string, error) {
+			return fileAdapterStatus(path, func(doc map[string]any) bool { return flatEventInstalled(doc, "preToolUse") })
+		},
+	},
+	&adapterDef{
+		info: AdapterInfo{
+			ID: "windsurf", Name: "Windsurf / Cascade",
+			Agents: []string{"windsurf"},
+			Events: append([]string(nil), windsurfEvents...), Scopes: scopesFor("windsurf"),
+			Notes: []string{"Pre-action events deny via exit code 2; endpoint failures also exit 2."},
+		},
+		userPath:     func(home string) string { return filepath.Join(home, ".codeium", "windsurf", "hooks.json") },
+		managedPaths: managedMap("windsurf"),
+		install: func(path string, opts InstallOptions) (bool, error) {
+			return installWindsurfOpt(path, opts.Endpoint, opts.TokenFile, opts.DryRun)
+		},
+		uninstall: func(path string) error { return UninstallWindsurf(path) },
+		status: func(path string) (bool, []string, error) {
+			return fileAdapterStatus(path, func(doc map[string]any) bool {
+				for _, event := range windsurfEvents {
+					if !flatEventInstalled(doc, event) {
+						return false
+					}
+				}
+				return true
+			})
+		},
+	},
+	&adapterDef{
+		info: AdapterInfo{
+			ID: "qwen", Name: "Qwen Code", Agents: []string{"qwen-code"},
+			Events: []string{"PreToolUse"}, Scopes: scopesFor("qwen"),
+			Notes: []string{"Strict JSON only; comments/trailing commas are refused rather than rewritten."},
+		},
+		userPath:     func(home string) string { return filepath.Join(home, ".qwen", "settings.json") },
+		managedPaths: managedMap("qwen"),
+		install: func(path string, opts InstallOptions) (bool, error) {
+			return installQwenOpt(path, opts.Endpoint, opts.TokenFile, opts.DryRun)
+		},
+		uninstall: func(path string) error { return UninstallQwen(path) },
+		status: func(path string) (bool, []string, error) {
+			return fileAdapterStatus(path, func(doc map[string]any) bool { return nestedEventInstalled(doc, "PreToolUse") })
+		},
+	},
+}
+
+// AllAdapters returns the registry sorted by adapter ID.
+func AllAdapters() []Adapter {
+	out := append([]Adapter(nil), allAdapters...)
+	sort.Slice(out, func(i, j int) bool { return out[i].Info().ID < out[j].Info().ID })
+	return out
+}
+
+func LookupAdapter(id string) (Adapter, bool) {
+	for _, a := range AllAdapters() {
+		if a.Info().ID == id {
+			return a, true
+		}
+	}
+	return nil, false
+}
+
+func SupportsScope(info AdapterInfo, scope Scope) bool {
+	for _, s := range info.Scopes {
+		if s == string(scope) {
+			return true
+		}
+	}
+	return false
+}
+
+func AdapterIDs() string {
+	ids := make([]string, 0, len(allAdapters))
+	for _, a := range AllAdapters() {
+		ids = append(ids, a.Info().ID)
+	}
+	return strings.Join(ids, "|")
+}

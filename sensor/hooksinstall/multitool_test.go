@@ -2,6 +2,8 @@ package hooksinstall
 
 import (
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,11 +14,12 @@ import (
 func TestCodexInstallPreservesAndIdempotent(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "hooks.json")
+	tokenFile := filepath.Join(dir, "enforce.token")
 	os.WriteFile(path, []byte(`{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"echo other"}]}]}}`), 0o600)
-	if err := InstallCodex(path, "http://127.0.0.1:8790", "tok"); err != nil {
+	if err := InstallCodex(path, "http://127.0.0.1:8790", tokenFile); err != nil {
 		t.Fatal(err)
 	}
-	if err := InstallCodex(path, "http://127.0.0.1:8790", "tok"); err != nil {
+	if err := InstallCodex(path, "http://127.0.0.1:8790", tokenFile); err != nil {
 		t.Fatal(err)
 	}
 	data, _ := os.ReadFile(path)
@@ -80,11 +83,13 @@ func TestGeminiInstallShape(t *testing.T) {
 
 func TestOpenCodeInstallAndUninstall(t *testing.T) {
 	dir := t.TempDir()
+	tokenFile := filepath.Join(dir, "enforce.token")
+	os.WriteFile(tokenFile, []byte("SECRET_TOKEN_VALUE\n"), 0o600)
 	os.WriteFile(filepath.Join(dir, "opencode.json"), []byte(`{"model":"x","plugins":["other-plugin"]}`), 0o600)
-	if err := InstallOpenCode(dir, "http://127.0.0.1:8790", "tok"); err != nil {
+	if err := InstallOpenCode(dir, "http://127.0.0.1:8790", tokenFile); err != nil {
 		t.Fatal(err)
 	}
-	if err := InstallOpenCode(dir, "http://127.0.0.1:8790", "tok"); err != nil {
+	if err := InstallOpenCode(dir, "http://127.0.0.1:8790", tokenFile); err != nil {
 		t.Fatal(err) // idempotent
 	}
 	js, err := os.ReadFile(filepath.Join(dir, "plugin", "aperture-decision.js"))
@@ -93,6 +98,12 @@ func TestOpenCodeInstallAndUninstall(t *testing.T) {
 	}
 	if strings.Contains(string(js), "__APERTURE_") {
 		t.Fatal("template placeholders must be substituted")
+	}
+	if strings.Contains(string(js), "SECRET_TOKEN_VALUE") {
+		t.Fatal("raw token value must never be embedded in plugin")
+	}
+	if !strings.Contains(string(js), tokenFile) {
+		t.Fatal("token file path missing from plugin")
 	}
 	if !strings.Contains(string(js), "http://127.0.0.1:8790") || !strings.Contains(string(js), "execute.before") {
 		t.Fatal("plugin content wrong")
@@ -134,6 +145,45 @@ func TestMalformedConfigRefusedAllTools(t *testing.T) {
 		if string(data) != "{broken" {
 			t.Fatalf("%s: malformed file must be untouched", tc.name)
 		}
+	}
+}
+
+func TestHookScriptReadsTokenFileAndSendsDecision(t *testing.T) {
+	if _, err := exec.LookPath("python3"); err != nil {
+		t.Skip("python3 not available")
+	}
+	dir := t.TempDir()
+	tokenFile := filepath.Join(dir, "enforce.token")
+	if err := os.WriteFile(tokenFile, []byte("local-secret-token\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	gotAuth := ""
+	gotTool := ""
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotAuth = r.Header.Get("Authorization")
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		gotTool, _ = body["toolName"].(string)
+		_ = json.NewEncoder(w).Encode(map[string]any{"decision": "allow", "rule": "policy-allow"})
+	}))
+	defer srv.Close()
+
+	cmdText := buildCodexCommand(srv.URL, tokenFile)
+	script := cmdText[strings.Index(cmdText, "python3"):]
+	cmd := exec.Command("sh", "-c", script)
+	cmd.Stdin = strings.NewReader(`{"tool_name":"Bash","tool_input":{"command":"ls"}}`)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("hook failed: %v out=%s", err, out)
+	}
+	if gotAuth != "Bearer local-secret-token" {
+		t.Fatalf("authorization=%q", gotAuth)
+	}
+	if gotTool != "Bash" {
+		t.Fatalf("toolName=%q", gotTool)
+	}
+	if strings.Contains(cmdText, "local-secret-token") {
+		t.Fatal("raw token leaked into generated hook command")
 	}
 }
 
