@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	apcrypto "github.com/aperture-security/aperture/sensor/crypto"
@@ -176,7 +177,7 @@ func TestLoadBundleFileRejectsSymlinkAndAcceptRegular(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info.Mode().Perm()&0o077 != 0 {
+	if runtime.GOOS != "windows" && info.Mode().Perm()&0o077 != 0 {
 		t.Fatalf("bundle file permissions not private: %v", info.Mode().Perm())
 	}
 	if _, _, err := LoadBundleFile(path, pub); err != nil {

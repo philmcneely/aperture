@@ -7,6 +7,10 @@ import (
 	"testing"
 )
 
+func normalizeLineEndings(data []byte) []byte {
+	return bytes.ReplaceAll(data, []byte("\r\n"), []byte("\n"))
+}
+
 func TestGeneratedCoverageArtifactsAreCurrent(t *testing.T) {
 	root, err := repoRoot()
 	if err != nil {
@@ -21,7 +25,7 @@ func TestGeneratedCoverageArtifactsAreCurrent(t *testing.T) {
 		if err != nil {
 			t.Fatalf("missing generated file %s: %v", rel, err)
 		}
-		if !bytes.Equal(got, want) {
+		if !bytes.Equal(normalizeLineEndings(got), normalizeLineEndings(want)) {
 			t.Fatalf("%s is stale; run `go run ./cmd/gen-coverage -write` from sensor/", rel)
 		}
 	}

@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"testing"
 
@@ -93,7 +94,7 @@ func TestRulesSyncVerifiesPersistsAndRejectsRollback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info.Mode().Perm()&0o077 != 0 {
+	if runtime.GOOS != "windows" && info.Mode().Perm()&0o077 != 0 {
 		t.Fatalf("synced bundle permissions not private: %v", info.Mode().Perm())
 	}
 	st, err := state.Open(stateDir())
