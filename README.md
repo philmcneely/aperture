@@ -110,6 +110,8 @@ shasum -a 256 -c SHA256SUMS.txt
 ./aperture-sensor scan
 ./aperture-sensor push --dry-run     # preview what would ship
 ./aperture-sensor scan --findings    # local observe findings from declarative rules
+./aperture-sensor agents --all       # local agent/artifact/hook inventory
+./aperture-sensor timeline --json    # offline chronological session reconstruction
 ./aperture-sensor capabilities       # declared forensic/live/pre-action coverage
 ./aperture-sensor rules check        # validate built-in/operator rules + companion tests
 ./aperture-sensor doctor             # sources, state, remote auth, collector
@@ -253,6 +255,7 @@ truth (Go mirrors them via shared fixtures), migrations append-only,
 - [`docs/HOUSE-RULES.md`](docs/HOUSE-RULES.md) — engineering + crypto rules
 - [`docs/RULES.md`](docs/RULES.md) — declarative detection rule format, tests, and CLI
 - [`docs/HOOKS.md`](docs/HOOKS.md) — live hook adapters, managed scopes, local auth, host limits
+- [`docs/FORENSICS.md`](docs/FORENSICS.md) — offline agents/timeline, acquired roots, signed case bundles
 - [`docs/RELEASES.md`](docs/RELEASES.md) — release cadence, signing, verification
 - [`docs/CI-MINUTES.md`](docs/CI-MINUTES.md) — CI budget + self-hosted runners
 - [`docs/WINDOWS-PATHS.md`](docs/WINDOWS-PATHS.md) — Windows path verification status

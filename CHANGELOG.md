@@ -38,6 +38,10 @@ each released version.
   transactional atomic installs with backups and dry-run/status/uninstall,
   registry-driven paths, managed scopes for six hosts, and Cursor, Copilot
   CLI/VS Code, Windsurf, and Qwen Code adapters
+- Offline forensics: `agents` inventory, `timeline` reconstruction with
+  acquired home-layout `--path` roots, and portable case bundles with
+  SHA-512 manifests, ML-DSA-65 signatures/trust verification, path/symlink
+  safety checks, and explicit none/redacted/raw evidence copying
 
 ## v0.13.0
 

@@ -21,13 +21,13 @@ const (
 
 var allOS = []string{"darwin", "linux", "windows"}
 
-func surface(agent string, live, preAction bool, verification string) Surface {
+func surface(agent string, forensic, live, preAction, managed bool, verification string) Surface {
 	return Surface{
 		Agent:        agent,
-		Forensic:     true,
+		Forensic:     forensic,
 		LiveCapture:  live,
 		PreAction:    preAction,
-		Managed:      false,
+		Managed:      managed,
 		OS:           append([]string(nil), allOS...),
 		Verification: verification,
 	}
@@ -36,30 +36,31 @@ func surface(agent string, live, preAction bool, verification string) Surface {
 // surfaces is the single source for local inventory and, later, generated
 // coverage documentation and checkin telemetry.
 var surfaces = []Surface{
-	surface("claude-code", true, true, Verified),
-	surface("claude-desktop", false, false, Unverified),
-	surface("claude-cowork", false, false, Unverified),
-	surface("codex", true, true, Verified),
-	surface("cursor", false, false, Unverified),
-	surface("cursor-cli", false, false, Unverified),
-	surface("opencode", true, true, Verified),
-	surface("gemini-cli", true, true, Verified),
-	surface("copilot-cli", false, false, Verified),
-	surface("vscode", false, false, Unverified),
-	surface("cline", false, false, Unverified),
-	surface("roo", false, false, Unverified),
-	surface("cline-standalone", false, false, Unverified),
-	surface("goose", false, false, Unverified),
-	surface("zed", false, false, Unverified),
-	surface("qwen-code", false, false, Unverified),
-	surface("kiro", false, false, Unverified),
-	surface("openhands", false, false, Unverified),
-	surface("continue", false, false, Unverified),
-	surface("amp", false, false, Unverified),
-	surface("lmstudio", false, false, Unverified),
-	surface("aider", false, false, Unverified),
-	surface("warp", false, false, Unverified),
-	surface("chatgpt-desktop", false, false, Unverified),
+	surface("claude-code", true, true, true, true, Verified),
+	surface("claude-desktop", true, false, false, false, Unverified),
+	surface("claude-cowork", true, false, false, false, Unverified),
+	surface("codex", true, true, true, false, Verified),
+	surface("cursor", true, true, true, true, Unverified),
+	surface("cursor-cli", true, false, false, false, Unverified),
+	surface("opencode", true, true, true, false, Verified),
+	surface("gemini-cli", true, true, true, true, Verified),
+	surface("copilot-cli", true, true, true, true, Verified),
+	surface("vscode", true, true, true, true, Unverified),
+	surface("cline", true, false, false, false, Unverified),
+	surface("roo", true, false, false, false, Unverified),
+	surface("cline-standalone", true, false, false, false, Unverified),
+	surface("goose", true, false, false, false, Unverified),
+	surface("zed", true, false, false, false, Unverified),
+	surface("qwen-code", true, true, true, true, Unverified),
+	surface("kiro", true, false, false, false, Unverified),
+	surface("openhands", true, false, false, false, Unverified),
+	surface("continue", true, false, false, false, Unverified),
+	surface("amp", true, false, false, false, Unverified),
+	surface("lmstudio", true, false, false, false, Unverified),
+	surface("aider", true, false, false, false, Unverified),
+	surface("warp", true, false, false, false, Unverified),
+	surface("chatgpt-desktop", true, false, false, false, Unverified),
+	surface("windsurf", false, true, true, true, Unverified),
 }
 
 // All returns a copy of the complete supported surface registry.
