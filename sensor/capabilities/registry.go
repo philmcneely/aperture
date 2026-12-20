@@ -43,6 +43,7 @@ var RegistryNotes = []string{
 	"Labels distinguish parser-backed forensic sources, live hook/OTLP capture, pre-action enforcement (enforceable but trust-gated), deferred planned capabilities, unsupported modes, and unverified hosts/paths.",
 	"Pre-action enforcement is opt-in and trust-gated: explicit local hook install (or MDM staging), a 0600 local token file, loopback decision endpoint, and ML-DSA-65 signed policy. No raw bearer values are written into agent configs.",
 	"OS verification is per-platform: verified means exercised on that OS, partial means directory/location observed but file-level behavior unprobed, unverified means not yet observed on a real host. Windows GUI paths remain unverified; WSL uses Linux path expansion and is not separately verified.",
+	"SQLite-backed stores are read through bounded online-backup snapshots (or bounded read-only access for large stores) so live WAL stores read consistently without mutating app data. .zst compressed JSON/JSONL/task artifacts are decompressed with explicit compressed and decompressed size bounds.",
 }
 
 var allOS = []string{"darwin", "linux", "windows"}
@@ -244,6 +245,11 @@ var surfaces = []Surface{
 		withAdapters("roo-family").
 		withPathBundles("cline-standalone.tasks").
 		withDeferred("live"),
+	surface("kilo", true, false, false, false, Unverified).
+		withAdapters("roo-family").
+		withPathBundles("kilo-ext.tasks").
+		withDeferred("live").
+		withNotes("Shares the Cline/Roo task-store parser; Windows editor paths unverified; live hooks deferred."),
 	surface("goose", true, false, false, false, Unverified).
 		withAdapters("goose").
 		withPathBundles("goose.sessions").

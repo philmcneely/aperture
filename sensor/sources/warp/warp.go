@@ -4,16 +4,14 @@
 package warp
 
 import (
-	"database/sql"
 	"encoding/json"
 	"time"
-
-	_ "modernc.org/sqlite"
 
 	"github.com/aperture-security/aperture/sensor/contract"
 	"github.com/aperture-security/aperture/sensor/paths"
 	"github.com/aperture-security/aperture/sensor/redact"
 	"github.com/aperture-security/aperture/sensor/sources"
+	"github.com/aperture-security/aperture/sensor/sqlitesafe"
 )
 
 const slug = "warp"
@@ -39,11 +37,11 @@ func (Adapter) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
 	if dbPath == "" {
 		return nil, nil
 	}
-	db, err := sql.Open("sqlite", "file:"+dbPath+"?mode=ro&_pragma=busy_timeout(2000)")
+	db, cleanup, err := sqlitesafe.Open(dbPath, sqlitesafe.DefaultOptions())
 	if err != nil {
 		return nil, err
 	}
-	defer db.Close()
+	defer cleanup()
 
 	sinceISO := time.UnixMilli(opts.SinceMillis).UTC().Format(time.RFC3339)
 	rows, err := db.Query(`

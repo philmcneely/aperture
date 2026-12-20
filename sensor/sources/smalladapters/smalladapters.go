@@ -35,15 +35,16 @@ func (Continue) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
 	}
 	var out []contract.Session
 	for _, e := range entries {
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".json") || e.Name() == "sessions.json" {
+		if e.IsDir() || (!strings.HasSuffix(e.Name(), ".json") && !strings.HasSuffix(e.Name(), ".json.zst")) ||
+			e.Name() == "sessions.json" || e.Name() == "sessions.json.zst" {
 			continue
 		}
 		fp := filepath.Join(dir, e.Name())
 		if sources.FileMTimeMS(fp) < opts.SinceMillis {
 			continue
 		}
-		data, err := os.ReadFile(fp)
-		if err != nil || len(data) > 16*1024*1024 {
+		data, err := sources.ReadFileBounded(fp, 16*1024*1024)
+		if err != nil {
 			continue
 		}
 		var doc struct {
@@ -65,7 +66,7 @@ func (Continue) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
 		}
 		extID := doc.SessionID
 		if extID == "" {
-			extID = strings.TrimSuffix(e.Name(), ".json")
+			extID = strings.TrimSuffix(strings.TrimSuffix(e.Name(), ".zst"), ".json")
 		}
 		mtime := sources.FileMTimeMS(fp)
 		sess := contract.Session{
@@ -110,15 +111,16 @@ func (Amp) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
 	}
 	var out []contract.Session
 	for _, e := range entries {
-		if e.IsDir() || !strings.HasPrefix(e.Name(), "T-") || !strings.HasSuffix(e.Name(), ".json") {
+		if e.IsDir() || !strings.HasPrefix(e.Name(), "T-") ||
+			(!strings.HasSuffix(e.Name(), ".json") && !strings.HasSuffix(e.Name(), ".json.zst")) {
 			continue
 		}
 		fp := filepath.Join(dir, e.Name())
 		if sources.FileMTimeMS(fp) < opts.SinceMillis {
 			continue
 		}
-		data, err := os.ReadFile(fp)
-		if err != nil || len(data) > 16*1024*1024 {
+		data, err := sources.ReadFileBounded(fp, 16*1024*1024)
+		if err != nil {
 			continue
 		}
 		var doc struct {
@@ -138,7 +140,7 @@ func (Amp) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
 		}
 		extID := doc.ID
 		if extID == "" {
-			extID = strings.TrimSuffix(e.Name(), ".json")
+			extID = strings.TrimSuffix(strings.TrimSuffix(e.Name(), ".zst"), ".json")
 		}
 		mtime := sources.FileMTimeMS(fp)
 		created := doc.Created
@@ -193,15 +195,15 @@ func (LMStudio) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
 	}
 	var out []contract.Session
 	for _, e := range entries {
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".json") {
+		if e.IsDir() || (!strings.HasSuffix(e.Name(), ".json") && !strings.HasSuffix(e.Name(), ".json.zst")) {
 			continue
 		}
 		fp := filepath.Join(dir, e.Name())
 		if sources.FileMTimeMS(fp) < opts.SinceMillis {
 			continue
 		}
-		data, err := os.ReadFile(fp)
-		if err != nil || len(data) > 16*1024*1024 {
+		data, err := sources.ReadFileBounded(fp, 16*1024*1024)
+		if err != nil {
 			continue
 		}
 		var doc struct {
@@ -217,7 +219,7 @@ func (LMStudio) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
 		}
 		extID := doc.ID
 		if extID == "" {
-			extID = strings.TrimSuffix(e.Name(), ".json")
+			extID = strings.TrimSuffix(strings.TrimSuffix(e.Name(), ".zst"), ".json")
 		}
 		mtime := sources.FileMTimeMS(fp)
 		sess := contract.Session{

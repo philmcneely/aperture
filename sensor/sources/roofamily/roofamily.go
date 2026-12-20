@@ -29,6 +29,7 @@ var specs = []Spec{
 	{"cline", []string{"cline-ext.tasks"}},
 	{"roo", []string{"roo-ext.tasks"}},
 	{"cline-standalone", []string{"cline-standalone.tasks"}},
+	{"kilo", []string{"kilo-ext.tasks"}},
 }
 
 type uiMsg struct {
@@ -80,6 +81,12 @@ func (Adapter) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
 						continue
 					}
 					fp := filepath.Join(tasksDir, task.Name(), "ui_messages.json")
+					if _, err := os.Stat(fp); err != nil {
+						fp = filepath.Join(tasksDir, task.Name(), "ui_messages.json.zst")
+						if _, zerr := os.Stat(fp); zerr != nil {
+							continue
+						}
+					}
 					if sources.FileMTimeMS(fp) < opts.SinceMillis {
 						continue
 					}
@@ -101,8 +108,8 @@ func (Adapter) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
 }
 
 func parseTask(fp, taskID, toolSlug string, attr contract.Attribution) (*contract.Session, bool) {
-	data, err := os.ReadFile(fp)
-	if err != nil || len(data) > 16*1024*1024 {
+	data, err := sources.ReadFileBounded(fp, 16*1024*1024)
+	if err != nil {
 		return nil, true
 	}
 	var msgs []uiMsg

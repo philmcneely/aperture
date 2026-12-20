@@ -189,6 +189,11 @@ var KnownPaths = []Bundle{
 		Slug: "cline-standalone.tasks", Description: "Standalone Cline CLI tasks",
 		Kind: TasksDir, Candidates: all("{home}/.cline/data/tasks"),
 	},
+	{
+		Slug: "kilo-ext.tasks", Description: "Kilo Code extension tasks (VS Code-family editors)",
+		Kind: TasksDir, FullDiskAccess: true,
+		Candidates: vscodeFamilyExtTasks([]string{"kilocode.kilo-code"}),
+	},
 
 	// ── Goose (Block) ────────────────────────────────────────────────
 	{

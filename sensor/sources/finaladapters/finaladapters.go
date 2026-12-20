@@ -149,15 +149,16 @@ func (Kiro) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
 			}
 			files, _ := os.ReadDir(filepath.Join(root, ws.Name()))
 			for _, f := range files {
-				if f.IsDir() || !strings.HasSuffix(f.Name(), ".json") || f.Name() == "sessions.json" {
+				if f.IsDir() || (!strings.HasSuffix(f.Name(), ".json") && !strings.HasSuffix(f.Name(), ".json.zst")) ||
+					f.Name() == "sessions.json" || f.Name() == "sessions.json.zst" {
 					continue
 				}
 				fp := filepath.Join(root, ws.Name(), f.Name())
 				if sources.FileMTimeMS(fp) < opts.SinceMillis {
 					continue
 				}
-				data, err := os.ReadFile(fp)
-				if err != nil || len(data) > 16*1024*1024 {
+				data, err := sources.ReadFileBounded(fp, 16*1024*1024)
+				if err != nil {
 					unreadable++
 					continue
 				}
@@ -177,7 +178,7 @@ func (Kiro) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
 				}
 				extID := doc.SessionID
 				if extID == "" {
-					extID = strings.TrimSuffix(f.Name(), ".json")
+					extID = strings.TrimSuffix(strings.TrimSuffix(f.Name(), ".zst"), ".json")
 				}
 				mtime := sources.FileMTimeMS(fp)
 				sess := contract.Session{
@@ -240,11 +241,11 @@ func (OpenHands) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
 		var first, last int64
 		malformed, unreadable := 0, 0
 		for _, ev := range events {
-			if ev.IsDir() || !strings.HasSuffix(ev.Name(), ".json") {
+			if ev.IsDir() || (!strings.HasSuffix(ev.Name(), ".json") && !strings.HasSuffix(ev.Name(), ".json.zst")) {
 				continue
 			}
-			data, err := os.ReadFile(filepath.Join(evDir, ev.Name()))
-			if err != nil || len(data) > 4*1024*1024 {
+			data, err := sources.ReadFileBounded(filepath.Join(evDir, ev.Name()), 4*1024*1024)
+			if err != nil {
 				unreadable++
 				continue
 			}

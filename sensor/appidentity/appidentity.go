@@ -10,18 +10,16 @@
 package appidentity
 
 import (
-	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 
-	_ "modernc.org/sqlite"
-
 	"github.com/aperture-security/aperture/sensor/contract"
 	"github.com/aperture-security/aperture/sensor/paths"
 	"github.com/aperture-security/aperture/sensor/redact"
+	"github.com/aperture-security/aperture/sensor/sqlitesafe"
 )
 
 // Scan returns app-account observations for this machine.
@@ -52,11 +50,11 @@ func cursorAccount() *contract.AppAccount {
 	if dbPath == "" {
 		return nil
 	}
-	db, err := sql.Open("sqlite", "file:"+dbPath+"?mode=ro&_pragma=busy_timeout(2000)")
+	db, cleanup, err := sqlitesafe.Open(dbPath, sqlitesafe.DefaultOptions())
 	if err != nil {
 		return nil
 	}
-	defer db.Close()
+	defer cleanup()
 	// Explicitly exclude token keys — identity fields only.
 	rows, err := db.Query(`SELECT key, value FROM ItemTable WHERE key LIKE 'cursorAuth/%' AND key NOT LIKE '%Token' LIMIT 50`)
 	if err != nil {

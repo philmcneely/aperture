@@ -62,6 +62,12 @@ func bundleForAgent(agent string) []string {
 	switch agent {
 	case "cline":
 		return []string{"cline-ext", "cline-standalone"}
+	case "cline-standalone":
+		return []string{"cline-standalone"}
+	case "kilo":
+		return []string{"kilo-ext"}
+	case "roo":
+		return []string{"roo-ext"}
 	case "cursor":
 		return []string{"cursor"}
 	case "cursor-cli":

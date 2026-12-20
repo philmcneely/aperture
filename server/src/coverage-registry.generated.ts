@@ -39,18 +39,19 @@ export const COVERAGE_SCHEMA_VERSION = 1;
 export const COVERAGE_NOTES: string[] = [
   "Labels distinguish parser-backed forensic sources, live hook/OTLP capture, pre-action enforcement (enforceable but trust-gated), deferred planned capabilities, unsupported modes, and unverified hosts/paths.",
   "Pre-action enforcement is opt-in and trust-gated: explicit local hook install (or MDM staging), a 0600 local token file, loopback decision endpoint, and ML-DSA-65 signed policy. No raw bearer values are written into agent configs.",
-  "OS verification is per-platform: verified means exercised on that OS, partial means directory/location observed but file-level behavior unprobed, unverified means not yet observed on a real host. Windows GUI paths remain unverified; WSL uses Linux path expansion and is not separately verified."
+  "OS verification is per-platform: verified means exercised on that OS, partial means directory/location observed but file-level behavior unprobed, unverified means not yet observed on a real host. Windows GUI paths remain unverified; WSL uses Linux path expansion and is not separately verified.",
+  "SQLite-backed stores are read through bounded online-backup snapshots (or bounded read-only access for large stores) so live WAL stores read consistently without mutating app data. .zst compressed JSON/JSONL/task artifacts are decompressed with explicit compressed and decompressed size bounds."
 ];
 
 export const COVERAGE_SUMMARY: CoverageSummary = {
-  "surfaces": 25,
-  "forensic": 24,
+  "surfaces": 26,
+  "forensic": 25,
   "live": 9,
   "preAction": 9,
   "managed": 7,
   "verified": 5,
-  "unverified": 20,
-  "deferred": 6,
+  "unverified": 21,
+  "deferred": 7,
   "unsupported": 11
 };
 
@@ -587,6 +588,43 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
     ],
     "deferred": [
       "live"
+    ]
+  },
+  {
+    "agent": "kilo",
+    "forensic": true,
+    "liveCapture": false,
+    "preAction": false,
+    "managed": false,
+    "enforcement": "none",
+    "os": [
+      "darwin",
+      "linux",
+      "windows"
+    ],
+    "osVerification": {
+      "darwin": "verified",
+      "linux": "verified",
+      "windows": "unverified"
+    },
+    "verification": "unverified",
+    "labels": [
+      "parser-backed",
+      "deferred",
+      "unverified",
+      "windows-unverified"
+    ],
+    "adapters": [
+      "roo-family"
+    ],
+    "pathBundles": [
+      "kilo-ext.tasks"
+    ],
+    "deferred": [
+      "live"
+    ],
+    "notes": [
+      "Shares the Cline/Roo task-store parser; Windows editor paths unverified; live hooks deferred."
     ]
   },
   {

@@ -10,7 +10,6 @@ package geminicli
 
 import (
 	"encoding/json"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -61,9 +60,9 @@ func parseFile(fp string, attr contract.Attribution, diag *sources.Diagnostics) 
 	var messages []gemMsg
 	tokenUpdates := map[string]map[string]any{}
 
-	if strings.HasSuffix(fp, ".json") {
-		data, err := os.ReadFile(fp)
-		if err != nil || len(data) > 16*1024*1024 {
+	if strings.HasSuffix(fp, ".json") || strings.HasSuffix(fp, ".json.zst") {
+		data, err := sources.ReadFileBounded(fp, 16*1024*1024)
+		if err != nil {
 			diag.AddCount("unreadable-file", 1, "gemini session file skipped")
 			return nil
 		}

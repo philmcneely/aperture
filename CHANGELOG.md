@@ -87,6 +87,14 @@ each released version.
   parser diagnostics); append-only `machine_coverage` migration; analyst
   `GET /api/v1/coverage/matrix` API; and dashboard Coverage matrix +
   per-endpoint telemetry view
+- Deferred-store hardening and Tier 2 surface expansion: shared
+  `sqlitesafe` bounded online-backup snapshot/read-only layer for live
+  SQLite/WAL stores (Cursor, Cursor CLI, OpenCode, Warp, Zed, browser
+  history, OS assistant, app identity) with symlink/non-regular refusal and
+  private snapshot cleanup; bounded `.zst` decompression support for JSON,
+  JSONL, task-store, and session artifacts; Kilo task-store surface reusing
+  the Cline/Roo family parser with its own slug/path bundle; expanded
+  Windows candidate-expansion test coverage and docs
 
 ## v0.13.0
 
