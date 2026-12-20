@@ -178,8 +178,11 @@ func InstallOpenCode(configDir, endpoint, tokenFile string) error {
 
 func installOpenCodeOpt(configDir, endpoint, tokenFile string, dryRun bool) (bool, error) {
 	pluginPath := filepath.Join(configDir, "plugin", "aperture-decision.js")
-	js := strings.ReplaceAll(opencodePluginTemplate, "__APERTURE_ENDPOINT__", endpoint)
-	js = strings.ReplaceAll(js, "__APERTURE_TOKEN_FILE__", pyString(tokenFile))
+	replacements := strings.NewReplacer(
+		"__APERTURE_ENDPOINT__", pyString(endpoint),
+		"__APERTURE_TOKEN_FILE__", pyString(tokenFile),
+	)
+	js := replacements.Replace(opencodePluginTemplate)
 
 	// Validate/update the optional registration document in memory first so
 	// malformed config never leaves a half-installed plugin behind.
@@ -296,12 +299,12 @@ func UninstallCodex(hooksPath string) error {
 // unreachable endpoint fails closed even on older Codex versions.
 func buildCodexCommand(endpoint, tokenFile string) string {
 	return `# ` + marker + `
-python3 -c 'import json,sys,urllib.request` + "\n" + pyAuthHeaders(tokenFile) + `try:
+python3 -c 'import base64,json,sys,urllib.request` + "\n" + pyAuthHeaders(tokenFile) + `try:
     d=json.load(sys.stdin)
     ti=d.get("tool_input") or {}
     cmd=ti.get("command","") if isinstance(ti,dict) else ""
     body=json.dumps({"agentId":"codex:default","toolName":d.get("tool_name",""),"toolClass":"","riskSignals":[],"command":cmd}).encode()
-    req=urllib.request.Request(` + pyString(endpoint+"/decide") + `,body,_headers())
+    req=urllib.request.Request(` + pyEncodedString(endpoint+"/decide") + `,body,_headers())
     r=json.load(urllib.request.urlopen(req,timeout=2))
     dec=r.get("decision","hold")
     if dec=="allow":
@@ -357,12 +360,12 @@ func UninstallGemini(settingsPath string) error {
 // fail-open in Gemini itself — a documented limit, not ours to fix.
 func buildGeminiCommand(endpoint, tokenFile string) string {
 	return `# ` + marker + `
-python3 -c 'import json,sys,urllib.request` + "\n" + pyAuthHeaders(tokenFile) + `try:
+python3 -c 'import base64,json,sys,urllib.request` + "\n" + pyAuthHeaders(tokenFile) + `try:
     d=json.load(sys.stdin)
     ti=d.get("tool_input") or {}
     cmd=ti.get("command","") if isinstance(ti,dict) else ""
     body=json.dumps({"agentId":"gemini-cli:default","toolName":d.get("tool_name",""),"toolClass":"","riskSignals":[],"command":cmd}).encode()
-    req=urllib.request.Request(` + pyString(endpoint+"/decide") + `,body,_headers())
+    req=urllib.request.Request(` + pyEncodedString(endpoint+"/decide") + `,body,_headers())
     r=json.load(urllib.request.urlopen(req,timeout=2))
     dec=r.get("decision","hold")
     if dec=="allow":

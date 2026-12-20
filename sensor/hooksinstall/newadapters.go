@@ -86,7 +86,7 @@ func nestedEventInstalled(doc map[string]any, event string) bool {
 
 func buildCursorCommand(endpoint, tokenFile, event string) string {
 	return `# ` + marker + `
-python3 -c 'import json,sys,urllib.request` + "\n" + pyAuthHeaders(tokenFile) + `EVENT=` + pyString(event) + `
+python3 -c 'import base64,json,sys,urllib.request` + "\n" + pyAuthHeaders(tokenFile) + `EVENT=` + pyEncodedString(event) + `
 try:
     d=json.load(sys.stdin)
     ti=d.get("tool_input") if isinstance(d.get("tool_input"),dict) else {}
@@ -95,7 +95,7 @@ try:
     cmd=ti.get("command","") if isinstance(ti,dict) else ""
     tool=d.get("tool_name") or ("Read" if EVENT=="beforeReadFile" else "")
     body=json.dumps({"agentId":"cursor:default","toolName":tool,"toolClass":"","riskSignals":[],"command":cmd,"targetPath":ti.get("file_path","") if isinstance(ti,dict) else ""}).encode()
-    req=urllib.request.Request(` + pyString(endpoint+"/decide") + `,body,_headers())
+    req=urllib.request.Request(` + pyEncodedString(endpoint+"/decide") + `,body,_headers())
     r=json.load(urllib.request.urlopen(req,timeout=2))
     dec=r.get("decision","hold")
     if dec=="allow":
@@ -148,7 +148,7 @@ func UninstallCursor(hooksPath string) error {
 
 func buildCopilotCommand(endpoint, tokenFile string) string {
 	return `# ` + marker + `
-python3 -c 'import json,sys,urllib.request` + "\n" + pyAuthHeaders(tokenFile) + `try:
+python3 -c 'import base64,json,sys,urllib.request` + "\n" + pyAuthHeaders(tokenFile) + `try:
     d=json.load(sys.stdin)
     ti=d.get("toolArgs") if d.get("toolArgs") is not None else d.get("tool_input")
     if isinstance(ti,str):
@@ -158,7 +158,7 @@ python3 -c 'import json,sys,urllib.request` + "\n" + pyAuthHeaders(tokenFile) + 
     cmd=ti.get("command","")
     tool=d.get("toolName") or d.get("tool_name") or ""
     body=json.dumps({"agentId":"copilot:default","toolName":tool,"toolClass":"","riskSignals":[],"command":cmd}).encode()
-    req=urllib.request.Request(` + pyString(endpoint+"/decide") + `,body,_headers())
+    req=urllib.request.Request(` + pyEncodedString(endpoint+"/decide") + `,body,_headers())
     r=json.load(urllib.request.urlopen(req,timeout=2))
     dec=r.get("decision","hold")
     if dec=="allow":
@@ -216,14 +216,14 @@ var windsurfEvents = []string{"pre_read_code", "pre_write_code", "pre_run_comman
 
 func buildWindsurfCommand(endpoint, tokenFile, event string) string {
 	return `# ` + marker + `
-python3 -c 'import json,sys,urllib.request` + "\n" + pyAuthHeaders(tokenFile) + `EVENT=` + pyString(event) + `
+python3 -c 'import base64,json,sys,urllib.request` + "\n" + pyAuthHeaders(tokenFile) + `EVENT=` + pyEncodedString(event) + `
 try:
     d=json.load(sys.stdin)
     ti=d.get("tool_info") if isinstance(d.get("tool_info"),dict) else (d.get("tool_input") if isinstance(d.get("tool_input"),dict) else {})
     cmd=ti.get("command","") or d.get("command","")
     tool=d.get("tool_name") or {"pre_read_code":"Read","pre_write_code":"Write","pre_run_command":"Bash","pre_mcp_tool_use":"mcp"}.get(EVENT,"")
     body=json.dumps({"agentId":"windsurf:default","toolName":tool,"toolClass":"","riskSignals":[],"command":cmd}).encode()
-    req=urllib.request.Request(` + pyString(endpoint+"/decide") + `,body,_headers())
+    req=urllib.request.Request(` + pyEncodedString(endpoint+"/decide") + `,body,_headers())
     r=json.load(urllib.request.urlopen(req,timeout=2))
     dec=r.get("decision","hold")
     if dec=="allow":
@@ -277,12 +277,12 @@ func UninstallWindsurf(hooksPath string) error {
 
 func buildQwenCommand(endpoint, tokenFile string) string {
 	return `# ` + marker + `
-python3 -c 'import json,sys,urllib.request` + "\n" + pyAuthHeaders(tokenFile) + `try:
+python3 -c 'import base64,json,sys,urllib.request` + "\n" + pyAuthHeaders(tokenFile) + `try:
     d=json.load(sys.stdin)
     ti=d.get("tool_input") or {}
     cmd=ti.get("command","") if isinstance(ti,dict) else ""
     body=json.dumps({"agentId":"qwen-code:default","toolName":d.get("tool_name",""),"toolClass":"","riskSignals":[],"command":cmd}).encode()
-    req=urllib.request.Request(` + pyString(endpoint+"/decide") + `,body,_headers())
+    req=urllib.request.Request(` + pyEncodedString(endpoint+"/decide") + `,body,_headers())
     r=json.load(urllib.request.urlopen(req,timeout=2))
     dec=r.get("decision","hold")
     if dec=="allow":

@@ -127,12 +127,12 @@ func TestAllAdaptersTransactionalLifecycle(t *testing.T) {
 			}
 			if info.ID == "opencode" {
 				plugin, _ := os.ReadFile(filepath.Join(settingsPath, "plugin", "aperture-decision.js"))
-				if strings.Contains(string(plugin), "SECRET_HOOK_TOKEN") || !strings.Contains(string(plugin), tokenFile) {
+				if strings.Contains(string(plugin), "SECRET_HOOK_TOKEN") || !pluginReferencesTokenFile(plugin, tokenFile) {
 					t.Fatal("opencode plugin must reference token file, not token")
 				}
 			} else {
 				config, _ := os.ReadFile(settingsPath)
-				if strings.Contains(string(config), "SECRET_HOOK_TOKEN") || !strings.Contains(string(config), tokenFile) {
+				if strings.Contains(string(config), "SECRET_HOOK_TOKEN") || !configReferencesTokenFile(config, tokenFile) {
 					t.Fatalf("%s config must reference token file, not token", info.ID)
 				}
 				if !strings.Contains(string(config), `"foreign": "keep"`) {
@@ -291,5 +291,65 @@ func TestNewHookRenderersUseTokenFileAndFailClosed(t *testing.T) {
 		if !strings.Contains(strings.ToLower(string(out)), "fail closed") {
 			t.Fatalf("%s fail-closed message missing: %s", tc.name, out)
 		}
+	}
+}
+
+func TestGeneratedHooksEncodeWindowsPathsAndUnsafeLiterals(t *testing.T) {
+	if _, err := exec.LookPath("python3"); err != nil {
+		t.Skip("python3 not available")
+	}
+	endpoint := "http://127.0.0.1:8790"
+	winToken := `C:\Users\RUNNER~1\AppData\Local\Temp\O'Brien\enforce.token`
+	commands := map[string]string{
+		"claude":   buildCommand(endpoint, winToken),
+		"prompt":   buildPromptCommand(endpoint, winToken),
+		"codex":    buildCodexCommand(endpoint, winToken),
+		"gemini":   buildGeminiCommand(endpoint, winToken),
+		"cursor":   buildCursorCommand(endpoint, winToken, "preToolUse"),
+		"copilot":  buildCopilotCommand(endpoint, winToken),
+		"windsurf": buildWindsurfCommand(endpoint, winToken, "pre_run_command"),
+		"qwen":     buildQwenCommand(endpoint, winToken),
+	}
+	for name, command := range commands {
+		if strings.Contains(command, `C:\Users`) || strings.Contains(command, "O'Brien") {
+			t.Fatalf("%s embeds unsafe raw token-file path", name)
+		}
+		if !strings.Contains(command, "TOKEN_FILE="+pyEncodedString(winToken)) {
+			t.Fatalf("%s does not encode the token-file path", name)
+		}
+	}
+	// Embedded endpoints must also be ASCII-safe when they contain shell or
+	// Python metacharacters; the real installer separately restricts loopback.
+	unsafeEndpoint := `http://127.0.0.1:8790/a'b\c"`
+	unsafeCommand := buildCursorCommand(unsafeEndpoint, winToken, "preToolUse")
+	if strings.Contains(unsafeCommand, unsafeEndpoint) || strings.Contains(unsafeCommand, "a'b") {
+		t.Fatal("generated cursor hook embeds raw endpoint")
+	}
+	if !strings.Contains(unsafeCommand, pyEncodedString(unsafeEndpoint+"/decide")) {
+		t.Fatal("generated cursor hook does not encode endpoint")
+	}
+
+	// A Windows-style path must not produce a Python unicodeescape
+	// SyntaxError when executed; the hook should instead fail closed.
+	out, err := runGeneratedHook(t, buildCursorCommand("http://127.0.0.1:1", winToken, "preToolUse"), `{}`)
+	ee, ok := err.(*exec.ExitError)
+	if !ok || ee.ExitCode() != 2 {
+		t.Fatalf("windows-path hook must parse and fail closed: err=%v out=%s", err, out)
+	}
+	if strings.Contains(string(out), "SyntaxError") || !strings.Contains(strings.ToLower(string(out)), "fail closed") {
+		t.Fatalf("windows-path hook output wrong: %s", out)
+	}
+
+	// OpenCode plugin literals use JSON/JS string escaping.
+	pluginDir := t.TempDir()
+	if err := InstallOpenCode(pluginDir, endpoint, winToken); err != nil {
+		t.Fatal(err)
+	}
+	js, err := os.ReadFile(filepath.Join(pluginDir, "plugin", "aperture-decision.js"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !pluginReferencesTokenFile(js, winToken) {
+		t.Fatal("opencode plugin did not embed JS-escaped token-file path")
 	}
 }

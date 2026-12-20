@@ -5,6 +5,7 @@
 package hooksinstall
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -121,8 +122,17 @@ func pyString(s string) string {
 	return string(b)
 }
 
+// pyEncodedString returns a Python expression for s using only ASCII base64.
+// Generated hook commands are embedded in JSON configs and shell-quoted
+// Python snippets; avoiding raw path/URL bytes prevents Windows backslash
+// escape errors, JSON double-escaping, and shell metacharacter injection.
+func pyEncodedString(s string) string {
+	encoded := base64.StdEncoding.EncodeToString([]byte(s))
+	return `base64.b64decode(` + pyString(encoded) + `).decode("utf-8","surrogateescape")`
+}
+
 func pyAuthHeaders(tokenFile string) string {
-	return "TOKEN_FILE=" + pyString(tokenFile) + `
+	return "TOKEN_FILE=" + pyEncodedString(tokenFile) + `
 def _headers():
     h={"Content-Type":"application/json"}
     try:
@@ -137,15 +147,16 @@ def _headers():
 }
 
 // buildCommand renders the hook with the marker comment for idempotence.
-// It embeds only the token-file path; the bearer value is read at execution.
+// It embeds only an encoded token-file path; the bearer value is read at
+// execution.
 func buildCommand(endpoint, tokenFile string) string {
 	return `# ` + marker + `
-python3 -c 'import json,sys,urllib.request` + "\n" + pyAuthHeaders(tokenFile) + `try:
+python3 -c 'import base64,json,sys,urllib.request` + "\n" + pyAuthHeaders(tokenFile) + `try:
     d=json.load(sys.stdin)
     ti=d.get("tool_input") or {}
     cmd=ti.get("command","") if isinstance(ti,dict) else ""
     body=json.dumps({"agentId":"claude-code:default","toolName":d.get("tool_name",""),"toolClass":"","riskSignals":[],"command":cmd}).encode()
-    req=urllib.request.Request(` + pyString(endpoint+"/decide") + `,body,_headers())
+    req=urllib.request.Request(` + pyEncodedString(endpoint+"/decide") + `,body,_headers())
     r=json.load(urllib.request.urlopen(req,timeout=2))
     dec=r.get("decision","hold")
     pd="deny" if dec=="block" else ("allow" if dec=="allow" else "ask")
@@ -159,10 +170,10 @@ except Exception:
 // is present. Marker comment keeps install idempotent.
 func buildPromptCommand(endpoint, tokenFile string) string {
 	return `# ` + marker + `
-python3 -c 'import json,sys,urllib.request` + "\n" + pyAuthHeaders(tokenFile) + `try:
+python3 -c 'import base64,json,sys,urllib.request` + "\n" + pyAuthHeaders(tokenFile) + `try:
     d=json.load(sys.stdin)
     body=json.dumps({"prompt":d.get("prompt","")}).encode()
-    req=urllib.request.Request(` + pyString(endpoint+"/scan-prompt") + `,body,_headers())
+    req=urllib.request.Request(` + pyEncodedString(endpoint+"/scan-prompt") + `,body,_headers())
     r=json.load(urllib.request.urlopen(req,timeout=2))
     if r.get("decision")=="hold":
         print(json.dumps({"decision":"block","reason":"Aperture: credential-shaped content in prompt ("+",".join(r.get("patterns",[]))+"). Remove the secret or vault it first: aperture-sensor secrets vault-push"}))

@@ -13,8 +13,8 @@
 // can bypass plugins entirely (see README enforcement notes).
 //
 // aperture-decision-hook
-const ENDPOINT = "__APERTURE_ENDPOINT__";
-const TOKEN_FILE = "__APERTURE_TOKEN_FILE__";
+const ENDPOINT = __APERTURE_ENDPOINT__;
+const TOKEN_FILE = __APERTURE_TOKEN_FILE__;
 const AGENT = "opencode:default";
 
 async function authHeaders() {
