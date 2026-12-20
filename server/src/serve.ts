@@ -47,6 +47,7 @@ import { otlpRoutes } from './api/otlp.js';
 import { coverageRoutes } from './api/coverage.js';
 import { indicatorRoutes } from './indicators/api.js';
 import { casesRoutes } from './cases/api.js';
+import { ruleCatalogRoutes } from './rules/api.js';
 import { browseRoutes } from './api/browse.js';
 import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
 import { captureRoutes } from './capture/api.js';
@@ -392,6 +393,10 @@ async function main(): Promise<void> {
     const auditPub = auditSeedRoutes ? ml_dsa65.keygen(auditSeedRoutes).publicKey : undefined;
     app.route('/', auditRoutes({ db: pgDb, authenticate, signingSeed: auditSeedRoutes, publicKey: auditPub }));
     app.route('/', casesRoutes({ db: pgDb, authenticate, signingSeed: auditSeedRoutes }));
+    // Signed rule catalog distribution uses the policy signing key first
+    // (embedded in the sensor) with the audit key as the same operational
+    // hierarchy fallback.
+    app.route('/', ruleCatalogRoutes({ db: pgDb, authenticate, signingSeed: policySigningSeed ?? auditSeedRoutes }));
     app.route('/', providersRoutes({ db: pgDb, authenticate }));
     app.use('/mcp', bodyLimit({ maxSize: 1024 * 1024 }));
     app.route('/', mcpRoutes({ db: pgDb, authenticate }));

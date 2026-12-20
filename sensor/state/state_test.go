@@ -76,6 +76,40 @@ func TestSpoolProgressDurableAndForwardOnly(t *testing.T) {
 	}
 }
 
+func TestRuleCatalogStateDurable(t *testing.T) {
+	dir := t.TempDir()
+	st, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gen, digest, err := st.RuleCatalogState()
+	if err != nil || gen != 0 || digest != "" {
+		t.Fatalf("fresh rule state wrong: %d %q %v", gen, digest, err)
+	}
+	if err := st.SetRuleCatalogState(3, "abc123", 1000); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	st, err = Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	gen, digest, err = st.RuleCatalogState()
+	if err != nil || gen != 3 || digest != "abc123" {
+		t.Fatalf("rule state not durable: %d %q %v", gen, digest, err)
+	}
+	if err := st.SetRuleCatalogState(4, "def456", 2000); err != nil {
+		t.Fatal(err)
+	}
+	gen, digest, _ = st.RuleCatalogState()
+	if gen != 4 || digest != "def456" {
+		t.Fatalf("rule state update wrong: %d %q", gen, digest)
+	}
+}
+
 func TestOutboxAckLifecycle(t *testing.T) {
 	st, err := Open(t.TempDir())
 	if err != nil {

@@ -120,6 +120,20 @@
       "when": 1797784642541,
       "tag": "0016_cases",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797786372592,
+      "tag": "0017_coverage_telemetry",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797786372592,
+      "tag": "0018_rule_catalog",
+      "breakpoints": true
     }
   ]
 }

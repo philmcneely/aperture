@@ -56,13 +56,19 @@ func (Adapter) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
 	defer rows.Close()
 
 	var out []contract.Session
+	malformed := 0
+	defer func() {
+		opts.Diagnostics.AddCount("malformed-conversation-json", malformed, "warp conversation rows skipped")
+	}()
 	for rows.Next() {
 		var convoID, data, lastMod string
 		if err := rows.Scan(&convoID, &data, &lastMod); err != nil {
+			malformed++
 			continue
 		}
 		var blob convoBlob
 		if err := json.Unmarshal([]byte(data), &blob); err != nil || len(blob.Messages) == 0 {
+			malformed++
 			continue
 		}
 		sess := contract.Session{

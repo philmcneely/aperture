@@ -7,7 +7,7 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { api, getToken } from './api.js';
-import type { SessionRow, ReviewRow, DecoyRow, SpendRow, ReconRow, BrowseFilters, IndicatorFilters, IndicatorPivot, CaseRow, CaseDetail, CaseSessionTree } from './api.js';
+import type { SessionRow, ReviewRow, DecoyRow, SpendRow, ReconRow, BrowseFilters, IndicatorFilters, IndicatorPivot, CaseRow, CaseDetail, CaseSessionTree, RuleBundleMeta, RulePreview, CoverageSurface } from './api.js';
 import { useData, useCursorPages } from './hooks.js';
 import { Loading, EmptyState, ErrorState } from './states.js';
 
@@ -465,6 +465,151 @@ export function Cases(): ReactNode {
   );
 }
 
+/** Rules — signed rule catalog distribution: validate/stage signed bundles,
+ * observe-only historical preview, rollout, and monotonic rollback. */
+export function Rules(): ReactNode {
+  const me = useData(() => api.me());
+  const catalog = useData(() => api.rulesCatalog());
+  const [payloadText, setPayloadText] = useState('');
+  const [actionError, setActionError] = useState('');
+  const [busy, setBusy] = useState('');
+  const [preview, setPreview] = useState<RulePreview | undefined>(undefined);
+  const [validation, setValidation] = useState<{ signatureValid?: boolean; summary?: Record<string, number> } | undefined>(undefined);
+  const isAdmin = me.data?.role === 'admin';
+  const parsePayload = (): Record<string, unknown> => {
+    const parsed = JSON.parse(payloadText) as unknown;
+    if (Array.isArray(parsed)) return { rules: parsed };
+    if (!parsed || typeof parsed !== 'object') throw new Error('payload must be a JSON rules array or {"rules":[...]}');
+    return parsed as Record<string, unknown>;
+  };
+  const runAction = async (label: string, fn: () => Promise<void>): Promise<void> => {
+    setActionError('');
+    setBusy(label);
+    try {
+      await fn();
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy('');
+    }
+  };
+  const validate = (): Promise<void> => runAction('validate', async () => {
+    setPreview(undefined);
+    const result = await api.validateRuleCatalog(parsePayload());
+    setValidation(result);
+  });
+  const runPreview = (): Promise<void> => runAction('preview', async () => {
+    const result = await api.previewRuleCatalog(parsePayload());
+    setPreview(result);
+    setValidation(undefined);
+  });
+  const upload = (): Promise<void> => runAction('upload', async () => {
+    await api.uploadRuleCatalog(parsePayload());
+    catalog.reload();
+  });
+  const rollout = (b: RuleBundleMeta): Promise<void> => runAction(`rollout-${b.id}`, async () => {
+    await api.rolloutRuleCatalog(b.id);
+    catalog.reload();
+  });
+  const rollback = (): Promise<void> => runAction('rollback', async () => {
+    await api.rollbackRuleCatalog({});
+    catalog.reload();
+  });
+  const previewBundle = (b: RuleBundleMeta): Promise<void> => runAction(`preview-${b.id}`, async () => {
+    const result = await api.previewRuleCatalog({ bundleId: b.id });
+    setPreview(result);
+    setValidation(undefined);
+  });
+  const superseded = (catalog.data?.bundles ?? []).filter((b) => b.status === 'superseded');
+  const inputStyle = { background: 'var(--bg)', color: 'var(--text)', border: '1px solid var(--border)', padding: '.35rem' };
+  return (
+    <>
+      <h1>Rule catalog</h1>
+      <p className="muted">Signed ML-DSA-65 rule bundles with monotonic generations. Preview is observe-only; rollout and rollback are admin actions and every change is audit-logged. Sensors reject stale-generation rollback.</p>
+      {catalog.error && <ErrorState message={catalog.error} onRetry={catalog.reload} />}
+      {catalog.loading && !catalog.data && <Loading label="Loading rule catalog…" />}
+      {catalog.data && (
+        <>
+          <p className="muted">
+            active generation: {catalog.data.active?.generation ?? 'none (sensors keep embedded built-ins)'} · bundles: {catalog.data.summary.totalBundles} · staged: {catalog.data.summary.staged} · signing configured: {catalog.data.summary.signingConfigured ? 'yes' : 'no'}
+          </p>
+          {isAdmin && catalog.data.active && superseded.length > 0 && (
+            <p><button type="button" disabled={Boolean(busy)} onClick={() => void rollback()}>rollback to previous generation</button></p>
+          )}
+          <table>
+            <thead><tr><th>generation</th><th>status</th><th>rules / enabled / enforce</th><th>digest</th><th>uploaded</th><th>activated</th><th>note</th><th>actions</th></tr></thead>
+            <tbody>
+              {catalog.data.bundles.map((b) => (
+                <tr key={b.id}>
+                  <td>{b.generation}</td>
+                  <td className={b.status === 'active' ? 'sev-info' : b.status === 'staged' ? 'sev-warn' : 'muted'}>{b.status}</td>
+                  <td>{b.ruleCount} / {b.enabledCount} / {b.enforceCount}</td>
+                  <td><code>{b.digest.slice(0, 16)}…</code></td>
+                  <td>{b.uploadedBy} · {b.uploadedAt.slice(0, 19)}</td>
+                  <td>{b.activatedBy ? `${b.activatedBy} · ${b.activatedAt?.slice(0, 19) ?? ''}` : '—'}</td>
+                  <td>{b.note || '—'}{b.rollbackOf ? ` (rollback of ${b.rollbackOf})` : ''}</td>
+                  <td>
+                    <button type="button" disabled={Boolean(busy)} onClick={() => void previewBundle(b)}>preview</button>
+                    {isAdmin && b.status === 'staged' && (
+                      <> <button type="button" disabled={Boolean(busy)} onClick={() => void rollout(b)}>rollout</button></>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+
+      <h2>Validate / preview / stage bundle</h2>
+      <p className="muted">Paste canonical rule IR JSON: either a rules array or an object with <code>rules</code>, optional <code>note</code>, <code>generation</code>, <code>createdAt</code>, and an externally produced ML-DSA-65 <code>signature</code>/<code>digest</code>. Without a signature the server signs with the operational policy/audit key hierarchy.</p>
+      <textarea
+        aria-label="Signed rule bundle JSON"
+        value={payloadText}
+        onChange={(e) => setPayloadText(e.target.value)}
+        rows={10}
+        style={{ ...inputStyle, width: '100%', fontFamily: 'ui-monospace, monospace' }}
+        placeholder='[{"schemaVersion":1,"id":"acme.test","version":"1.0",...}]'
+      />
+      <p>
+        <button type="button" disabled={Boolean(busy)} onClick={() => void validate()}>validate</button>{' '}
+        <button type="button" disabled={Boolean(busy)} onClick={() => void runPreview()}>preview current events</button>{' '}
+        {isAdmin && <button type="button" disabled={Boolean(busy)} onClick={() => void upload()}>upload &amp; stage</button>}
+      </p>
+      {actionError && <div className="error" role="alert">{actionError}</div>}
+      {validation && (
+        <p className="muted">valid · signature verified: {validation.signatureValid ? 'yes' : 'no (unsigned input)'} · rules {validation.summary?.ruleCount ?? '—'} · enabled {validation.summary?.enabledCount ?? '—'} · enforce {validation.summary?.enforceCount ?? '—'}</p>
+      )}
+      {preview && (
+        <>
+          <h2>Preview (observe-only)</h2>
+          <p className="muted">
+            sample: {preview.sample.eventsEvaluated} events / {preview.sample.sessionsEvaluated} sessions ({preview.sample.windowStart ?? '—'} → {preview.sample.windowEnd ?? '—'}) ·
+            diff: +{preview.diff.added.length} added, −{preview.diff.removed.length} removed, {preview.diff.changed.length} changed, {preview.diff.unchanged} unchanged
+          </p>
+          <p className="muted">
+            enforcement projection: {preview.enforcementProjection.enforceEnabledRules} enforce-enabled rule(s), {preview.enforcementProjection.enforceRuleMatches} projected match(es). {preview.enforcementProjection.note}
+          </p>
+          {preview.diff.added.length > 0 && <p>added: {preview.diff.added.join(', ')}</p>}
+          {preview.diff.removed.length > 0 && <p>removed: {preview.diff.removed.join(', ')}</p>}
+          {preview.diff.changed.length > 0 && <p>changed: {preview.diff.changed.map((c) => `${c.id} (${c.before.version}→${c.after.version}${c.before.enforce !== c.after.enforce ? ', enforce changed' : ''})`).join(', ')}</p>}
+          <table>
+            <thead><tr><th>rule</th><th>severity</th><th>enforce</th><th>matches</th><th>sessions</th><th>projected enforcement</th></tr></thead>
+            <tbody>
+              {preview.matches.slice(0, 50).map((m) => (
+                <tr key={m.ruleId}>
+                  <td>{m.ruleId}</td><td>{m.severity}</td><td>{m.enforce ? 'yes' : 'no'}</td>
+                  <td>{m.matches}</td><td>{m.sessions}</td><td>{m.projectedEnforcementMatches}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+    </>
+  );
+}
+
 export function Governance(): ReactNode {
   const reviews = useData(() => api.reviews('pending'));
   const decoys = useData(() => api.decoys());
@@ -563,19 +708,98 @@ export function Billing(): ReactNode {
   );
 }
 
-/** Coverage — the discovery surfaces: app accounts, browser/assistant
- * usage metadata, supply-chain fingerprints with drift highlighting. */
+/** Coverage — generated endpoint coverage matrix + per-machine checkin
+ * telemetry, then the discovery surfaces (accounts, browser/assistant
+ * usage metadata, supply-chain fingerprints with drift highlighting). */
 export function Coverage(): ReactNode {
+  const matrix = useData(() => api.coverageMatrix());
   const accounts = useData(() => api.coverageAccounts());
   const browser = useData(() => api.coverageBrowser());
   const assistant = useData(() => api.coverageAssistant());
   const supply = useData(() => api.coverageSupplyChain());
   const drifted = (cur: string | null, prev: string | null): boolean => Boolean(cur && prev && cur !== prev);
   const short = (h: string | null): string => (h ? h.slice(0, 12) : '—');
+  const osv = (s: CoverageSurface): string => `${s.osVerification['darwin'] ?? '—'}/${s.osVerification['linux'] ?? '—'}/${s.osVerification['windows'] ?? '—'}`;
   return (
     <>
       <h1>Coverage</h1>
-      <p className="muted">Discovery surfaces beyond sessions: identities, web/OS assistant usage (metadata only), supply-chain fingerprints.</p>
+      <p className="muted">Generated endpoint coverage registry merged with per-machine checkin telemetry. Unverified, deferred, unsupported, and trust-gated capabilities are labeled explicitly.</p>
+      {matrix.error && <ErrorState message={matrix.error} onRetry={matrix.reload} />}
+      {matrix.loading && !matrix.data && <Loading label="Loading coverage matrix…" />}
+      {matrix.data && (
+        <>
+          <div className="kpis">
+            <div className="kpi"><b>{matrix.data.summary.surfaces}</b><span>surfaces</span></div>
+            <div className="kpi"><b>{matrix.data.summary.forensic}</b><span>parser-backed</span></div>
+            <div className="kpi"><b>{matrix.data.summary.live}</b><span>live</span></div>
+            <div className="kpi"><b>{matrix.data.summary.preAction}</b><span>pre-action (trust-gated)</span></div>
+            <div className="kpi"><b>{matrix.data.summary.managed}</b><span>managed</span></div>
+            <div className="kpi"><b>{matrix.data.summary.unverified}</b><span>unverified surfaces</span></div>
+            <div className="kpi"><b>{matrix.data.fleet.machinesReportingCoverage}/{matrix.data.fleet.machines}</b><span>machines reporting</span></div>
+          </div>
+          <ul className="muted">
+            {matrix.data.notes.map((note) => <li key={note}>{note}</li>)}
+          </ul>
+          <h2>Endpoint coverage matrix</h2>
+          <table>
+            <thead><tr><th>agent</th><th>labels</th><th>enforcement / managed</th><th>OS verification (mac/linux/win)</th><th>detected machines</th><th>hook-wired</th><th>sessions / events</th><th>last observed</th><th>parser diagnostics</th></tr></thead>
+            <tbody>
+              {matrix.data.surfaces.map((s) => {
+                const fleet = matrix.data?.fleet.agents[s.agent];
+                return (
+                  <tr key={s.agent}>
+                    <td><b>{s.agent}</b>{s.hookAdapter ? <div className="muted">hook: {s.hookAdapter}</div> : null}</td>
+                    <td>{s.labels.map((l) => <span className="pill" key={l}>{l}</span>)}</td>
+                    <td>{s.enforcement}{s.managed ? ' · managed' : ''}</td>
+                    <td>{osv(s)}</td>
+                    <td>{fleet?.detectedMachines ?? 0}</td>
+                    <td>{fleet?.hookInstalledMachines ?? 0}</td>
+                    <td>{(fleet?.sessions ?? 0).toLocaleString()} / {(fleet?.events ?? 0).toLocaleString()}</td>
+                    <td>{fleet?.lastObservedAt?.slice(0, 19) ?? '—'}</td>
+                    <td>
+                      {(fleet?.diagnostics ?? []).length === 0 ? '—' : (
+                        <>
+                          {(fleet?.diagnostics ?? []).slice(0, 3).map((d, i) => (
+                            <div key={`${d.machineId}-${d.kind}-${i}`} className="muted">{d.hostname}: {d.kind}×{d.count}</div>
+                          ))}
+                          {(fleet?.diagnostics.length ?? 0) > 3 ? <div className="muted">+{(fleet?.diagnostics.length ?? 0) - 3} more</div> : null}
+                        </>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+
+          <h2>Per-endpoint telemetry ({matrix.data.machines.length})</h2>
+          <table>
+            <thead><tr><th>machine</th><th>owner</th><th>health</th><th>detected surfaces</th><th>hooks installed</th><th>diagnostics</th><th>last observed</th></tr></thead>
+            <tbody>
+              {matrix.data.machines.map((m) => {
+                const detected = m.coverage.filter((c) => c.detected).map((c) => c.agent);
+                const hooks = m.coverage.filter((c) => c.hookInstalled).map((c) => c.agent);
+                const diags = m.coverage.flatMap((c) => c.diagnostics.map((d) => `${c.agent}:${d.kind}×${d.count}`));
+                const lastObserved = m.coverage.map((c) => c.lastObservedAt).filter((v): v is string => Boolean(v)).sort().at(-1) ?? null;
+                return (
+                  <tr key={m.machineId}>
+                    <td>{m.hostname}<div className="muted">{m.machineId}</div></td>
+                    <td>{m.userEmail}</td>
+                    <td>{m.health}</td>
+                    <td>{detected.length > 0 ? detected.join(', ') : '—'}</td>
+                    <td>{hooks.length > 0 ? hooks.join(', ') : '—'}</td>
+                    <td>{diags.length > 0 ? diags.slice(0, 4).join(' · ') + (diags.length > 4 ? ` +${diags.length - 4}` : '') : '—'}</td>
+                    <td>{lastObserved?.slice(0, 19) ?? '—'}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </>
+      )}
+
+      <h2>Discovery surfaces</h2>
+      <p className="muted">Identities, web/OS assistant usage metadata, and supply-chain fingerprints beyond sessions.</p>
       {accounts.error && <ErrorState message={accounts.error} onRetry={accounts.reload} />}
       {browser.error && <ErrorState message={browser.error} onRetry={browser.reload} />}
       {assistant.error && <ErrorState message={assistant.error} onRetry={assistant.reload} />}

@@ -51,8 +51,8 @@ binaries.
 | Component | What ships |
 |---|---|
 | `sensor/` (Go) | **21 source surfaces** (Claude Code, Codex, Cursor IDE + CLI, OpenCode, Gemini CLI, Copilot CLI, VS Code/Copilot Chat, Roo/Cline family, Goose, Aider, Warp, Zed, Continue, Amp, LM Studio, Qwen Code, Kiro, OpenHands, Claude Desktop/Cowork, ChatGPT Desktop); browser/OS-assistant usage metadata; MCP/credential/hook/skill/inventory discovery; **prompt-secret detection + prevention hook**; on-device redaction; lossless sealed push; self-healing collector (launchd/systemd/Scheduled Task); sealed capture; opt-in enforcement (decision endpoint, kill switch, MCP proxy with result redaction); decoy planting/watch; **vault migration** (Bitwarden MCP preferred, bw/op CLI); release verification |
-| `server/` (TypeScript) | Sealed ingest (dedup, fail-closed); Postgres persistence + append-only migrations; identity graph + Agent 360; findings engine; observe-mode policy + projections; signed policy bundles + session capabilities; destination policy; governance (holds, decoys, access reviews); tamper-evident audit chain; credential-posture grades; RBAC + OIDC; export registry (13 datasets); Slack alerts; retention; trends; OTLP ingest; Docker image + dashboard |
-| `web/` (React) | Token-gated SPA at `/app`: overview with trend sparklines, paginated sessions/actions browsers with machine/tool/user/date filters, findings + evidence drawer, agents, machines, posture, policy, holds, governance, billing, coverage |
+| `server/` (TypeScript) | Sealed ingest (dedup, fail-closed); Postgres persistence + append-only migrations; identity graph + Agent 360; findings engine; observe-mode policy + projections; signed policy bundles + session capabilities; signed rule catalog distribution (validate/preview/rollout/rollback, audit-logged); generated coverage matrix + checkin telemetry; destination policy; governance (holds, decoys, access reviews); tamper-evident audit chain; credential-posture grades; RBAC + OIDC; export registry (13 datasets); Slack alerts; retention; trends; OTLP ingest; Docker image + dashboard |
+| `web/` (React) | Token-gated SPA at `/app`: overview with trend sparklines, paginated sessions/actions browsers with machine/tool/user/date filters, findings + evidence drawer, agents, machines, posture, policy, holds, governance, billing, coverage matrix/telemetry, rule catalog rollout/preview |
 | `client/` (TS) | `@aperture/client` — zero-dependency SDK; OpenAPI 3.1 at `/api/openapi.json`; read-only MCP tools at `/mcp` |
 | `contract/` | Shared event fixtures + cross-language PQC vectors, tested by both pipelines |
 
@@ -117,9 +117,10 @@ shasum -a 256 -c SHA256SUMS.txt
 ./aperture-sensor ship               # durable sealed-ingest spool shipping
 ./aperture-sensor agents --all       # local agent/artifact/hook inventory
 ./aperture-sensor timeline --json    # offline chronological session reconstruction
-./aperture-sensor capabilities       # declared forensic/live/pre-action coverage
+./aperture-sensor capabilities       # generated coverage registry (labels, OS verification, trust gates)
 ./aperture-sensor rules check        # validate built-in/operator rules + companion tests
-./aperture-sensor doctor             # sources, state, remote auth, collector
+./aperture-sensor rules sync         # fetch + verify ML-DSA-65 signed rule catalog (rollback-protected)
+./aperture-sensor doctor             # sources, coverage summary, rule catalog, state, remote auth, collector
 ```
 
 Schema v2 batches add normalized event types, tool-call/result/permission
@@ -258,7 +259,8 @@ truth (Go mirrors them via shared fixtures), migrations append-only,
 ## Documentation
 
 - [`docs/HOUSE-RULES.md`](docs/HOUSE-RULES.md) — engineering + crypto rules
-- [`docs/RULES.md`](docs/RULES.md) — declarative detection rule format, tests, and CLI
+- [`docs/RULES.md`](docs/RULES.md) — declarative detection rule format, tests, signed catalog distribution, and CLI
+- [`docs/COVERAGE.md`](docs/COVERAGE.md) — generated endpoint coverage matrix, labels, OS verification, and trust gates
 - [`docs/HOOKS.md`](docs/HOOKS.md) — live hook adapters, managed scopes, local auth, host limits
 - [`docs/FORENSICS.md`](docs/FORENSICS.md) — offline agents/timeline, acquired roots, signed case bundles
 - [`docs/RECORDS.md`](docs/RECORDS.md) — versioned NDJSON records, sinks, private spool, durable sealed `ship`

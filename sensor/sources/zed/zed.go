@@ -35,8 +35,8 @@ type threadDoc struct {
 		Provider string `json:"provider"`
 		Model    string `json:"model"`
 	} `json:"model"`
-	RequestTokenUsage   map[string]map[string]any `json:"request_token_usage"`
-	CumulativeTokenUsage map[string]any           `json:"cumulative_token_usage"`
+	RequestTokenUsage    map[string]map[string]any `json:"request_token_usage"`
+	CumulativeTokenUsage map[string]any            `json:"cumulative_token_usage"`
 }
 
 var zstdDecoder *zstd.Decoder
@@ -72,6 +72,11 @@ func (Adapter) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
 	defer rows.Close()
 
 	var out []contract.Session
+	decodeFailed, malformedJSON := 0, 0
+	defer func() {
+		opts.Diagnostics.AddCount("zstd-decode-failed", decodeFailed, "compressed thread blobs skipped")
+		opts.Diagnostics.AddCount("malformed-thread-json", malformedJSON, "thread JSON blobs skipped")
+	}()
 	for rows.Next() {
 		var id string
 		var updated, created, dataType sql.NullString
@@ -91,10 +96,12 @@ func (Adapter) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
 		}
 		raw, err := decode(data, dataType.String)
 		if err != nil {
+			decodeFailed++
 			continue // corrupt/oversized blob: skip, never fatal
 		}
 		var doc threadDoc
 		if err := json.Unmarshal(raw, &doc); err != nil {
+			malformedJSON++
 			continue
 		}
 		sess := contract.Session{

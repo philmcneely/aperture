@@ -1,0 +1,89 @@
+# Endpoint coverage
+
+<!-- Generated from sensor/capabilities/registry.go by `go run ./cmd/gen-coverage -write`. Do not edit by hand. -->
+
+This matrix is the single source of truth for Aperture endpoint coverage. The sensor CLI,
+checkin telemetry, server/dashboard coverage matrix, and this document are generated from
+the same registry. Unverified, deferred, unsupported, and trust-gated capabilities are
+labeled explicitly rather than inferred from product names.
+
+**Summary:** 25 surfaces · 24 parser-backed forensic · 9 live-capable · 9 pre-action (trust-gated) · 7 managed · 5 verified / 20 unverified.
+
+## Surface matrix
+
+| Agent | Parser-backed (forensic) | Live capture | Pre-action / enforcement | Managed | OS verification (darwin / linux / windows) | Overall | Labels |
+|---|---|---|---|---|---|---|---|
+| `claude-code` | yes | yes | yes (trust-gated) | yes | verified / verified / unverified | verified | parser-backed, live, enforceable, trust-gated, managed, windows-unverified |
+| `claude-desktop` | yes | no | no (none) | no | verified / verified / unverified | unverified | parser-backed, unsupported, unverified, windows-unverified |
+| `claude-cowork` | yes | no | no (none) | no | verified / verified / unverified | unverified | parser-backed, unsupported, unverified, windows-unverified |
+| `codex` | yes | yes | yes (trust-gated) | no | verified / verified / partial | verified | parser-backed, live, enforceable, trust-gated, windows-partial |
+| `cursor` | yes | yes | yes (trust-gated) | yes | verified / verified / unverified | unverified | parser-backed, live, enforceable, trust-gated, managed, unverified, windows-unverified |
+| `cursor-cli` | yes | no | no (none) | no | verified / verified / unverified | unverified | parser-backed, unsupported, unverified, windows-unverified |
+| `opencode` | yes | yes | yes (trust-gated) | no | verified / verified / partial | verified | parser-backed, live, enforceable, trust-gated, windows-partial |
+| `gemini-cli` | yes | yes | yes (trust-gated) | yes | verified / verified / partial | verified | parser-backed, live, enforceable, trust-gated, managed, windows-partial |
+| `copilot-cli` | yes | yes | yes (trust-gated) | yes | verified / verified / partial | verified | parser-backed, live, enforceable, trust-gated, managed, windows-partial |
+| `vscode` | yes | yes | yes (trust-gated) | yes | verified / verified / unverified | unverified | parser-backed, live, enforceable, trust-gated, managed, unverified, windows-unverified |
+| `cline` | yes | no | no (none) | no | verified / verified / unverified | unverified | parser-backed, deferred, unverified, windows-unverified |
+| `roo` | yes | no | no (none) | no | verified / verified / unverified | unverified | parser-backed, unsupported, unverified, windows-unverified |
+| `cline-standalone` | yes | no | no (none) | no | verified / verified / unverified | unverified | parser-backed, deferred, unverified, windows-unverified |
+| `goose` | yes | no | no (none) | no | verified / verified / unverified | unverified | parser-backed, deferred, unverified, windows-unverified |
+| `zed` | yes | no | no (none) | no | verified / verified / unverified | unverified | parser-backed, unsupported, unverified, windows-unverified |
+| `qwen-code` | yes | yes | yes (trust-gated) | yes | verified / verified / unverified | unverified | parser-backed, live, enforceable, trust-gated, managed, unverified, windows-unverified |
+| `kiro` | yes | no | no (none) | no | verified / verified / unverified | unverified | parser-backed, deferred, unverified, windows-unverified |
+| `openhands` | yes | no | no (none) | no | verified / verified / unverified | unverified | parser-backed, deferred, unverified, windows-unverified |
+| `continue` | yes | no | no (none) | no | verified / verified / unverified | unverified | parser-backed, unsupported, unverified, windows-unverified |
+| `amp` | yes | no | no (none) | no | verified / verified / unverified | unverified | parser-backed, deferred, unverified, windows-unverified |
+| `lmstudio` | yes | no | no (none) | no | verified / verified / unverified | unverified | parser-backed, unsupported, unverified, windows-unverified |
+| `aider` | yes | no | no (none) | no | verified / verified / unverified | unverified | parser-backed, unsupported, unverified, windows-unverified |
+| `warp` | yes | no | no (none) | no | verified / verified / unverified | unverified | parser-backed, unsupported, unverified, windows-unverified |
+| `chatgpt-desktop` | yes | no | no (none) | no | verified / verified / unverified | unverified | parser-backed, unsupported, unverified, windows-unverified |
+| `windsurf` | no | yes | yes (trust-gated) | yes | verified / verified / unverified | unverified | live, enforceable, trust-gated, managed, unsupported, unverified, windows-unverified |
+
+## Status vocabulary
+
+- Labels distinguish parser-backed forensic sources, live hook/OTLP capture, pre-action enforcement (enforceable but trust-gated), deferred planned capabilities, unsupported modes, and unverified hosts/paths.
+- Pre-action enforcement is opt-in and trust-gated: explicit local hook install (or MDM staging), a 0600 local token file, loopback decision endpoint, and ML-DSA-65 signed policy. No raw bearer values are written into agent configs.
+- OS verification is per-platform: verified means exercised on that OS, partial means directory/location observed but file-level behavior unprobed, unverified means not yet observed on a real host. Windows GUI paths remain unverified; WSL uses Linux path expansion and is not separately verified.
+
+## Trust gates for pre-action enforcement
+
+- explicit local hook install or MDM staging
+- 0600 local token file (no bearer token in agent config)
+- loopback decision endpoint
+- ML-DSA-65 signed policy bundle
+- MDM staging only (no automatic deployment)
+
+## Per-surface limits and notes
+
+- **`claude-code`** — Windows CLI paths are documented but not yet probed on a real host.
+- **`claude-desktop`** — unsupported: live; Windows GUI paths unverified; Code-tab sessions point at CLI transcripts to avoid double counting.
+- **`claude-cowork`** — unsupported: live; Windows GUI/VM store paths unverified.
+- **`codex`** — Windows home dotdir verified; session/config files require an authenticated run. Hook requires host trust review and uses onFailure:block.
+- **`cursor`** — Windows IDE globalStorage path unverified; SQLite/WAL snapshot safety lands with deferred-store hardening.
+- **`cursor-cli`** — unsupported: live; SQLite chat store; shares the Cursor hook adapter only for the IDE target.
+- **`opencode`** — Windows XDG-style directories verified; SQLite session files not probed.
+- **`gemini-cli`** — Windows home dotdir verified. Host hook crash/timeout is upstream fail-open; generated hook exits 2 on errors.
+- **`copilot-cli`** — Windows home + runtime cache dirs verified; session files not probed.
+- **`vscode`** — Copilot Chat shares the Copilot hook adapter; editor globalStorage Windows paths unverified.
+- **`cline`** — deferred: live; Live hook support is planned; task-store parser is available now.
+- **`roo`** — unsupported: live
+- **`cline-standalone`** — deferred: live
+- **`goose`** — deferred: live; Windows desktop paths unverified; live hooks are deferred.
+- **`zed`** — unsupported: live; zstd-compressed SQLite thread JSON; Windows GUI paths unverified.
+- **`qwen-code`** — Live hooks and managed staging delivered; host fixture verification still pending.
+- **`kiro`** — deferred: live
+- **`openhands`** — deferred: live
+- **`continue`** — unsupported: live
+- **`amp`** — deferred: live
+- **`lmstudio`** — unsupported: live
+- **`aider`** — unsupported: live; Analytics log is opt-in in the source tool.
+- **`warp`** — unsupported: live; Windows GUI paths unverified.
+- **`chatgpt-desktop`** — unsupported: live; Windows GUI paths unverified; Linux build path unverified.
+- **`windsurf`** — unsupported: forensic; Live Cascade hooks and managed staging available; no static forensic parser (live-only surface).
+
+## CLI and telemetry
+
+- `aperture-sensor capabilities` / `capabilities --json` print this registry.
+- `aperture-sensor agents` adds local install/hook state to the same rows.
+- `aperture-sensor doctor` reports local source presence, the coverage summary, path bundles, installed-hook count, synced rule catalog, and remote/collector health; checkin telemetry reports per-integration sessions, last observed event time, parser diagnostics, and hook install state.
+- `GET /api/v1/coverage/matrix` and the dashboard Coverage page merge this generated registry with per-machine checkin telemetry.

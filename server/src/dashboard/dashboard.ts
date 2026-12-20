@@ -16,6 +16,8 @@ import { classify } from '../api/collector.js';
 import { machinePosture, credentialPosture } from '../analytics/posture.js';
 import { holds, accessReviews } from '../db/schema5.js';
 import { indicators } from '../db/schema13.js';
+import { machineCoverage } from '../db/schema15.js';
+import { COVERAGE_REGISTRY, COVERAGE_SUMMARY } from '../coverage-registry.generated.js';
 import type { Principal } from '../auth/auth.js';
 import type { Context, Next } from 'hono';
 import { FailureLimiter, authenticateWithLimit, authClientKey } from '../auth/ratelimit.js';
@@ -55,7 +57,7 @@ function page(title: string, body: ReturnType<typeof html>): ReturnType<typeof h
 </style>
 </head>
 <body>
-<nav><a href="/">overview</a><a href="/findings">findings</a><a href="/indicators">indicators</a><a href="/agents">agents</a><a href="/machines">machines</a><a href="/policy">policy</a><a href="/posture">posture</a><a href="/governance">governance</a></nav>
+<nav><a href="/">overview</a><a href="/findings">findings</a><a href="/indicators">indicators</a><a href="/agents">agents</a><a href="/machines">machines</a><a href="/coverage">coverage</a><a href="/policy">policy</a><a href="/posture">posture</a><a href="/governance">governance</a></nav>
 <h1>${title}</h1>
 ${body}
 </body></html>`;
@@ -103,7 +105,7 @@ export function dashboardRoutes(
       return next();
     };
     // Page paths only — never intercept mounted /api or /auth routes.
-    for (const p of ['/', '/findings', '/indicators', '/agents', '/agents/*', '/machines', '/policy', '/posture', '/governance']) {
+    for (const p of ['/', '/findings', '/indicators', '/agents', '/agents/*', '/machines', '/coverage', '/policy', '/posture', '/governance']) {
       app.use(p, gate);
     }
   }
@@ -206,6 +208,43 @@ export function dashboardRoutes(
         return html`<tr><td class="${health}">${health}</td><td>${m.hostname}</td><td>${m.userEmail}</td><td>${m.intervalMinutes}m</td><td>${m.lastCheckin?.toISOString() ?? 'never'}</td><td>${(m.sourcesPresent ?? []).join(', ')}</td></tr>`;
       })}
       </table>`));
+  });
+
+  app.get('/coverage', async (c) => {
+    const p = c.get('aperturePrincipal') as Principal | undefined;
+    if (p?.role === 'viewer') return c.text('analyst required', 403);
+    const rows = await db.select().from(machineCoverage).limit(5000);
+    const stats = new Map<string, { detected: number; hooks: number; sessions: number; events: number; last: string | null; diagnostics: number }>();
+    for (const row of rows) {
+      const s = stats.get(row.agent) ?? { detected: 0, hooks: 0, sessions: 0, events: 0, last: null, diagnostics: 0 };
+      if (row.detected) s.detected++;
+      if (row.hookInstalled) s.hooks++;
+      s.sessions += row.sessions;
+      s.events += row.events;
+      if (row.lastObservedAt) {
+        const iso = row.lastObservedAt.toISOString();
+        if (!s.last || iso > s.last) s.last = iso;
+      }
+      s.diagnostics += (row.diagnostics ?? []).length;
+      stats.set(row.agent, s);
+    }
+    return c.html(page('Coverage', html`
+      <p>Generated endpoint coverage registry merged with per-machine checkin telemetry. Unverified, deferred, unsupported, and trust-gated capabilities are labeled explicitly.</p>
+      <p>${COVERAGE_SUMMARY.surfaces} surfaces · ${COVERAGE_SUMMARY.forensic} parser-backed · ${COVERAGE_SUMMARY.live} live · ${COVERAGE_SUMMARY.preAction} pre-action (trust-gated) · ${COVERAGE_SUMMARY.managed} managed · ${COVERAGE_SUMMARY.unverified} unverified</p>
+      <table><tr><th>agent</th><th>labels</th><th>enforcement</th><th>os verification</th><th>detected machines</th><th>hook-wired</th><th>sessions</th><th>events</th><th>last observed</th><th>diagnostics</th></tr>
+      ${COVERAGE_REGISTRY.map((s) => {
+        const st = stats.get(s.agent);
+        return html`<tr>
+          <td><b>${s.agent}</b></td>
+          <td>${s.labels.join(', ')}</td>
+          <td>${s.enforcement}${s.managed ? ' · managed' : ''}</td>
+          <td>${s.osVerification['darwin'] ?? '—'}/${s.osVerification['linux'] ?? '—'}/${s.osVerification['windows'] ?? '—'}</td>
+          <td>${st?.detected ?? 0}</td><td>${st?.hooks ?? 0}</td><td>${st?.sessions ?? 0}</td><td>${st?.events ?? 0}</td>
+          <td>${st?.last ?? '—'}</td><td>${st?.diagnostics ?? 0}</td>
+        </tr>`;
+      })}
+      </table>
+      <p><a href="/api/v1/coverage/matrix">JSON matrix</a></p>`));
   });
 
   app.get('/policy', async (c) => {

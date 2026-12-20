@@ -51,7 +51,7 @@ func (Adapter) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
 		if sources.FileMTimeMS(fp) < opts.SinceMillis {
 			continue
 		}
-		sess := parseFile(fp, opts.Attribution)
+		sess := parseFile(fp, opts.Attribution, opts.Diagnostics)
 		if sess != nil {
 			out = append(out, *sess)
 		}
@@ -59,7 +59,7 @@ func (Adapter) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
 	return out, nil
 }
 
-func parseFile(fp string, attr contract.Attribution) *contract.Session {
+func parseFile(fp string, attr contract.Attribution, diag *sources.Diagnostics) *contract.Session {
 	var externalID, startedAt, endedAt, gitBranch string
 	turns := map[string]*turnAgg{}
 	var turnOrder []string
@@ -67,7 +67,7 @@ func parseFile(fp string, attr contract.Attribution) *contract.Session {
 	seq := 0
 	prompts := sources.NewPromptScanner()
 
-	_ = sources.EachLine(fp, func(m map[string]any) bool {
+	_ = sources.EachLineWithDiagnostics(fp, diag, func(m map[string]any) bool {
 		if externalID == "" {
 			externalID = sources.Str(m, "sessionId")
 		}

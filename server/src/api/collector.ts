@@ -13,6 +13,22 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 
+export const CoverageDiagnosticSchema = z.object({
+  kind: z.string().min(1).max(64),
+  count: z.number().int().nonnegative().max(1_000_000),
+  message: z.string().max(200).optional(),
+});
+
+export const CoverageIntegrationSchema = z.object({
+  agent: z.string().min(1).max(100),
+  detected: z.boolean(),
+  sessions: z.number().int().nonnegative().max(1_000_000),
+  events: z.number().int().nonnegative().max(1_000_000),
+  lastObservedAt: z.string().datetime({ offset: true }).optional(),
+  hookInstalled: z.boolean(),
+  diagnostics: z.array(CoverageDiagnosticSchema).max(20).optional(),
+});
+
 export const CheckinSchema = z.object({
   machineId: z.string().min(1).max(128),
   hostname: z.string().min(1).max(253),
@@ -24,8 +40,12 @@ export const CheckinSchema = z.object({
   durationMs: z.number().int().nonnegative(),
   sourceErrors: z.array(z.string().max(500)).max(50).optional(),
   sourcesPresent: z.array(z.string().max(100)).max(50),
+  coverageVersion: z.number().int().positive().max(1000).optional(),
+  coverage: z.array(CoverageIntegrationSchema).max(100).optional(),
 });
 export type Checkin = z.infer<typeof CheckinSchema>;
+export type CoverageDiagnostic = z.infer<typeof CoverageDiagnosticSchema>;
+export type CoverageIntegration = z.infer<typeof CoverageIntegrationSchema>;
 
 export type MachineHealth = 'ok' | 'failing' | 'late' | 'silent';
 
@@ -40,6 +60,8 @@ export interface MachineRecord {
   sessionsShipped: number;
   sourceErrors: string[];
   sourcesPresent: string[];
+  coverageVersion?: number;
+  coverage?: CoverageIntegration[];
   health: MachineHealth;
 }
 
@@ -95,6 +117,8 @@ export function collectorRoutes(opts: CollectorOptions): {
       sessionsShipped: ck.sessionsShipped,
       sourceErrors: ck.sourceErrors ?? [],
       sourcesPresent: ck.sourcesPresent,
+      ...(ck.coverageVersion !== undefined ? { coverageVersion: ck.coverageVersion } : {}),
+      ...(ck.coverage !== undefined ? { coverage: ck.coverage } : {}),
       health: classify(ms, ck.intervalMinutes, (ck.sourceErrors ?? []).length > 0, now(), staleHours),
     });
     await opts.onCheckin?.(ck);

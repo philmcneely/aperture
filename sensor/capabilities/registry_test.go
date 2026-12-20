@@ -11,6 +11,7 @@ func TestRegistryIsConsistent(t *testing.T) {
 	live := map[string]bool{}
 	managed := 0
 	forensic := 0
+	preAction := 0
 	for _, s := range list {
 		if s.Agent == "" {
 			t.Fatal("surface has empty agent")
@@ -28,6 +29,15 @@ func TestRegistryIsConsistent(t *testing.T) {
 		if s.PreAction && !s.LiveCapture {
 			t.Fatalf("%s: pre-action support requires live capture", s.Agent)
 		}
+		if s.PreAction {
+			preAction++
+			if s.Enforcement != EnforcementTrustGated {
+				t.Fatalf("%s: pre-action must be trust-gated", s.Agent)
+			}
+			if len(s.TrustGates) == 0 {
+				t.Fatalf("%s: pre-action must declare trust gates", s.Agent)
+			}
+		}
 		if s.LiveCapture {
 			live[s.Agent] = true
 		}
@@ -39,6 +49,16 @@ func TestRegistryIsConsistent(t *testing.T) {
 		}
 		if len(s.OS) != 3 {
 			t.Fatalf("%s: expected darwin/linux/windows declarations", s.Agent)
+		}
+		for _, osName := range s.OS {
+			switch s.OSVerification[osName] {
+			case Verified, Partial, Unverified:
+			default:
+				t.Fatalf("%s: invalid OS verification for %s: %q", s.Agent, osName, s.OSVerification[osName])
+			}
+		}
+		if len(s.Labels) == 0 {
+			t.Fatalf("%s: labels must be populated", s.Agent)
 		}
 	}
 	for _, want := range []string{"claude-code", "codex", "gemini-cli", "opencode", "cursor", "copilot-cli", "vscode", "qwen-code", "windsurf"} {
@@ -52,6 +72,9 @@ func TestRegistryIsConsistent(t *testing.T) {
 	if managed != 7 {
 		t.Fatalf("expected seven managed-capable agents, got %d", managed)
 	}
+	if preAction != 9 {
+		t.Fatalf("expected nine pre-action agents, got %d", preAction)
+	}
 	if forensic < 24 {
 		t.Fatalf("expected at least 24 forensic surfaces, got %d", forensic)
 	}
@@ -63,11 +86,58 @@ func TestLookupReturnsDefensiveCopy(t *testing.T) {
 		t.Fatalf("codex capability missing: %+v", s)
 	}
 	s.OS[0] = "mutated"
+	s.OSVerification["darwin"] = "mutated"
+	s.Labels[0] = "mutated"
 	again, _ := Lookup("codex")
-	if again.OS[0] == "mutated" {
-		t.Fatal("Lookup exposed registry slice")
+	if again.OS[0] == "mutated" || again.OSVerification["darwin"] == "mutated" || again.Labels[0] == "mutated" {
+		t.Fatal("Lookup exposed registry slices/maps")
 	}
 	if _, ok := Lookup("not-an-agent"); ok {
 		t.Fatal("unknown agent must not resolve")
+	}
+}
+
+func TestSummaryAndLabels(t *testing.T) {
+	sum := Summarize()
+	if sum.Surfaces != len(All()) || sum.Live != 9 || sum.Managed != 7 || sum.PreAction != 9 {
+		t.Fatalf("summary mismatch: %+v", sum)
+	}
+	codex, _ := Lookup("codex")
+	labels := map[string]bool{}
+	for _, l := range codex.Labels {
+		labels[l] = true
+	}
+	for _, want := range []string{"parser-backed", "live", "enforceable", "trust-gated", "windows-partial"} {
+		if !labels[want] {
+			t.Fatalf("codex missing label %q in %v", want, codex.Labels)
+		}
+	}
+	claude, _ := Lookup("claude-code")
+	claudeLabels := map[string]bool{}
+	for _, l := range claude.Labels {
+		claudeLabels[l] = true
+	}
+	if !claudeLabels["managed"] || !claudeLabels["trust-gated"] {
+		t.Fatalf("claude-code labels incomplete: %v", claude.Labels)
+	}
+	windsurf, _ := Lookup("windsurf")
+	hasUnsupported := false
+	for _, l := range windsurf.Labels {
+		if l == "unsupported" {
+			hasUnsupported = true
+		}
+	}
+	if !hasUnsupported {
+		t.Fatalf("live-only windsurf must carry unsupported label: %v", windsurf.Labels)
+	}
+	cline, _ := Lookup("cline")
+	hasDeferred := false
+	for _, l := range cline.Labels {
+		if l == "deferred" {
+			hasDeferred = true
+		}
+	}
+	if !hasDeferred {
+		t.Fatalf("deferred live surface must carry deferred label: %v", cline.Labels)
 	}
 }

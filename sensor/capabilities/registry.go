@@ -1,74 +1,333 @@
 // Package capabilities is the endpoint coverage registry. It records what
 // Aperture can do for each supported agent without implying that a product
-// name means every host or mode is covered.
+// name means every host or mode is covered. The same registry generates the
+// coverage docs, server/dashboard matrix, CLI output, and checkin telemetry.
 package capabilities
+
+// SchemaVersion versions the generated coverage registry contract.
+const SchemaVersion = 1
 
 // Surface is one supported agent's declared endpoint capabilities.
 type Surface struct {
-	Agent        string   `json:"agent"`
-	Forensic     bool     `json:"forensic"`
-	LiveCapture  bool     `json:"liveCapture"`
-	PreAction    bool     `json:"preAction"`
-	Managed      bool     `json:"managed"`
-	OS           []string `json:"os"`
-	Verification string   `json:"verification"` // verified | unverified
+	Agent          string            `json:"agent"`
+	Forensic       bool              `json:"forensic"`
+	LiveCapture    bool              `json:"liveCapture"`
+	PreAction      bool              `json:"preAction"`
+	Managed        bool              `json:"managed"`
+	Enforcement    string            `json:"enforcement"` // trust-gated | none
+	OS             []string          `json:"os"`
+	OSVerification map[string]string `json:"osVerification"` // verified | partial | unverified
+	Verification   string            `json:"verification"`   // verified | unverified
+	Labels         []string          `json:"labels"`
+	HookAdapter    string            `json:"hookAdapter,omitempty"`
+	Adapters       []string          `json:"adapters,omitempty"`
+	PathBundles    []string          `json:"pathBundles,omitempty"`
+	Deferred       []string          `json:"deferred,omitempty"`
+	Unsupported    []string          `json:"unsupported,omitempty"`
+	TrustGates     []string          `json:"trustGates,omitempty"`
+	Notes          []string          `json:"notes,omitempty"`
 }
 
 const (
 	Verified   = "verified"
+	Partial    = "partial"
 	Unverified = "unverified"
+
+	EnforcementTrustGated = "trust-gated"
+	EnforcementNone       = "none"
 )
+
+// RegistryNotes are the shared coverage vocabulary/limits shown with docs
+// and the dashboard matrix.
+var RegistryNotes = []string{
+	"Labels distinguish parser-backed forensic sources, live hook/OTLP capture, pre-action enforcement (enforceable but trust-gated), deferred planned capabilities, unsupported modes, and unverified hosts/paths.",
+	"Pre-action enforcement is opt-in and trust-gated: explicit local hook install (or MDM staging), a 0600 local token file, loopback decision endpoint, and ML-DSA-65 signed policy. No raw bearer values are written into agent configs.",
+	"OS verification is per-platform: verified means exercised on that OS, partial means directory/location observed but file-level behavior unprobed, unverified means not yet observed on a real host. Windows GUI paths remain unverified; WSL uses Linux path expansion and is not separately verified.",
+}
 
 var allOS = []string{"darwin", "linux", "windows"}
 
-func surface(agent string, forensic, live, preAction, managed bool, verification string) Surface {
-	return Surface{
-		Agent:        agent,
-		Forensic:     forensic,
-		LiveCapture:  live,
-		PreAction:    preAction,
-		Managed:      managed,
-		OS:           append([]string(nil), allOS...),
-		Verification: verification,
-	}
+var defaultTrustGates = []string{
+	"explicit local hook install or MDM staging",
+	"0600 local token file (no bearer token in agent config)",
+	"loopback decision endpoint",
+	"ML-DSA-65 signed policy bundle",
 }
 
-// surfaces is the single source for local inventory and, later, generated
-// coverage documentation and checkin telemetry.
+func defaultOSVerification() map[string]string {
+	return map[string]string{"darwin": Verified, "linux": Verified, "windows": Unverified}
+}
+
+func verifiedHostOS(windows string) map[string]string {
+	return map[string]string{"darwin": Verified, "linux": Verified, "windows": windows}
+}
+
+func surface(agent string, forensic, live, preAction, managed bool, verification string) Surface {
+	enforcement := EnforcementNone
+	if preAction {
+		enforcement = EnforcementTrustGated
+	}
+	s := Surface{
+		Agent:          agent,
+		Forensic:       forensic,
+		LiveCapture:    live,
+		PreAction:      preAction,
+		Managed:        managed,
+		Enforcement:    enforcement,
+		OS:             append([]string(nil), allOS...),
+		OSVerification: defaultOSVerification(),
+		Verification:   verification,
+	}
+	if preAction {
+		s.TrustGates = append([]string(nil), defaultTrustGates...)
+		if managed {
+			s.TrustGates = append(s.TrustGates, "MDM staging only (no automatic deployment)")
+		}
+	}
+	if !live {
+		s.Unsupported = append(s.Unsupported, "live")
+	}
+	return s
+}
+
+func (s Surface) withOSVerification(v map[string]string) Surface {
+	out := map[string]string{}
+	for _, osName := range allOS {
+		if value, ok := v[osName]; ok {
+			out[osName] = value
+		} else {
+			out[osName] = Unverified
+		}
+	}
+	s.OSVerification = out
+	return s
+}
+
+func (s Surface) withHookAdapter(id string) Surface {
+	s.HookAdapter = id
+	return s
+}
+
+func (s Surface) withAdapters(ids ...string) Surface {
+	s.Adapters = append([]string(nil), ids...)
+	return s
+}
+
+func (s Surface) withPathBundles(bundles ...string) Surface {
+	s.PathBundles = append([]string(nil), bundles...)
+	return s
+}
+
+func (s Surface) withDeferred(features ...string) Surface {
+	s.Deferred = append([]string(nil), features...)
+	// Deferred live capture is not an unsupported mode.
+	if len(s.Unsupported) == 1 && s.Unsupported[0] == "live" {
+		s.Unsupported = nil
+	}
+	return s
+}
+
+func (s Surface) withUnsupported(features ...string) Surface {
+	s.Unsupported = append([]string(nil), features...)
+	return s
+}
+
+func (s Surface) withNotes(notes ...string) Surface {
+	s.Notes = append([]string(nil), notes...)
+	return s
+}
+
+func labelsFor(s Surface) []string {
+	out := []string{}
+	if s.Forensic {
+		out = append(out, "parser-backed")
+	}
+	if s.LiveCapture {
+		out = append(out, "live")
+	}
+	if s.PreAction {
+		out = append(out, "enforceable")
+	}
+	if s.Enforcement == EnforcementTrustGated {
+		out = append(out, "trust-gated")
+	}
+	if s.Managed {
+		out = append(out, "managed")
+	}
+	if len(s.Deferred) > 0 {
+		out = append(out, "deferred")
+	}
+	if len(s.Unsupported) > 0 {
+		out = append(out, "unsupported")
+	}
+	if s.Verification == Unverified {
+		out = append(out, "unverified")
+	}
+	switch s.OSVerification["windows"] {
+	case Partial:
+		out = append(out, "windows-partial")
+	case Unverified:
+		out = append(out, "windows-unverified")
+	}
+	return out
+}
+
+// surfaces is the single source for local inventory, generated coverage
+// documentation and shared contract, checkin telemetry, and the server /
+// dashboard coverage matrix.
 var surfaces = []Surface{
-	surface("claude-code", true, true, true, true, Verified),
-	surface("claude-desktop", true, false, false, false, Unverified),
-	surface("claude-cowork", true, false, false, false, Unverified),
-	surface("codex", true, true, true, false, Verified),
-	surface("cursor", true, true, true, true, Unverified),
-	surface("cursor-cli", true, false, false, false, Unverified),
-	surface("opencode", true, true, true, false, Verified),
-	surface("gemini-cli", true, true, true, true, Verified),
-	surface("copilot-cli", true, true, true, true, Verified),
-	surface("vscode", true, true, true, true, Unverified),
-	surface("cline", true, false, false, false, Unverified),
-	surface("roo", true, false, false, false, Unverified),
-	surface("cline-standalone", true, false, false, false, Unverified),
-	surface("goose", true, false, false, false, Unverified),
-	surface("zed", true, false, false, false, Unverified),
-	surface("qwen-code", true, true, true, true, Unverified),
-	surface("kiro", true, false, false, false, Unverified),
-	surface("openhands", true, false, false, false, Unverified),
-	surface("continue", true, false, false, false, Unverified),
-	surface("amp", true, false, false, false, Unverified),
-	surface("lmstudio", true, false, false, false, Unverified),
-	surface("aider", true, false, false, false, Unverified),
-	surface("warp", true, false, false, false, Unverified),
-	surface("chatgpt-desktop", true, false, false, false, Unverified),
-	surface("windsurf", false, true, true, true, Unverified),
+	surface("claude-code", true, true, true, true, Verified).
+		withOSVerification(verifiedHostOS(Unverified)).
+		withHookAdapter("claude").
+		withAdapters("claude-code").
+		withPathBundles("claude-code.projects", "claude-code.history", "claude-code.settings", "claude-code.todos").
+		withNotes("Windows CLI paths are documented but not yet probed on a real host."),
+	surface("claude-desktop", true, false, false, false, Unverified).
+		withAdapters("claude-desktop").
+		withPathBundles("claude-desktop.sessions", "claude-desktop.config").
+		withUnsupported("live").
+		withNotes("Windows GUI paths unverified; Code-tab sessions point at CLI transcripts to avoid double counting."),
+	surface("claude-cowork", true, false, false, false, Unverified).
+		withAdapters("claude-desktop").
+		withPathBundles("claude-cowork.sessions").
+		withUnsupported("live").
+		withNotes("Windows GUI/VM store paths unverified."),
+	surface("codex", true, true, true, false, Verified).
+		withOSVerification(verifiedHostOS(Partial)).
+		withHookAdapter("codex").
+		withAdapters("codex").
+		withPathBundles("codex.sessions", "codex.history", "codex.config").
+		withNotes("Windows home dotdir verified; session/config files require an authenticated run. Hook requires host trust review and uses onFailure:block."),
+	surface("cursor", true, true, true, true, Unverified).
+		withHookAdapter("cursor").
+		withAdapters("cursor").
+		withPathBundles("cursor.aiTracking", "cursor.globalStorage", "cursor.mcp").
+		withNotes("Windows IDE globalStorage path unverified; SQLite/WAL snapshot safety lands with deferred-store hardening."),
+	surface("cursor-cli", true, false, false, false, Unverified).
+		withAdapters("cursor-cli").
+		withPathBundles("cursor.chats").
+		withUnsupported("live").
+		withNotes("SQLite chat store; shares the Cursor hook adapter only for the IDE target."),
+	surface("opencode", true, true, true, false, Verified).
+		withOSVerification(verifiedHostOS(Partial)).
+		withHookAdapter("opencode").
+		withAdapters("opencode").
+		withPathBundles("opencode.db", "opencode.storage", "opencode.config").
+		withNotes("Windows XDG-style directories verified; SQLite session files not probed."),
+	surface("gemini-cli", true, true, true, true, Verified).
+		withOSVerification(verifiedHostOS(Partial)).
+		withHookAdapter("gemini").
+		withAdapters("gemini-cli").
+		withPathBundles("gemini-cli.chats", "gemini-cli.settings").
+		withNotes("Windows home dotdir verified. Host hook crash/timeout is upstream fail-open; generated hook exits 2 on errors."),
+	surface("copilot-cli", true, true, true, true, Verified).
+		withOSVerification(verifiedHostOS(Partial)).
+		withHookAdapter("copilot").
+		withAdapters("copilot-cli").
+		withPathBundles("copilot-cli.sessions", "copilot-cli.mcp").
+		withNotes("Windows home + runtime cache dirs verified; session files not probed."),
+	surface("vscode", true, true, true, true, Unverified).
+		withHookAdapter("copilot").
+		withAdapters("vscode").
+		withPathBundles("vscode.workspaceStorage").
+		withNotes("Copilot Chat shares the Copilot hook adapter; editor globalStorage Windows paths unverified."),
+	surface("cline", true, false, false, false, Unverified).
+		withAdapters("roo-family").
+		withPathBundles("cline-ext.tasks").
+		withDeferred("live").
+		withNotes("Live hook support is planned; task-store parser is available now."),
+	surface("roo", true, false, false, false, Unverified).
+		withAdapters("roo-family").
+		withPathBundles("roo-ext.tasks").
+		withUnsupported("live"),
+	surface("cline-standalone", true, false, false, false, Unverified).
+		withAdapters("roo-family").
+		withPathBundles("cline-standalone.tasks").
+		withDeferred("live"),
+	surface("goose", true, false, false, false, Unverified).
+		withAdapters("goose").
+		withPathBundles("goose.sessions").
+		withDeferred("live").
+		withNotes("Windows desktop paths unverified; live hooks are deferred."),
+	surface("zed", true, false, false, false, Unverified).
+		withAdapters("zed").
+		withPathBundles("zed.threads").
+		withUnsupported("live").
+		withNotes("zstd-compressed SQLite thread JSON; Windows GUI paths unverified."),
+	surface("qwen-code", true, true, true, true, Unverified).
+		withHookAdapter("qwen").
+		withAdapters("qwen-code").
+		withPathBundles("qwen-code.chats").
+		withNotes("Live hooks and managed staging delivered; host fixture verification still pending."),
+	surface("kiro", true, false, false, false, Unverified).
+		withAdapters("kiro").
+		withPathBundles("kiro.sessions").
+		withDeferred("live"),
+	surface("openhands", true, false, false, false, Unverified).
+		withAdapters("openhands").
+		withPathBundles("openhands.conversations").
+		withDeferred("live"),
+	surface("continue", true, false, false, false, Unverified).
+		withAdapters("continue").
+		withPathBundles("continue.sessions").
+		withUnsupported("live"),
+	surface("amp", true, false, false, false, Unverified).
+		withAdapters("amp").
+		withPathBundles("amp.threads").
+		withDeferred("live"),
+	surface("lmstudio", true, false, false, false, Unverified).
+		withAdapters("lmstudio").
+		withPathBundles("lmstudio.conversations").
+		withUnsupported("live"),
+	surface("aider", true, false, false, false, Unverified).
+		withAdapters("aider").
+		withPathBundles("aider.analytics").
+		withUnsupported("live").
+		withNotes("Analytics log is opt-in in the source tool."),
+	surface("warp", true, false, false, false, Unverified).
+		withAdapters("warp").
+		withPathBundles("warp.sqlite").
+		withUnsupported("live").
+		withNotes("Windows GUI paths unverified."),
+	surface("chatgpt-desktop", true, false, false, false, Unverified).
+		withAdapters("chatgpt-desktop").
+		withPathBundles("chatgpt-desktop.conversations").
+		withUnsupported("live").
+		withNotes("Windows GUI paths unverified; Linux build path unverified."),
+	surface("windsurf", false, true, true, true, Unverified).
+		withHookAdapter("windsurf").
+		withUnsupported("forensic").
+		withNotes("Live Cascade hooks and managed staging available; no static forensic parser (live-only surface)."),
+}
+
+func init() {
+	for i := range surfaces {
+		surfaces[i].Labels = labelsFor(surfaces[i])
+	}
 }
 
 // All returns a copy of the complete supported surface registry.
 func All() []Surface {
 	out := make([]Surface, len(surfaces))
 	for i, s := range surfaces {
-		out[i] = s
-		out[i].OS = append([]string(nil), s.OS...)
+		out[i] = cloneSurface(s)
+	}
+	return out
+}
+
+func cloneSurface(s Surface) Surface {
+	out := s
+	out.OS = append([]string(nil), s.OS...)
+	out.Labels = append([]string(nil), s.Labels...)
+	out.Adapters = append([]string(nil), s.Adapters...)
+	out.PathBundles = append([]string(nil), s.PathBundles...)
+	out.Deferred = append([]string(nil), s.Deferred...)
+	out.Unsupported = append([]string(nil), s.Unsupported...)
+	out.TrustGates = append([]string(nil), s.TrustGates...)
+	out.Notes = append([]string(nil), s.Notes...)
+	out.OSVerification = make(map[string]string, len(s.OSVerification))
+	for k, v := range s.OSVerification {
+		out.OSVerification[k] = v
 	}
 	return out
 }
@@ -77,10 +336,58 @@ func All() []Surface {
 func Lookup(agent string) (Surface, bool) {
 	for _, s := range surfaces {
 		if s.Agent == agent {
-			copied := s
-			copied.OS = append([]string(nil), s.OS...)
-			return copied, true
+			return cloneSurface(s), true
 		}
 	}
 	return Surface{}, false
+}
+
+// Summary contains registry counts used by generated docs, CLI, and matrix API.
+type Summary struct {
+	Surfaces    int `json:"surfaces"`
+	Forensic    int `json:"forensic"`
+	Live        int `json:"live"`
+	PreAction   int `json:"preAction"`
+	Managed     int `json:"managed"`
+	Verified    int `json:"verified"`
+	Unverified  int `json:"unverified"`
+	Deferred    int `json:"deferred"`
+	Unsupported int `json:"unsupported"`
+}
+
+// Summarize computes the registry summary.
+func Summarize() Summary {
+	list := All()
+	sum := Summary{Surfaces: len(list)}
+	for _, s := range list {
+		if s.Forensic {
+			sum.Forensic++
+		}
+		if s.LiveCapture {
+			sum.Live++
+		}
+		if s.PreAction {
+			sum.PreAction++
+		}
+		if s.Managed {
+			sum.Managed++
+		}
+		if s.Verification == Verified {
+			sum.Verified++
+		} else {
+			sum.Unverified++
+		}
+		if len(s.Deferred) > 0 {
+			sum.Deferred++
+		}
+		if len(s.Unsupported) > 0 {
+			sum.Unsupported++
+		}
+	}
+	return sum
+}
+
+// Notes returns a defensive copy of the shared registry notes.
+func Notes() []string {
+	return append([]string(nil), RegistryNotes...)
 }

@@ -51,9 +51,15 @@ func (Adapter) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
 		}
 	}
 	var out []contract.Session
+	malformed, unreadable := 0, 0
+	defer func() {
+		opts.Diagnostics.AddCount("malformed-session-json", malformed, "desktop session metadata skipped")
+		opts.Diagnostics.AddCount("unreadable-file", unreadable, "desktop session metadata unreadable/oversized")
+	}()
 	for dir := range dirs {
 		entries, err := os.ReadDir(dir)
 		if err != nil {
+			unreadable++
 			continue
 		}
 		for _, e := range entries {
@@ -66,10 +72,12 @@ func (Adapter) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
 			}
 			data, err := os.ReadFile(fp)
 			if err != nil || len(data) > 2*1024*1024 {
+				unreadable++
 				continue
 			}
 			var meta sessionMeta
 			if err := json.Unmarshal(data, &meta); err != nil || meta.SessionID == "" {
+				malformed++
 				continue
 			}
 			toolSlug := slug

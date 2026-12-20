@@ -19,11 +19,18 @@ var builtinFS embed.FS
 
 const maxRuleFileBytes = 1024 * 1024
 
-// Catalog is the effective compiled rule set plus companion tests.
+// Catalog is the effective compiled rule set plus companion tests and
+// provenance diagnostics (embedded built-ins vs verified signed bundle vs
+// operator overlays).
 type Catalog struct {
-	Rules   []Rule
-	Tests   []RuleTests
-	Sources map[string]string // rule ID -> source path (embedded:<file> or disk path)
+	Rules             []Rule
+	Tests             []RuleTests
+	Sources           map[string]string // rule ID -> source path (embedded:<file>, signed:<gen>, or disk path)
+	Source            string            // embedded | signed
+	Generation        int64             // signed bundle generation (0 for embedded)
+	Digest            string            // signed bundle SHA-512 digest
+	Signed            bool
+	OperatorRuleCount int
 }
 
 type catalogEntry struct {
@@ -70,12 +77,38 @@ func LoadCatalog(dirs []string, noBuiltin bool) (*Catalog, error) {
 			entries[r.ID] = &catalogEntry{rule: r, source: "embedded:" + filepath.Base(name), builtin: true}
 		}
 	}
+	if err := overlayRuleDirs(entries, tests, testSources, dirs); err != nil {
+		return nil, err
+	}
+	return finalizeCatalog(entries, tests, "embedded", 0, "", false)
+}
 
+// LoadCatalogFromBundle builds an effective catalog from a verified signed
+// bundle and optionally overlays operator directories. Operator rules are
+// local/detection-only; enforcement eligibility comes only from the signed
+// bundle/policy path.
+func LoadCatalogFromBundle(bundle *Bundle, dirs []string) (*Catalog, error) {
+	if bundle == nil {
+		return nil, fmt.Errorf("rule bundle required")
+	}
+	entries := map[string]*catalogEntry{}
+	for _, r := range bundle.Rules {
+		entries[r.ID] = &catalogEntry{rule: r, source: fmt.Sprintf("signed:generation-%d", bundle.Generation)}
+	}
+	tests := map[string]RuleTests{}
+	testSources := map[string]string{}
+	if err := overlayRuleDirs(entries, tests, testSources, dirs); err != nil {
+		return nil, err
+	}
+	return finalizeCatalog(entries, tests, "signed", bundle.Generation, bundle.Digest, true)
+}
+
+func overlayRuleDirs(entries map[string]*catalogEntry, tests map[string]RuleTests, testSources map[string]string, dirs []string) error {
 	seenFiles := map[string]bool{}
 	for _, dir := range dirs {
 		info, err := os.Stat(dir)
 		if err != nil || !info.IsDir() {
-			return nil, fmt.Errorf("rules dir %q is not a readable directory", dir)
+			return fmt.Errorf("rules dir %q is not a readable directory", dir)
 		}
 		var ruleFiles, testFiles []string
 		err = filepath.WalkDir(dir, func(path string, d fs.DirEntry, walkErr error) error {
@@ -108,24 +141,24 @@ func LoadCatalog(dirs []string, noBuiltin bool) (*Catalog, error) {
 			return nil
 		})
 		if err != nil {
-			return nil, fmt.Errorf("walk rules dir %q: %w", dir, err)
+			return fmt.Errorf("walk rules dir %q: %w", dir, err)
 		}
 		sort.Strings(ruleFiles)
 		sort.Strings(testFiles)
 		for _, path := range ruleFiles {
 			data, err := readBoundedFile(path)
 			if err != nil {
-				return nil, err
+				return err
 			}
 			r, err := CompileRuleYAML(data)
 			if err != nil {
-				return nil, fmt.Errorf("%s: %w", path, err)
+				return fmt.Errorf("%s: %w", path, err)
 			}
-			if existing, ok := entries[r.ID]; ok && !existing.builtin {
-				return nil, fmt.Errorf("duplicate operator rule id %q in %s and %s", r.ID, existing.source, path)
+			if existing, ok := entries[r.ID]; ok && !existing.builtin && !strings.HasPrefix(existing.source, "signed:") {
+				return fmt.Errorf("duplicate operator rule id %q in %s and %s", r.ID, existing.source, path)
 			}
-			// An operator replacement drops the built-in companion test.
-			if existing, ok := entries[r.ID]; ok && existing.builtin {
+			// An operator replacement drops built-in/signed companion tests.
+			if existing, ok := entries[r.ID]; ok && (existing.builtin || strings.HasPrefix(existing.source, "signed:")) {
 				delete(tests, r.ID)
 				delete(testSources, r.ID)
 			}
@@ -134,33 +167,44 @@ func LoadCatalog(dirs []string, noBuiltin bool) (*Catalog, error) {
 		for _, path := range testFiles {
 			data, err := readBoundedFile(path)
 			if err != nil {
-				return nil, err
+				return err
 			}
 			tf, err := ParseRuleTests(data)
 			if err != nil {
-				return nil, fmt.Errorf("%s: %w", path, err)
+				return fmt.Errorf("%s: %w", path, err)
 			}
 			if _, ok := entries[tf.RuleID]; !ok {
-				return nil, fmt.Errorf("%s: tests reference unknown rule id %q", path, tf.RuleID)
+				return fmt.Errorf("%s: tests reference unknown rule id %q", path, tf.RuleID)
 			}
 			if _, dup := tests[tf.RuleID]; dup {
-				return nil, fmt.Errorf("%s: duplicate companion tests for %q (already %s)", path, tf.RuleID, testSources[tf.RuleID])
+				return fmt.Errorf("%s: duplicate companion tests for %q (already %s)", path, tf.RuleID, testSources[tf.RuleID])
 			}
 			tests[tf.RuleID] = tf
 			testSources[tf.RuleID] = path
 		}
 	}
+	return nil
+}
 
+func finalizeCatalog(entries map[string]*catalogEntry, tests map[string]RuleTests, source string, generation int64, digest string, signed bool) (*Catalog, error) {
 	ids := make([]string, 0, len(entries))
 	for id := range entries {
 		ids = append(ids, id)
 	}
 	sort.Strings(ids)
-	cat := &Catalog{Sources: map[string]string{}}
+	cat := &Catalog{
+		Sources: map[string]string{}, Source: source, Generation: generation, Digest: digest, Signed: signed,
+	}
 	for _, id := range ids {
 		entry := entries[id]
 		cat.Rules = append(cat.Rules, entry.rule)
 		cat.Sources[id] = entry.source
+		if !strings.HasPrefix(entry.source, "embedded:") && !strings.HasPrefix(entry.source, "signed:") {
+			cat.OperatorRuleCount++
+		}
+	}
+	if cat.OperatorRuleCount > 0 && source == "embedded" {
+		cat.Source = "embedded+operator"
 	}
 	testIDs := make([]string, 0, len(tests))
 	for id := range tests {

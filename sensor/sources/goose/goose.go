@@ -34,21 +34,21 @@ func (Adapter) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
 		if sources.FileMTimeMS(fp) < opts.SinceMillis {
 			continue
 		}
-		if sess := parseFile(fp, opts.Attribution); sess != nil {
+		if sess := parseFile(fp, opts.Attribution, opts.Diagnostics); sess != nil {
 			out = append(out, *sess)
 		}
 	}
 	return out, nil
 }
 
-func parseFile(fp string, attr contract.Attribution) *contract.Session {
+func parseFile(fp string, attr contract.Attribution, diag *sources.Diagnostics) *contract.Session {
 	externalID := strings.TrimSuffix(filepath.Base(fp), ".jsonl")
 	var firstTS, lastTS, model, provider string
 	var inputTotal, outputTotal int64
 	var actions []contract.ActionEvent
 	seq := 0
 
-	_ = sources.EachLine(fp, func(m map[string]any) bool {
+	_ = sources.EachLineWithDiagnostics(fp, diag, func(m map[string]any) bool {
 		tsRaw := m["created"]
 		if tsRaw == nil {
 			tsRaw = m["created_at"]

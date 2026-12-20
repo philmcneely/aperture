@@ -184,6 +184,124 @@ export interface CaseDetail {
   indicators: IndicatorRow[];
 }
 
+export interface CoverageSurface {
+  agent: string;
+  forensic: boolean;
+  liveCapture: boolean;
+  preAction: boolean;
+  managed: boolean;
+  enforcement: 'trust-gated' | 'none';
+  os: string[];
+  osVerification: Record<string, 'verified' | 'partial' | 'unverified'>;
+  verification: 'verified' | 'unverified';
+  labels: string[];
+  hookAdapter?: string;
+  adapters?: string[];
+  pathBundles?: string[];
+  deferred?: string[];
+  unsupported?: string[];
+  trustGates?: string[];
+  notes?: string[];
+}
+
+export interface CoverageDiagnostic {
+  kind: string;
+  count: number;
+  message?: string;
+}
+
+export interface MachineCoverageRow {
+  agent: string;
+  detected: boolean;
+  sessions: number;
+  events: number;
+  lastObservedAt: string | null;
+  hookInstalled: boolean;
+  diagnostics: CoverageDiagnostic[];
+  reportedAt: string;
+}
+
+export interface CoverageAgentFleet {
+  detectedMachines: number;
+  hookInstalledMachines: number;
+  sessions: number;
+  events: number;
+  lastObservedAt: string | null;
+  diagnostics: { machineId: string; hostname: string; kind: string; count: number; message?: string }[];
+}
+
+export interface CoverageMatrixResponse {
+  registrySchemaVersion: number;
+  notes: string[];
+  summary: {
+    surfaces: number; forensic: number; live: number; preAction: number; managed: number;
+    verified: number; unverified: number; deferred: number; unsupported: number;
+  };
+  surfaces: CoverageSurface[];
+  fleet: {
+    machines: number;
+    machinesReportingCoverage: number;
+    agents: Record<string, CoverageAgentFleet>;
+  };
+  machines: {
+    machineId: string;
+    hostname: string;
+    userEmail: string;
+    intervalMinutes: number;
+    lastCheckin: string | null;
+    health: string;
+    coverage: MachineCoverageRow[];
+  }[];
+}
+
+export interface RuleBundleMeta {
+  id: string;
+  format: string;
+  generation: number;
+  createdAt: string;
+  uploadedAt: string;
+  uploadedBy: string;
+  status: 'staged' | 'active' | 'superseded';
+  ruleCount: number;
+  enabledCount: number;
+  enforceCount: number;
+  digest: string;
+  signature: string;
+  note: string;
+  rollbackOf: string | null;
+  activatedAt: string | null;
+  activatedBy: string | null;
+}
+
+export interface RuleCatalogResponse {
+  active: RuleBundleMeta | null;
+  activeRules: Record<string, unknown>[];
+  bundles: RuleBundleMeta[];
+  summary: {
+    totalBundles: number;
+    staged: number;
+    activeGeneration: number | null;
+    signingConfigured: boolean;
+  };
+}
+
+export interface RuleDiff {
+  added: string[];
+  removed: string[];
+  changed: { id: string; before: { version: string; severity: string; enabled: boolean; enforce: boolean }; after: { version: string; severity: string; enabled: boolean; enforce: boolean } }[];
+  unchanged: number;
+}
+
+export interface RulePreview {
+  valid: boolean;
+  bundleId?: string;
+  summary: { ruleCount: number; enabledCount: number; enforceCount: number; sequenceCount: number };
+  diff: RuleDiff;
+  matches: { ruleId: string; severity: string; enforce: boolean; matches: number; sessions: number; projectedEnforcementMatches: number }[];
+  sample: { eventsEvaluated: number; sessionsEvaluated: number; windowStart: string | null; windowEnd: string | null };
+  enforcementProjection: { mode: string; enforceEnabledRules: number; enforceRuleMatches: number; note: string };
+}
+
 export interface CaseEvent {
   id: string;
   sessionId: string;
@@ -367,4 +485,11 @@ export const api = {
       hooks: { id: string; machineId: string; tool: string; event: string; contentHash: string | null; prevContentHash: string | null }[];
       mcp: { id: string; machineId: string; tool: string; name: string; transport: string; binaryPath: string | null; binaryHash: string | null; prevBinaryHash: string | null }[];
     }>('/api/v1/coverage/supply-chain'),
+  coverageMatrix: () => get<CoverageMatrixResponse>('/api/v1/coverage/matrix'),
+  rulesCatalog: () => get<RuleCatalogResponse>('/api/v1/rules/catalog'),
+  validateRuleCatalog: (body: Record<string, unknown>) => post<{ valid: boolean; signatureValid?: boolean; summary?: Record<string, number>; diff?: RuleDiff }>('/api/v1/rules/catalog/validate', body),
+  previewRuleCatalog: (body: Record<string, unknown>) => post<RulePreview>('/api/v1/rules/catalog/preview', body),
+  uploadRuleCatalog: (body: Record<string, unknown>) => post<{ bundle: RuleBundleMeta }>('/api/v1/rules/catalog/bundles', body),
+  rolloutRuleCatalog: (id: string) => post<{ bundle: RuleBundleMeta }>(`/api/v1/rules/catalog/bundles/${encodeURIComponent(id)}/rollout`, {}),
+  rollbackRuleCatalog: (body: Record<string, unknown> = {}) => post<{ bundle: RuleBundleMeta; rolledBackTo: RuleBundleMeta }>('/api/v1/rules/catalog/rollback', body),
 };

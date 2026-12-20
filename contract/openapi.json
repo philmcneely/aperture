@@ -919,6 +919,249 @@
         }
       }
     },
+    "/api/v1/coverage/matrix": {
+      "get": {
+        "summary": "Generated endpoint coverage registry merged with per-machine checkin telemetry (analyst+)",
+        "tags": [
+          "read"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
+          }
+        }
+      }
+    },
+    "/api/v1/rules/catalog": {
+      "get": {
+        "summary": "Rule catalog generation history + active bundle metadata (human analyst+)",
+        "tags": [
+          "rules"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
+          }
+        }
+      }
+    },
+    "/api/v1/rules/catalog/bundle": {
+      "get": {
+        "summary": "Active ML-DSA-65 signed rule bundle for sensor fetch (sensor or analyst+)",
+        "tags": [
+          "rules"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
+          }
+        }
+      }
+    },
+    "/api/v1/rules/catalog/validate": {
+      "post": {
+        "summary": "Validate rule IR or a signed rule bundle without persisting (human analyst+)",
+        "tags": [
+          "rules"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
+          }
+        }
+      }
+    },
+    "/api/v1/rules/catalog/preview": {
+      "post": {
+        "summary": "Observe-only historical impact preview and enforcement projection for rules/staged bundle (human analyst+)",
+        "tags": [
+          "rules"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
+          }
+        }
+      }
+    },
+    "/api/v1/rules/catalog/bundles": {
+      "post": {
+        "summary": "Upload/validate signed (or server-signed) rule bundle as staged generation (human admin)",
+        "tags": [
+          "rules"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
+          }
+        }
+      }
+    },
+    "/api/v1/rules/catalog/bundles/{id}": {
+      "get": {
+        "summary": "Rule bundle metadata and canonical rules (human analyst+)",
+        "tags": [
+          "rules"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
+          }
+        }
+      }
+    },
+    "/api/v1/rules/catalog/bundles/{id}/rollout": {
+      "post": {
+        "summary": "Activate a staged rule bundle generation (human admin; audit-logged)",
+        "tags": [
+          "rules"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
+          }
+        }
+      }
+    },
+    "/api/v1/rules/catalog/rollback": {
+      "post": {
+        "summary": "Create a higher-generation signed bundle from a previous generation and activate it (human admin; audit-logged)",
+        "tags": [
+          "rules"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
+          }
+        }
+      }
+    },
     "/api/v1/holds": {
       "get": {
         "summary": "Approval holds (filter: status; viewers own rows)",

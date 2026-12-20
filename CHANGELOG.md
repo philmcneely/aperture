@@ -70,6 +70,23 @@ each released version.
   portable bundle export (SHA-512 + ML-DSA-65 via audit/policy key hierarchy;
   JSON and tar.gz), signed bundle import verification, React Cases page, and
   Go sensor verifier compatibility for server-signed bundles
+- Signed rule catalog distribution: canonical sorted-key JSON bundles with
+  SHA-512 digest + ML-DSA-65 signatures and cross-language vector pin,
+  monotonic generations, server upload/validate staged bundles, observe-only
+  historical preview with diff/enforcement projection, admin-only
+  rollout/rollback/audit entries, React Rules page, and sensor `rules sync`
+  with embedded-policy-key verification, SQLite generation/digest state,
+  rollback protection, effective-catalog diagnostics, and `--bundle` support
+- Coverage transparency: extended endpoint capability registry with labels
+  (parser-backed/live/enforceable/trust-gated/managed/deferred/unsupported/
+  unverified), per-OS verification, trust gates, parser/path mappings, and
+  notes; deterministic generator for `contract/coverage.json`,
+  `docs/COVERAGE.md`, and server registry types; updated capabilities/agents/
+  doctor CLI output; checkin per-integration coverage telemetry (sessions,
+  events, last observed timestamp, hook install state, bounded content-free
+  parser diagnostics); append-only `machine_coverage` migration; analyst
+  `GET /api/v1/coverage/matrix` API; and dashboard Coverage matrix +
+  per-endpoint telemetry view
 
 ## v0.13.0
 

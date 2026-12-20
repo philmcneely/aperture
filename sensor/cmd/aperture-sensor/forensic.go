@@ -16,31 +16,46 @@ import (
 )
 
 type agentInventory struct {
-	Agent         string   `json:"agent"`
-	Installed     bool     `json:"installed"`
-	Forensic      bool     `json:"forensic"`
-	LiveCapture   bool     `json:"liveCapture"`
-	PreAction     bool     `json:"preAction"`
-	Managed       bool     `json:"managed"`
-	Verification  string   `json:"verification"`
-	Bundles       []string `json:"bundles,omitempty"`
-	HookAdapter   string   `json:"hookAdapter,omitempty"`
-	HookInstalled bool     `json:"hookInstalled"`
-	HookPath      string   `json:"hookPath,omitempty"`
-	HookWarning   string   `json:"hookWarning,omitempty"`
-	Next          string   `json:"next,omitempty"`
+	Agent          string            `json:"agent"`
+	Installed      bool              `json:"installed"`
+	Forensic       bool              `json:"forensic"`
+	LiveCapture    bool              `json:"liveCapture"`
+	PreAction      bool              `json:"preAction"`
+	Managed        bool              `json:"managed"`
+	Enforcement    string            `json:"enforcement"`
+	Verification   string            `json:"verification"`
+	OS             []string          `json:"os"`
+	OSVerification map[string]string `json:"osVerification"`
+	Labels         []string          `json:"labels"`
+	Deferred       []string          `json:"deferred,omitempty"`
+	Unsupported    []string          `json:"unsupported,omitempty"`
+	Bundles        []string          `json:"bundles,omitempty"`
+	HookAdapter    string            `json:"hookAdapter,omitempty"`
+	HookInstalled  bool              `json:"hookInstalled"`
+	HookPath       string            `json:"hookPath,omitempty"`
+	HookWarning    string            `json:"hookWarning,omitempty"`
+	Next           string            `json:"next,omitempty"`
 }
 
-var capabilityHookAdapter = map[string]string{
-	"claude-code": "claude",
-	"codex":       "codex",
-	"gemini-cli":  "gemini",
-	"opencode":    "opencode",
-	"cursor":      "cursor",
-	"copilot-cli": "copilot",
-	"vscode":      "copilot",
-	"qwen-code":   "qwen",
-	"windsurf":    "windsurf",
+type hookState struct {
+	installed bool
+	path      string
+	warning   string
+}
+
+func localHookStates() map[string]hookState {
+	home, _ := os.UserHomeDir()
+	states := map[string]hookState{}
+	for _, adapter := range hooksinstall.AllAdapters() {
+		info := adapter.Info()
+		status, err := adapter.Status(home, hooksinstall.InstallOptions{Scope: hooksinstall.ScopeUser})
+		if err != nil {
+			states[info.ID] = hookState{warning: err.Error()}
+			continue
+		}
+		states[info.ID] = hookState{installed: status.Installed, path: status.Path, warning: strings.Join(status.Warnings, "; ")}
+	}
+	return states
 }
 
 func bundleForAgent(agent string) []string {
@@ -63,27 +78,12 @@ func cmdAgents(args []string) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	home, _ := os.UserHomeDir()
 	discovered := paths.Discover()
 	bundleSlugs := map[string]bool{}
 	for _, d := range discovered {
 		bundleSlugs[d.Bundle.Slug] = true
 	}
-	type hookState struct {
-		installed bool
-		path      string
-		warning   string
-	}
-	hooks := map[string]hookState{}
-	for _, adapter := range hooksinstall.AllAdapters() {
-		info := adapter.Info()
-		status, err := adapter.Status(home, hooksinstall.InstallOptions{Scope: hooksinstall.ScopeUser})
-		if err != nil {
-			hooks[info.ID] = hookState{warning: err.Error()}
-			continue
-		}
-		hooks[info.ID] = hookState{installed: status.Installed, path: status.Path, warning: strings.Join(status.Warnings, "; ")}
-	}
+	hooks := localHookStates()
 
 	var rows []agentInventory
 	for _, c := range capabilities.All() {
@@ -99,9 +99,16 @@ func cmdAgents(args []string) error {
 		row := agentInventory{
 			Agent: c.Agent, Installed: len(matched) > 0, Forensic: c.Forensic,
 			LiveCapture: c.LiveCapture, PreAction: c.PreAction, Managed: c.Managed,
-			Verification: c.Verification, Bundles: matched,
+			Enforcement: c.Enforcement, Verification: c.Verification,
+			OS: append([]string(nil), c.OS...), OSVerification: map[string]string{},
+			Labels:   append([]string(nil), c.Labels...),
+			Deferred: append([]string(nil), c.Deferred...), Unsupported: append([]string(nil), c.Unsupported...),
+			Bundles: matched,
 		}
-		if adapterID, ok := capabilityHookAdapter[c.Agent]; ok {
+		for k, v := range c.OSVerification {
+			row.OSVerification[k] = v
+		}
+		if adapterID := c.HookAdapter; adapterID != "" {
 			row.HookAdapter = adapterID
 			if h := hooks[adapterID]; h.path != "" || h.warning != "" {
 				row.HookInstalled = h.installed
