@@ -16,6 +16,8 @@ The enforcement daemon and generated hook scripts share a per-user token file:
 - generated hooks contain only a safely encoded reference to the token-file
   path and read the credential at execution time; raw tokens are never
   embedded in agent configuration
+- Python hooks bypass ambient/system HTTP proxies for loopback decisions so
+  proxy settings cannot break enforcement or receive the bearer header
 - `aperture-sensor enforce` and `hooks install` create the file if absent
 - legacy `APERTURE_ENFORCE_TOKEN` is migrated atomically to that file; prefer
   supplying the local file through your secret/vault mechanism directly

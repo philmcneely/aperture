@@ -169,10 +169,7 @@ func TestHookScriptReadsTokenFileAndSendsDecision(t *testing.T) {
 	defer srv.Close()
 
 	cmdText := buildCodexCommand(srv.URL, tokenFile)
-	script := cmdText[strings.Index(cmdText, "python3"):]
-	cmd := exec.Command("sh", "-c", script)
-	cmd.Stdin = strings.NewReader(`{"tool_name":"Bash","tool_input":{"command":"ls"}}`)
-	out, err := cmd.CombinedOutput()
+	out, err := runGeneratedHook(t, cmdText, `{"tool_name":"Bash","tool_input":{"command":"ls"}}`)
 	if err != nil {
 		t.Fatalf("hook failed: %v out=%s", err, out)
 	}
@@ -201,11 +198,7 @@ func TestHookScriptsBlockOnUnreachableEndpoint(t *testing.T) {
 		{"codex", buildCodexCommand("http://127.0.0.1:1", "")},
 		{"gemini", buildGeminiCommand("http://127.0.0.1:1", "")},
 	} {
-		// Strip the marker comment line; run the python part.
-		script := tc.cmd[strings.Index(tc.cmd, "python3"):]
-		cmd := exec.Command("sh", "-c", script)
-		cmd.Stdin = strings.NewReader(`{"tool_name":"Bash","tool_input":{"command":"ls"}}`)
-		out, err := cmd.CombinedOutput()
+		out, err := runGeneratedHook(t, tc.cmd, `{"tool_name":"Bash","tool_input":{"command":"ls"}}`)
 		ee, ok := err.(*exec.ExitError)
 		if !ok || ee.ExitCode() != 2 {
 			t.Fatalf("%s: unreachable endpoint must exit 2 (block), got err=%v out=%s", tc.name, err, out)

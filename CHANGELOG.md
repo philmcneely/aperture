@@ -40,7 +40,8 @@ each released version.
   CLI/VS Code, Windsurf, and Qwen Code adapters
 - Cross-platform hook rendering: generated Python hooks ASCII-encode token
   paths/endpoints/event names to avoid Windows backslash and shell-quoting
-  failures; OpenCode plugin literals use JS/JSON string escaping
+  failures; OpenCode plugin literals use JS/JSON string escaping; loopback
+  hook requests bypass ambient/system proxies
 - Offline forensics: `agents` inventory, `timeline` reconstruction with
   acquired home-layout `--path` roots, and portable case bundles with
   SHA-512 manifests, ML-DSA-65 signatures/trust verification, path/symlink
