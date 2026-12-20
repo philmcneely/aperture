@@ -1,0 +1,12 @@
+ruleId: recon.cloud_metadata
+cases:
+  - name: metadata-host
+    expect: match
+    events:
+      - eventType: network.indicator
+        targetHost: 169.254.169.254
+  - name: public-host
+    expect: no_match
+    events:
+      - eventType: network.indicator
+        targetHost: docs.example.com

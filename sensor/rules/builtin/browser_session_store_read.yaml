@@ -1,0 +1,16 @@
+id: secrets.browser_session_store_read
+version: "1.0"
+title: Browser session store read
+description: An agent read a browser cookie, login, or session store.
+severity: high
+tags: [secrets, browser, file_read]
+enabled: true
+enforce: false
+match:
+  all:
+    - field: eventType
+      op: eq
+      value: file.read
+    - field: targetPath
+      op: matches
+      value: '(?i)(?:^|/)(?:Cookies|Login Data|Web Data|Local State|key[34]\.db|logins\.json)$'

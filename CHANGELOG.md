@@ -30,6 +30,10 @@ each released version.
   JSON IR, bounded match predicates and ordered sequence windows, shared
   Go/TypeScript parity fixtures, companion rule tests, operator overrides,
   built-in starter rules, and `rules check|list|test` CLI commands
+- Endpoint detection wave 1: bounded POSIX/PowerShell/cmd shell projection
+  exposed as rule facts, fuzz/parity coverage, 18 additional high-signal
+  built-in rules with companion tests, and observe-only local findings via
+  `scan --findings`
 
 ## v0.13.0
 

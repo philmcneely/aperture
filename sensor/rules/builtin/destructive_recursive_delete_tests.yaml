@@ -1,0 +1,14 @@
+ruleId: exec.destructive_recursive_delete
+cases:
+  - name: sudo-rm-root
+    expect: match
+    events:
+      - eventType: command.exec
+        toolName: Bash
+        input: "sudo rm -rf /"
+  - name: delete-build-directory
+    expect: no_match
+    events:
+      - eventType: command.exec
+        toolName: Bash
+        input: "rm -rf ./build"

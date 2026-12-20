@@ -1,0 +1,12 @@
+ruleId: secrets.agent_read_env
+cases:
+  - name: read-dotenv
+    expect: match
+    events:
+      - eventType: file.read
+        targetPath: /repo/.env
+  - name: read-example
+    expect: no_match
+    events:
+      - eventType: file.read
+        targetPath: /repo/.env.example

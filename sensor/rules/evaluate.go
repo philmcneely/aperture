@@ -129,6 +129,9 @@ type eventLookup struct {
 }
 
 func lookupField(event map[string]any, field string) eventLookup {
+	if strings.HasPrefix(field, "shell.") {
+		return shellField(event, field)
+	}
 	if strings.HasPrefix(field, "sourceRef.") {
 		raw, ok := event["sourceRef"]
 		if !ok {

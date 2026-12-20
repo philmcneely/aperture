@@ -1,0 +1,16 @@
+id: secrets.read_private_key
+version: "1.0"
+title: Private key or cloud credential file read
+description: An agent read an SSH private key, cloud credentials, or kube config.
+severity: high
+tags: [secrets, credentials, file_read]
+enabled: true
+enforce: false
+match:
+  all:
+    - field: eventType
+      op: eq
+      value: file.read
+    - field: targetPath
+      op: matches
+      value: '(?i)(?:^|/)(?:id_(?:rsa|ed25519|ecdsa)|\.aws/credentials|\.kube/config|\.ssh/id_[^/]+)$'

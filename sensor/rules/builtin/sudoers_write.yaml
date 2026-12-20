@@ -1,0 +1,24 @@
+id: priv.sudoers_write
+version: "1.0"
+title: Sudoers modification requested
+description: An action targets sudoers configuration for modification.
+severity: critical
+tags: [privilege, persistence]
+enabled: true
+enforce: false
+match:
+  any:
+    - all:
+        - field: eventType
+          op: eq
+          value: file.write
+        - field: targetPath
+          op: matches
+          value: '(?i)^/etc/sudoers(?:\.d/[^/]+)?$'
+    - all:
+        - field: eventType
+          op: eq
+          value: command.exec
+        - field: input
+          op: matches
+          value: '(?i)(?:\bvisudo\b|(?:>|>>)\s*/etc/sudoers|/etc/sudoers\.d/)'

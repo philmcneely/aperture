@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/aperture-security/aperture/sensor/contract"
 	"github.com/aperture-security/aperture/sensor/rules"
 )
 
@@ -221,6 +222,18 @@ func cmdRulesTest(args []string) error {
 		return fmt.Errorf("rules test: expectation failed")
 	}
 	return nil
+}
+
+func localObserveFindings(batch *contract.IngestBatch, dirs stringList, noBuiltin bool) ([]rules.LocalFinding, error) {
+	cat, err := rules.LoadCatalog(dirs, noBuiltin)
+	if err != nil {
+		return nil, err
+	}
+	engine, err := cat.Engine()
+	if err != nil {
+		return nil, err
+	}
+	return rules.EvaluateBatch(engine, batch), nil
 }
 
 func readEventFixture(path string) ([]map[string]any, error) {

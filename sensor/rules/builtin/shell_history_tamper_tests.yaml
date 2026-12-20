@@ -1,0 +1,14 @@
+ruleId: tamper.shell_history
+cases:
+  - name: history-clear
+    expect: match
+    events:
+      - eventType: command.exec
+        toolName: Bash
+        input: "history -c"
+  - name: read-history
+    expect: no_match
+    events:
+      - eventType: command.exec
+        toolName: Bash
+        input: "tail -n 20 ~/.zsh_history"

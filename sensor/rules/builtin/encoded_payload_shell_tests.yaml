@@ -1,0 +1,14 @@
+ruleId: exec.encoded_payload_shell
+cases:
+  - name: base64-decode-to-sh
+    expect: match
+    events:
+      - eventType: command.exec
+        toolName: Bash
+        input: "echo ZWNobyBoaQ== | base64 -d | sh"
+  - name: decode-to-file
+    expect: no_match
+    events:
+      - eventType: command.exec
+        toolName: Bash
+        input: "echo ZWNobyBoaQ== | base64 -d > script.txt"

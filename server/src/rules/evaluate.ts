@@ -2,8 +2,9 @@
  * Server-side evaluation of canonical rule IR. Semantics intentionally
  * mirror the sensor's Go evaluator and are enforced by shared fixtures.
  */
-import { RuleSchema } from './schema.js';
+import { RuleSchema, compileSharedPattern } from './schema.js';
 import type { Rule, RuleCondition, RuleField } from './schema.js';
+import { shellFieldValue } from './shell.js';
 
 export interface SequenceMatch {
   ruleId: string;
@@ -35,6 +36,7 @@ function equalScalar(a: unknown, b: unknown): boolean {
 }
 
 function lookupField(event: EventView, field: string): { value?: unknown; exists: boolean } {
+  if (field.startsWith('shell.')) return shellFieldValue(event, field);
   if (field.startsWith('sourceRef.')) {
     const ref = event['sourceRef'];
     if (!ref || typeof ref !== 'object' || Array.isArray(ref)) return { exists: false };
@@ -97,7 +99,7 @@ export class RuleEngine {
       condition.any?.forEach(walk);
       walk(condition.not);
       if (condition.op === 'matches' && typeof condition.value === 'string' && !this.regex.has(condition.value)) {
-        this.regex.set(condition.value, new RegExp(condition.value, 'u'));
+        this.regex.set(condition.value, compileSharedPattern(condition.value));
       }
     };
     walk(rule.match);

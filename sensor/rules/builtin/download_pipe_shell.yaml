@@ -1,0 +1,24 @@
+id: exec.download_pipe_shell
+version: "1.0"
+title: Download piped directly into a shell
+description: A network download command is piped into a shell interpreter.
+severity: high
+tags: [execution, shell]
+enabled: true
+enforce: false
+match:
+  all:
+    - field: eventType
+      op: eq
+      value: command.exec
+    - field: shell.pipePairs
+      op: hasAny
+      value:
+        - curl>sh
+        - curl>bash
+        - curl>zsh
+        - curl>dash
+        - wget>sh
+        - wget>bash
+        - wget>zsh
+        - fetch>sh

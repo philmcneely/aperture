@@ -1,0 +1,14 @@
+ruleId: priv.elevated_shell
+cases:
+  - name: sudo-command
+    expect: match
+    events:
+      - eventType: command.exec
+        toolName: Bash
+        input: "sudo systemctl restart example"
+  - name: echo-mentions-sudo
+    expect: no_match
+    events:
+      - eventType: command.exec
+        toolName: Bash
+        input: "echo sudo is documented here"

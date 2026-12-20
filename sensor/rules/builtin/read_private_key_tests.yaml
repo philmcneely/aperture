@@ -1,0 +1,12 @@
+ruleId: secrets.read_private_key
+cases:
+  - name: read-ssh-key
+    expect: match
+    events:
+      - eventType: file.read
+        targetPath: /home/user/.ssh/id_ed25519
+  - name: read-known-hosts
+    expect: no_match
+    events:
+      - eventType: file.read
+        targetPath: /home/user/.ssh/known_hosts

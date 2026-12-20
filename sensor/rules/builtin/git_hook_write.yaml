@@ -1,0 +1,20 @@
+id: persistence.git_hook_write
+version: "1.0"
+title: Git hook script modified
+description: An action writes a non-sample hook under .git/hooks.
+severity: high
+tags: [persistence, source-control]
+enabled: true
+enforce: false
+match:
+  all:
+    - field: eventType
+      op: eq
+      value: file.write
+    - field: targetPath
+      op: contains
+      value: .git/hooks/
+    - not:
+        field: targetPath
+        op: endsWith
+        value: .sample

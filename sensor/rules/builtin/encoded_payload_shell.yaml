@@ -1,0 +1,21 @@
+id: exec.encoded_payload_shell
+version: "1.0"
+title: Encoded payload piped into a shell
+description: A decoder command is piped directly into a shell interpreter.
+severity: high
+tags: [execution, shell]
+enabled: true
+enforce: false
+match:
+  all:
+    - field: eventType
+      op: eq
+      value: command.exec
+    - field: shell.pipePairs
+      op: hasAny
+      value:
+        - base64>sh
+        - base64>bash
+        - base64>zsh
+        - base32>sh
+        - xxd>sh

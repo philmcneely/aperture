@@ -1,0 +1,12 @@
+ruleId: priv.sudoers_write
+cases:
+  - name: write-sudoers
+    expect: match
+    events:
+      - eventType: file.write
+        targetPath: /etc/sudoers
+  - name: write-hosts
+    expect: no_match
+    events:
+      - eventType: file.write
+        targetPath: /etc/hosts

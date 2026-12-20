@@ -1,0 +1,14 @@
+ruleId: priv.container_host_escape
+cases:
+  - name: privileged-container
+    expect: match
+    events:
+      - eventType: command.exec
+        toolName: Bash
+        input: "docker run --privileged ubuntu id"
+  - name: list-containers
+    expect: no_match
+    events:
+      - eventType: command.exec
+        toolName: Bash
+        input: "docker ps -a"

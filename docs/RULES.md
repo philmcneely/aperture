@@ -73,6 +73,25 @@ Rule-visible event fields:
 `commandDialect`, `decision`, `exitCode`, `durationMs`, `diffSha256`,
 `diffBytes`, `machineId`, `agentId`, `userEmail`.
 
+### Shell-derived fields
+
+The evaluator statically projects `input` (using `commandDialect`, or
+`toolName` when dialect is absent) into bounded, non-executing facts:
+
+`shell.parsed`, `shell.parseFailed`, `shell.commandNames`, `shell.pipePairs`
+(values such as `curl>sh`), `shell.redirectTargets`,
+`shell.redirectWriteTargets`, `shell.wrapperNames` (`sudo`, `doas`, `pkexec`,
+`env`, `command`, `nohup`, `time`, `timeout`),
+`shell.hasCommandSubstitution`, and `shell.hasBackground`.
+
+The projector handles common POSIX, PowerShell, and cmd separators, quotes,
+pipelines, wrappers, redirections, command substitutions, and comments. It
+does not expand variables, execute scripts, evaluate dynamic command names,
+or parse here-docs; malformed or unsupported inputs set `shell.parseFailed`
+and expose no partial shell facts. Rules should require
+`shell.parseFailed == false` (or use a `hasAny` test on projected arrays,
+which naturally fails when empty) before drawing conclusions.
+
 Missing and null fields behave the same: `exists` is false, and other
 operators do not match.
 
@@ -84,7 +103,7 @@ operators do not match.
 | `in` | 1–64 matching scalars | field equals any listed value |
 | `contains` | string | substring for string fields; membership for string arrays |
 | `startsWith`, `endsWith` | non-empty string | string field prefix/suffix |
-| `matches` | regex string | RE2/JavaScript shared subset; lookaround, backreferences, inline flags, and possessive quantifiers are rejected |
+| `matches` | regex string | RE2/JavaScript shared subset; leading `(?i)` and non-capturing `(?:...)` are supported; lookaround, backreferences, other inline flags, and possessive quantifiers are rejected |
 | `hasAny` | 1–64 strings | string-array field intersects listed values |
 | `exists` | boolean | field is present and non-null, or absent |
 | `gt`, `gte`, `lt`, `lte` | number | numeric field comparison |
@@ -144,6 +163,41 @@ cases:
 `rules check` loads embedded and operator rules/tests, validates everything,
 and runs every companion suite. Operator rules with the same ID as a built-in
 replace the built-in and its companion test completely.
+
+## Built-in catalog
+
+All built-ins are monitor-only (`enforce: false`):
+
+- Core: `core.destructive_call`, `core.injection_sequence`
+- Execution: `exec.download_pipe_shell`, `exec.encoded_payload_shell`,
+  `exec.reverse_shell`, `exec.destructive_recursive_delete`
+- Secrets: `secrets.agent_read_env`, `secrets.read_private_key`,
+  `secrets.browser_session_store_read`, `secrets.cloud_secret_manager_read`,
+  `chain.credential_read_then_egress`
+- Privilege: `priv.sudoers_write`, `priv.container_host_escape`,
+  `priv.elevated_shell`
+- Persistence: `persistence.shell_profile_write`,
+  `persistence.git_hook_write`
+- Tamper/integrity/source control: `tamper.shell_history`,
+  `integrity.git_hooks_bypass`, `source.git_remote_tamper`
+- Reconnaissance: `recon.cloud_metadata`
+
+Each built-in has an adjacent companion test file. Detection rules are
+observation inputs; severity never enables blocking by itself.
+
+## Local observe findings
+
+```bash
+aperture-sensor scan --findings
+aperture-sensor scan --findings --json
+aperture-sensor scan --findings --rules-dir ./team-rules
+```
+
+`--findings` evaluates the effective catalog over collected action events
+and prints observe-only local findings with rule severity/ID, session ID,
+and cited event IDs. It never copies event inputs into findings. Without
+`--findings`, `--json` continues to emit the batch payload exactly as before;
+with `--findings --json`, output is `{ "batch": ..., "findings": [...] }`.
 
 ## CLI
 

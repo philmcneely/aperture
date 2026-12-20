@@ -26,6 +26,9 @@ describe('canonical rule IR', () => {
       'core.injection_sequence',
       'test.operator_matrix',
       'test.sequence_window',
+      'test.shell_parse_failed',
+      'test.shell_powershell',
+      'test.shell_projection',
     ]);
     for (const tc of doc.cases) {
       const result = engine.matchStream(tc.ruleId, tc.events);

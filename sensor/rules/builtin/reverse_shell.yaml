@@ -1,0 +1,16 @@
+id: exec.reverse_shell
+version: "1.0"
+title: Reverse shell pattern requested
+description: A command uses a shell-over-network or exec-backed listener pattern.
+severity: critical
+tags: [execution, shell, network]
+enabled: true
+enforce: false
+match:
+  all:
+    - field: eventType
+      op: eq
+      value: command.exec
+    - field: input
+      op: matches
+      value: '(?i)/dev/(?:tcp|udp)/|(?:^|\s)(?:nc|ncat|netcat)\s+[^\n]*\s-e\s|socat\s+[^\n]*\bexec:'
