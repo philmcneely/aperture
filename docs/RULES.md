@@ -226,3 +226,92 @@ aperture-sensor rules test \
 order; hidden paths and symlinks are skipped. Duplicate rule IDs across
 different operator files fail loading. `--no-builtin-rules` evaluates only
 operator rules and requires at least one `--rules-dir`.
+
+## Signed catalog distribution
+
+Aperture can distribute the effective catalog as a signed, monotonically
+versioned ML-DSA-65 bundle. The server signs with the operational policy
+key hierarchy (`APERTURE_POLICY_SIGNING_SEED`, falling back to
+`APERTURE_AUDIT_SIGNING_SEED`); the sensor verifies against the embedded
+`contract/policy-signing.pub` key (or `APERTURE_POLICY_SIGNING_PUBLIC` /
+`--public-key FILE`) and fails closed on unsigned, tampered, stale, or
+rollback bundles.
+
+### Bundle format
+
+```json
+{
+  "format": "aperture-rule-bundle-v1",
+  "generation": 3,
+  "createdAt": "2026-12-20T10:00:00Z",
+  "rules": [ /* canonical rule IR, sorted by id when server-built */ ],
+  "digest": "<128-char lowercase hex SHA-512 of canonical payload>",
+  "signature": "<base64 ML-DSA-65 signature over canonical payload>"
+}
+```
+
+- Canonical payload bytes are compact JSON with recursively sorted object
+  keys for `{format, generation, createdAt, rules}`. The Go sensor and
+  TypeScript server share the cross-language pin in
+  `contract/rules/bundle-vector.json`.
+- `generation` starts at 1 and strictly increases. A sensor persists the
+  applied generation/digest in local state and rejects lower generations
+  (rollback) or same-generation digest conflicts; same generation + digest
+  is an idempotent no-op.
+- Rule IR is validated strictly (schema, bounds, regex parity, unique IDs)
+  before upload, preview, storage, and verification.
+- Local `--rules-dir` operator rules overlay the effective catalog for
+  local detection only; enforcement eligibility remains gated by signed
+  bundles/policy and a locally installed hook.
+
+### Server catalog lifecycle
+
+| Endpoint | Role | Behavior |
+|---|---|---|
+| `GET /api/v1/rules/catalog` | human analyst+ | Active bundle + generation history metadata and diagnostics |
+| `GET /api/v1/rules/catalog/bundles/{id}` | human analyst+ | Bundle metadata + canonical rules |
+| `GET /api/v1/rules/catalog/bundle` | sensor or analyst+ | Active signed bundle for sensor sync (404 when none) |
+| `POST /api/v1/rules/catalog/validate` | human analyst+ | Validate rule IR or an externally signed bundle (no persistence) |
+| `POST /api/v1/rules/catalog/preview` | human analyst+ | Observe-only diff + matches over a bounded recent action sample + enforcement projection |
+| `POST /api/v1/rules/catalog/bundles` | human admin | Upload/validate signed bundle (or rules server-signed with the operational key) as the next staged generation |
+| `POST /api/v1/rules/catalog/bundles/{id}/rollout` | human admin | Activate a staged generation (previous active becomes superseded) |
+| `POST /api/v1/rules/catalog/rollback` | human admin | Create and activate a NEW higher-generation signed bundle copied from a previous generation |
+
+Every upload/rollout/rollback appends an audit-chain entry
+(`rules.upload`, `rules.rollout`, `rules.rollback`). Preview is read-only
+and never enforces; its `enforcementProjection` reports enforce-flagged
+rules and projected matches without changing execution. Upload, rollout,
+and rollback fail closed with 503 when signing is not configured; uploaded
+signatures are verified against the server's derived public key. The
+dashboard **Rules** page exposes validate/preview/stage/rollout/rollback
+and generation history.
+
+### Sensor sync and effective catalog diagnostics
+
+```bash
+# Fetch + verify the active catalog from the server, enforce rollback
+# protection, and persist it under ~/.aperture/rules/catalog.json (0600)
+aperture-sensor rules sync
+aperture-sensor rules sync --server http://127.0.0.1:8788 --token "$APERTURE_TOKEN" --json
+
+# Inspect the effective catalog (auto-loads a synced signed bundle when present)
+aperture-sensor rules check --json
+aperture-sensor rules list
+aperture-sensor rules check --bundle ./catalog-bundle.json --public-key ./policy-signing.pub
+```
+
+- `rules sync` consumes `GET /api/v1/rules/catalog/bundle`. A 404 (no
+  active server catalog) is a safe no-op: embedded built-ins remain
+  effective. Successful sync verifies digest/signature, checks monotonic
+  generation against local SQLite state, atomically writes the bundle with
+  mode `0600`, and records the applied generation/digest. Tampered or
+  rollback bundles are rejected without changing local state.
+- `rules check|list|test`, `scan --findings`, and `scan --emit findings`
+  automatically use the synced signed bundle when present; explicit
+  `--bundle` selects another signed bundle. `--public-key` overrides the
+  trust anchor for that command.
+- `rules check --json` includes a `catalog` diagnostics object: source
+  (`signed`, `embedded`, or `embedded+operator`), `signed`, `generation`,
+  `digest`, operator override count, counts, and `effectiveEnforcement`.
+  `aperture-sensor doctor` reports the active synced generation/digest or
+  falls back to embedded built-ins, and rejects a corrupted synced bundle.

@@ -32,15 +32,15 @@ var specs = []Spec{
 }
 
 type uiMsg struct {
-	Ts          int64   `json:"ts"`
-	Type        string  `json:"type"`
-	Say         string  `json:"say"`
-	Ask         string  `json:"ask"`
-	Text        string  `json:"text"`
-	TokensIn    int64   `json:"tokensIn"`
-	TokensOut   int64   `json:"tokensOut"`
-	CacheReads  int64   `json:"cacheReads"`
-	CacheWrites int64   `json:"cacheWrites"`
+	Ts          int64  `json:"ts"`
+	Type        string `json:"type"`
+	Say         string `json:"say"`
+	Ask         string `json:"ask"`
+	Text        string `json:"text"`
+	TokensIn    int64  `json:"tokensIn"`
+	TokensOut   int64  `json:"tokensOut"`
+	CacheReads  int64  `json:"cacheReads"`
+	CacheWrites int64  `json:"cacheWrites"`
 }
 
 // Adapter scans all family products; each emits its own tool slug.
@@ -61,6 +61,10 @@ func (Adapter) Discover() bool {
 
 func (Adapter) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
 	var out []contract.Session
+	malformed := 0
+	defer func() {
+		opts.Diagnostics.AddCount("malformed-task-json", malformed, "task message stores skipped")
+	}()
 	for _, spec := range specs {
 		attr := opts.Attribution
 		attr.ToolSlug = spec.Slug
@@ -79,7 +83,11 @@ func (Adapter) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
 					if sources.FileMTimeMS(fp) < opts.SinceMillis {
 						continue
 					}
-					if sess := parseTask(fp, task.Name(), spec.Slug, attr); sess != nil {
+					sess, bad := parseTask(fp, task.Name(), spec.Slug, attr)
+					if bad {
+						malformed++
+					}
+					if sess != nil {
 						out = append(out, *sess)
 					}
 					if len(out) >= 500 {
@@ -92,14 +100,14 @@ func (Adapter) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
 	return out, nil
 }
 
-func parseTask(fp, taskID, toolSlug string, attr contract.Attribution) *contract.Session {
+func parseTask(fp, taskID, toolSlug string, attr contract.Attribution) (*contract.Session, bool) {
 	data, err := os.ReadFile(fp)
 	if err != nil || len(data) > 16*1024*1024 {
-		return nil
+		return nil, true
 	}
 	var msgs []uiMsg
 	if json.Unmarshal(data, &msgs) != nil || len(msgs) == 0 {
-		return nil
+		return nil, true
 	}
 	var started, ended int64
 	sess := &contract.Session{
@@ -157,17 +165,17 @@ func parseTask(fp, taskID, toolSlug string, attr contract.Attribution) *contract
 				ts = ended
 			}
 			sess.Turns = append(sess.Turns, contract.Turn{
-				TurnID:          redact.Cap(taskID+":"+itoa(i), 200),
-				TS:              time.UnixMilli(ts).UTC().Format(time.RFC3339),
-				InputTokens:     m.TokensIn,
-				OutputTokens:    m.TokensOut,
-				CacheReadTokens: m.CacheReads,
+				TurnID:           redact.Cap(taskID+":"+itoa(i), 200),
+				TS:               time.UnixMilli(ts).UTC().Format(time.RFC3339),
+				InputTokens:      m.TokensIn,
+				OutputTokens:     m.TokensOut,
+				CacheReadTokens:  m.CacheReads,
 				CacheWriteTokens: m.CacheWrites,
 			})
 		}
 	}
 	if len(sess.Turns) == 0 && len(sess.Actions) == 0 {
-		return nil
+		return nil, false
 	}
 	if started == 0 {
 		started = sources.FileMTimeMS(fp)
@@ -176,7 +184,7 @@ func parseTask(fp, taskID, toolSlug string, attr contract.Attribution) *contract
 	sess.StartedAt = time.UnixMilli(started).UTC().Format(time.RFC3339)
 	sess.EndedAt = time.UnixMilli(ended).UTC().Format(time.RFC3339)
 	sess.PromptSecrets = prompts.Hits()
-	return sess
+	return sess, false
 }
 
 func itoa(n int) string {

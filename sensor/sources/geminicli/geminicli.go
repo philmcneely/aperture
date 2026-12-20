@@ -40,7 +40,7 @@ func (Adapter) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
 		if sources.FileMTimeMS(fp) < opts.SinceMillis {
 			continue
 		}
-		if sess := parseFile(fp, opts.Attribution); sess != nil {
+		if sess := parseFile(fp, opts.Attribution, opts.Diagnostics); sess != nil {
 			out = append(out, *sess)
 		}
 	}
@@ -56,7 +56,7 @@ type gemMsg struct {
 	Tokens    map[string]any `json:"tokens"`
 }
 
-func parseFile(fp string, attr contract.Attribution) *contract.Session {
+func parseFile(fp string, attr contract.Attribution, diag *sources.Diagnostics) *contract.Session {
 	var externalID, startTime string
 	var messages []gemMsg
 	tokenUpdates := map[string]map[string]any{}
@@ -64,6 +64,7 @@ func parseFile(fp string, attr contract.Attribution) *contract.Session {
 	if strings.HasSuffix(fp, ".json") {
 		data, err := os.ReadFile(fp)
 		if err != nil || len(data) > 16*1024*1024 {
+			diag.AddCount("unreadable-file", 1, "gemini session file skipped")
 			return nil
 		}
 		var doc struct {
@@ -72,12 +73,13 @@ func parseFile(fp string, attr contract.Attribution) *contract.Session {
 			Messages  []gemMsg `json:"messages"`
 		}
 		if err := json.Unmarshal(data, &doc); err != nil {
+			diag.AddCount("malformed-session-json", 1, "gemini session JSON skipped")
 			return nil
 		}
 		externalID, startTime = doc.SessionID, doc.StartTime
 		messages = doc.Messages
 	} else {
-		_ = sources.EachLine(fp, func(m map[string]any) bool {
+		_ = sources.EachLineWithDiagnostics(fp, diag, func(m map[string]any) bool {
 			switch sources.Str(m, "type") {
 			case "session_metadata":
 				if externalID == "" {

@@ -1,0 +1,1034 @@
+/**
+ * Generated from sensor/capabilities/registry.go by `go run ./cmd/gen-coverage -write`.
+ * Do not edit by hand. Run the generator after changing the coverage registry.
+ */
+export interface CoverageSurface {
+  agent: string;
+  forensic: boolean;
+  liveCapture: boolean;
+  preAction: boolean;
+  managed: boolean;
+  enforcement: 'trust-gated' | 'none';
+  os: string[];
+  osVerification: Record<string, 'verified' | 'partial' | 'unverified'>;
+  verification: 'verified' | 'unverified';
+  labels: string[];
+  hookAdapter?: string;
+  adapters?: string[];
+  pathBundles?: string[];
+  deferred?: string[];
+  unsupported?: string[];
+  trustGates?: string[];
+  notes?: string[];
+}
+
+export interface CoverageSummary {
+  surfaces: number;
+  forensic: number;
+  live: number;
+  preAction: number;
+  managed: number;
+  verified: number;
+  unverified: number;
+  deferred: number;
+  unsupported: number;
+}
+
+export const COVERAGE_SCHEMA_VERSION = 1;
+
+export const COVERAGE_NOTES: string[] = [
+  "Labels distinguish parser-backed forensic sources, live hook/OTLP capture, pre-action enforcement (enforceable but trust-gated), deferred planned capabilities, unsupported modes, and unverified hosts/paths.",
+  "Pre-action enforcement is opt-in and trust-gated: explicit local hook install (or MDM staging), a 0600 local token file, loopback decision endpoint, and ML-DSA-65 signed policy. No raw bearer values are written into agent configs.",
+  "OS verification is per-platform: verified means exercised on that OS, partial means directory/location observed but file-level behavior unprobed, unverified means not yet observed on a real host. Windows GUI paths remain unverified; WSL uses Linux path expansion and is not separately verified."
+];
+
+export const COVERAGE_SUMMARY: CoverageSummary = {
+  "surfaces": 25,
+  "forensic": 24,
+  "live": 9,
+  "preAction": 9,
+  "managed": 7,
+  "verified": 5,
+  "unverified": 20,
+  "deferred": 6,
+  "unsupported": 11
+};
+
+export const COVERAGE_REGISTRY: CoverageSurface[] = [
+  {
+    "agent": "claude-code",
+    "forensic": true,
+    "liveCapture": true,
+    "preAction": true,
+    "managed": true,
+    "enforcement": "trust-gated",
+    "os": [
+      "darwin",
+      "linux",
+      "windows"
+    ],
+    "osVerification": {
+      "darwin": "verified",
+      "linux": "verified",
+      "windows": "unverified"
+    },
+    "verification": "verified",
+    "labels": [
+      "parser-backed",
+      "live",
+      "enforceable",
+      "trust-gated",
+      "managed",
+      "windows-unverified"
+    ],
+    "hookAdapter": "claude",
+    "adapters": [
+      "claude-code"
+    ],
+    "pathBundles": [
+      "claude-code.projects",
+      "claude-code.history",
+      "claude-code.settings",
+      "claude-code.todos"
+    ],
+    "trustGates": [
+      "explicit local hook install or MDM staging",
+      "0600 local token file (no bearer token in agent config)",
+      "loopback decision endpoint",
+      "ML-DSA-65 signed policy bundle",
+      "MDM staging only (no automatic deployment)"
+    ],
+    "notes": [
+      "Windows CLI paths are documented but not yet probed on a real host."
+    ]
+  },
+  {
+    "agent": "claude-desktop",
+    "forensic": true,
+    "liveCapture": false,
+    "preAction": false,
+    "managed": false,
+    "enforcement": "none",
+    "os": [
+      "darwin",
+      "linux",
+      "windows"
+    ],
+    "osVerification": {
+      "darwin": "verified",
+      "linux": "verified",
+      "windows": "unverified"
+    },
+    "verification": "unverified",
+    "labels": [
+      "parser-backed",
+      "unsupported",
+      "unverified",
+      "windows-unverified"
+    ],
+    "adapters": [
+      "claude-desktop"
+    ],
+    "pathBundles": [
+      "claude-desktop.sessions",
+      "claude-desktop.config"
+    ],
+    "unsupported": [
+      "live"
+    ],
+    "notes": [
+      "Windows GUI paths unverified; Code-tab sessions point at CLI transcripts to avoid double counting."
+    ]
+  },
+  {
+    "agent": "claude-cowork",
+    "forensic": true,
+    "liveCapture": false,
+    "preAction": false,
+    "managed": false,
+    "enforcement": "none",
+    "os": [
+      "darwin",
+      "linux",
+      "windows"
+    ],
+    "osVerification": {
+      "darwin": "verified",
+      "linux": "verified",
+      "windows": "unverified"
+    },
+    "verification": "unverified",
+    "labels": [
+      "parser-backed",
+      "unsupported",
+      "unverified",
+      "windows-unverified"
+    ],
+    "adapters": [
+      "claude-desktop"
+    ],
+    "pathBundles": [
+      "claude-cowork.sessions"
+    ],
+    "unsupported": [
+      "live"
+    ],
+    "notes": [
+      "Windows GUI/VM store paths unverified."
+    ]
+  },
+  {
+    "agent": "codex",
+    "forensic": true,
+    "liveCapture": true,
+    "preAction": true,
+    "managed": false,
+    "enforcement": "trust-gated",
+    "os": [
+      "darwin",
+      "linux",
+      "windows"
+    ],
+    "osVerification": {
+      "darwin": "verified",
+      "linux": "verified",
+      "windows": "partial"
+    },
+    "verification": "verified",
+    "labels": [
+      "parser-backed",
+      "live",
+      "enforceable",
+      "trust-gated",
+      "windows-partial"
+    ],
+    "hookAdapter": "codex",
+    "adapters": [
+      "codex"
+    ],
+    "pathBundles": [
+      "codex.sessions",
+      "codex.history",
+      "codex.config"
+    ],
+    "trustGates": [
+      "explicit local hook install or MDM staging",
+      "0600 local token file (no bearer token in agent config)",
+      "loopback decision endpoint",
+      "ML-DSA-65 signed policy bundle"
+    ],
+    "notes": [
+      "Windows home dotdir verified; session/config files require an authenticated run. Hook requires host trust review and uses onFailure:block."
+    ]
+  },
+  {
+    "agent": "cursor",
+    "forensic": true,
+    "liveCapture": true,
+    "preAction": true,
+    "managed": true,
+    "enforcement": "trust-gated",
+    "os": [
+      "darwin",
+      "linux",
+      "windows"
+    ],
+    "osVerification": {
+      "darwin": "verified",
+      "linux": "verified",
+      "windows": "unverified"
+    },
+    "verification": "unverified",
+    "labels": [
+      "parser-backed",
+      "live",
+      "enforceable",
+      "trust-gated",
+      "managed",
+      "unverified",
+      "windows-unverified"
+    ],
+    "hookAdapter": "cursor",
+    "adapters": [
+      "cursor"
+    ],
+    "pathBundles": [
+      "cursor.aiTracking",
+      "cursor.globalStorage",
+      "cursor.mcp"
+    ],
+    "trustGates": [
+      "explicit local hook install or MDM staging",
+      "0600 local token file (no bearer token in agent config)",
+      "loopback decision endpoint",
+      "ML-DSA-65 signed policy bundle",
+      "MDM staging only (no automatic deployment)"
+    ],
+    "notes": [
+      "Windows IDE globalStorage path unverified; SQLite/WAL snapshot safety lands with deferred-store hardening."
+    ]
+  },
+  {
+    "agent": "cursor-cli",
+    "forensic": true,
+    "liveCapture": false,
+    "preAction": false,
+    "managed": false,
+    "enforcement": "none",
+    "os": [
+      "darwin",
+      "linux",
+      "windows"
+    ],
+    "osVerification": {
+      "darwin": "verified",
+      "linux": "verified",
+      "windows": "unverified"
+    },
+    "verification": "unverified",
+    "labels": [
+      "parser-backed",
+      "unsupported",
+      "unverified",
+      "windows-unverified"
+    ],
+    "adapters": [
+      "cursor-cli"
+    ],
+    "pathBundles": [
+      "cursor.chats"
+    ],
+    "unsupported": [
+      "live"
+    ],
+    "notes": [
+      "SQLite chat store; shares the Cursor hook adapter only for the IDE target."
+    ]
+  },
+  {
+    "agent": "opencode",
+    "forensic": true,
+    "liveCapture": true,
+    "preAction": true,
+    "managed": false,
+    "enforcement": "trust-gated",
+    "os": [
+      "darwin",
+      "linux",
+      "windows"
+    ],
+    "osVerification": {
+      "darwin": "verified",
+      "linux": "verified",
+      "windows": "partial"
+    },
+    "verification": "verified",
+    "labels": [
+      "parser-backed",
+      "live",
+      "enforceable",
+      "trust-gated",
+      "windows-partial"
+    ],
+    "hookAdapter": "opencode",
+    "adapters": [
+      "opencode"
+    ],
+    "pathBundles": [
+      "opencode.db",
+      "opencode.storage",
+      "opencode.config"
+    ],
+    "trustGates": [
+      "explicit local hook install or MDM staging",
+      "0600 local token file (no bearer token in agent config)",
+      "loopback decision endpoint",
+      "ML-DSA-65 signed policy bundle"
+    ],
+    "notes": [
+      "Windows XDG-style directories verified; SQLite session files not probed."
+    ]
+  },
+  {
+    "agent": "gemini-cli",
+    "forensic": true,
+    "liveCapture": true,
+    "preAction": true,
+    "managed": true,
+    "enforcement": "trust-gated",
+    "os": [
+      "darwin",
+      "linux",
+      "windows"
+    ],
+    "osVerification": {
+      "darwin": "verified",
+      "linux": "verified",
+      "windows": "partial"
+    },
+    "verification": "verified",
+    "labels": [
+      "parser-backed",
+      "live",
+      "enforceable",
+      "trust-gated",
+      "managed",
+      "windows-partial"
+    ],
+    "hookAdapter": "gemini",
+    "adapters": [
+      "gemini-cli"
+    ],
+    "pathBundles": [
+      "gemini-cli.chats",
+      "gemini-cli.settings"
+    ],
+    "trustGates": [
+      "explicit local hook install or MDM staging",
+      "0600 local token file (no bearer token in agent config)",
+      "loopback decision endpoint",
+      "ML-DSA-65 signed policy bundle",
+      "MDM staging only (no automatic deployment)"
+    ],
+    "notes": [
+      "Windows home dotdir verified. Host hook crash/timeout is upstream fail-open; generated hook exits 2 on errors."
+    ]
+  },
+  {
+    "agent": "copilot-cli",
+    "forensic": true,
+    "liveCapture": true,
+    "preAction": true,
+    "managed": true,
+    "enforcement": "trust-gated",
+    "os": [
+      "darwin",
+      "linux",
+      "windows"
+    ],
+    "osVerification": {
+      "darwin": "verified",
+      "linux": "verified",
+      "windows": "partial"
+    },
+    "verification": "verified",
+    "labels": [
+      "parser-backed",
+      "live",
+      "enforceable",
+      "trust-gated",
+      "managed",
+      "windows-partial"
+    ],
+    "hookAdapter": "copilot",
+    "adapters": [
+      "copilot-cli"
+    ],
+    "pathBundles": [
+      "copilot-cli.sessions",
+      "copilot-cli.mcp"
+    ],
+    "trustGates": [
+      "explicit local hook install or MDM staging",
+      "0600 local token file (no bearer token in agent config)",
+      "loopback decision endpoint",
+      "ML-DSA-65 signed policy bundle",
+      "MDM staging only (no automatic deployment)"
+    ],
+    "notes": [
+      "Windows home + runtime cache dirs verified; session files not probed."
+    ]
+  },
+  {
+    "agent": "vscode",
+    "forensic": true,
+    "liveCapture": true,
+    "preAction": true,
+    "managed": true,
+    "enforcement": "trust-gated",
+    "os": [
+      "darwin",
+      "linux",
+      "windows"
+    ],
+    "osVerification": {
+      "darwin": "verified",
+      "linux": "verified",
+      "windows": "unverified"
+    },
+    "verification": "unverified",
+    "labels": [
+      "parser-backed",
+      "live",
+      "enforceable",
+      "trust-gated",
+      "managed",
+      "unverified",
+      "windows-unverified"
+    ],
+    "hookAdapter": "copilot",
+    "adapters": [
+      "vscode"
+    ],
+    "pathBundles": [
+      "vscode.workspaceStorage"
+    ],
+    "trustGates": [
+      "explicit local hook install or MDM staging",
+      "0600 local token file (no bearer token in agent config)",
+      "loopback decision endpoint",
+      "ML-DSA-65 signed policy bundle",
+      "MDM staging only (no automatic deployment)"
+    ],
+    "notes": [
+      "Copilot Chat shares the Copilot hook adapter; editor globalStorage Windows paths unverified."
+    ]
+  },
+  {
+    "agent": "cline",
+    "forensic": true,
+    "liveCapture": false,
+    "preAction": false,
+    "managed": false,
+    "enforcement": "none",
+    "os": [
+      "darwin",
+      "linux",
+      "windows"
+    ],
+    "osVerification": {
+      "darwin": "verified",
+      "linux": "verified",
+      "windows": "unverified"
+    },
+    "verification": "unverified",
+    "labels": [
+      "parser-backed",
+      "deferred",
+      "unverified",
+      "windows-unverified"
+    ],
+    "adapters": [
+      "roo-family"
+    ],
+    "pathBundles": [
+      "cline-ext.tasks"
+    ],
+    "deferred": [
+      "live"
+    ],
+    "notes": [
+      "Live hook support is planned; task-store parser is available now."
+    ]
+  },
+  {
+    "agent": "roo",
+    "forensic": true,
+    "liveCapture": false,
+    "preAction": false,
+    "managed": false,
+    "enforcement": "none",
+    "os": [
+      "darwin",
+      "linux",
+      "windows"
+    ],
+    "osVerification": {
+      "darwin": "verified",
+      "linux": "verified",
+      "windows": "unverified"
+    },
+    "verification": "unverified",
+    "labels": [
+      "parser-backed",
+      "unsupported",
+      "unverified",
+      "windows-unverified"
+    ],
+    "adapters": [
+      "roo-family"
+    ],
+    "pathBundles": [
+      "roo-ext.tasks"
+    ],
+    "unsupported": [
+      "live"
+    ]
+  },
+  {
+    "agent": "cline-standalone",
+    "forensic": true,
+    "liveCapture": false,
+    "preAction": false,
+    "managed": false,
+    "enforcement": "none",
+    "os": [
+      "darwin",
+      "linux",
+      "windows"
+    ],
+    "osVerification": {
+      "darwin": "verified",
+      "linux": "verified",
+      "windows": "unverified"
+    },
+    "verification": "unverified",
+    "labels": [
+      "parser-backed",
+      "deferred",
+      "unverified",
+      "windows-unverified"
+    ],
+    "adapters": [
+      "roo-family"
+    ],
+    "pathBundles": [
+      "cline-standalone.tasks"
+    ],
+    "deferred": [
+      "live"
+    ]
+  },
+  {
+    "agent": "goose",
+    "forensic": true,
+    "liveCapture": false,
+    "preAction": false,
+    "managed": false,
+    "enforcement": "none",
+    "os": [
+      "darwin",
+      "linux",
+      "windows"
+    ],
+    "osVerification": {
+      "darwin": "verified",
+      "linux": "verified",
+      "windows": "unverified"
+    },
+    "verification": "unverified",
+    "labels": [
+      "parser-backed",
+      "deferred",
+      "unverified",
+      "windows-unverified"
+    ],
+    "adapters": [
+      "goose"
+    ],
+    "pathBundles": [
+      "goose.sessions"
+    ],
+    "deferred": [
+      "live"
+    ],
+    "notes": [
+      "Windows desktop paths unverified; live hooks are deferred."
+    ]
+  },
+  {
+    "agent": "zed",
+    "forensic": true,
+    "liveCapture": false,
+    "preAction": false,
+    "managed": false,
+    "enforcement": "none",
+    "os": [
+      "darwin",
+      "linux",
+      "windows"
+    ],
+    "osVerification": {
+      "darwin": "verified",
+      "linux": "verified",
+      "windows": "unverified"
+    },
+    "verification": "unverified",
+    "labels": [
+      "parser-backed",
+      "unsupported",
+      "unverified",
+      "windows-unverified"
+    ],
+    "adapters": [
+      "zed"
+    ],
+    "pathBundles": [
+      "zed.threads"
+    ],
+    "unsupported": [
+      "live"
+    ],
+    "notes": [
+      "zstd-compressed SQLite thread JSON; Windows GUI paths unverified."
+    ]
+  },
+  {
+    "agent": "qwen-code",
+    "forensic": true,
+    "liveCapture": true,
+    "preAction": true,
+    "managed": true,
+    "enforcement": "trust-gated",
+    "os": [
+      "darwin",
+      "linux",
+      "windows"
+    ],
+    "osVerification": {
+      "darwin": "verified",
+      "linux": "verified",
+      "windows": "unverified"
+    },
+    "verification": "unverified",
+    "labels": [
+      "parser-backed",
+      "live",
+      "enforceable",
+      "trust-gated",
+      "managed",
+      "unverified",
+      "windows-unverified"
+    ],
+    "hookAdapter": "qwen",
+    "adapters": [
+      "qwen-code"
+    ],
+    "pathBundles": [
+      "qwen-code.chats"
+    ],
+    "trustGates": [
+      "explicit local hook install or MDM staging",
+      "0600 local token file (no bearer token in agent config)",
+      "loopback decision endpoint",
+      "ML-DSA-65 signed policy bundle",
+      "MDM staging only (no automatic deployment)"
+    ],
+    "notes": [
+      "Live hooks and managed staging delivered; host fixture verification still pending."
+    ]
+  },
+  {
+    "agent": "kiro",
+    "forensic": true,
+    "liveCapture": false,
+    "preAction": false,
+    "managed": false,
+    "enforcement": "none",
+    "os": [
+      "darwin",
+      "linux",
+      "windows"
+    ],
+    "osVerification": {
+      "darwin": "verified",
+      "linux": "verified",
+      "windows": "unverified"
+    },
+    "verification": "unverified",
+    "labels": [
+      "parser-backed",
+      "deferred",
+      "unverified",
+      "windows-unverified"
+    ],
+    "adapters": [
+      "kiro"
+    ],
+    "pathBundles": [
+      "kiro.sessions"
+    ],
+    "deferred": [
+      "live"
+    ]
+  },
+  {
+    "agent": "openhands",
+    "forensic": true,
+    "liveCapture": false,
+    "preAction": false,
+    "managed": false,
+    "enforcement": "none",
+    "os": [
+      "darwin",
+      "linux",
+      "windows"
+    ],
+    "osVerification": {
+      "darwin": "verified",
+      "linux": "verified",
+      "windows": "unverified"
+    },
+    "verification": "unverified",
+    "labels": [
+      "parser-backed",
+      "deferred",
+      "unverified",
+      "windows-unverified"
+    ],
+    "adapters": [
+      "openhands"
+    ],
+    "pathBundles": [
+      "openhands.conversations"
+    ],
+    "deferred": [
+      "live"
+    ]
+  },
+  {
+    "agent": "continue",
+    "forensic": true,
+    "liveCapture": false,
+    "preAction": false,
+    "managed": false,
+    "enforcement": "none",
+    "os": [
+      "darwin",
+      "linux",
+      "windows"
+    ],
+    "osVerification": {
+      "darwin": "verified",
+      "linux": "verified",
+      "windows": "unverified"
+    },
+    "verification": "unverified",
+    "labels": [
+      "parser-backed",
+      "unsupported",
+      "unverified",
+      "windows-unverified"
+    ],
+    "adapters": [
+      "continue"
+    ],
+    "pathBundles": [
+      "continue.sessions"
+    ],
+    "unsupported": [
+      "live"
+    ]
+  },
+  {
+    "agent": "amp",
+    "forensic": true,
+    "liveCapture": false,
+    "preAction": false,
+    "managed": false,
+    "enforcement": "none",
+    "os": [
+      "darwin",
+      "linux",
+      "windows"
+    ],
+    "osVerification": {
+      "darwin": "verified",
+      "linux": "verified",
+      "windows": "unverified"
+    },
+    "verification": "unverified",
+    "labels": [
+      "parser-backed",
+      "deferred",
+      "unverified",
+      "windows-unverified"
+    ],
+    "adapters": [
+      "amp"
+    ],
+    "pathBundles": [
+      "amp.threads"
+    ],
+    "deferred": [
+      "live"
+    ]
+  },
+  {
+    "agent": "lmstudio",
+    "forensic": true,
+    "liveCapture": false,
+    "preAction": false,
+    "managed": false,
+    "enforcement": "none",
+    "os": [
+      "darwin",
+      "linux",
+      "windows"
+    ],
+    "osVerification": {
+      "darwin": "verified",
+      "linux": "verified",
+      "windows": "unverified"
+    },
+    "verification": "unverified",
+    "labels": [
+      "parser-backed",
+      "unsupported",
+      "unverified",
+      "windows-unverified"
+    ],
+    "adapters": [
+      "lmstudio"
+    ],
+    "pathBundles": [
+      "lmstudio.conversations"
+    ],
+    "unsupported": [
+      "live"
+    ]
+  },
+  {
+    "agent": "aider",
+    "forensic": true,
+    "liveCapture": false,
+    "preAction": false,
+    "managed": false,
+    "enforcement": "none",
+    "os": [
+      "darwin",
+      "linux",
+      "windows"
+    ],
+    "osVerification": {
+      "darwin": "verified",
+      "linux": "verified",
+      "windows": "unverified"
+    },
+    "verification": "unverified",
+    "labels": [
+      "parser-backed",
+      "unsupported",
+      "unverified",
+      "windows-unverified"
+    ],
+    "adapters": [
+      "aider"
+    ],
+    "pathBundles": [
+      "aider.analytics"
+    ],
+    "unsupported": [
+      "live"
+    ],
+    "notes": [
+      "Analytics log is opt-in in the source tool."
+    ]
+  },
+  {
+    "agent": "warp",
+    "forensic": true,
+    "liveCapture": false,
+    "preAction": false,
+    "managed": false,
+    "enforcement": "none",
+    "os": [
+      "darwin",
+      "linux",
+      "windows"
+    ],
+    "osVerification": {
+      "darwin": "verified",
+      "linux": "verified",
+      "windows": "unverified"
+    },
+    "verification": "unverified",
+    "labels": [
+      "parser-backed",
+      "unsupported",
+      "unverified",
+      "windows-unverified"
+    ],
+    "adapters": [
+      "warp"
+    ],
+    "pathBundles": [
+      "warp.sqlite"
+    ],
+    "unsupported": [
+      "live"
+    ],
+    "notes": [
+      "Windows GUI paths unverified."
+    ]
+  },
+  {
+    "agent": "chatgpt-desktop",
+    "forensic": true,
+    "liveCapture": false,
+    "preAction": false,
+    "managed": false,
+    "enforcement": "none",
+    "os": [
+      "darwin",
+      "linux",
+      "windows"
+    ],
+    "osVerification": {
+      "darwin": "verified",
+      "linux": "verified",
+      "windows": "unverified"
+    },
+    "verification": "unverified",
+    "labels": [
+      "parser-backed",
+      "unsupported",
+      "unverified",
+      "windows-unverified"
+    ],
+    "adapters": [
+      "chatgpt-desktop"
+    ],
+    "pathBundles": [
+      "chatgpt-desktop.conversations"
+    ],
+    "unsupported": [
+      "live"
+    ],
+    "notes": [
+      "Windows GUI paths unverified; Linux build path unverified."
+    ]
+  },
+  {
+    "agent": "windsurf",
+    "forensic": false,
+    "liveCapture": true,
+    "preAction": true,
+    "managed": true,
+    "enforcement": "trust-gated",
+    "os": [
+      "darwin",
+      "linux",
+      "windows"
+    ],
+    "osVerification": {
+      "darwin": "verified",
+      "linux": "verified",
+      "windows": "unverified"
+    },
+    "verification": "unverified",
+    "labels": [
+      "live",
+      "enforceable",
+      "trust-gated",
+      "managed",
+      "unsupported",
+      "unverified",
+      "windows-unverified"
+    ],
+    "hookAdapter": "windsurf",
+    "unsupported": [
+      "forensic"
+    ],
+    "trustGates": [
+      "explicit local hook install or MDM staging",
+      "0600 local token file (no bearer token in agent config)",
+      "loopback decision endpoint",
+      "ML-DSA-65 signed policy bundle",
+      "MDM staging only (no automatic deployment)"
+    ],
+    "notes": [
+      "Live Cascade hooks and managed staging available; no static forensic parser (live-only surface)."
+    ]
+  }
+] as CoverageSurface[];

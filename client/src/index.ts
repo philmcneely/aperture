@@ -205,6 +205,19 @@ export class ApertureClient {
   coverageBrowser(): Promise<unknown> { return this.get('/api/v1/coverage/browser'); }
   coverageAssistant(): Promise<unknown> { return this.get('/api/v1/coverage/assistant'); }
   coverageSupplyChain(): Promise<unknown> { return this.get('/api/v1/coverage/supply-chain'); }
+  coverageMatrix(): Promise<unknown> { return this.get('/api/v1/coverage/matrix'); }
+  ruleCatalog(): Promise<unknown> { return this.get('/api/v1/rules/catalog'); }
+  ruleCatalogBundle(): Promise<unknown> { return this.get('/api/v1/rules/catalog/bundle'); }
+  ruleCatalogBundleDetail(id: string): Promise<unknown> {
+    return this.get(`/api/v1/rules/catalog/bundles/${encodeURIComponent(id)}`);
+  }
+  validateRuleCatalog(body: JsonRequest): Promise<unknown> { return this.post('/api/v1/rules/catalog/validate', body); }
+  previewRuleCatalog(body: JsonRequest): Promise<unknown> { return this.post('/api/v1/rules/catalog/preview', body); }
+  uploadRuleCatalog(body: JsonRequest): Promise<unknown> { return this.post('/api/v1/rules/catalog/bundles', body); }
+  rolloutRuleCatalog(id: string): Promise<unknown> {
+    return this.post(`/api/v1/rules/catalog/bundles/${encodeURIComponent(id)}/rollout`);
+  }
+  rollbackRuleCatalog(body: JsonRequest = {}): Promise<unknown> { return this.post('/api/v1/rules/catalog/rollback', body); }
   activityTrend(days = 30): Promise<unknown> { return this.get(query('/api/v1/trends/activity', { days })); }
   spendTrend(days = 30): Promise<unknown> { return this.get(query('/api/v1/trends/spend', { days })); }
   datasets(): Promise<unknown> { return this.get('/api/v1/export'); }

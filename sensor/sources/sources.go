@@ -31,6 +31,9 @@ type Adapter interface {
 type ScanOpts struct {
 	SinceMillis int64
 	Attribution contract.Attribution
+	// Diagnostics, when non-nil, collects bounded content-free parser
+	// diagnostics for checkin coverage telemetry.
+	Diagnostics *Diagnostics
 }
 
 // SessionID derives the stable dedup id: sess_<sha256(tool|external)[:32]>.

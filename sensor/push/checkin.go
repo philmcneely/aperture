@@ -12,18 +12,40 @@ import (
 	"time"
 )
 
-// Checkin is the collector→server health report.
+// CoverageDiagnostic is one bounded, content-free parser diagnostic.
+type CoverageDiagnostic struct {
+	Kind    string `json:"kind"`
+	Count   int    `json:"count"`
+	Message string `json:"message,omitempty"`
+}
+
+// CoverageIntegration is the per-endpoint telemetry for one registry surface.
+type CoverageIntegration struct {
+	Agent          string               `json:"agent"`
+	Detected       bool                 `json:"detected"`
+	Sessions       int                  `json:"sessions"`
+	Events         int                  `json:"events"`
+	LastObservedAt string               `json:"lastObservedAt,omitempty"`
+	HookInstalled  bool                 `json:"hookInstalled"`
+	Diagnostics    []CoverageDiagnostic `json:"diagnostics,omitempty"`
+}
+
+// Checkin is the collector→server health report. Coverage telemetry is
+// bounded metadata only (counts, timestamps, diagnostic kinds); it never
+// carries prompts, raw contents, or credentials.
 type Checkin struct {
-	MachineID       string   `json:"machineId"`
-	Hostname        string   `json:"hostname"`
-	UserEmail       string   `json:"userEmail"`
-	IntervalMinutes int      `json:"intervalMinutes"`
-	PushedAt        string   `json:"pushedAt"`
-	BatchesAcked    int      `json:"batchesAcked"`
-	SessionsShipped int      `json:"sessionsShipped"`
-	DurationMS      int64    `json:"durationMs"`
-	SourceErrors    []string `json:"sourceErrors,omitempty"`
-	SourcesPresent  []string `json:"sourcesPresent"`
+	MachineID       string                `json:"machineId"`
+	Hostname        string                `json:"hostname"`
+	UserEmail       string                `json:"userEmail"`
+	IntervalMinutes int                   `json:"intervalMinutes"`
+	PushedAt        string                `json:"pushedAt"`
+	BatchesAcked    int                   `json:"batchesAcked"`
+	SessionsShipped int                   `json:"sessionsShipped"`
+	DurationMS      int64                 `json:"durationMs"`
+	SourceErrors    []string              `json:"sourceErrors,omitempty"`
+	SourcesPresent  []string              `json:"sourcesPresent"`
+	CoverageVersion int                   `json:"coverageVersion,omitempty"`
+	Coverage        []CoverageIntegration `json:"coverage,omitempty"`
 }
 
 // SendCheckin posts the health report (bearer auth; JSON — it carries no

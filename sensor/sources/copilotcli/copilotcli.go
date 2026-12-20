@@ -40,21 +40,21 @@ func (Adapter) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
 		if sources.FileMTimeMS(fp) < opts.SinceMillis {
 			continue
 		}
-		if sess := parseFile(fp, opts.Attribution); sess != nil {
+		if sess := parseFile(fp, opts.Attribution, opts.Diagnostics); sess != nil {
 			out = append(out, *sess)
 		}
 	}
 	return out, nil
 }
 
-func parseFile(fp string, attr contract.Attribution) *contract.Session {
+func parseFile(fp string, attr contract.Attribution, diag *sources.Diagnostics) *contract.Session {
 	externalID := filepath.Base(filepath.Dir(fp))
 	var firstTS, lastTS, gitBranch, repoRemote string
 	var actions []contract.ActionEvent
 	shutdownMetrics := map[string]any{}
 	seq := 0
 
-	_ = sources.EachLine(fp, func(m map[string]any) bool {
+	_ = sources.EachLineWithDiagnostics(fp, diag, func(m map[string]any) bool {
 		ts := sources.NormalizeTS(m["timestamp"])
 		if ts != "" {
 			if firstTS == "" {

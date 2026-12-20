@@ -57,6 +57,12 @@ func (s *DB) migrate() error {
 			attempts INTEGER NOT NULL DEFAULT 0,
 			next_attempt_ms INTEGER NOT NULL DEFAULT 0,
 			updated_ms INTEGER NOT NULL
+		);
+		CREATE TABLE IF NOT EXISTS rule_catalog_state (
+			id INTEGER PRIMARY KEY CHECK (id = 1),
+			generation INTEGER NOT NULL,
+			digest TEXT NOT NULL,
+			updated_ms INTEGER NOT NULL
 		);`)
 	return err
 }
@@ -176,6 +182,36 @@ func (s *DB) SpoolFail(segment string, attempts int, nextAttemptMS int64, nowMS 
 // SpoolReset removes checkpoint state for a removed segment.
 func (s *DB) SpoolReset(segment string) error {
 	_, err := s.db.Exec(`DELETE FROM spool_state WHERE segment = ?`, segment)
+	return err
+}
+
+// RuleCatalogState returns the last applied signed rule bundle generation and
+// digest (zero values when no signed bundle has been applied).
+func (s *DB) RuleCatalogState() (generation int64, digest string, err error) {
+	err = s.db.QueryRow(`SELECT generation, digest FROM rule_catalog_state WHERE id = 1`).Scan(&generation, &digest)
+	if err == sql.ErrNoRows {
+		return 0, "", nil
+	}
+	return generation, digest, err
+}
+
+// SetRuleCatalogState durably records the applied signed bundle generation
+// and digest. Callers enforce monotonic rollback checks first.
+func (s *DB) SetRuleCatalogState(generation int64, digest string, nowMS int64) error {
+	if generation < 1 {
+		return fmt.Errorf("rule catalog generation must be positive")
+	}
+	if digest == "" {
+		return fmt.Errorf("rule catalog digest required")
+	}
+	_, err := s.db.Exec(`
+		INSERT INTO rule_catalog_state (id, generation, digest, updated_ms)
+		VALUES (1, ?, ?, ?)
+		ON CONFLICT(id) DO UPDATE SET
+			generation = excluded.generation,
+			digest = excluded.digest,
+			updated_ms = excluded.updated_ms`,
+		generation, digest, nowMS)
 	return err
 }
 

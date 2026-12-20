@@ -42,14 +42,14 @@ func (Adapter) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
 		if sources.FileMTimeMS(fp) < opts.SinceMillis {
 			continue
 		}
-		if sess := parseFile(fp, opts.Attribution); sess != nil {
+		if sess := parseFile(fp, opts.Attribution, opts.Diagnostics); sess != nil {
 			out = append(out, *sess)
 		}
 	}
 	return out, nil
 }
 
-func parseFile(fp string, attr contract.Attribution) *contract.Session {
+func parseFile(fp string, attr contract.Attribution, diag *sources.Diagnostics) *contract.Session {
 	var externalID, startedAt, endedAt, model, gitBranch string
 	var turns []contract.Turn
 	var turnCalls [][]rawCall
@@ -73,7 +73,7 @@ func parseFile(fp string, attr contract.Attribution) *contract.Session {
 		pending = nil
 	}
 
-	_ = sources.EachLine(fp, func(m map[string]any) bool {
+	_ = sources.EachLineWithDiagnostics(fp, diag, func(m map[string]any) bool {
 		ts := sources.NormalizeTS(m["timestamp"])
 		if ts != "" {
 			if startedAt == "" {

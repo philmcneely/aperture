@@ -38,7 +38,7 @@ func (Qwen) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
 		if sources.FileMTimeMS(fp) < opts.SinceMillis {
 			continue
 		}
-		_ = sources.EachLine(fp, func(m map[string]any) bool {
+		_ = sources.EachLineWithDiagnostics(fp, opts.Diagnostics, func(m map[string]any) bool {
 			sid := sources.Str(m, "sessionId")
 			if sid == "" {
 				return true
@@ -127,14 +127,20 @@ func partsText(parts any) string {
 
 type Kiro struct{}
 
-func (Kiro) Slug() string { return "kiro" }
+func (Kiro) Slug() string   { return "kiro" }
 func (Kiro) Discover() bool { return paths.Resolve("kiro.sessions") != "" }
 
 func (Kiro) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
 	var out []contract.Session
+	malformed, unreadable := 0, 0
+	defer func() {
+		opts.Diagnostics.AddCount("malformed-session-json", malformed, "kiro session JSON skipped")
+		opts.Diagnostics.AddCount("unreadable-file", unreadable, "kiro session file skipped")
+	}()
 	for _, root := range paths.ResolveAll("kiro.sessions") {
 		wsDirs, err := os.ReadDir(root)
 		if err != nil {
+			unreadable++
 			continue
 		}
 		for _, ws := range wsDirs {
@@ -152,6 +158,7 @@ func (Kiro) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
 				}
 				data, err := os.ReadFile(fp)
 				if err != nil || len(data) > 16*1024*1024 {
+					unreadable++
 					continue
 				}
 				var doc struct {
@@ -165,6 +172,7 @@ func (Kiro) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
 					} `json:"history"`
 				}
 				if json.Unmarshal(data, &doc) != nil || len(doc.History) == 0 {
+					malformed++
 					continue
 				}
 				extID := doc.SessionID
@@ -199,7 +207,7 @@ func (Kiro) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
 
 type OpenHands struct{}
 
-func (OpenHands) Slug() string { return "openhands" }
+func (OpenHands) Slug() string   { return "openhands" }
 func (OpenHands) Discover() bool { return paths.Resolve("openhands.conversations") != "" }
 
 func (OpenHands) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
@@ -230,19 +238,21 @@ func (OpenHands) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
 		}
 		prompts := sources.NewPromptScanner()
 		var first, last int64
+		malformed, unreadable := 0, 0
 		for _, ev := range events {
 			if ev.IsDir() || !strings.HasSuffix(ev.Name(), ".json") {
 				continue
 			}
 			data, err := os.ReadFile(filepath.Join(evDir, ev.Name()))
 			if err != nil || len(data) > 4*1024*1024 {
+				unreadable++
 				continue
 			}
 			var e struct {
-				Kind      string `json:"kind"`
-				Action    string `json:"action"`
-				Source    string `json:"source"`
-				Timestamp string `json:"timestamp"`
+				Kind       string `json:"kind"`
+				Action     string `json:"action"`
+				Source     string `json:"source"`
+				Timestamp  string `json:"timestamp"`
 				LLMMessage struct {
 					Role    string `json:"role"`
 					Content any    `json:"content"`
@@ -252,6 +262,7 @@ func (OpenHands) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
 				} `json:"args"`
 			}
 			if json.Unmarshal(data, &e) != nil {
+				malformed++
 				continue
 			}
 			if ts := sources.NormalizeTS(e.Timestamp); ts != "" {
@@ -281,6 +292,8 @@ func (OpenHands) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
 				prompts.ScanText(text)
 			}
 		}
+		opts.Diagnostics.AddCount("malformed-event-json", malformed, "openhands event JSON skipped")
+		opts.Diagnostics.AddCount("unreadable-file", unreadable, "openhands event file skipped")
 		if first == 0 {
 			continue
 		}

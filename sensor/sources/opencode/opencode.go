@@ -27,16 +27,18 @@ func (Adapter) Slug() string { return slug }
 func (Adapter) Discover() bool { return paths.Resolve("opencode.db") != "" }
 
 type msgData struct {
-	Role  string `json:"role"`
-	Time  struct{ Created int64 `json:"created"` } `json:"time"`
+	Role string `json:"role"`
+	Time struct {
+		Created int64 `json:"created"`
+	} `json:"time"`
 	Model struct {
 		ProviderID string `json:"providerID"`
 		ModelID    string `json:"modelID"`
 	} `json:"model"`
 	Tokens struct {
-		Input      int64 `json:"input"`
-		Output     int64 `json:"output"`
-		CacheRead  int64 `json:"cache"`
+		Input     int64 `json:"input"`
+		Output    int64 `json:"output"`
+		CacheRead int64 `json:"cache"`
 	} `json:"tokens"`
 }
 
@@ -46,7 +48,9 @@ type partData struct {
 	State struct {
 		Status string          `json:"status"`
 		Input  json.RawMessage `json:"input"`
-		Time   struct{ Start int64 `json:"start"` } `json:"time"`
+		Time   struct {
+			Start int64 `json:"start"`
+		} `json:"time"`
 	} `json:"state"`
 }
 
@@ -73,11 +77,17 @@ func (Adapter) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
 	defer rows.Close()
 
 	var out []contract.Session
+	malformedRows, actionErrors := 0, 0
+	defer func() {
+		opts.Diagnostics.AddCount("malformed-session-row", malformedRows, "opencode session rows skipped")
+		opts.Diagnostics.AddCount("action-query-failed", actionErrors, "opencode action query failed")
+	}()
 	for rows.Next() {
 		var id, dir string
 		var agent sql.NullString
 		var created, updated, tin, tout, tcr, tcw int64
 		if err := rows.Scan(&id, &dir, &agent, &created, &updated, &tin, &tout, &tcr, &tcw); err != nil {
+			malformedRows++
 			continue // malformed row: skip, never fatal
 		}
 		attr := opts.Attribution
@@ -91,11 +101,11 @@ func (Adapter) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
 			StartedAt:         msToRFC3339(created),
 			EndedAt:           msToRFC3339(updated),
 			Turns: []contract.Turn{{
-				TurnID:          "session_rollup",
-				TS:              msToRFC3339(updated),
-				InputTokens:     tin,
-				OutputTokens:    tout,
-				CacheReadTokens: tcr,
+				TurnID:           "session_rollup",
+				TS:               msToRFC3339(updated),
+				InputTokens:      tin,
+				OutputTokens:     tout,
+				CacheReadTokens:  tcr,
 				CacheWriteTokens: tcw,
 			}},
 			Actions: []contract.ActionEvent{},
@@ -107,6 +117,8 @@ func (Adapter) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
 			}
 			sess.Actions = actions
 			sess.Turns[0].ToolCallCount = &toolCount
+		} else {
+			actionErrors++
 		}
 		sess.PromptSecrets = scanPromptSecrets(db, id)
 		out = append(out, sess)

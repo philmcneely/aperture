@@ -47,13 +47,26 @@ func WalkJSONL(dir string, includeJSON bool, maxFiles int) []string {
 // EachLine parses JSONL lines into generic maps, skipping malformed ones.
 // fn returns false to stop early.
 func EachLine(path string, fn func(map[string]any) bool) error {
+	return EachLineWithDiagnostics(path, nil, fn)
+}
+
+// EachLineWithDiagnostics is EachLine with bounded parser diagnostics
+// (malformed-line/read-error counts only — no content or paths).
+func EachLineWithDiagnostics(path string, diag *Diagnostics, fn func(map[string]any) bool) error {
 	f, err := os.Open(path)
 	if err != nil {
+		diag.AddCount("unreadable-file", 1, "source file could not be opened")
 		return err
 	}
 	defer f.Close()
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 64*1024), MaxLineBytes)
+	malformed := 0
+	defer func() {
+		if malformed > 0 {
+			diag.AddCount("malformed-jsonl-line", malformed, "malformed JSONL lines skipped")
+		}
+	}()
 	for sc.Scan() {
 		line := strings.TrimSpace(sc.Text())
 		if line == "" {
@@ -61,13 +74,18 @@ func EachLine(path string, fn func(map[string]any) bool) error {
 		}
 		var m map[string]any
 		if err := json.Unmarshal([]byte(line), &m); err != nil {
+			malformed++
 			continue
 		}
 		if !fn(m) {
 			return nil
 		}
 	}
-	return sc.Err()
+	if err := sc.Err(); err != nil {
+		diag.AddCount("read-error", 1, "source stream ended early")
+		return err
+	}
+	return nil
 }
 
 // Str extracts a string field (empty when absent/wrong type).

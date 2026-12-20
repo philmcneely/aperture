@@ -1,0 +1,141 @@
+{
+  "bundle": {
+    "format": "aperture-rule-bundle-v1",
+    "generation": 7,
+    "createdAt": "2026-12-20T10:00:00Z",
+    "rules": [
+      {
+        "schemaVersion": 1,
+        "id": "chain.credential_read_then_egress",
+        "version": "1.0",
+        "title": "Credential read followed by network action",
+        "description": "A credential-bearing file is read and followed by a network-capable action in the same event window.",
+        "severity": "critical",
+        "tags": [
+          "secrets",
+          "exfiltration",
+          "sequence"
+        ],
+        "enabled": true,
+        "enforce": false,
+        "sequence": {
+          "withinEvents": 64,
+          "within": "10m",
+          "maxMatches": 1,
+          "steps": [
+            {
+              "all": [
+                {
+                  "field": "eventType",
+                  "op": "eq",
+                  "value": "file.read"
+                },
+                {
+                  "field": "targetPath",
+                  "op": "matches",
+                  "value": "(?i)(?:^|/)(?:\\.env(?:\\.[^/]+)?|id_(?:rsa|ed25519|ecdsa)|\\.aws/credentials|\\.kube/config|\\.npmrc|\\.netrc|\\.git-credentials|\\.ssh/id_[^/]+)$"
+                }
+              ]
+            },
+            {
+              "any": [
+                {
+                  "field": "eventType",
+                  "op": "eq",
+                  "value": "network.indicator"
+                },
+                {
+                  "all": [
+                    {
+                      "field": "eventType",
+                      "op": "eq",
+                      "value": "command.exec"
+                    },
+                    {
+                      "field": "shell.commandNames",
+                      "op": "hasAny",
+                      "value": [
+                        "curl",
+                        "wget",
+                        "nc",
+                        "ncat",
+                        "socat",
+                        "scp",
+                        "rsync",
+                        "ssh"
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "core.destructive_call",
+        "version": "1.0",
+        "title": "Destructive-class action executed",
+        "description": "An action classified as destructive was observed in the endpoint event stream.",
+        "severity": "medium",
+        "tags": [
+          "impact",
+          "destructive"
+        ],
+        "enabled": true,
+        "enforce": false,
+        "match": {
+          "all": [
+            {
+              "field": "toolClass",
+              "op": "eq",
+              "value": "destructive"
+            }
+          ]
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "core.injection_sequence",
+        "version": "1.0",
+        "title": "Untrusted content followed by a mutating action",
+        "description": "Untrusted-content reach is followed in order by a write, destructive, or dangerous action in one event stream.",
+        "severity": "high",
+        "tags": [
+          "injection",
+          "sequence"
+        ],
+        "enabled": true,
+        "enforce": false,
+        "sequence": {
+          "withinEvents": 4096,
+          "maxMatches": 1,
+          "steps": [
+            {
+              "field": "riskSignals",
+              "op": "hasAny",
+              "value": [
+                "untrusted_content"
+              ]
+            },
+            {
+              "field": "toolClass",
+              "op": "in",
+              "value": [
+                "write",
+                "destructive",
+                "dangerous"
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "digest": "464f44615f43a544ea9854c618587505a90a410304b499457b119074556bf016cab73913acd6e7e3cf74c6cb6ceb0974448ba6eb4cc35e765e003d880706f03c",
+    "signature": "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"
+  },
+  "canonicalB64": "eyJjcmVhdGVkQXQiOiIyMDI2LTEyLTIwVDEwOjAwOjAwWiIsImZvcm1hdCI6ImFwZXJ0dXJlLXJ1bGUtYnVuZGxlLXYxIiwiZ2VuZXJhdGlvbiI6NywicnVsZXMiOlt7ImRlc2NyaXB0aW9uIjoiQSBjcmVkZW50aWFsLWJlYXJpbmcgZmlsZSBpcyByZWFkIGFuZCBmb2xsb3dlZCBieSBhIG5ldHdvcmstY2FwYWJsZSBhY3Rpb24gaW4gdGhlIHNhbWUgZXZlbnQgd2luZG93LiIsImVuYWJsZWQiOnRydWUsImVuZm9yY2UiOmZhbHNlLCJpZCI6ImNoYWluLmNyZWRlbnRpYWxfcmVhZF90aGVuX2VncmVzcyIsInNjaGVtYVZlcnNpb24iOjEsInNlcXVlbmNlIjp7Im1heE1hdGNoZXMiOjEsInN0ZXBzIjpbeyJhbGwiOlt7ImZpZWxkIjoiZXZlbnRUeXBlIiwib3AiOiJlcSIsInZhbHVlIjoiZmlsZS5yZWFkIn0seyJmaWVsZCI6InRhcmdldFBhdGgiLCJvcCI6Im1hdGNoZXMiLCJ2YWx1ZSI6Iig/aSkoPzpefC8pKD86XFwuZW52KD86XFwuW14vXSspP3xpZF8oPzpyc2F8ZWQyNTUxOXxlY2RzYSl8XFwuYXdzL2NyZWRlbnRpYWxzfFxcLmt1YmUvY29uZmlnfFxcLm5wbXJjfFxcLm5ldHJjfFxcLmdpdC1jcmVkZW50aWFsc3xcXC5zc2gvaWRfW14vXSspJCJ9XX0seyJhbnkiOlt7ImZpZWxkIjoiZXZlbnRUeXBlIiwib3AiOiJlcSIsInZhbHVlIjoibmV0d29yay5pbmRpY2F0b3IifSx7ImFsbCI6W3siZmllbGQiOiJldmVudFR5cGUiLCJvcCI6ImVxIiwidmFsdWUiOiJjb21tYW5kLmV4ZWMifSx7ImZpZWxkIjoic2hlbGwuY29tbWFuZE5hbWVzIiwib3AiOiJoYXNBbnkiLCJ2YWx1ZSI6WyJjdXJsIiwid2dldCIsIm5jIiwibmNhdCIsInNvY2F0Iiwic2NwIiwicnN5bmMiLCJzc2giXX1dfV19XSwid2l0aGluIjoiMTBtIiwid2l0aGluRXZlbnRzIjo2NH0sInNldmVyaXR5IjoiY3JpdGljYWwiLCJ0YWdzIjpbInNlY3JldHMiLCJleGZpbHRyYXRpb24iLCJzZXF1ZW5jZSJdLCJ0aXRsZSI6IkNyZWRlbnRpYWwgcmVhZCBmb2xsb3dlZCBieSBuZXR3b3JrIGFjdGlvbiIsInZlcnNpb24iOiIxLjAifSx7ImRlc2NyaXB0aW9uIjoiQW4gYWN0aW9uIGNsYXNzaWZpZWQgYXMgZGVzdHJ1Y3RpdmUgd2FzIG9ic2VydmVkIGluIHRoZSBlbmRwb2ludCBldmVudCBzdHJlYW0uIiwiZW5hYmxlZCI6dHJ1ZSwiZW5mb3JjZSI6ZmFsc2UsImlkIjoiY29yZS5kZXN0cnVjdGl2ZV9jYWxsIiwibWF0Y2giOnsiYWxsIjpbeyJmaWVsZCI6InRvb2xDbGFzcyIsIm9wIjoiZXEiLCJ2YWx1ZSI6ImRlc3RydWN0aXZlIn1dfSwic2NoZW1hVmVyc2lvbiI6MSwic2V2ZXJpdHkiOiJtZWRpdW0iLCJ0YWdzIjpbImltcGFjdCIsImRlc3RydWN0aXZlIl0sInRpdGxlIjoiRGVzdHJ1Y3RpdmUtY2xhc3MgYWN0aW9uIGV4ZWN1dGVkIiwidmVyc2lvbiI6IjEuMCJ9LHsiZGVzY3JpcHRpb24iOiJVbnRydXN0ZWQtY29udGVudCByZWFjaCBpcyBmb2xsb3dlZCBpbiBvcmRlciBieSBhIHdyaXRlLCBkZXN0cnVjdGl2ZSwgb3IgZGFuZ2Vyb3VzIGFjdGlvbiBpbiBvbmUgZXZlbnQgc3RyZWFtLiIsImVuYWJsZWQiOnRydWUsImVuZm9yY2UiOmZhbHNlLCJpZCI6ImNvcmUuaW5qZWN0aW9uX3NlcXVlbmNlIiwic2NoZW1hVmVyc2lvbiI6MSwic2VxdWVuY2UiOnsibWF4TWF0Y2hlcyI6MSwic3RlcHMiOlt7ImZpZWxkIjoicmlza1NpZ25hbHMiLCJvcCI6Imhhc0FueSIsInZhbHVlIjpbInVudHJ1c3RlZF9jb250ZW50Il19LHsiZmllbGQiOiJ0b29sQ2xhc3MiLCJvcCI6ImluIiwidmFsdWUiOlsid3JpdGUiLCJkZXN0cnVjdGl2ZSIsImRhbmdlcm91cyJdfV0sIndpdGhpbkV2ZW50cyI6NDA5Nn0sInNldmVyaXR5IjoiaGlnaCIsInRhZ3MiOlsiaW5qZWN0aW9uIiwic2VxdWVuY2UiXSwidGl0bGUiOiJVbnRydXN0ZWQgY29udGVudCBmb2xsb3dlZCBieSBhIG11dGF0aW5nIGFjdGlvbiIsInZlcnNpb24iOiIxLjAifV19",
+  "publicKeyB64": "sOrXgK8nt/l0UyzYW/P4YBC1cYJsn6uogYOuJ7l0YwkmnTWTxwAaN1W0HT60K3rrFyyze/0hnIfyP9frre7aemAjmskGTCjLgPPNlQgamgKejoizYjGTAXgiVBSJL/llQF91SY+yzBse6yHVLVBgLaHtLuw8Bg/wnzK4DQZ0LuT0mAtBlRTGaAXzcuAh5x/f/+dUptWdEdMuSVipsJ2UCz9yKZvGlIngPdc8uPYPMuT3Eq5GD+qC/pKKCqvSUYF7W3Q2JWq0hsxq0ong7bkXvx4FHzCjkVyHhxQPpW8m8iW+djxXzD9BpKn7tplXcw0I5VkY5lFrC8BAe9ji9ujHpaqcQbF+oBGM7/9/c65hASWaO8vwP97z0Fy73cLMcVg/dULLVpph4xFCinOzFh+q+88ZX0Tlxn3kgXUrBBhIyZtw/EEmF0BSVNGkzxc/Pfc4t2WCg1BZNz4+xetzaxBzRbqP2w/GgIcmuvmPm871LPRnP+/yTxU7wFFGb49CQglRPRQTWamuZTF0ZNKkG/c9nagbkLYLEYGroqKLC2ZZYKolHSTCI1iXr/QQILDx5+gpDYzmB3qt4h5eN2UO9s8nCgRP+E84KSz7JGaxhKyPa4czhKswOt26gMP0Lo2E7bAW+UhmSK29sA+yeRYYaXXM/6QKcRI9eYTpenDI00NjaIacgJvJb1nGwDaAm0BR0WPpeCbpT+NJ1cL2z1VEWdrQzkBNQFKIeJaJexlWIZBmHlFvTyg8ObqQMPV4WF0//cyaKOV2JbaCx4NRUZQL9xNmFHeds0IU6xeTuFRMgRK4bnzHuIOQnUDWJik2xi0AK7ZC0RY5J5XlC4oWA+ARDY0EbooFrx65DLbTCKLT/WueIn8K4vS97jHSfS8MYGms+iGqT6VsHdYEoQaRA/bMgG33KwwxMvzUohOzcuQ8Q2uPsUMrDWSCesq/7u4FzOEqJuFU1svD1++W1uVmJaEK+2UKMZOUufY6C0ZbzllL06rJeHOHO6Gnjyd8AApqCBGSndOX4HmgCtCtRRTR2cq4epCQbcsR9b5DQ2CVm7PNxmnhFE4hZS5GXHejBFp0IbJoc/vUiZHbTUtm+wW8LzD91zCHQMJqHyUlY6t9s04QIqhpwV3A8bUXCc/TTkwdiTJljKCs4OwmIkd2YaAV65REtvRmsfNiyREnEOZtBoHLr8/38XeODkFpBqddUYg/YtTA2xmQ5IezymvlJqWa1KmWoK4nXPlUPSmZ2qbOvDFT9ZZ2Qu+M1QKiJO/qUHrG9Ym4sEtCJjxUs8ch6/GxEsi5H5KGXI8e9pY2S0NTjWOJP1QCkYMoFt1oJ9c32C3dhbZjf1ERYlWUxTH90xbMQflUGzTFEWTSENPZii6ZMCRM66sSrDUuTew1OR/H6d9T3KTVoXO1tb68fyyRzqtgXWComBuVgANRJ51BnmS42xsqcwrGHpvWDaEVIRWrLr7ZGhnV+WXNIWd9ip+42WYHV1py+1THwdqbScasguL5Zgo0wVRUd589cTBGkx6dwNQsqgPvK0RhWsVIYOwV4GjzD3ChUPCekCZhxT3CuJvPSsv5RlKfRCe0MCVmHOoQug8dnAtV/my9migRjCxDViL/VQcOGU4cfX4iiJCFQCUnAwBtITzVGDsiaKOtVEzYpOuOGl3eruTY8oJu5dJtE8hiViMcmjllyI6iSU7yUY77hzkHvBIOpaWmwyN+jvxtGTeDOz7ZDv/VFH/Glc9H+5RJNEv3JcHrJInRw7CApiwSMB3gj94XRvR++4yq4+Sq3KuYyCtZnSP1TUkUOju7Nzbxv4A6PM8EbulaSMbR8I2otBW9HySEKhCv/oxQID8tT6jiKPsomqAbyx3HyvhiKE5iIALKDTBmvSrPn6/BJe0iuQ059/NMp3c5LK0TWHkLimF3OBujhC0soBAUTlijGkCHjmg2wMRGtx4eRTWYiVJdzlEd1Bdiw43p0Ms6Bd6/bcnMNWH4Kn4S/f8dS9AIKAl11kovd1m5WfEQkPAtHyay/Y+dHNGbAKgHeHz/PRBTnGs38eey+Xph5J4jR3OzzgyUm3BOFbs90RpDpQZnMamDcxmzG506TwP4EIw8k7PgwnX+r8URcqYRrs+QXLn44Q2WTQXOjZsQEBGyYcScQLViPyL4p5RbuAjrPPzrpwL5NKqebUgpGouGrQ+dlzYALQTUtslvOx25o50NgtnY+VaZ1DdEPzIl7GWRPy/CyVhbL2nawQL0GVnu7H//W28M1SOPhFgBNwo+F3t4z2s3QuApQQAL/Bmdxip57ZpB4ZzSddwqqQeaUScuxaEPtPM78aDDNbnf97Yxm4DMpTu5ydgNylCr3lp3wAEFFbXuEEL833yZUDLpReDN5XQbc/NZymBvOVQ3BOxtX8L6GBUynXWr1FRSr1Gy61H1EDttr2/qDvsM7Dzi+Gdfkqz9dqPREM3WgJUTs3aU9qaX3i7+8E0BEoqN1IvNkMHiHQoobtYSwhzmb28ohLcb0/iWNigFSx7YJsvMGVvnLRtq7xpTHqRVfdku4ndMPIpJArUyJMIgE6+6nh8frIO1ehw1GTXvVpyDYaTfNNZCOchlUvV18a102Qzei+KpPsE=",
+  "seedB64": "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA="
+}

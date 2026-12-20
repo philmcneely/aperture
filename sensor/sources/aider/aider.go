@@ -26,10 +26,10 @@ func (Adapter) Slug() string { return slug }
 func (Adapter) Discover() bool { return paths.Resolve("aider.analytics") != "" }
 
 type bucket struct {
-	turns   []contract.Turn
-	start   int64
-	end     int64
-	model   string
+	turns []contract.Turn
+	start int64
+	end   int64
+	model string
 }
 
 func (Adapter) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
@@ -43,7 +43,7 @@ func (Adapter) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
 	buckets := map[string]*bucket{}
 	var order []string
 
-	_ = sources.EachLine(fp, func(m map[string]any) bool {
+	_ = sources.EachLineWithDiagnostics(fp, opts.Diagnostics, func(m map[string]any) bool {
 		if sources.Str(m, "event") != "message_send" {
 			return true
 		}
@@ -120,7 +120,7 @@ func splitModel(model string) (provider, slugName string) {
 	}
 }
 
-func itoa(n int) string  { return itoa64(int64(n)) }
+func itoa(n int) string { return itoa64(int64(n)) }
 func itoa64(n int64) string {
 	if n == 0 {
 		return "0"

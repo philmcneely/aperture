@@ -4,7 +4,7 @@
  * duplicate. Counts returned reflect rows that actually landed.
  */
 import { createHash } from 'node:crypto';
-import { sql, eq } from 'drizzle-orm';
+import { sql, eq, and, notInArray } from 'drizzle-orm';
 import type { Db } from './client.js';
 import {
   sessions, turns, actionEvents, mcpServers, credentialFindings,
@@ -14,6 +14,7 @@ import type { ActionEvent, IngestBatch, Session } from '../schema/events.js';
 import type { Checkin } from '../api/collector.js';
 import { indicators } from './schema13.js';
 import type { IndicatorPivot } from './schema13.js';
+import { machineCoverage } from './schema15.js';
 import { extractActionIndicators, MAX_INDICATORS_PER_BATCH, MAX_PIVOTS_PER_INDICATOR } from '../indicators/extract.js';
 
 function hashId(prefix: string, ...parts: (string | number)[]): string {
@@ -328,4 +329,42 @@ export async function persistCheckin(db: Db, ck: Checkin): Promise<void> {
       sourcesPresent: ck.sourcesPresent,
     },
   });
+  if (ck.coverage && ck.coverage.length > 0) {
+    const reportedAt = new Date(ck.pushedAt);
+    for (const item of ck.coverage) {
+      const lastObserved = item.lastObservedAt ? new Date(item.lastObservedAt) : null;
+      const values = {
+        machineId: ck.machineId,
+        agent: item.agent.slice(0, 100),
+        detected: item.detected,
+        sessions: item.sessions,
+        events: item.events,
+        lastObservedAt: lastObserved,
+        hookInstalled: item.hookInstalled,
+        diagnostics: (item.diagnostics ?? []).slice(0, 20).map((d) => ({
+          kind: d.kind.slice(0, 64),
+          count: d.count,
+          ...(d.message ? { message: d.message.slice(0, 200) } : {}),
+        })),
+        reportedAt,
+      };
+      await db.insert(machineCoverage).values(values).onConflictDoUpdate({
+        target: [machineCoverage.machineId, machineCoverage.agent],
+        set: {
+          detected: values.detected,
+          sessions: values.sessions,
+          events: values.events,
+          lastObservedAt: values.lastObservedAt,
+          hookInstalled: values.hookInstalled,
+          diagnostics: values.diagnostics,
+          reportedAt,
+        },
+      });
+    }
+    const reportedAgents = [...new Set(ck.coverage.map((item) => item.agent.slice(0, 100)))];
+    await db.delete(machineCoverage).where(and(
+      eq(machineCoverage.machineId, ck.machineId),
+      notInArray(machineCoverage.agent, reportedAgents),
+    ));
+  }
 }

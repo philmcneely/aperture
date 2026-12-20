@@ -18,3 +18,5 @@
 0014_event_foundation
 0015_indicators
 0016_cases
+0017_coverage_telemetry
+0018_rule_catalog

@@ -45,8 +45,8 @@ type composerData struct {
 	ModelConfig   struct {
 		ModelName string `json:"modelName"`
 	} `json:"modelConfig"`
-	ContextTokensUsed            int64 `json:"contextTokensUsed"`
-	FullConversationHeadersOnly  []struct {
+	ContextTokensUsed           int64 `json:"contextTokensUsed"`
+	FullConversationHeadersOnly []struct {
 		Type      int    `json:"type"`
 		CreatedAt string `json:"createdAt"`
 		BubbleID  string `json:"bubbleId"`
@@ -76,18 +76,25 @@ func (Adapter) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
 	defer rows.Close()
 
 	var out []contract.Session
+	malformed := 0
+	defer func() {
+		opts.Diagnostics.AddCount("malformed-cursor-row", malformed, "cursor composer rows skipped")
+	}()
 	for rows.Next() {
 		var rowid int64
 		var key string
 		if err := rows.Scan(&rowid, &key); err != nil {
+			malformed++
 			continue
 		}
 		var value string
 		if err := db.QueryRow(`SELECT value FROM cursorDiskKV WHERE rowid = ?`, rowid).Scan(&value); err != nil {
+			malformed++
 			continue
 		}
 		var cd composerData
 		if err := json.Unmarshal([]byte(value), &cd); err != nil {
+			malformed++
 			continue
 		}
 		extID := cd.ComposerID

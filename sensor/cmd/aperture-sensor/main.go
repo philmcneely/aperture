@@ -89,7 +89,8 @@ Usage:
   aperture-sensor timeline [--path ROOT] [--agent NAME] [--format text|json]
                                               offline per-session forensic timeline
   aperture-sensor case build|verify|keygen    portable SHA-512 + ML-DSA case bundles
-  aperture-sensor rules check|list|test       validate, list, or fixture-test detection rules
+  aperture-sensor rules check|list|test|sync validate, list, or fixture-test detection rules;
+                                              sync a verified signed rule bundle (ML-DSA-65)
   aperture-sensor doctor                      config / sources / state health
   aperture-sensor capture keygen              generate an ML-KEM-1024 capture keypair
   aperture-sensor validate <batch.json>       validate an ingest batch against schema v1/v2
@@ -208,8 +209,16 @@ const MaxSessionsPerBatch = 100
 
 // collect runs adapters + scanners into one validated batch.
 func collect(sinceMS int64) (*contract.IngestBatch, []string, error) {
+	batch, warnings, _, err := collectDetailed(sinceMS)
+	return batch, warnings, err
+}
+
+// collectDetailed additionally returns per-adapter parser diagnostics for
+// checkin coverage telemetry. Diagnostics are bounded metadata only.
+func collectDetailed(sinceMS int64) (*contract.IngestBatch, []string, map[string]*sources.Diagnostics, error) {
 	var warnings []string
 	var bySource [][]contract.Session
+	diags := map[string]*sources.Diagnostics{}
 	batch := &contract.IngestBatch{
 		BatchID:       fmt.Sprintf("batch_%d", time.Now().UnixNano()),
 		SchemaVersion: contract.CurrentSchemaVersion,
@@ -221,12 +230,16 @@ func collect(sinceMS int64) (*contract.IngestBatch, []string, error) {
 		if !a.Discover() {
 			continue
 		}
+		d := sources.NewDiagnostics()
+		diags[a.Slug()] = d
 		sessions, err := a.Scan(sources.ScanOpts{
 			SinceMillis: sinceMS,
 			Attribution: sources.LocalAttribution(a.Slug()),
+			Diagnostics: d,
 		})
 		if err != nil {
 			warnings = append(warnings, fmt.Sprintf("%s: %v", a.Slug(), err))
+			d.AddCount("scan-error", 1, "source adapter scan failed")
 			continue // degrade with warning; never fail the whole scan
 		}
 		if len(sessions) > 0 {
@@ -253,9 +266,9 @@ func collect(sinceMS int64) (*contract.IngestBatch, []string, error) {
 		}
 	}
 	if err := contract.Validate(batch); err != nil {
-		return nil, warnings, fmt.Errorf("collected batch failed schema validation: %w", err)
+		return nil, warnings, diags, fmt.Errorf("collected batch failed schema validation: %w", err)
 	}
-	return batch, warnings, nil
+	return batch, warnings, diags, nil
 }
 
 // interleave takes sessions round-robin across sources up to max.
@@ -423,7 +436,7 @@ func cmdPush(args []string) error {
 			since = ms
 		}
 	}
-	batch, warnings, err := collect(since)
+	batch, warnings, diags, err := collectDetailed(since)
 	if err != nil {
 		return err
 	}
@@ -488,6 +501,8 @@ func cmdPush(args []string) error {
 			ck.SourcesPresent = append(ck.SourcesPresent, a.Slug())
 		}
 	}
+	ck.CoverageVersion = capabilities.SchemaVersion
+	ck.Coverage = buildCoverageTelemetry(batch, diags)
 	if err := client.SendCheckin(ck); err != nil {
 		fmt.Fprintln(os.Stderr, "warning: checkin failed:", err)
 	}
@@ -767,6 +782,18 @@ func cmdDoctor() error {
 		}
 		fmt.Printf("  %-14s %s\n", a.Slug(), status)
 	}
+	coverage := capabilities.Summarize()
+	fmt.Printf("coverage registry: %d surfaces (%d parser-backed, %d live, %d pre-action trust-gated, %d managed; %d verified, %d unverified, %d deferred, %d unsupported)\n",
+		coverage.Surfaces, coverage.Forensic, coverage.Live, coverage.PreAction, coverage.Managed,
+		coverage.Verified, coverage.Unverified, coverage.Deferred, coverage.Unsupported)
+	hookStates := localHookStates()
+	installedHooks := 0
+	for _, state := range hookStates {
+		if state.installed {
+			installedHooks++
+		}
+	}
+	fmt.Printf("hooks: %d adapter(s) installed (see `aperture-sensor agents` for per-surface wiring)\n", installedHooks)
 	fmt.Printf("path bundles resolved: %d\n", len(paths.Discover()))
 	st, err := state.Open(stateDir())
 	if err != nil {
@@ -804,6 +831,19 @@ func cmdDoctor() error {
 		fmt.Println("collector: installed —", firstLine(detail))
 	} else {
 		fmt.Println("collector: not installed")
+	}
+	if _, err := os.Lstat(syncedRuleBundlePath()); err == nil {
+		if pub, pubErr := loadPolicyPub(); pubErr != nil {
+			fmt.Println("rule catalog: ERROR trusted policy key:", pubErr)
+		} else if b, _, loadErr := rules.LoadBundleFile(syncedRuleBundlePath(), pub); loadErr != nil {
+			fmt.Println("rule catalog: ERROR synced signed bundle rejected:", loadErr)
+		} else {
+			fmt.Printf("rule catalog: signed generation=%d digest=%s rules=%d (%s)\n", b.Generation, shortDigest(b.Digest), len(b.Rules), syncedRuleBundlePath())
+		}
+	} else if cat, err := rules.LoadCatalog(nil, false); err != nil {
+		fmt.Println("rule catalog: ERROR embedded catalog:", err)
+	} else {
+		fmt.Printf("rule catalog: embedded built-ins (%d rules; no synced signed bundle)\n", len(cat.Rules))
 	}
 	return nil
 }
@@ -898,7 +938,7 @@ func cmdCapabilities(args []string) error {
 	if *jsonOut {
 		return emitJSON(list)
 	}
-	fmt.Printf("%-20s %-8s %-5s %-9s %-7s %s\n", "AGENT", "FORENSIC", "LIVE", "PRE-ACT", "MANAGED", "VERIFICATION")
+	fmt.Printf("%-20s %-8s %-5s %-7s %-7s %-12s %-11s %-10s %s\n", "AGENT", "FORENSIC", "LIVE", "PRE-ACT", "MANAGED", "ENFORCEMENT", "VERIFICATION", "WINDOWS", "LABELS")
 	yes := func(v bool) string {
 		if v {
 			return "yes"
@@ -906,8 +946,9 @@ func cmdCapabilities(args []string) error {
 		return "no"
 	}
 	for _, s := range list {
-		fmt.Printf("%-20s %-8s %-5s %-9s %-7s %s\n",
-			s.Agent, yes(s.Forensic), yes(s.LiveCapture), yes(s.PreAction), yes(s.Managed), s.Verification)
+		fmt.Printf("%-20s %-8s %-5s %-7s %-7s %-12s %-11s %-10s %s\n",
+			s.Agent, yes(s.Forensic), yes(s.LiveCapture), yes(s.PreAction), yes(s.Managed),
+			s.Enforcement, s.Verification, s.OSVerification["windows"], strings.Join(s.Labels, ","))
 	}
 	return nil
 }
