@@ -142,8 +142,9 @@ func openSnapshot(path string, opts Options) (*sql.DB, func(), error) {
 				break
 			}
 		}
-		_, err = backup.Commit()
-		return err
+		// Finish releases the backup and closes the destination connection,
+		// which matters on Windows where an open handle blocks temp cleanup.
+		return backup.Finish()
 	})
 	_ = conn.Close()
 	_ = src.Close()
