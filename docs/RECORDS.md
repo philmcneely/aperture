@@ -97,6 +97,9 @@ is ignored for the case dataset).
 # Scan into the private spool (defaults to event records for shipping)
 aperture-sensor scan --spool
 
+# Or collect standard OTLP/HTTP GenAI/tool logs into the same spool
+aperture-sensor collect   # loopback http://127.0.0.1:4318/v1/logs; see docs/OTLP.md
+
 # Inspect pending spool without sending
 aperture-sensor ship --dry-run
 aperture-sensor ship --dry-run --json
