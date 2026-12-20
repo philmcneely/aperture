@@ -13,8 +13,9 @@ The enforcement daemon and generated hook scripts share a per-user token file:
 - override: `APERTURE_ENFORCE_TOKEN_FILE` or `--token-file PATH`
 - permissions: directory `0700`, file `0600`; symlinks and wider modes are
   rejected on Unix
-- generated hooks contain only the token-file path and read the credential
-  at execution time; raw tokens are never embedded in agent configuration
+- generated hooks contain only a safely encoded reference to the token-file
+  path and read the credential at execution time; raw tokens are never
+  embedded in agent configuration
 - `aperture-sensor enforce` and `hooks install` create the file if absent
 - legacy `APERTURE_ENFORCE_TOKEN` is migrated atomically to that file; prefer
   supplying the local file through your secret/vault mechanism directly
@@ -40,8 +41,8 @@ aperture-sensor hooks install --tool copilot
 sudo aperture-sensor hooks install --tool cursor --scope managed \
   --token-file /Users/alice/.aperture/enforce.token
 
-# Stage managed JSON at an explicit path; the token-file path embedded in the
-# staged command must be the final runtime path visible to the target user.
+# Stage managed JSON at an explicit path; the configured token file encoded in
+# the staged command must resolve to the final runtime path for the target user.
 aperture-sensor hooks install --tool cursor --scope managed \
   --settings ./cursor-managed.json --token-file /Users/alice/.aperture/enforce.token
 

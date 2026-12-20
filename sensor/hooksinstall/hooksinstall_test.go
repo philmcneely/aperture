@@ -42,9 +42,45 @@ func TestInstallPreservesExistingAndIdempotent(t *testing.T) {
 	if strings.Contains(string(data), "SECRET_TOKEN_VALUE") {
 		t.Fatal("raw token value must never be embedded in agent config")
 	}
-	if !strings.Contains(string(data), tokenFile) {
+	if !configReferencesTokenFile(data, tokenFile) {
 		t.Fatal("token file path missing from generated hook")
 	}
+}
+
+func configReferencesTokenFile(data []byte, tokenFile string) bool {
+	return configStringContains(data, "TOKEN_FILE="+pyEncodedString(tokenFile))
+}
+
+func configStringContains(data []byte, needle string) bool {
+	var doc any
+	if err := json.Unmarshal(data, &doc); err != nil {
+		return false
+	}
+	var walk func(any) bool
+	walk = func(v any) bool {
+		switch x := v.(type) {
+		case string:
+			return strings.Contains(x, needle)
+		case []any:
+			for _, child := range x {
+				if walk(child) {
+					return true
+				}
+			}
+		case map[string]any:
+			for _, child := range x {
+				if walk(child) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	return walk(doc)
+}
+
+func pluginReferencesTokenFile(data []byte, tokenFile string) bool {
+	return strings.Contains(string(data), "const TOKEN_FILE = "+pyString(tokenFile)+";")
 }
 
 func TestUninstallRemovesOnlyOurs(t *testing.T) {

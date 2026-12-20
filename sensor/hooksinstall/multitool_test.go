@@ -102,7 +102,7 @@ func TestOpenCodeInstallAndUninstall(t *testing.T) {
 	if strings.Contains(string(js), "SECRET_TOKEN_VALUE") {
 		t.Fatal("raw token value must never be embedded in plugin")
 	}
-	if !strings.Contains(string(js), tokenFile) {
+	if !pluginReferencesTokenFile(js, tokenFile) {
 		t.Fatal("token file path missing from plugin")
 	}
 	if !strings.Contains(string(js), "http://127.0.0.1:8790") || !strings.Contains(string(js), "execute.before") {

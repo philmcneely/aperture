@@ -24,7 +24,7 @@ func TestPromptHookInstalledAndRemoved(t *testing.T) {
 	if len(sub) != 2 {
 		t.Fatalf("expected other hook + ours, got %d", len(sub))
 	}
-	if !strings.Contains(string(data), "scan-prompt") {
+	if !configStringContains(data, pyEncodedString("http://127.0.0.1:8790/scan-prompt")) {
 		t.Fatal("prompt hook must call scan-prompt")
 	}
 	if !strings.Contains(string(data), "vault-push") {
