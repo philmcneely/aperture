@@ -15,6 +15,7 @@ import (
 	"github.com/aperture-security/aperture/sensor/casebundle"
 	"github.com/aperture-security/aperture/sensor/contract"
 	apcrypto "github.com/aperture-security/aperture/sensor/crypto"
+	"github.com/aperture-security/aperture/sensor/records"
 	"github.com/aperture-security/aperture/sensor/rules"
 )
 
@@ -147,6 +148,43 @@ func loadCaseInputs(files []string) ([]contract.Session, []rules.LocalFinding, e
 			var generic map[string]json.RawMessage
 			if err := json.Unmarshal(line, &generic); err != nil {
 				return nil, nil, fmt.Errorf("%s line %d: invalid JSON: %w", file, i+1, err)
+			}
+			var recordProbe struct {
+				RecordType string `json:"recordType"`
+			}
+			if err := json.Unmarshal(line, &recordProbe); err != nil {
+				return nil, nil, fmt.Errorf("%s line %d: %w", file, i+1, err)
+			}
+			if recordProbe.RecordType != "" {
+				env, err := records.DecodeEnvelope(line)
+				if err != nil {
+					return nil, nil, fmt.Errorf("%s line %d: %w", file, i+1, err)
+				}
+				switch env.RecordType {
+				case records.RecordSession:
+					var sd records.SessionData
+					if err := json.Unmarshal(env.Data, &sd); err != nil {
+						return nil, nil, fmt.Errorf("%s line %d: record session: %w", file, i+1, err)
+					}
+					addSession(sd.Contract(nil))
+				case records.RecordEvent:
+					var ev contract.ActionEvent
+					if err := json.Unmarshal(env.Data, &ev); err != nil {
+						return nil, nil, fmt.Errorf("%s line %d: record event: %w", file, i+1, err)
+					}
+					if err := addEvent(ev); err != nil {
+						return nil, nil, fmt.Errorf("%s line %d: %w", file, i+1, err)
+					}
+				case records.RecordFinding:
+					var f rules.LocalFinding
+					if err := json.Unmarshal(env.Data, &f); err != nil {
+						return nil, nil, fmt.Errorf("%s line %d: record finding: %w", file, i+1, err)
+					}
+					addFinding(f)
+				case records.RecordScanSummary, records.RecordEnforcement:
+					// Envelope metadata only for case datasets.
+				}
+				continue
 			}
 			if err := json.Unmarshal(line, &envelope); err != nil {
 				return nil, nil, fmt.Errorf("%s line %d: %w", file, i+1, err)

@@ -27,6 +27,55 @@ func TestCursorAdvanceOnlyForward(t *testing.T) {
 	}
 }
 
+func TestSpoolProgressDurableAndForwardOnly(t *testing.T) {
+	dir := t.TempDir()
+	st, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	offset, attempts, next, err := st.SpoolProgress("segment-a")
+	if err != nil || offset != 0 || attempts != 0 || next != 0 {
+		t.Fatalf("fresh spool progress wrong: %d %d %d %v", offset, attempts, next, err)
+	}
+	if err := st.SpoolAdvance("segment-a", 120, 1000); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SpoolFail("segment-a", 2, 5000, 4000); err != nil {
+		t.Fatal(err)
+	}
+	offset, attempts, next, err = st.SpoolProgress("segment-a")
+	if err != nil || offset != 120 || attempts != 2 || next != 5000 {
+		t.Fatalf("failed spool progress wrong: %d %d %d %v", offset, attempts, next, err)
+	}
+	// ACK offset never moves backward and clears retry state.
+	if err := st.SpoolAdvance("segment-a", 50, 6000); err != nil {
+		t.Fatal(err)
+	}
+	offset, attempts, next, err = st.SpoolProgress("segment-a")
+	if err != nil || offset != 120 || attempts != 0 || next != 0 {
+		t.Fatalf("advanced spool progress wrong: %d %d %d %v", offset, attempts, next, err)
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	st, err = Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	offset, _, _, err = st.SpoolProgress("segment-a")
+	if err != nil || offset != 120 {
+		t.Fatalf("spool progress not durable: %d %v", offset, err)
+	}
+	if err := st.SpoolReset("segment-a"); err != nil {
+		t.Fatal(err)
+	}
+	offset, attempts, next, err = st.SpoolProgress("segment-a")
+	if err != nil || offset != 0 || attempts != 0 || next != 0 {
+		t.Fatalf("reset spool progress wrong: %d %d %d %v", offset, attempts, next, err)
+	}
+}
+
 func TestOutboxAckLifecycle(t *testing.T) {
 	st, err := Open(t.TempDir())
 	if err != nil {

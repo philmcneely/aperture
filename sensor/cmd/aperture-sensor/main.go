@@ -29,9 +29,11 @@ import (
 	"github.com/aperture-security/aperture/sensor/osassistant"
 	"github.com/aperture-security/aperture/sensor/paths"
 	"github.com/aperture-security/aperture/sensor/push"
+	"github.com/aperture-security/aperture/sensor/records"
 	"github.com/aperture-security/aperture/sensor/redact"
 	"github.com/aperture-security/aperture/sensor/rules"
 	"github.com/aperture-security/aperture/sensor/scan"
+	"github.com/aperture-security/aperture/sensor/ship"
 	"github.com/aperture-security/aperture/sensor/sources"
 	"github.com/aperture-security/aperture/sensor/sources/aider"
 	"github.com/aperture-security/aperture/sensor/sources/chatgptdesktop"
@@ -60,7 +62,11 @@ func usage() {
 Usage:
   aperture-sensor scan [--json] [--dry-run] [--findings] [--rules-dir DIR]...
                                               scan sources + discovery surfaces
+  aperture-sensor scan --emit events|findings|summary|enforcement|all [--output PATH|--spool]
+                                              emit versioned redacted NDJSON records (stdout/file/spool)
   aperture-sensor push [--dry-run]            scan and push to the central server
+  aperture-sensor ship [--dry-run] [--max-attempts N] [--ignore-backoff]
+                                              drain private NDJSON spool via ML-KEM sealed ingest
   aperture-sensor collector install|status|repair|uninstall
                                               background push schedule (launchd/systemd/schtasks)
   aperture-sensor enforce [--port N] [--token-file PATH]
@@ -105,6 +111,8 @@ func main() {
 		err = cmdScan(args[1:])
 	case "push":
 		err = cmdPush(args[1:])
+	case "ship":
+		err = cmdShip(args[1:])
 	case "collector":
 		err = cmdCollector(args[1:])
 	case "enforce":
@@ -274,8 +282,35 @@ func cmdScan(args []string) error {
 	noBuiltinRules := fs.Bool("no-builtin-rules", false, "load operator rules only (with --findings)")
 	var ruleDirs stringList
 	fs.Var(&ruleDirs, "rules-dir", "operator rules directory for --findings (repeatable)")
+	emitOpt := fs.String("emit", "", "emit redacted NDJSON records: events|findings|summary|enforcement|all")
+	output := fs.String("output", "", "record output path for --emit (default stdout; mode 0600, rotated)")
+	spoolOut := fs.Bool("spool", false, "write --emit records to the private local spool for `ship` (default events)")
 	if err := fs.Parse(args); err != nil {
 		return err
+	}
+	if *emitOpt != "" && *jsonOut {
+		return fmt.Errorf("scan: --emit cannot be combined with --json")
+	}
+	if *output != "" && *emitOpt == "" && !*spoolOut {
+		return fmt.Errorf("scan: --output requires --emit")
+	}
+	if *spoolOut && *output != "" {
+		return fmt.Errorf("scan: --spool and --output are mutually exclusive")
+	}
+	var emitMode records.EmitMask
+	if *emitOpt != "" || *spoolOut {
+		rawEmit := *emitOpt
+		if rawEmit == "" && *spoolOut {
+			rawEmit = "events"
+		}
+		parsed, err := records.ParseEmit(rawEmit)
+		if err != nil {
+			return err
+		}
+		if *spoolOut && parsed&records.EmitEvents == 0 {
+			return fmt.Errorf("scan: --spool requires --emit events or all")
+		}
+		emitMode = parsed
 	}
 	_ = dryRun // scan never transmits; flag accepted for CLI symmetry
 	batch, warnings, err := collect(0)
@@ -286,11 +321,45 @@ func cmdScan(args []string) error {
 		fmt.Fprintln(os.Stderr, "warning:", w)
 	}
 	var findings []rules.LocalFinding
-	if *findingsOut {
+	if *findingsOut || emitMode&records.EmitFindings != 0 {
 		findings, err = localObserveFindings(batch, ruleDirs, *noBuiltinRules)
 		if err != nil {
 			return err
 		}
+	}
+	if emitMode != 0 {
+		envelopes, err := records.FromBatch(batch, findings, records.BatchOptions{
+			ObservedAt: time.Now().UTC(),
+			Warnings:   warnings,
+		})
+		if err != nil {
+			return err
+		}
+		envelopes = records.Select(envelopes, emitMode)
+		if *spoolOut {
+			sp, err := ship.OpenSpool(filepath.Join(stateDir(), "spool"), ship.SpoolOptions{})
+			if err != nil {
+				return err
+			}
+			segments, err := sp.Append(envelopes)
+			if err != nil {
+				return err
+			}
+			fmt.Printf("spooled %d record(s) in %d segment(s)\n", len(envelopes), len(segments))
+			return nil
+		}
+		if *output == "" || *output == "-" {
+			return records.WriteNDJSON(os.Stdout, envelopes)
+		}
+		sink, err := records.NewFileSink(*output, records.FileSinkOptions{})
+		if err != nil {
+			return err
+		}
+		if err := sink.Write(envelopes); err != nil {
+			return err
+		}
+		fmt.Printf("wrote %d record(s) to %s\n", len(envelopes), sink.Path())
+		return nil
 	}
 	if *jsonOut {
 		if !*findingsOut {
@@ -700,6 +769,13 @@ func cmdDoctor() error {
 		} else {
 			fmt.Printf("state: %d cursors, %d pending batches (%s)\n", cursors, pending, stateDir())
 		}
+	}
+	if sp, err := ship.OpenSpool(filepath.Join(stateDir(), "spool"), ship.SpoolOptions{}); err != nil {
+		fmt.Println("spool: ERROR", err)
+	} else if count, bytes, err := sp.Stats(); err != nil {
+		fmt.Println("spool: ERROR", err)
+	} else {
+		fmt.Printf("spool: %d pending segment(s), %d bytes (%s)\n", count, bytes, sp.Dir())
 	}
 	if os.Getenv("APERTURE_SERVER_URL") == "" {
 		fmt.Println("remote: not configured (scan-only mode)")

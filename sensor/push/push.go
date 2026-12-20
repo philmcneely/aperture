@@ -105,6 +105,20 @@ func (c *Client) Send(batchID string, sealed []byte) error {
 	return nil
 }
 
+// SendBatch seals and sends one batch directly, returning nil only on
+// server ack. It does not touch the state outbox; callers own durable
+// checkpointing (for example, the local spool shipper).
+func (c *Client) SendBatch(batch *contract.IngestBatch) error {
+	if batch == nil {
+		return fmt.Errorf("push: batch required")
+	}
+	sealed, err := c.SealBatch(batch)
+	if err != nil {
+		return err
+	}
+	return c.Send(batch.BatchID, sealed)
+}
+
 // Flush stages the batch in the outbox, then attempts delivery of all
 // pending batches. Cursors are the CALLER's responsibility and must only
 // advance after Flush reports the batch acked.
