@@ -103,7 +103,7 @@ func Verify(dir string, publicKey []byte) (*VerifyResult, error) {
 	if _, err := time.Parse(time.RFC3339Nano, manifest.CreatedAt); err != nil {
 		return nil, fmt.Errorf("manifest createdAt is invalid RFC3339")
 	}
-	if manifest.Tool != ToolName || manifest.ToolVersion == "" {
+	if (manifest.Tool != ToolName && manifest.Tool != ServerToolName) || manifest.ToolVersion == "" {
 		return nil, fmt.Errorf("manifest tool identity is invalid")
 	}
 	if manifest.EvidenceMode != "none" && manifest.EvidenceMode != "redacted" && manifest.EvidenceMode != "raw" {
@@ -132,12 +132,19 @@ func Verify(dir string, publicKey []byte) (*VerifyResult, error) {
 			return nil, fmt.Errorf("%s: invalid byte count", entry.Path)
 		}
 		switch entry.Kind {
-		case "sessions", "events", "findings":
+		case "sessions", "events", "findings", "indicators", "audit":
 			if entry.Path != entry.Kind+".ndjson" {
 				return nil, fmt.Errorf("%s: record files must use canonical names", entry.Path)
 			}
 			if entry.Records < 0 {
 				return nil, fmt.Errorf("%s: invalid record count", entry.Path)
+			}
+		case "metadata":
+			if entry.Path != "case.json" {
+				return nil, fmt.Errorf("%s: metadata must use case.json", entry.Path)
+			}
+			if entry.Records != 0 {
+				return nil, fmt.Errorf("%s: metadata entries must not declare records", entry.Path)
 			}
 		case "evidence":
 			if !strings.HasPrefix(entry.Path, "evidence/") {
@@ -232,7 +239,7 @@ func Verify(dir string, publicKey []byte) (*VerifyResult, error) {
 			return nil, fmt.Errorf("%s: sha512 mismatch", entry.Path)
 		}
 		switch entry.Kind {
-		case "sessions", "events", "findings":
+		case "sessions", "events", "findings", "indicators", "audit":
 			lines, err := countJSONLines(data)
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", entry.Path, err)

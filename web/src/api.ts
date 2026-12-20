@@ -124,6 +124,90 @@ export interface IndicatorFilters {
   agent?: string;
 }
 
+export interface CaseRow {
+  id: string;
+  title: string;
+  description: string;
+  status: 'open' | 'closed';
+  ownerEmail: string;
+  createdBy: string;
+  scope: { sessionIds: string[] };
+  sessionCount: number;
+  eventCount: number;
+  findingCount: number;
+  indicatorCount: number;
+  source: string;
+  exportCount: number;
+  lastExportedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CaseSessionTree {
+  sessionId: string;
+  externalSessionId: string;
+  toolSlug: string;
+  agentId: string;
+  userEmail: string;
+  machineId: string;
+  hostname: string;
+  startedAt: string | null;
+  endedAt: string | null;
+  repoRemote: string | null;
+  gitBranch: string | null;
+  parentSessionId: string | null;
+  sessionTreeId: string | null;
+  subAgentId: string | null;
+  tags: string[];
+  actionCount: number;
+}
+
+export interface CaseFinding {
+  id: string;
+  rule: string;
+  severity: string;
+  status: string;
+  title: string;
+  machineId: string | null;
+  agentId: string | null;
+  ownerEmail: string | null;
+  occurrenceCount: number;
+  firstSeenAt: string | null;
+  lastSeenAt: string | null;
+  evidence: Record<string, unknown> | null;
+}
+
+export interface CaseDetail {
+  case: CaseRow;
+  sessionTree: CaseSessionTree[];
+  findings: CaseFinding[];
+  indicators: IndicatorRow[];
+}
+
+export interface CaseEvent {
+  id: string;
+  sessionId: string;
+  ts: string;
+  toolName: string;
+  kind: string;
+  toolClass: string;
+  input: string | null;
+  targetHost: string | null;
+  targetPath: string | null;
+  eventType: string | null;
+  toolCallId: string | null;
+  subAgentId: string | null;
+  decision: string | null;
+  exitCode: number | null;
+  durationMs: number | null;
+  sourcePath: string | null;
+  sourceRecordIndex: number | null;
+  sourceRecordSha256: string | null;
+  userEmail: string;
+  machineId: string;
+  agentId: string;
+}
+
 export interface ActionRow {
   id: string;
   sessionId: string;
@@ -242,6 +326,21 @@ export const api = {
     for (const [key, value] of Object.entries(filters ?? {})) if (value) q.set(key, value);
     return get<{ indicators: IndicatorRow[]; nextCursor?: string }>(`/api/v1/indicators?${q}`);
   },
+  cases: (limit = 100, after?: string, status?: string) => {
+    const q = new URLSearchParams({ limit: String(limit) });
+    if (after) q.set('after', after);
+    if (status) q.set('status', status);
+    return get<{ cases: CaseRow[]; nextCursor?: string }>(`/api/v1/cases?${q}`);
+  },
+  createCase: (body: Record<string, unknown>) => post<{ case: CaseRow }>('/api/v1/cases', body),
+  caseDetail: (id: string) => get<CaseDetail>(`/api/v1/cases/${encodeURIComponent(id)}`),
+  caseEvents: (id: string, limit = 200, after?: string, session?: string) => {
+    const q = new URLSearchParams({ limit: String(limit) });
+    if (after) q.set('after', after);
+    if (session) q.set('session', session);
+    return get<{ events: CaseEvent[]; nextCursor?: string }>(`/api/v1/cases/${encodeURIComponent(id)}/events?${q}`);
+  },
+  caseExportUrl: (id: string, format: 'json' | 'tar.gz') => `/api/v1/cases/${encodeURIComponent(id)}/export?format=${format}`,
   reviews: (status?: string) =>
     get<{ reviews: ReviewRow[] }>(`/api/v1/reviews${status ? `?status=${status}` : ''}`),
   attestReview: (id: string, decision: 'attest' | 'revoke') =>

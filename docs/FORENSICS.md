@@ -121,3 +121,7 @@ A bundled signature without an explicit `--public-key` is verified for
 self-consistency only (`trusted=false`) and emits a warning. Supply a trusted
 public key to establish authenticity. No raw signing seed is ever written to a
 bundle.
+
+The sensor verifier also accepts server-signed case bundles (`tool:
+"aperture-server"`) with the optional `indicators.ndjson`, `audit.ndjson`, and
+`case.json` entries produced by the server case API; see `docs/CASES.md`.

@@ -115,6 +115,22 @@ export class ApertureClient {
   indicators(opts: { type?: string; machine?: string; value?: string; session?: string; agent?: string; user?: string; from?: string; to?: string; limit?: number; after?: string } = {}): Promise<{ indicators: unknown[]; nextCursor?: string }> {
     return this.get(query('/api/v1/indicators', { ...opts }));
   }
+  cases(opts: { status?: string; user?: string; limit?: number; after?: string } = {}): Promise<{ cases: unknown[]; nextCursor?: string }> {
+    return this.get(query('/api/v1/cases', { ...opts }));
+  }
+  createCase(body: JsonRequest): Promise<unknown> { return this.post('/api/v1/cases', body); }
+  importCase(body: JsonRequest): Promise<unknown> { return this.post('/api/v1/cases/import', body); }
+  caseDetail(caseId: string): Promise<unknown> {
+    return this.get(`/api/v1/cases/${encodeURIComponent(caseId)}`);
+  }
+  caseEvents(caseId: string, opts: { session?: string; limit?: number; after?: string } = {}): Promise<{ events: unknown[]; nextCursor?: string }> {
+    return this.get(query(`/api/v1/cases/${encodeURIComponent(caseId)}/events`, { ...opts }));
+  }
+  exportCase(caseId: string, format: 'json' | 'tar.gz' = 'json'): Promise<unknown> {
+    return format === 'tar.gz'
+      ? this.getRaw(`/api/v1/cases/${encodeURIComponent(caseId)}/export?format=tar.gz`)
+      : this.get(`/api/v1/cases/${encodeURIComponent(caseId)}/export?format=json`);
+  }
   findings(opts: { status?: string; severity?: string; machine?: string; limit?: number; after?: string } = {}): Promise<{ findings: unknown[]; nextCursor?: string }> {
     return this.get(query('/api/v1/findings', { ...opts }));
   }

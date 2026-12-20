@@ -7,7 +7,7 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { api, getToken } from './api.js';
-import type { SessionRow, ReviewRow, DecoyRow, SpendRow, ReconRow, BrowseFilters, IndicatorFilters, IndicatorPivot } from './api.js';
+import type { SessionRow, ReviewRow, DecoyRow, SpendRow, ReconRow, BrowseFilters, IndicatorFilters, IndicatorPivot, CaseRow, CaseDetail, CaseSessionTree } from './api.js';
 import { useData, useCursorPages } from './hooks.js';
 import { Loading, EmptyState, ErrorState } from './states.js';
 
@@ -272,6 +272,195 @@ export function Indicators(): ReactNode {
         </tbody>
       </table>
       {list.hasMore && <button onClick={list.loadMore}>Load more indicators</button>}
+    </>
+  );
+}
+
+function caseEventTone(eventType: string | null): string {
+  if (!eventType) return '';
+  if (eventType === 'permission.denied') return 'sev-high';
+  if (eventType.endsWith('.result')) return 'muted';
+  if (eventType.startsWith('permission.')) return 'sev-warn';
+  return '';
+}
+
+function CaseInvestigation({ id, onBack }: { id: string; onBack: () => void }): ReactNode {
+  const detail = useData(() => api.caseDetail(id), [id]);
+  const events = useCursorPages(
+    (cursor) => api.caseEvents(id, 200, cursor)
+      .then((page) => ({ items: page.events, nextCursor: page.nextCursor })),
+    [id],
+  );
+  if (detail.loading && !detail.data) return <><button onClick={onBack}>cases</button><Loading label="Loading case investigation…" /></>;
+  if (detail.error) return <><button onClick={onBack}>cases</button><ErrorState message={detail.error} onRetry={detail.reload} /></>;
+  const d = detail.data as CaseDetail;
+  const tree = d.sessionTree;
+  const childIds = new Set(tree.map((s) => s.parentSessionId).filter((x): x is string => Boolean(x)));
+  const roots = tree.filter((s) => !s.parentSessionId || !tree.some((p) => p.sessionId === s.parentSessionId));
+  const renderTree = (node: CaseSessionTree, depth: number): ReactNode[] => {
+    const children = tree.filter((s) => s.parentSessionId === node.sessionId);
+    const row = (
+      <tr key={`${node.sessionId}-${depth}`}>
+        <td style={{ paddingLeft: `${depth * 1.2}rem` }}>{depth > 0 ? '↳ ' : ''}{node.externalSessionId}</td>
+        <td>{node.toolSlug} / {node.agentId}{node.subAgentId ? ` · ${node.subAgentId}` : ''}</td>
+        <td>{node.userEmail} · {node.hostname}</td>
+        <td>{node.actionCount}</td>
+        <td>{node.sessionId}{childIds.has(node.sessionId) ? ' (has children)' : ''}</td>
+        <td>{node.startedAt?.slice(0, 19) ?? '—'}</td>
+      </tr>
+    );
+    return [row, ...children.flatMap((c) => renderTree(c, depth + 1))];
+  };
+  const orderedRows = tree.length === 0
+    ? []
+    : roots.flatMap((r) => renderTree(r, 0));
+  return (
+    <>
+      <h1><button type="button" className="link-button" onClick={onBack}>cases</button> / {d.case.title}</h1>
+      <p className="muted">{d.case.id} · status {d.case.status} · owner {d.case.ownerEmail} · created {d.case.createdAt.slice(0, 19)}</p>
+      {d.case.description && <p>{d.case.description}</p>}
+      <p>
+        <button onClick={() => downloadUrl(api.caseExportUrl(d.case.id, 'tar.gz'))}>⤓ signed bundle (.tar.gz)</button>{' '}
+        <button onClick={() => downloadUrl(api.caseExportUrl(d.case.id, 'json'))}>⤓ signed bundle (.json)</button>
+      </p>
+      <p className="muted">Exports are metadata-only, SHA-512 indexed, and ML-DSA-65 signed using the server audit/policy key hierarchy. Raw capture content is never included.</p>
+
+      <h2>Session tree ({tree.length})</h2>
+      <table>
+        <thead><tr><th>session</th><th>tool / agent</th><th>owner / host</th><th>actions</th><th>id</th><th>started</th></tr></thead>
+        <tbody>{orderedRows}</tbody>
+      </table>
+
+      <h2>Events ({events.items.length})</h2>
+      {events.error && <ErrorState message={events.error} onRetry={events.reload} />}
+      {events.loading && events.items.length === 0 && <Loading label="Loading event timeline…" />}
+      {!events.loading && !events.error && events.items.length === 0 && <EmptyState>No events in this case scope.</EmptyState>}
+      <table>
+        <thead><tr><th>ts</th><th>type</th><th>tool</th><th>class</th><th>session</th><th>input / target</th><th>decision / outcome</th><th>evidence ref</th></tr></thead>
+        <tbody>
+          {events.items.map((e) => (
+            <tr key={e.id}>
+              <td>{e.ts.slice(0, 19)}</td>
+              <td className={caseEventTone(e.eventType)}>{e.eventType ?? '—'}</td>
+              <td>{e.toolName}</td>
+              <td>{e.toolClass}</td>
+              <td>{e.sessionId.slice(0, 18)}…</td>
+              <td>{(e.targetHost ?? e.targetPath ?? e.input ?? '').slice(0, 100)}</td>
+              <td>{[e.decision, e.exitCode !== null ? `exit ${e.exitCode}` : '', e.durationMs !== null ? `${e.durationMs}ms` : ''].filter(Boolean).join(' · ') || '—'}</td>
+              <td>{e.sourcePath ? `${e.sourcePath}${e.sourceRecordIndex !== null ? `#${e.sourceRecordIndex}` : ''}` : '—'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {events.hasMore && <button onClick={events.loadMore}>Load more events</button>}
+
+      <h2>Indicators ({d.indicators.length})</h2>
+      <table>
+        <thead><tr><th>type</th><th>value</th><th>count</th><th>machine / owner</th><th>last seen</th></tr></thead>
+        <tbody>
+          {d.indicators.map((i) => (
+            <tr key={i.id}><td><span className="pill">{i.type}</span></td><td><code>{i.value}</code></td><td>{i.count}</td><td>{i.machineId} · {i.ownerEmail}</td><td>{i.lastSeenAt}</td></tr>
+          ))}
+        </tbody>
+      </table>
+
+      <h2>Findings ({d.findings.length})</h2>
+      <table>
+        <thead><tr><th>severity</th><th>rule</th><th>status</th><th>title</th><th>occurrences</th></tr></thead>
+        <tbody>
+          {d.findings.map((f) => (
+            <tr key={f.id}><td className={`sev-${f.severity}`}>{f.severity}</td><td>{f.rule}</td><td>{f.status}</td><td>{f.title}</td><td>{f.occurrenceCount}</td></tr>
+          ))}
+        </tbody>
+      </table>
+    </>
+  );
+}
+
+export function Cases(): ReactNode {
+  const me = useData(() => api.me());
+  const [selected, setSelected] = useState<string | undefined>(undefined);
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [sessionIds, setSessionIds] = useState('');
+  const [machine, setMachine] = useState('');
+  const [user, setUser] = useState('');
+  const [tool, setTool] = useState('');
+  const [createError, setCreateError] = useState('');
+  const [creating, setCreating] = useState(false);
+  const list = useCursorPages(
+    (cursor) => api.cases(100, cursor).then((page) => ({ items: page.cases, nextCursor: page.nextCursor })),
+    [],
+  );
+  if (selected) return <CaseInvestigation id={selected} onBack={() => setSelected(undefined)} />;
+  const canCreate = me.data?.role === 'analyst' || me.data?.role === 'admin';
+  const create = async (): Promise<void> => {
+    setCreateError('');
+    if (!title.trim()) { setCreateError('title required'); return; }
+    const ids = sessionIds.split(/[\s,]+/).map((s) => s.trim()).filter(Boolean);
+    const body: Record<string, unknown> = { title: title.trim(), description: description.trim() || undefined };
+    if (ids.length > 0) body.sessionIds = ids;
+    else {
+      if (machine.trim()) body.machine = machine.trim();
+      if (user.trim()) body.user = user.trim();
+      if (tool.trim()) body.tool = tool.trim();
+      if (!body.machine && !body.user && !body.tool) {
+        setCreateError('provide session IDs or at least one scope filter (machine, user, tool)');
+        return;
+      }
+    }
+    setCreating(true);
+    try {
+      const result = await api.createCase(body);
+      setTitle(''); setDescription(''); setSessionIds(''); setMachine(''); setUser(''); setTool('');
+      list.reload();
+      setSelected(result.case.id);
+    } catch (e) {
+      setCreateError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setCreating(false);
+    }
+  };
+  const inputStyle = { background: 'var(--bg)', color: 'var(--text)', border: '1px solid var(--border)', padding: '.35rem' };
+  return (
+    <>
+      <h1>Cases</h1>
+      <p className="muted">Scoped investigation bundles: session tree, event timeline, indicators, findings, and signed metadata-only export. Viewers see their own cases.</p>
+      {canCreate && (
+        <form
+          onSubmit={(e) => { e.preventDefault(); void create(); }}
+          style={{ display: 'flex', flexDirection: 'column', gap: '.5rem', margin: '1rem 0', padding: '1rem', border: '1px solid var(--border)' }}
+        >
+          <h2>New case</h2>
+          <label>title <input value={title} onChange={(e) => setTitle(e.target.value)} style={inputStyle} required /></label>
+          <label>description <input value={description} onChange={(e) => setDescription(e.target.value)} style={inputStyle} /></label>
+          <label>session IDs (comma/space separated) <input value={sessionIds} onChange={(e) => setSessionIds(e.target.value)} placeholder="sess_… sess_…" style={inputStyle} /></label>
+          <div style={{ display: 'flex', gap: '.8rem', flexWrap: 'wrap' }}>
+            <label>or machine <input value={machine} onChange={(e) => setMachine(e.target.value)} style={inputStyle} /></label>
+            <label>user <input value={user} onChange={(e) => setUser(e.target.value)} style={inputStyle} /></label>
+            <label>tool <input value={tool} onChange={(e) => setTool(e.target.value)} style={inputStyle} /></label>
+          </div>
+          {createError && <div className="error" role="alert">{createError}</div>}
+          <p><button type="submit" disabled={creating}>{creating ? 'creating…' : 'create case'}</button></p>
+        </form>
+      )}
+      {list.error && <ErrorState message={list.error} onRetry={list.reload} />}
+      {list.loading && list.items.length === 0 && <Loading label="Loading cases…" />}
+      {!list.loading && !list.error && list.items.length === 0 && <EmptyState>No investigation cases yet.</EmptyState>}
+      <table>
+        <thead><tr><th>title</th><th>status</th><th>owner</th><th>sessions</th><th>events</th><th>findings</th><th>indicators</th><th>created</th></tr></thead>
+        <tbody>
+          {list.items.map((r: CaseRow) => (
+            <tr key={r.id}>
+              <td><button type="button" className="link-button" onClick={() => setSelected(r.id)}>{r.title}</button></td>
+              <td>{r.status}</td><td>{r.ownerEmail}</td>
+              <td>{r.sessionCount}</td><td>{r.eventCount}</td><td>{r.findingCount}</td><td>{r.indicatorCount}</td>
+              <td>{r.createdAt.slice(0, 19)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {list.hasMore && <button onClick={list.loadMore}>Load more cases</button>}
     </>
   );
 }

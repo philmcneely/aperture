@@ -11,6 +11,7 @@ import (
 const (
 	SchemaVersion     = 1
 	ToolName          = "aperture-sensor"
+	ServerToolName    = "aperture-server"
 	ToolVersion       = "1"
 	ManifestFile      = "manifest.json"
 	SignatureFile     = "manifest.json.sig"

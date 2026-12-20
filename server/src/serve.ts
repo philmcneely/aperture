@@ -46,6 +46,7 @@ import { trendsRoutes } from './api/trends.js';
 import { otlpRoutes } from './api/otlp.js';
 import { coverageRoutes } from './api/coverage.js';
 import { indicatorRoutes } from './indicators/api.js';
+import { casesRoutes } from './cases/api.js';
 import { browseRoutes } from './api/browse.js';
 import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
 import { captureRoutes } from './capture/api.js';
@@ -390,6 +391,7 @@ async function main(): Promise<void> {
     const auditSeedRoutes = auditSeedB64Routes ? Uint8Array.from(Buffer.from(auditSeedB64Routes, 'base64')) : undefined;
     const auditPub = auditSeedRoutes ? ml_dsa65.keygen(auditSeedRoutes).publicKey : undefined;
     app.route('/', auditRoutes({ db: pgDb, authenticate, signingSeed: auditSeedRoutes, publicKey: auditPub }));
+    app.route('/', casesRoutes({ db: pgDb, authenticate, signingSeed: auditSeedRoutes }));
     app.route('/', providersRoutes({ db: pgDb, authenticate }));
     app.use('/mcp', bodyLimit({ maxSize: 1024 * 1024 }));
     app.route('/', mcpRoutes({ db: pgDb, authenticate }));

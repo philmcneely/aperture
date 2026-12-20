@@ -264,6 +264,7 @@ truth (Go mirrors them via shared fixtures), migrations append-only,
 - [`docs/RECORDS.md`](docs/RECORDS.md) — versioned NDJSON records, sinks, private spool, durable sealed `ship`
 - [`docs/OTLP.md`](docs/OTLP.md) — loopback OTLP/HTTP GenAI/tool logs collector and standard mapping
 - [`docs/INDICATORS.md`](docs/INDICATORS.md) — derived defanged indicators, pivots, API/export, viewer scoping
+- [`docs/CASES.md`](docs/CASES.md) — server investigation cases, signed portable export/import, RBAC and dashboard view
 - [`docs/RELEASES.md`](docs/RELEASES.md) — release cadence, signing, verification
 - [`docs/CI-MINUTES.md`](docs/CI-MINUTES.md) — CI budget + self-hosted runners
 - [`docs/WINDOWS-PATHS.md`](docs/WINDOWS-PATHS.md) — Windows path verification status

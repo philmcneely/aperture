@@ -267,6 +267,57 @@ func TestVerifyRejectsTamperExtraUnsafePathsAndSymlinks(t *testing.T) {
 	}
 }
 
+func TestVerifyAcceptsServerBundleLayoutWithOptionalFiles(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "server-case")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]struct {
+		kind    string
+		data    string
+		records int
+	}{
+		"case.json":         {"metadata", `{"caseId":"case-server-1"}` + "\n", 0},
+		"sessions.ndjson":   {"sessions", "{}\n", 1},
+		"events.ndjson":     {"events", "{}\n{}\n", 2},
+		"findings.ndjson":   {"findings", "", 0},
+		"indicators.ndjson": {"indicators", "{}\n", 1},
+		"audit.ndjson":      {"audit", "{}\n", 1},
+	}
+	manifest := Manifest{
+		SchemaVersion: SchemaVersion, CaseID: "case-server-1",
+		CreatedAt: "2026-12-20T10:00:00Z", Tool: ServerToolName, ToolVersion: "1", EvidenceMode: "none",
+	}
+	for name, f := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(f.data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		manifest.Files = append(manifest.Files, ManifestEntry{
+			Path: name, Kind: f.kind, SHA512: sha512Hex([]byte(f.data)),
+			Bytes: int64(len(f.data)), Records: f.records,
+		})
+	}
+	raw, _ := json.MarshalIndent(manifest, "", "  ")
+	if err := os.WriteFile(filepath.Join(dir, ManifestFile), append(raw, '\n'), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res, err := Verify(dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Records != 5 || res.EvidenceMode != "none" {
+		t.Fatalf("server layout verify result wrong: %+v", res)
+	}
+	// Tampering with an optional NDJSON file must fail closed.
+	if err := os.WriteFile(filepath.Join(dir, "indicators.ndjson"), []byte("{}\n{}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Verify(dir, nil); err == nil {
+		t.Fatal("tampered optional server file must fail verification")
+	}
+}
+
 func TestBuildValidationAndNoOverwrite(t *testing.T) {
 	root := t.TempDir()
 	if _, err := BuildFromBatch(testBatch(""), nil, BuildOptions{CaseID: "../bad", OutDir: filepath.Join(root, "x")}); err == nil {
