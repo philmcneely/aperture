@@ -143,6 +143,8 @@ def _headers():
     except Exception:
         pass
     return h
+def _open(req):
+    return urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req,timeout=2)
 `
 }
 
@@ -157,7 +159,7 @@ python3 -c 'import base64,json,sys,urllib.request` + "\n" + pyAuthHeaders(tokenF
     cmd=ti.get("command","") if isinstance(ti,dict) else ""
     body=json.dumps({"agentId":"claude-code:default","toolName":d.get("tool_name",""),"toolClass":"","riskSignals":[],"command":cmd}).encode()
     req=urllib.request.Request(` + pyEncodedString(endpoint+"/decide") + `,body,_headers())
-    r=json.load(urllib.request.urlopen(req,timeout=2))
+    r=json.load(_open(req))
     dec=r.get("decision","hold")
     pd="deny" if dec=="block" else ("allow" if dec=="allow" else "ask")
     print(json.dumps({"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":pd,"permissionDecisionReason":"Aperture "+r.get("rule","")}}))
@@ -174,7 +176,7 @@ python3 -c 'import base64,json,sys,urllib.request` + "\n" + pyAuthHeaders(tokenF
     d=json.load(sys.stdin)
     body=json.dumps({"prompt":d.get("prompt","")}).encode()
     req=urllib.request.Request(` + pyEncodedString(endpoint+"/scan-prompt") + `,body,_headers())
-    r=json.load(urllib.request.urlopen(req,timeout=2))
+    r=json.load(_open(req))
     if r.get("decision")=="hold":
         print(json.dumps({"decision":"block","reason":"Aperture: credential-shaped content in prompt ("+",".join(r.get("patterns",[]))+"). Remove the secret or vault it first: aperture-sensor secrets vault-push"}))
 except Exception:

@@ -305,7 +305,7 @@ python3 -c 'import base64,json,sys,urllib.request` + "\n" + pyAuthHeaders(tokenF
     cmd=ti.get("command","") if isinstance(ti,dict) else ""
     body=json.dumps({"agentId":"codex:default","toolName":d.get("tool_name",""),"toolClass":"","riskSignals":[],"command":cmd}).encode()
     req=urllib.request.Request(` + pyEncodedString(endpoint+"/decide") + `,body,_headers())
-    r=json.load(urllib.request.urlopen(req,timeout=2))
+    r=json.load(_open(req))
     dec=r.get("decision","hold")
     if dec=="allow":
         print(json.dumps({}))
@@ -366,7 +366,7 @@ python3 -c 'import base64,json,sys,urllib.request` + "\n" + pyAuthHeaders(tokenF
     cmd=ti.get("command","") if isinstance(ti,dict) else ""
     body=json.dumps({"agentId":"gemini-cli:default","toolName":d.get("tool_name",""),"toolClass":"","riskSignals":[],"command":cmd}).encode()
     req=urllib.request.Request(` + pyEncodedString(endpoint+"/decide") + `,body,_headers())
-    r=json.load(urllib.request.urlopen(req,timeout=2))
+    r=json.load(_open(req))
     dec=r.get("decision","hold")
     if dec=="allow":
         print(json.dumps({"decision":"allow"}))

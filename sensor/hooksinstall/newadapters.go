@@ -96,7 +96,7 @@ try:
     tool=d.get("tool_name") or ("Read" if EVENT=="beforeReadFile" else "")
     body=json.dumps({"agentId":"cursor:default","toolName":tool,"toolClass":"","riskSignals":[],"command":cmd,"targetPath":ti.get("file_path","") if isinstance(ti,dict) else ""}).encode()
     req=urllib.request.Request(` + pyEncodedString(endpoint+"/decide") + `,body,_headers())
-    r=json.load(urllib.request.urlopen(req,timeout=2))
+    r=json.load(_open(req))
     dec=r.get("decision","hold")
     if dec=="allow":
         print(json.dumps({}))
@@ -159,7 +159,7 @@ python3 -c 'import base64,json,sys,urllib.request` + "\n" + pyAuthHeaders(tokenF
     tool=d.get("toolName") or d.get("tool_name") or ""
     body=json.dumps({"agentId":"copilot:default","toolName":tool,"toolClass":"","riskSignals":[],"command":cmd}).encode()
     req=urllib.request.Request(` + pyEncodedString(endpoint+"/decide") + `,body,_headers())
-    r=json.load(urllib.request.urlopen(req,timeout=2))
+    r=json.load(_open(req))
     dec=r.get("decision","hold")
     if dec=="allow":
         sys.exit(0)
@@ -224,7 +224,7 @@ try:
     tool=d.get("tool_name") or {"pre_read_code":"Read","pre_write_code":"Write","pre_run_command":"Bash","pre_mcp_tool_use":"mcp"}.get(EVENT,"")
     body=json.dumps({"agentId":"windsurf:default","toolName":tool,"toolClass":"","riskSignals":[],"command":cmd}).encode()
     req=urllib.request.Request(` + pyEncodedString(endpoint+"/decide") + `,body,_headers())
-    r=json.load(urllib.request.urlopen(req,timeout=2))
+    r=json.load(_open(req))
     dec=r.get("decision","hold")
     if dec=="allow":
         sys.exit(0)
@@ -283,7 +283,7 @@ python3 -c 'import base64,json,sys,urllib.request` + "\n" + pyAuthHeaders(tokenF
     cmd=ti.get("command","") if isinstance(ti,dict) else ""
     body=json.dumps({"agentId":"qwen-code:default","toolName":d.get("tool_name",""),"toolClass":"","riskSignals":[],"command":cmd}).encode()
     req=urllib.request.Request(` + pyEncodedString(endpoint+"/decide") + `,body,_headers())
-    r=json.load(urllib.request.urlopen(req,timeout=2))
+    r=json.load(_open(req))
     dec=r.get("decision","hold")
     if dec=="allow":
         sys.exit(0)

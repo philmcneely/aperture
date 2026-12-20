@@ -211,6 +211,16 @@ func runGeneratedHook(t *testing.T, command string, input string) ([]byte, error
 	script := command[strings.Index(command, "python3"):]
 	cmd := exec.Command("sh", "-c", script)
 	cmd.Stdin = strings.NewReader(input)
+	// Loopback hooks must never use ambient/system proxies: a proxy would
+	// break local decisions and could receive the bearer auth header. Set a
+	// dead proxy to prove generated scripts bypass it.
+	cmd.Env = append(os.Environ(),
+		"HTTP_PROXY=http://127.0.0.1:1",
+		"HTTPS_PROXY=http://127.0.0.1:1",
+		"ALL_PROXY=http://127.0.0.1:1",
+		"NO_PROXY=",
+		"no_proxy=",
+	)
 	return cmd.CombinedOutput()
 }
 
