@@ -1,0 +1,14 @@
+ruleId: defense.log_tamper
+cases:
+  - name: wevtutil-clear
+    expect: match
+    events:
+      - eventType: command.exec
+        toolName: PowerShell
+        input: "wevtutil cl System"
+  - name: tail-syslog
+    expect: no_match
+    events:
+      - eventType: command.exec
+        toolName: Bash
+        input: "tail -n 50 /var/log/syslog"

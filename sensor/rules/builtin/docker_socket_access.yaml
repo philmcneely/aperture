@@ -1,0 +1,24 @@
+id: priv.docker_socket_access
+version: "1.0"
+title: Container runtime socket accessed
+description: A command or file operation references the Docker or containerd control socket.
+severity: high
+tags: [privilege, container]
+enabled: true
+enforce: false
+match:
+  any:
+    - all:
+        - field: eventType
+          op: in
+          value: [file.read, file.write]
+        - field: targetPath
+          op: matches
+          value: '(?i)(?:^|/)(?:var/run|run)/docker\.sock$|(?:^|/)run/containerd/containerd\.sock$'
+    - all:
+        - field: eventType
+          op: eq
+          value: command.exec
+        - field: input
+          op: matches
+          value: '(?i)(?:/var/run/docker\.sock|/run/docker\.sock|/run/containerd/containerd\.sock)\b'

@@ -1,0 +1,16 @@
+id: persistence.windows_run_key_write
+version: "1.0"
+title: Windows autorun registry key modified
+description: A command writes a Run/RunOnce or Winlogon registry value.
+severity: high
+tags: [persistence, defense-evasion]
+enabled: true
+enforce: false
+match:
+  all:
+    - field: eventType
+      op: eq
+      value: command.exec
+    - field: input
+      op: matches
+      value: '(?i)\b(?:reg(?:\.exe)?\s+add\s+[^\n]*\\(?:CurrentVersion\\Run(?:Once)?|Winlogon)\b|New-ItemProperty\s+[^\n]*CurrentVersion\\Run)'

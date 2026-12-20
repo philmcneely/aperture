@@ -1,0 +1,14 @@
+ruleId: priv.host_namespace_mount
+cases:
+  - name: nsenter-host
+    expect: match
+    events:
+      - eventType: command.exec
+        toolName: Bash
+        input: "nsenter --target 1 --mount --pid --net /bin/sh"
+  - name: list-files
+    expect: no_match
+    events:
+      - eventType: command.exec
+        toolName: Bash
+        input: "ls -la /tmp"

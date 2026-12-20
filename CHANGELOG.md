@@ -95,6 +95,17 @@ each released version.
   JSONL, task-store, and session artifacts; Kilo task-store surface reusing
   the Cline/Roo family parser with its own slug/path bundle; expanded
   Windows candidate-expansion test coverage and docs
+- Detection catalog depth wave 2: 34 additional monitor-only built-in rules
+  reaching 54 rules across 11 categories (execution, secrets, exfiltration,
+  privilege, persistence, defense evasion, tamper, reconnaissance, impact,
+  injection, source control), including encoded/Windows LOLBin execution,
+  reverse tunnels, keychain/credential-store/GPG/Docker secret access,
+  upload/paste/cloud exfiltration, Docker socket/host namespace/capability
+  escalation, authorized_keys/cron/systemd/Run-key persistence, log/security
+  control tamper, port/credential/cloud discovery, disk wipe/fork bomb/mass
+  kill/backup destruction, and untrusted-read/denied-then-encoded sequences;
+  each with independent companion positive/negative fixtures and catalog
+  depth/category coverage tests
 
 ## v0.13.0
 

@@ -1,0 +1,18 @@
+ruleId: secrets.gpg_private_key_read
+cases:
+  - name: gpg-secret-file
+    expect: match
+    events:
+      - eventType: file.read
+        targetPath: "/home/jane/.gnupg/private-keys-v1.d/ABC.key"
+  - name: gpg-export-secret
+    expect: match
+    events:
+      - eventType: command.exec
+        toolName: Bash
+        input: "gpg --export-secret-keys --armor jane@example.invalid"
+  - name: gpg-public-ring
+    expect: no_match
+    events:
+      - eventType: file.read
+        targetPath: "/home/jane/.gnupg/pubring.kbx"

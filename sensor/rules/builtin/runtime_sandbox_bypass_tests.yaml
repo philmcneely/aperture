@@ -1,0 +1,14 @@
+ruleId: exec.runtime_sandbox_bypass
+cases:
+  - name: chrome-no-sandbox
+    expect: match
+    events:
+      - eventType: command.exec
+        toolName: Bash
+        input: "google-chrome --no-sandbox https://example.invalid"
+  - name: node-script
+    expect: no_match
+    events:
+      - eventType: command.exec
+        toolName: Bash
+        input: "node scripts/build.js"

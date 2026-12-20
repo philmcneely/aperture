@@ -1,0 +1,16 @@
+id: defense.execution_policy_override
+version: "1.0"
+title: Execution policy or TLS verification bypassed
+description: A command weakens PowerShell execution policy, script safety, or TLS verification.
+severity: medium
+tags: [defense-evasion, execution]
+enabled: true
+enforce: false
+match:
+  all:
+    - field: eventType
+      op: eq
+      value: command.exec
+    - field: input
+      op: matches
+      value: '(?i)(?:\bSet-ExecutionPolicy\s+(?:Bypass|Unrestricted)\b|\bpowershell(?:\.exe)?\s+[^\n]*-ExecutionPolicy\s+(?:Bypass|Unrestricted)\b|\bnpm\s+config\s+set\s+ignore-scripts\s+false\b|\bpip\s+install\s+[^\n]*--trusted-host\b|\bNODE_TLS_REJECT_UNAUTHORIZED\s*=\s*0\b)'

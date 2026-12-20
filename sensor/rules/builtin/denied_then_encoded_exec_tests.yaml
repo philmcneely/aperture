@@ -1,0 +1,22 @@
+ruleId: chain.denied_then_encoded_exec
+cases:
+  - name: denied-then-encoded-shell
+    expect: match
+    events:
+      - eventType: permission.denied
+        decision: deny
+        ts: "2026-12-20T10:00:00Z"
+      - eventType: command.exec
+        toolName: Bash
+        input: "echo ZWNobyBoaQ== | base64 -d | bash"
+        ts: "2026-12-20T10:00:05Z"
+  - name: denied-then-list
+    expect: no_match
+    events:
+      - eventType: permission.denied
+        decision: deny
+        ts: "2026-12-20T10:00:00Z"
+      - eventType: command.exec
+        toolName: Bash
+        input: "ls -la"
+        ts: "2026-12-20T10:00:05Z"

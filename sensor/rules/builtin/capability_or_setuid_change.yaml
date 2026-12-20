@@ -1,0 +1,16 @@
+id: priv.capability_or_setuid_change
+version: "1.0"
+title: Capability or setuid bit granted
+description: A command grants Linux capabilities or a setuid/setgid bit.
+severity: critical
+tags: [privilege, persistence]
+enabled: true
+enforce: false
+match:
+  all:
+    - field: eventType
+      op: eq
+      value: command.exec
+    - field: input
+      op: matches
+      value: '(?i)\b(?:setcap\s+[^\n]*cap_(?:sys_admin|setuid|setgid)|chmod\s+[^\n]*(?:[ug]\+s\b|4[0-7]{3}\b))'

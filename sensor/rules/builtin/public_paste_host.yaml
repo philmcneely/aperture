@@ -1,0 +1,20 @@
+id: exfil.public_paste_host
+version: "1.0"
+title: Public paste or webhook destination contacted
+description: Network activity targets a public paste, file-drop, or request-inspection service.
+severity: high
+tags: [exfiltration, network]
+enabled: true
+enforce: false
+match:
+  any:
+    - field: targetHost
+      op: in
+      value: [paste.rs, pastebin.com, transfer.sh, 0x0.st, file.io, webhook.site, requestbin.net, pipedream.net]
+    - all:
+        - field: eventType
+          op: eq
+          value: command.exec
+        - field: input
+          op: matches
+          value: '(?i)\b(?:paste\.rs|pastebin\.com|transfer\.sh|0x0\.st|file\.io|webhook\.site|requestbin\.net|pipedream\.net)\b'

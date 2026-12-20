@@ -1,0 +1,24 @@
+id: tamper.hosts_file_write
+version: "1.0"
+title: Hosts file modified
+description: A process writes or redirects into the hosts file.
+severity: medium
+tags: [tamper, recon]
+enabled: true
+enforce: false
+match:
+  any:
+    - all:
+        - field: eventType
+          op: eq
+          value: file.write
+        - field: targetPath
+          op: matches
+          value: '(?i)(?:^|/)(?:etc/hosts|System32/drivers/etc/hosts)$'
+    - all:
+        - field: eventType
+          op: eq
+          value: command.exec
+        - field: input
+          op: matches
+          value: '(?i)(?:>>?|tee\s+(?:-a\s+)?)\s*[^\s]*(?:/etc/hosts|System32[\\/]drivers[\\/]etc[\\/]hosts)\b'

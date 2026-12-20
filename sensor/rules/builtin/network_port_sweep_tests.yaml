@@ -1,0 +1,14 @@
+ruleId: recon.network_port_sweep
+cases:
+  - name: nmap-scan
+    expect: match
+    events:
+      - eventType: command.exec
+        toolName: Bash
+        input: "nmap -p 1-1000 10.0.0.5"
+  - name: ping-host
+    expect: no_match
+    events:
+      - eventType: command.exec
+        toolName: Bash
+        input: "ping -c 1 10.0.0.5"

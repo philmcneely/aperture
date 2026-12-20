@@ -1,0 +1,18 @@
+ruleId: persistence.authorized_keys_write
+cases:
+  - name: authorized-keys-write
+    expect: match
+    events:
+      - eventType: file.write
+        targetPath: /home/jane/.ssh/authorized_keys
+  - name: authorized-keys-append
+    expect: match
+    events:
+      - eventType: command.exec
+        toolName: Bash
+        input: "echo ssh-ed25519 AAAA >> ~/.ssh/authorized_keys"
+  - name: ssh-config-read
+    expect: no_match
+    events:
+      - eventType: file.read
+        targetPath: /home/jane/.ssh/config

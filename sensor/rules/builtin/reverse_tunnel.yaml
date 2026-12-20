@@ -1,0 +1,16 @@
+id: exec.reverse_tunnel
+version: "1.0"
+title: Outbound reverse tunnel requested
+description: A command opens a reverse tunnel or public ingress tunnel from the endpoint.
+severity: high
+tags: [execution, network, exfiltration]
+enabled: true
+enforce: false
+match:
+  all:
+    - field: eventType
+      op: eq
+      value: command.exec
+    - field: input
+      op: matches
+      value: '(?i)(?:\bssh\b[^\n]*\s-R\s|\bngrok\s+http\b|\bcloudflared\s+tunnel\b|\bchisel\s+client\b|\bfrpc(?:\.exe)?\s+-c\b)'

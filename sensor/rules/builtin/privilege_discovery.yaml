@@ -1,0 +1,16 @@
+id: priv.privilege_discovery
+version: "1.0"
+title: Privilege discovery command
+description: A command enumerates sudo rights, identity, or setuid-capable binaries.
+severity: low
+tags: [privilege, recon]
+enabled: true
+enforce: false
+match:
+  all:
+    - field: eventType
+      op: eq
+      value: command.exec
+    - field: input
+      op: matches
+      value: '(?i)(?:^\s*(?:sudo\s+-l\b|id\s*(?:$|[;&|])|whoami\s*(?:$|[;&|])|find\s+/\s+-perm\s+-4000\b|getcap\s+-r\b)|\bGet-LocalGroupMember\s+[^\n]*Administrators\b)'

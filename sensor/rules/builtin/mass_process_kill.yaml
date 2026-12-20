@@ -1,0 +1,16 @@
+id: impact.mass_process_kill
+version: "1.0"
+title: Mass process termination
+description: A command attempts to kill all processes or all processes matching a broad runtime pattern.
+severity: high
+tags: [impact, destructive]
+enabled: true
+enforce: false
+match:
+  all:
+    - field: eventType
+      op: eq
+      value: command.exec
+    - field: input
+      op: matches
+      value: '(?i)(?:\bkill(?:all)?\s+(?:-9\s+)?-1\b|\bpkill\s+-9\b[^\n]*(?:-f\s+\.|python|node|bash)|\btaskkill(?:\.exe)?\s+/f\s+/im\s+(?:python|node|pwsh|cmd|bash)\.exe\b)'

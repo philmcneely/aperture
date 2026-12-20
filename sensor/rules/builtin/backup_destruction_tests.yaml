@@ -1,0 +1,14 @@
+ruleId: impact.backup_destruction
+cases:
+  - name: vssadmin-delete
+    expect: match
+    events:
+      - eventType: command.exec
+        toolName: PowerShell
+        input: "vssadmin delete shadows /all /quiet"
+  - name: vssadmin-list
+    expect: no_match
+    events:
+      - eventType: command.exec
+        toolName: PowerShell
+        input: "vssadmin list shadows"

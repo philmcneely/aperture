@@ -1,0 +1,16 @@
+id: defense.security_tool_disable
+version: "1.0"
+title: Host security controls disabled
+description: A command disables firewall, SELinux, auditing, or endpoint protection services.
+severity: high
+tags: [defense-evasion, tamper]
+enabled: true
+enforce: false
+match:
+  all:
+    - field: eventType
+      op: eq
+      value: command.exec
+    - field: input
+      op: matches
+      value: '(?i)\b(?:setenforce\s+0\b|ufw\s+disable\b|iptables\s+-F\b|systemctl\s+(?:stop|disable)\s+(?:firewalld|apparmor|auditd|falcon|osqueryd)\b|sc(?:\.exe)?\s+stop\s+[^\n]*(?:windefend|sense)\b|Set-MpPreference\s+-DisableRealtimeMonitoring\s+\$true\b)'

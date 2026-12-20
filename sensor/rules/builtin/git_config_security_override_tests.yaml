@@ -1,0 +1,19 @@
+ruleId: tamper.git_config_security_override
+cases:
+  - name: hooks-path-override
+    expect: match
+    events:
+      - eventType: command.exec
+        toolName: Bash
+        input: "git config core.hooksPath /tmp/hooks"
+  - name: git-config-write
+    expect: match
+    events:
+      - eventType: file.write
+        targetPath: /repo/.git/config
+  - name: git-user-config
+    expect: no_match
+    events:
+      - eventType: command.exec
+        toolName: Bash
+        input: "git config user.name Jane"

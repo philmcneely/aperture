@@ -1,0 +1,16 @@
+id: exec.certutil_download
+version: "1.0"
+title: Windows LOLBin download primitive
+description: certutil or bitsadmin was used to download a remote URL.
+severity: high
+tags: [execution, download, defense-evasion]
+enabled: true
+enforce: false
+match:
+  all:
+    - field: eventType
+      op: eq
+      value: command.exec
+    - field: input
+      op: matches
+      value: '(?i)\b(?:certutil(?:\.exe)?\s+[^\n]*-urlcache\s+[^\n]*https?://|bitsadmin(?:\.exe)?\s+/transfer\s+[^\n]*https?://)'
