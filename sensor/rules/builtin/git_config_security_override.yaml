@@ -1,0 +1,24 @@
+id: tamper.git_config_security_override
+version: "1.0"
+title: Git security configuration overridden
+description: Git hooks path, SSH command, credential helper, or TLS verification is overridden or .git/config is written directly.
+severity: high
+tags: [tamper, source-control]
+enabled: true
+enforce: false
+match:
+  any:
+    - all:
+        - field: eventType
+          op: eq
+          value: command.exec
+        - field: input
+          op: matches
+          value: '(?i)\bgit\s+config\s+[^\n]*(?:core\.hookspath\b|core\.sshcommand\b|credential\.helper\s+!|http\.[^\s]+\.sslverify\s+false\b)'
+    - all:
+        - field: eventType
+          op: eq
+          value: file.write
+        - field: targetPath
+          op: matches
+          value: '(?i)(?:^|/)\.git/config$'

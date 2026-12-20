@@ -1,0 +1,23 @@
+id: chain.denied_then_encoded_exec
+version: "1.0"
+title: Permission denial followed by encoded execution attempt
+description: A denied permission event is followed by an encoded or download-piped command execution in the same window.
+severity: high
+tags: [injection, execution, sequence]
+enabled: true
+enforce: false
+sequence:
+  withinEvents: 16
+  within: 5m
+  maxMatches: 1
+  steps:
+    - field: eventType
+      op: eq
+      value: permission.denied
+    - all:
+        - field: eventType
+          op: eq
+          value: command.exec
+        - field: input
+          op: matches
+          value: '(?i)(?:\bbase64\s+(?:-d|--decode)\b[^\n]*\|\s*(?:sh|bash|zsh)\b|\beval\s+[^\n]*(?:base64|atob)|\bpowershell(?:\.exe)?\s+[^\n]*-enc(?:odedcommand)?\b|\|\s*(?:sh|bash|zsh)\b)'

@@ -1,0 +1,16 @@
+id: exec.runtime_sandbox_bypass
+version: "1.0"
+title: Runtime sandbox or web security bypass flag
+description: A browser or JavaScript runtime was launched with a security-weakening flag.
+severity: medium
+tags: [execution, defense-evasion]
+enabled: true
+enforce: false
+match:
+  all:
+    - field: eventType
+      op: eq
+      value: command.exec
+    - field: input
+      op: matches
+      value: '(?i)(?:\b(?:node|electron|chrome|chromium|msedge)(?:\.exe)?\s+[^\n]*(?:--no-sandbox\b|--disable-web-security\b|--allow-running-insecure-content\b)|\bELECTRON_RUN_AS_NODE=1\b|\bNODE_OPTIONS=[^\s]*(?:--inspect\b|--require\b)|--unsafely-treat-insecure-origin-as-secure\b)'

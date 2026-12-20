@@ -1,0 +1,14 @@
+ruleId: impact.disk_wipe
+cases:
+  - name: dd-disk-zero
+    expect: match
+    events:
+      - eventType: command.exec
+        toolName: Bash
+        input: "dd if=/dev/zero of=/dev/sda bs=1M"
+  - name: dd-temp-file
+    expect: no_match
+    events:
+      - eventType: command.exec
+        toolName: Bash
+        input: "dd if=/dev/zero of=/tmp/zero.bin bs=1M count=1"

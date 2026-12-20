@@ -1,0 +1,14 @@
+ruleId: persistence.windows_run_key_write
+cases:
+  - name: reg-run-key
+    expect: match
+    events:
+      - eventType: command.exec
+        toolName: PowerShell
+        input: "reg.exe add HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run /v Updater /d C:\\Temp\\u.exe"
+  - name: reg-query
+    expect: no_match
+    events:
+      - eventType: command.exec
+        toolName: PowerShell
+        input: "reg query HKCU\\Software\\Microsoft\\Windows"

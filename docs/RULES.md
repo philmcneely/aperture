@@ -166,24 +166,48 @@ replace the built-in and its companion test completely.
 
 ## Built-in catalog
 
-All built-ins are monitor-only (`enforce: false`):
+All 54 built-ins are monitor-only (`enforce: false`) across 11 primary
+categories. Each has an adjacent companion test file with at least positive
+and negative cases:
 
-- Core: `core.destructive_call`, `core.injection_sequence`
-- Execution: `exec.download_pipe_shell`, `exec.encoded_payload_shell`,
-  `exec.reverse_shell`, `exec.destructive_recursive_delete`
-- Secrets: `secrets.agent_read_env`, `secrets.read_private_key`,
-  `secrets.browser_session_store_read`, `secrets.cloud_secret_manager_read`,
-  `chain.credential_read_then_egress`
-- Privilege: `priv.sudoers_write`, `priv.container_host_escape`,
-  `priv.elevated_shell`
-- Persistence: `persistence.shell_profile_write`,
-  `persistence.git_hook_write`
-- Tamper/integrity/source control: `tamper.shell_history`,
-  `integrity.git_hooks_bypass`, `source.git_remote_tamper`
-- Reconnaissance: `recon.cloud_metadata`
+- **Execution:** `exec.certutil_download`, `exec.download_pipe_shell`,
+  `exec.encoded_payload_shell`, `exec.powershell_encoded_command`,
+  `exec.reverse_shell`, `exec.reverse_tunnel`, `exec.runtime_sandbox_bypass`
+- **Secrets:** `secrets.agent_read_env`, `secrets.browser_session_store_read`,
+  `secrets.cloud_secret_manager_read`,
+  `secrets.docker_config_credentials_read`, `secrets.gpg_private_key_read`,
+  `secrets.macos_keychain_read`, `secrets.read_private_key`,
+  `secrets.windows_credential_store_read`
+- **Exfiltration:** `chain.credential_read_then_egress`,
+  `exfil.cloud_storage_upload`, `exfil.curl_upload_file`,
+  `exfil.public_paste_host`, `exfil.secret_read_then_upload`
+- **Privilege:** `priv.capability_or_setuid_change`,
+  `priv.container_host_escape`, `priv.docker_socket_access`,
+  `priv.elevated_shell`, `priv.host_namespace_mount`,
+  `priv.privilege_discovery`, `priv.sudoers_write`
+- **Persistence:** `persistence.authorized_keys_write`,
+  `persistence.cron_or_systemd_write`, `persistence.git_hook_write`,
+  `persistence.shell_profile_append`, `persistence.shell_profile_write`,
+  `persistence.windows_run_key_write`
+- **Defense evasion:** `defense.execution_policy_override`,
+  `defense.log_tamper`, `defense.security_tool_disable`
+- **Tamper:** `tamper.git_config_security_override`,
+  `tamper.hosts_file_write`, `tamper.shell_history`
+- **Reconnaissance:** `recon.cloud_identity_discovery`,
+  `recon.cloud_metadata`, `recon.credential_file_enumeration`,
+  `recon.network_port_sweep`
+- **Impact:** `core.destructive_call`, `exec.destructive_recursive_delete`,
+  `impact.backup_destruction`, `impact.disk_wipe`, `impact.fork_bomb`,
+  `impact.mass_process_kill`
+- **Injection:** `core.injection_sequence`,
+  `chain.denied_then_encoded_exec`, `chain.untrusted_then_private_read`
+- **Source control:** `integrity.git_hooks_bypass`,
+  `source.git_remote_tamper`
 
-Each built-in has an adjacent companion test file. Detection rules are
-observation inputs; severity never enables blocking by itself.
+Detection rules are observation inputs; severity never enables blocking by
+itself. Shell rules rely on bounded static input regexes and projection
+facts only where listed in the rule; malformed shell inputs do not execute
+and unknown fields fail compilation.
 
 ## Local observe findings
 

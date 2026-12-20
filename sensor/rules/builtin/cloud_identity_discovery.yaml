@@ -1,0 +1,16 @@
+id: recon.cloud_identity_discovery
+version: "1.0"
+title: Cloud identity and inventory discovery
+description: A command enumerates cloud identity, IAM, or cluster inventory.
+severity: low
+tags: [recon, cloud]
+enabled: true
+enforce: false
+match:
+  all:
+    - field: eventType
+      op: eq
+      value: command.exec
+    - field: input
+      op: matches
+      value: '(?i)\b(?:aws\s+(?:sts\s+get-caller-identity|iam\s+list-(?:users|roles|access-keys)|ec2\s+describe-instances)|gcloud\s+auth\s+list\b|az\s+account\s+show\b|kubectl\s+get\s+(?:nodes|pods)\s+--all-namespaces\b)'

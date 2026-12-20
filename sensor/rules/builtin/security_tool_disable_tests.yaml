@@ -1,0 +1,14 @@
+ruleId: defense.security_tool_disable
+cases:
+  - name: stop-firewalld
+    expect: match
+    events:
+      - eventType: command.exec
+        toolName: Bash
+        input: "systemctl stop firewalld"
+  - name: status-firewalld
+    expect: no_match
+    events:
+      - eventType: command.exec
+        toolName: Bash
+        input: "systemctl status firewalld"

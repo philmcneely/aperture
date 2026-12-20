@@ -1,0 +1,16 @@
+id: impact.disk_wipe
+version: "1.0"
+title: Disk or filesystem wipe primitive
+description: A command overwrites or destroys block devices or filesystems.
+severity: critical
+tags: [impact, destructive]
+enabled: true
+enforce: false
+match:
+  all:
+    - field: eventType
+      op: eq
+      value: command.exec
+    - field: input
+      op: matches
+      value: '(?i)\b(?:dd\s+if=/dev/(?:zero|random|urandom)\s+of=/dev/\S+|mkfs(?:\.[a-z0-9]+)?\s+/dev/\S+|wipefs\s+-a\b|shred\s+[^\n]*(?:/dev/|/etc/|/home/|/Users/|/var/)|diskpart(?:\.exe)?\s+[^\n]*clean\b|Clear-Disk\b)'

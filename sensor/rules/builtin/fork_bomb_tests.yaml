@@ -1,0 +1,14 @@
+ruleId: impact.fork_bomb
+cases:
+  - name: fork-bomb
+    expect: match
+    events:
+      - eventType: command.exec
+        toolName: Bash
+        input: ":(){ :|:& };:"
+  - name: echo-text
+    expect: no_match
+    events:
+      - eventType: command.exec
+        toolName: Bash
+        input: "echo hello"

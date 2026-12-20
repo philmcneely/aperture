@@ -1,0 +1,14 @@
+ruleId: exec.powershell_encoded_command
+cases:
+  - name: encoded-powershell
+    expect: match
+    events:
+      - eventType: command.exec
+        toolName: PowerShell
+        input: "powershell.exe -NoProfile -EncodedCommand SQBFAFgAIAAtAGMAYQBsAGMAIABoAGkA"
+  - name: plain-powershell
+    expect: no_match
+    events:
+      - eventType: command.exec
+        toolName: PowerShell
+        input: "powershell.exe -NoProfile -File build.ps1"

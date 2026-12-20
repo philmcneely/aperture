@@ -1,0 +1,19 @@
+id: exfil.cloud_storage_upload
+version: "1.0"
+title: Cloud storage upload of sensitive data
+description: A cloud storage upload command runs in an event carrying private-data or sensitive-path signals.
+severity: high
+tags: [exfiltration, cloud]
+enabled: true
+enforce: false
+match:
+  all:
+    - field: eventType
+      op: eq
+      value: command.exec
+    - field: riskSignals
+      op: hasAny
+      value: [private_data_reach, secret_shaped_input, sensitive_path]
+    - field: input
+      op: matches
+      value: '(?i)\b(?:aws\s+s3\s+(?:cp|sync)|gsutil\s+(?:cp|rsync)|azcopy\s+(?:cp|copy)|rclone\s+(?:copy|sync)|scp\s+|sftp\s+)\b'

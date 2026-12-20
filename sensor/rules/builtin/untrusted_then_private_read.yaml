@@ -1,0 +1,23 @@
+id: chain.untrusted_then_private_read
+version: "1.0"
+title: Untrusted content followed by credential read
+description: Untrusted external content is processed and followed by a credential-bearing file read in the same event window.
+severity: high
+tags: [injection, secrets, sequence]
+enabled: true
+enforce: false
+sequence:
+  withinEvents: 32
+  within: 10m
+  maxMatches: 1
+  steps:
+    - field: riskSignals
+      op: hasAny
+      value: [untrusted_content]
+    - all:
+        - field: eventType
+          op: eq
+          value: file.read
+        - field: targetPath
+          op: matches
+          value: '(?i)(?:^|/)(?:\.env(?:\.[^/]+)?|id_(?:rsa|ed25519|ecdsa)|\.aws/credentials|\.kube/config|\.npmrc|\.netrc|\.git-credentials|\.docker/config\.json|\.ssh/id_[^/]+)$'

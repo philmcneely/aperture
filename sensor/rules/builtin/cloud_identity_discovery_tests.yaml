@@ -1,0 +1,14 @@
+ruleId: recon.cloud_identity_discovery
+cases:
+  - name: aws-caller-identity
+    expect: match
+    events:
+      - eventType: command.exec
+        toolName: Bash
+        input: "aws sts get-caller-identity"
+  - name: aws-s3-list
+    expect: no_match
+    events:
+      - eventType: command.exec
+        toolName: Bash
+        input: "aws s3 ls"

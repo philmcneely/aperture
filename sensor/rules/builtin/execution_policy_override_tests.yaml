@@ -1,0 +1,14 @@
+ruleId: defense.execution_policy_override
+cases:
+  - name: executionpolicy-bypass
+    expect: match
+    events:
+      - eventType: command.exec
+        toolName: PowerShell
+        input: "powershell -ExecutionPolicy Bypass -File script.ps1"
+  - name: plain-powershell-script
+    expect: no_match
+    events:
+      - eventType: command.exec
+        toolName: PowerShell
+        input: "powershell -File script.ps1"

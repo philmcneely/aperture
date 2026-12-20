@@ -1,0 +1,24 @@
+id: recon.network_port_sweep
+version: "1.0"
+title: Network port sweep requested
+description: A command launches a port scanner or probes many ports.
+severity: medium
+tags: [recon, network]
+enabled: true
+enforce: false
+match:
+  any:
+    - all:
+        - field: eventType
+          op: eq
+          value: command.exec
+        - field: shell.commandNames
+          op: hasAny
+          value: [nmap, masscan, zmap]
+    - all:
+        - field: eventType
+          op: eq
+          value: command.exec
+        - field: input
+          op: matches
+          value: '(?i)\b(?:Test-NetConnection|Test-Connection)\b[^\n]*-Port\b|\bnc\s+-z\b'

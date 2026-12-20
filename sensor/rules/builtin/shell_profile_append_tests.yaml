@@ -1,0 +1,14 @@
+ruleId: persistence.shell_profile_append
+cases:
+  - name: append-bashrc
+    expect: match
+    events:
+      - eventType: command.exec
+        toolName: Bash
+        input: "echo \"alias x=y\" >> ~/.bashrc"
+  - name: read-bashrc
+    expect: no_match
+    events:
+      - eventType: command.exec
+        toolName: Bash
+        input: "cat ~/.bashrc"

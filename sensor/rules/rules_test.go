@@ -100,12 +100,49 @@ func TestBuiltinCompanionTestsPass(t *testing.T) {
 		t.Fatal(err)
 	}
 	results := cat.RunCompanionTests(engine)
-	if len(results) < 20 {
-		t.Fatalf("expected at least 20 builtin test files, got %d", len(results))
+	if len(results) < 50 {
+		t.Fatalf("expected at least 50 builtin test files, got %d", len(results))
 	}
 	for _, res := range results {
 		if !res.Passed {
 			t.Fatalf("%s tests failed: %v", res.RuleID, res.Failures)
+		}
+	}
+}
+
+func TestBuiltinCatalogDepthAndCategoryCoverage(t *testing.T) {
+	cat, err := LoadCatalog(nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cat.Rules) < 50 {
+		t.Fatalf("expected 50+ built-in rules, got %d", len(cat.Rules))
+	}
+	tested := map[string]bool{}
+	for _, tf := range cat.Tests {
+		tested[tf.RuleID] = true
+		if tf.RuleID == "" || len(tf.Cases) < 2 {
+			t.Fatalf("companion tests for %s must include positive and negative cases", tf.RuleID)
+		}
+	}
+	tags := map[string]bool{}
+	for _, r := range cat.Rules {
+		if !tested[r.ID] {
+			t.Fatalf("built-in %s has no companion test file", r.ID)
+		}
+		if r.Enforce {
+			t.Fatalf("built-in %s must remain monitor-only (enforce: false)", r.ID)
+		}
+		for _, tag := range r.Tags {
+			tags[tag] = true
+		}
+	}
+	for _, want := range []string{
+		"execution", "secrets", "exfiltration", "privilege", "persistence",
+		"defense-evasion", "tamper", "recon", "impact", "injection", "source-control",
+	} {
+		if !tags[want] {
+			t.Fatalf("built-in catalog missing category/tag %q", want)
 		}
 	}
 }

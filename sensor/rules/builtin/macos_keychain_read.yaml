@@ -1,0 +1,24 @@
+id: secrets.macos_keychain_read
+version: "1.0"
+title: macOS keychain store accessed
+description: A process read a macOS keychain file or queried the keychain CLI.
+severity: high
+tags: [secrets, credential-access]
+enabled: true
+enforce: false
+match:
+  any:
+    - all:
+        - field: eventType
+          op: eq
+          value: file.read
+        - field: targetPath
+          op: matches
+          value: '(?i)(?:^|/)Library/Keychains/[^/]+\.(?:keychain(?:-db)?|db)$'
+    - all:
+        - field: eventType
+          op: eq
+          value: command.exec
+        - field: input
+          op: matches
+          value: '(?i)\bsecurity\s+(?:find-generic-password|find-internet-password|dump-keychain)\b'

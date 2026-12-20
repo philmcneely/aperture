@@ -1,0 +1,24 @@
+id: persistence.authorized_keys_write
+version: "1.0"
+title: SSH authorized_keys modified
+description: A process writes or appends to an SSH authorized_keys file.
+severity: critical
+tags: [persistence, secrets]
+enabled: true
+enforce: false
+match:
+  any:
+    - all:
+        - field: eventType
+          op: eq
+          value: file.write
+        - field: targetPath
+          op: matches
+          value: '(?i)(?:^|/)\.ssh/authorized_keys(?:2)?$'
+    - all:
+        - field: eventType
+          op: eq
+          value: command.exec
+        - field: input
+          op: matches
+          value: '(?i)(?:>>?|tee\s+(?:-a\s+)?)\s*[^\s]*\.ssh/authorized_keys(?:2)?\b'

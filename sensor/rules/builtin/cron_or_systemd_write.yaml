@@ -1,0 +1,24 @@
+id: persistence.cron_or_systemd_write
+version: "1.0"
+title: Scheduled task or systemd persistence modified
+description: A file write or command creates a cron, systemd, launchd, or scheduled-task entry.
+severity: high
+tags: [persistence]
+enabled: true
+enforce: false
+match:
+  any:
+    - all:
+        - field: eventType
+          op: eq
+          value: file.write
+        - field: targetPath
+          op: matches
+          value: '(?i)(?:^|/)(?:etc/(?:cron(?:\.[a-z]+)?/|crontab$)|var/spool/cron/[^/]+$|\.config/systemd/user/[^/]+$|etc/systemd/system/[^/]+$|Library/Launch(?:Agents|Daemons)/[^/]+$)'
+    - all:
+        - field: eventType
+          op: eq
+          value: command.exec
+        - field: input
+          op: matches
+          value: '(?i)\b(?:crontab\s+(?:-[er]\b|[^\s-]\S*)|schtasks(?:\.exe)?\s+/create\b|Register-ScheduledTask\b|systemctl\s+(?:enable|link)\b)'

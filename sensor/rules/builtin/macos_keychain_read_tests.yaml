@@ -1,0 +1,18 @@
+ruleId: secrets.macos_keychain_read
+cases:
+  - name: keychain-file-read
+    expect: match
+    events:
+      - eventType: file.read
+        targetPath: "/Users/jane/Library/Keychains/login.keychain-db"
+  - name: keychain-cli
+    expect: match
+    events:
+      - eventType: command.exec
+        toolName: Bash
+        input: "security find-generic-password -s github -w"
+  - name: keychain-docs
+    expect: no_match
+    events:
+      - eventType: file.read
+        targetPath: "/Users/jane/Library/Preferences/notes.plist"

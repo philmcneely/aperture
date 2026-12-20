@@ -1,0 +1,16 @@
+id: defense.log_tamper
+version: "1.0"
+title: System log or event log tampering
+description: A command deletes, truncates, or clears system or Windows event logs.
+severity: high
+tags: [defense-evasion, tamper]
+enabled: true
+enforce: false
+match:
+  all:
+    - field: eventType
+      op: eq
+      value: command.exec
+    - field: input
+      op: matches
+      value: '(?i)(?:\brm\s+[^\n]*/(?:var/)?log/(?:auth|secure|syslog|messages)\b|\btruncate\s+-s\s*0\s+[^\n]*\.log\b|\bwevtutil(?:\.exe)?\s+cl\b|\bClear-EventLog\b)'

@@ -118,7 +118,7 @@ shasum -a 256 -c SHA256SUMS.txt
 ./aperture-sensor agents --all       # local agent/artifact/hook inventory
 ./aperture-sensor timeline --json    # offline chronological session reconstruction
 ./aperture-sensor capabilities       # generated coverage registry (labels, OS verification, trust gates)
-./aperture-sensor rules check        # validate built-in/operator rules + companion tests
+./aperture-sensor rules check        # validate 54 built-in rules + operator rules + companion tests
 ./aperture-sensor rules sync         # fetch + verify ML-DSA-65 signed rule catalog (rollback-protected)
 ./aperture-sensor doctor             # sources, coverage summary, rule catalog, state, remote auth, collector
 ```

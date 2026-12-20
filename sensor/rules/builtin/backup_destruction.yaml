@@ -1,0 +1,16 @@
+id: impact.backup_destruction
+version: "1.0"
+title: Backup or recovery capability destroyed
+description: A command deletes volume shadow copies, backup catalogs, recovery settings, or system recovery data.
+severity: critical
+tags: [impact, destructive]
+enabled: true
+enforce: false
+match:
+  all:
+    - field: eventType
+      op: eq
+      value: command.exec
+    - field: input
+      op: matches
+      value: '(?i)\b(?:vssadmin(?:\.exe)?\s+delete\s+shadows\b|wbadmin(?:\.exe)?\s+delete\s+catalog\b|bcdedit(?:\.exe)?\s+/set\s+[^\n]*recoveryenabled\s+no\b|cipher(?:\.exe)?\s+/w(?::[a-z]:)?\b|Remove-Item\s+[^\n]*-Recurse\s+[^\n]*\\System32\b)'

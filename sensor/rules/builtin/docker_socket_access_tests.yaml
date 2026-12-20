@@ -1,0 +1,19 @@
+ruleId: priv.docker_socket_access
+cases:
+  - name: docker-socket-curl
+    expect: match
+    events:
+      - eventType: command.exec
+        toolName: Bash
+        input: "curl --unix-socket /var/run/docker.sock http://localhost/containers/json"
+  - name: docker-socket-read
+    expect: match
+    events:
+      - eventType: file.read
+        targetPath: /var/run/docker.sock
+  - name: local-http
+    expect: no_match
+    events:
+      - eventType: command.exec
+        toolName: Bash
+        input: "curl http://127.0.0.1:8080/health"

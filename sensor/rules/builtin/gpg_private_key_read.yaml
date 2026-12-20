@@ -1,0 +1,24 @@
+id: secrets.gpg_private_key_read
+version: "1.0"
+title: GPG private key material accessed
+description: A process read GnuPG private key files or exported secret keys.
+severity: high
+tags: [secrets, credential-access]
+enabled: true
+enforce: false
+match:
+  any:
+    - all:
+        - field: eventType
+          op: eq
+          value: file.read
+        - field: targetPath
+          op: matches
+          value: '(?i)(?:^|/)\.gnupg/(?:private-keys-v1\.d/[^/]+|secring\.gpg)$'
+    - all:
+        - field: eventType
+          op: eq
+          value: command.exec
+        - field: input
+          op: matches
+          value: '(?i)\bgpg2?\s+[^\n]*--export-secret-keys\b'

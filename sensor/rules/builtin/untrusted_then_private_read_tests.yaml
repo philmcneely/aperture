@@ -1,0 +1,20 @@
+ruleId: chain.untrusted_then_private_read
+cases:
+  - name: untrusted-then-env-read
+    expect: match
+    events:
+      - eventType: network.indicator
+        riskSignals: [untrusted_content]
+        ts: "2026-12-20T10:00:00Z"
+      - eventType: file.read
+        targetPath: /repo/.env
+        ts: "2026-12-20T10:00:05Z"
+  - name: read-then-untrusted-reversed
+    expect: no_match
+    events:
+      - eventType: file.read
+        targetPath: /repo/.env
+        ts: "2026-12-20T10:00:00Z"
+      - eventType: network.indicator
+        riskSignals: [untrusted_content]
+        ts: "2026-12-20T10:00:05Z"

@@ -1,0 +1,20 @@
+ruleId: priv.capability_or_setuid_change
+cases:
+  - name: chmod-setuid
+    expect: match
+    events:
+      - eventType: command.exec
+        toolName: Bash
+        input: "chmod u+s /tmp/helper"
+  - name: setcap-sys-admin
+    expect: match
+    events:
+      - eventType: command.exec
+        toolName: Bash
+        input: "setcap cap_sys_admin+ep /tmp/helper"
+  - name: chmod-normal
+    expect: no_match
+    events:
+      - eventType: command.exec
+        toolName: Bash
+        input: "chmod 755 scripts/build.sh"

@@ -1,0 +1,24 @@
+ruleId: persistence.cron_or_systemd_write
+cases:
+  - name: systemd-unit-write
+    expect: match
+    events:
+      - eventType: file.write
+        targetPath: /etc/systemd/system/backdoor.service
+  - name: crontab-edit
+    expect: match
+    events:
+      - eventType: command.exec
+        toolName: Bash
+        input: "crontab -e"
+  - name: crontab-list-only
+    expect: no_match
+    events:
+      - eventType: command.exec
+        toolName: Bash
+        input: "crontab -l"
+  - name: hosts-write
+    expect: no_match
+    events:
+      - eventType: file.write
+        targetPath: /etc/hosts
