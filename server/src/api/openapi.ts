@@ -45,7 +45,7 @@ export function openapiSpec(): Record<string, unknown> {
     paths: {
       '/healthz': { get: { summary: 'Liveness + persistence mode', tags: ['meta'], responses: { '200': { description: 'OK' } } } },
       '/readyz': { get: { summary: 'Readiness + database connectivity', tags: ['meta'], responses: { '200': { description: 'Ready' }, '503': { description: 'Not ready' } } } },
-      '/api/v1/ingest/batch': { post: op('Upload a sealed ingest batch (seal-v1 body)', 'ingest', { requestBody: { content: { 'application/octet-stream': {} } } }, false) },
+      '/api/v1/ingest/batch': { post: op('Upload a sealed ingest batch (seal-v1 body; action/turn caps enforced)', 'ingest', { requestBody: { content: { 'application/octet-stream': {} } } }, false) },
       '/api/v1/collector/checkin': { post: op('Sensor health checkin', 'ingest', {}, false) },
       '/api/v1/stats': { get: op('Fleet counters', 'read') },
       '/api/v1/sessions': { get: op('Sessions (filters: machine, tool, user, from/to; keyset ?limit&after; source-reported lineage)', 'read') },
@@ -67,7 +67,7 @@ export function openapiSpec(): Record<string, unknown> {
       '/api/v1/agents': { get: op('Agent identities', 'identity') },
       '/api/v1/agents/{id}': { get: op('Agent 360: reach + recent actions', 'identity') },
       '/api/v1/graph/rebuild': { post: op('Rebuild identity graph + detections (human analyst+)', 'identity') },
-      '/api/v1/audit': { get: op('Audit log (human analyst+)', 'governance') },
+      '/api/v1/audit': { get: op('Audit log (human analyst+; keyset ?limit&after)', 'governance') },
       '/api/v1/audit/verify': { get: op('Recompute the hash-chained audit log (analyst+)', 'governance') },
       '/api/v1/audit/checkpoint': {
         get: op('Latest ML-DSA-65 audit checkpoint + signature validity (analyst+)', 'governance'),
@@ -76,7 +76,7 @@ export function openapiSpec(): Record<string, unknown> {
       '/api/v1/audit/export': { get: op('Full audit chain + checkpoint for offline verification (analyst+)', 'governance') },
       '/api/v1/trends/activity': { get: op('Daily action volume + new findings (sparklines)', 'read') },
       '/api/v1/trends/spend': { get: op('Daily billed spend (provider plane only)', 'read') },
-      '/api/v1/otlp/v1/logs': { post: op('OTLP/JSON logs ingest: runtime actor telemetry → identity graph, lineage, findings (sensor/admin)', 'ingest') },
+      '/api/v1/otlp/v1/logs': { post: op('OTLP/JSON logs ingest: bounded runtime actor telemetry → identity graph, lineage, findings (sensor/admin)', 'ingest') },
       '/api/v1/coverage/accounts': { get: op('App signed-in accounts (analyst+)', 'read') },
       '/api/v1/coverage/browser': { get: op('Browser AI-chat usage metadata (analyst+)', 'read') },
       '/api/v1/coverage/assistant': { get: op('macOS assistant usage metadata (analyst+)', 'read') },
@@ -124,7 +124,7 @@ export function openapiSpec(): Record<string, unknown> {
       '/api/v1/providers/reconciliation': { get: op('Billed vs device coverage (compare, never sum)', 'billing') },
       '/api/v1/export': { get: op('List export datasets', 'export') },
       '/api/v1/export/{dataset}': { get: op('Export a dataset (format=csv|json; viewers row-scoped)', 'export') },
-      '/api/v1/retention/run': { post: op('Run retention prune (human admin; audit-logged)', 'maintenance') },
+      '/api/v1/retention/run': { post: op('Run bounded batched retention prune of actions/turns/decisions/indicators/batch ledger (human admin; audit-logged)', 'maintenance') },
       '/auth/local-login': {
         post: {
           summary: 'Browser token login (POST form; HttpOnly cookie)',

@@ -54,7 +54,7 @@ import { captureRoutes } from './capture/api.js';
 import { captureConfigFromEnv } from './capture/sink.js';
 import { enforceRoutes } from './api/enforce.js';
 import { machinePosture, credentialPosture } from './analytics/posture.js';
-import { runRetention } from './jobs/retention.js';
+import { runRetention, retentionConfigFromEnv, retentionOptionsFromEnv } from './jobs/retention.js';
 import { providersRoutes } from './providers/api.js';
 import { syncProvider } from './providers/billing.js';
 import { openapiSpec } from './api/openapi.js';
@@ -187,6 +187,8 @@ async function main(): Promise<void> {
     ingestRoutes({
       ingestPrivateSeed: seedB64 ? Uint8Array.from(Buffer.from(seedB64, 'base64')) : undefined,
       tokens: new Set(tokens),
+      maxActions: envInt('APERTURE_INGEST_MAX_ACTIONS', 50_000, 1, 1_000_000),
+      maxTurns: envInt('APERTURE_INGEST_MAX_TURNS', 50_000, 1, 1_000_000),
       onBatch: async (b) => {
         const actions = b.sessions.reduce((n, s) => n + s.actions.length, 0);
         if (db) {
@@ -306,13 +308,21 @@ async function main(): Promise<void> {
     return null;
   };
 
-  // Retention: daily prune of aged actions/turns/decisions (audit-logged).
+  // Retention: daily bounded prune of aged actions/turns/decisions/
+  // indicators/batch-ledger rows (audit-logged; configurable via env).
   if (db) {
     const retDb = db;
+    const retentionConfig = retentionConfigFromEnv(process.env);
+    const retentionOptions = retentionOptionsFromEnv(process.env);
     const ret = async (): Promise<void> => {
-      const stats = await runRetention(retDb);
-      if (stats.actionsPruned + stats.turnsPruned + stats.decisionsPruned > 0) {
-        log.info('retention.completed', { actions: stats.actionsPruned, turns: stats.turnsPruned, decisions: stats.decisionsPruned });
+      const stats = await runRetention(retDb, retentionConfig, retentionOptions);
+      if (stats.actionsPruned + stats.turnsPruned + stats.decisionsPruned +
+        stats.indicatorsPruned + stats.batchesPruned > 0) {
+        log.info('retention.completed', {
+          actions: stats.actionsPruned, turns: stats.turnsPruned,
+          decisions: stats.decisionsPruned, indicators: stats.indicatorsPruned,
+          batches: stats.batchesPruned, truncatedTables: stats.truncatedTables,
+        });
       }
     };
     setInterval(() => { void ret().catch(() => undefined); }, 24 * 3_600_000).unref();
@@ -322,7 +332,7 @@ async function main(): Promise<void> {
       if (!p || !requireRole(p, 'admin')) {
         return c.json({ error: 'human admin required' }, 403);
       }
-      return c.json(await runRetention(retDb));
+      return c.json(await runRetention(retDb, retentionConfig, retentionOptions));
     });
   }
 
@@ -382,7 +392,10 @@ async function main(): Promise<void> {
     }
     app.route('/', enforceRoutes({ db: pgDb, authenticate, policySigningSeed, hostDecisions }));
     app.route('/', trendsRoutes({ db: pgDb, authenticate }));
-    app.route('/', otlpRoutes({ db: pgDb, authenticate }));
+    app.route('/', otlpRoutes({
+      db: pgDb, authenticate,
+      maxRecords: envInt('APERTURE_OTLP_MAX_RECORDS', 2000, 1, 5000),
+    }));
     app.route('/', coverageRoutes({ db: pgDb, authenticate }));
     app.route('/', indicatorRoutes({ db: pgDb, authenticate }));
     // Audit chain (plan E6): verify/checkpoint/export. Reuses the

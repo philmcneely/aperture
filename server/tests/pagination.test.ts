@@ -9,6 +9,7 @@ import type { Db } from '../src/db/client.js';
 import { browseRoutes } from '../src/api/browse.js';
 import { findingsRoutes } from '../src/findings/api.js';
 import { decodeCursor, encodeCursor } from '../src/api/pagination.js';
+import { appendAudit } from '../src/audit/chain.js';
 import { sessions, actionEvents, machines } from '../src/db/schema.js';
 import { findings } from '../src/db/schema2.js';
 import type { Principal } from '../src/auth/auth.js';
@@ -138,6 +139,28 @@ describe.skipIf(!url)('keyset browse + bulk findings', () => {
     expect(inDay.actions).toHaveLength(5);
     expect((await app.request(`/api/v1/sessions?from=2026-12-16&to=2026-12-15`, { headers: auth })).status).toBe(422);
     expect((await app.request(`/api/v1/actions?from=not-a-date`, { headers: auth })).status).toBe(422);
+  });
+
+  it('audit log uses keyset pagination and rejects malformed cursors', async () => {
+    const app = findingsRoutes({ db, tokens: new Set(), authenticate });
+    for (let i = 0; i < 3; i++) {
+      await appendAudit(db, {
+        id: `audit_page_${process.pid}_${i}`, actor: 'pagination-fixture',
+        action: 'test.event', target: `audit_page_${process.pid}_${i}`,
+      });
+    }
+    const h = { Authorization: 'Bearer human' };
+    const p1 = await (await app.request('/api/v1/audit?limit=1', { headers: h })).json() as {
+      audit: { id: string; ts: string }[]; nextCursor?: string;
+    };
+    expect(p1.audit).toHaveLength(1);
+    expect(p1.nextCursor).toBeTruthy();
+    const p2 = await (await app.request(`/api/v1/audit?limit=1&after=${encodeURIComponent(p1.nextCursor!)}`, { headers: h })).json() as {
+      audit: { id: string }[];
+    };
+    expect(p2.audit).toHaveLength(1);
+    expect(p2.audit[0]?.id).not.toBe(p1.audit[0]?.id);
+    expect((await app.request('/api/v1/audit?after=not-a-cursor', { headers: h })).status).toBe(422);
   });
 
   it('bulk acknowledge updates selected findings; machine tokens are denied', async () => {

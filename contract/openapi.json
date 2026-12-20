@@ -62,7 +62,7 @@
     },
     "/api/v1/ingest/batch": {
       "post": {
-        "summary": "Upload a sealed ingest batch (seal-v1 body)",
+        "summary": "Upload a sealed ingest batch (seal-v1 body; action/turn caps enforced)",
         "tags": [
           "ingest"
         ],
@@ -599,7 +599,7 @@
     },
     "/api/v1/audit": {
       "get": {
-        "summary": "Audit log (human analyst+)",
+        "summary": "Audit log (human analyst+; keyset ?limit&after)",
         "tags": [
           "governance"
         ],
@@ -786,7 +786,7 @@
     },
     "/api/v1/otlp/v1/logs": {
       "post": {
-        "summary": "OTLP/JSON logs ingest: runtime actor telemetry → identity graph, lineage, findings (sensor/admin)",
+        "summary": "OTLP/JSON logs ingest: bounded runtime actor telemetry → identity graph, lineage, findings (sensor/admin)",
         "tags": [
           "ingest"
         ],
@@ -2020,7 +2020,7 @@
     },
     "/api/v1/retention/run": {
       "post": {
-        "summary": "Run retention prune (human admin; audit-logged)",
+        "summary": "Run bounded batched retention prune of actions/turns/decisions/indicators/batch ledger (human admin; audit-logged)",
         "tags": [
           "maintenance"
         ],

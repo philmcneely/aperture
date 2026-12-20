@@ -116,6 +116,15 @@ each released version.
   `true_positive`) joined into subsequent dry-runs, `GET` review list,
   audit-chain `rules.review` entries, OpenAPI/SDK updates, and dashboard Rules
   page dry-run + inline review controls
+- Retention and volume controls: configurable env retention windows
+  (`APERTURE_RETENTION_*`) for actions/turns/decisions/derived indicators/
+  ingest batch ledger, batched bounded deletion with per-table row caps and
+  `truncatedTables` reporting instead of unbounded single-statement deletes,
+  audit-logged manual/scheduled runs; sealed ingest per-batch action/turn caps
+  (413 before persistence); server OTLP/JSON total-record cap (413 before DB
+  writes) plus within-request actor/parent/lineage upsert aggregation;
+  keyset pagination (`limit` + opaque `after` cursor) for the audit log;
+  docs/VOLUME.md and env example settings
 
 ## v0.13.0
 

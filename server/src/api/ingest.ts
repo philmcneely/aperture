@@ -24,6 +24,10 @@ export interface IngestOptions {
   tokens: Set<string>;
   /** Sink for validated batches (Phase 1: in-memory; DB lands next). */
   onBatch?: (batch: IngestBatch) => void | Promise<void>;
+  /** Per-batch action cap (default 50_000, max 1_000_000). */
+  maxActions?: number;
+  /** Per-batch turn cap (default 50_000, max 1_000_000). */
+  maxTurns?: number;
 }
 
 export function ingestRoutes(opts: IngestOptions): Hono {
@@ -73,6 +77,20 @@ export function ingestRoutes(opts: IngestOptions): Hono {
     }
     if (parsed.data.batchId !== batchId) {
       return c.json({ error: 'batch id header/payload mismatch' }, 400);
+    }
+    const maxActions = Math.min(Math.max(Math.trunc(opts.maxActions ?? 50_000), 1), 1_000_000);
+    const maxTurns = Math.min(Math.max(Math.trunc(opts.maxTurns ?? 50_000), 1), 1_000_000);
+    let actionCount = 0;
+    let turnCount = 0;
+    for (const session of parsed.data.sessions) {
+      actionCount += session.actions.length;
+      turnCount += session.turns.length;
+    }
+    if (actionCount > maxActions) {
+      return c.json({ error: `batch exceeds action limit (${maxActions})`, actions: actionCount, maxActions }, 413);
+    }
+    if (turnCount > maxTurns) {
+      return c.json({ error: `batch exceeds turn limit (${maxTurns})`, turns: turnCount, maxTurns }, 413);
     }
     await opts.onBatch?.(parsed.data);
     seenBatches.set(batchId, parsed.data.sessions.length);

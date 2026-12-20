@@ -13,11 +13,15 @@ const fixtureV2 = JSON.parse(
   readFileSync(join(import.meta.dirname, '../../contract/events/batch-valid-v2.json'), 'utf8'),
 ) as IngestBatch;
 
-function app(onBatch?: (b: IngestBatch) => void) {
+function app(
+  onBatch?: (b: IngestBatch) => void,
+  limits: { maxActions?: number; maxTurns?: number } = {},
+) {
   return ingestRoutes({
     ingestPrivateSeed: kp.privateSeed,
     tokens: new Set(['tok']),
     onBatch,
+    ...limits,
   });
 }
 
@@ -77,6 +81,29 @@ describe('ingest endpoint', () => {
     const a = ingestRoutes({ ingestPrivateSeed: undefined, tokens: new Set(['tok']) });
     const res = await post(a, fixture);
     expect(res.status).toBe(503);
+  });
+
+  it('enforces per-batch volume caps before invoking the sink', async () => {
+    let called = 0;
+    const actionLimited = app(() => { called++; }, { maxActions: 2 });
+    const res = await post(actionLimited, fixtureV2);
+    expect(res.status).toBe(413);
+    expect(called).toBe(0);
+    const body = (await res.json()) as { error: string; actions: number; maxActions: number };
+    expect(body.maxActions).toBe(2);
+    expect(body.actions).toBe(7);
+    // The same batch succeeds once the cap allows it.
+    const ok = await post(
+      app((b) => { expect(b.batchId).toBe(fixtureV2.batchId); called++; }, { maxActions: 50 }),
+      fixtureV2,
+    );
+    expect(ok.status).toBe(200);
+    expect(called).toBe(1);
+    // Turn cap is enforced independently.
+    const turnLimited = app(undefined, { maxTurns: 1 });
+    const turnRes = await post(turnLimited, fixtureV2);
+    expect(turnRes.status).toBe(413);
+    expect(((await turnRes.json()) as { maxTurns: number }).maxTurns).toBe(1);
   });
 
   it('rejects tampered seals and invalid schemas', async () => {
