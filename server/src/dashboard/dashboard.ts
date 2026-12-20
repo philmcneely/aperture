@@ -15,6 +15,7 @@ import { projectionReport, DEFAULT_POLICY } from '../policy/engine.js';
 import { classify } from '../api/collector.js';
 import { machinePosture, credentialPosture } from '../analytics/posture.js';
 import { holds, accessReviews } from '../db/schema5.js';
+import { indicators } from '../db/schema13.js';
 import type { Principal } from '../auth/auth.js';
 import type { Context, Next } from 'hono';
 import { FailureLimiter, authenticateWithLimit, authClientKey } from '../auth/ratelimit.js';
@@ -54,7 +55,7 @@ function page(title: string, body: ReturnType<typeof html>): ReturnType<typeof h
 </style>
 </head>
 <body>
-<nav><a href="/">overview</a><a href="/findings">findings</a><a href="/agents">agents</a><a href="/machines">machines</a><a href="/policy">policy</a><a href="/posture">posture</a><a href="/governance">governance</a></nav>
+<nav><a href="/">overview</a><a href="/findings">findings</a><a href="/indicators">indicators</a><a href="/agents">agents</a><a href="/machines">machines</a><a href="/policy">policy</a><a href="/posture">posture</a><a href="/governance">governance</a></nav>
 <h1>${title}</h1>
 ${body}
 </body></html>`;
@@ -102,7 +103,7 @@ export function dashboardRoutes(
       return next();
     };
     // Page paths only — never intercept mounted /api or /auth routes.
-    for (const p of ['/', '/findings', '/agents', '/agents/*', '/machines', '/policy', '/posture', '/governance']) {
+    for (const p of ['/', '/findings', '/indicators', '/agents', '/agents/*', '/machines', '/policy', '/posture', '/governance']) {
       app.use(p, gate);
     }
   }
@@ -147,6 +148,18 @@ export function dashboardRoutes(
       <p>Findings are leads for a human, not proof. Lifecycle actions via the API.</p>
       <table><tr><th>severity</th><th>rule</th><th>status</th><th>title</th><th>machine</th><th>×</th></tr>
       ${rows.map((r) => html`<tr><td class="sev-${r.severity}">${r.severity}</td><td>${r.rule}</td><td>${r.status}</td><td>${r.title}</td><td>${r.machineId ?? ''}</td><td>${r.occurrenceCount}</td></tr>`)}
+      </table>`));
+  });
+
+  app.get('/indicators', async (c) => {
+    const p = c.get('aperturePrincipal') as Principal | undefined;
+    const rows = p?.role === 'viewer'
+      ? await db.select().from(indicators).where(eq(indicators.ownerEmail, p.email)).orderBy(desc(indicators.lastSeenAt)).limit(200)
+      : await db.select().from(indicators).orderBy(desc(indicators.lastSeenAt)).limit(200);
+    return c.html(page('Indicators', html`
+      <p>Derived, normalized/defanged indicators from redacted action events — URL credential/query and private/loopback noise suppressed.</p>
+      <table><tr><th>type</th><th>value</th><th>count</th><th>first seen</th><th>last seen</th><th>machine</th><th>owner</th><th>pivots</th></tr>
+      ${rows.map((r) => html`<tr><td>${r.type}</td><td><code>${r.value}</code></td><td>${r.count}</td><td>${r.firstSeenAt.toISOString()}</td><td>${r.lastSeenAt.toISOString()}</td><td>${r.machineId}</td><td>${r.ownerEmail}</td><td>${r.samplePivots.length}</td></tr>`)}
       </table>`));
   });
 

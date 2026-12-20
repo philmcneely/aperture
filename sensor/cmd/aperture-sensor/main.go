@@ -24,6 +24,7 @@ import (
 	"github.com/aperture-security/aperture/sensor/crypto"
 	"github.com/aperture-security/aperture/sensor/decoy"
 	"github.com/aperture-security/aperture/sensor/enforce"
+	"github.com/aperture-security/aperture/sensor/indicators"
 	"github.com/aperture-security/aperture/sensor/localauth"
 	"github.com/aperture-security/aperture/sensor/mcpproxy"
 	"github.com/aperture-security/aperture/sensor/osassistant"
@@ -62,7 +63,7 @@ func usage() {
 Usage:
   aperture-sensor scan [--json] [--dry-run] [--findings] [--rules-dir DIR]...
                                               scan sources + discovery surfaces
-  aperture-sensor scan --emit events|findings|summary|enforcement|all [--output PATH|--spool]
+  aperture-sensor scan --emit events|findings|indicators|summary|enforcement|all [--output PATH|--spool]
                                               emit versioned redacted NDJSON records (stdout/file/spool)
   aperture-sensor push [--dry-run]            scan and push to the central server
   aperture-sensor ship [--dry-run] [--max-attempts N] [--ignore-backoff]
@@ -286,7 +287,7 @@ func cmdScan(args []string) error {
 	noBuiltinRules := fs.Bool("no-builtin-rules", false, "load operator rules only (with --findings)")
 	var ruleDirs stringList
 	fs.Var(&ruleDirs, "rules-dir", "operator rules directory for --findings (repeatable)")
-	emitOpt := fs.String("emit", "", "emit redacted NDJSON records: events|findings|summary|enforcement|all")
+	emitOpt := fs.String("emit", "", "emit redacted NDJSON records: events|findings|indicators|summary|enforcement|all")
 	output := fs.String("output", "", "record output path for --emit (default stdout; mode 0600, rotated)")
 	spoolOut := fs.Bool("spool", false, "write --emit records to the private local spool for `ship` (default events)")
 	if err := fs.Parse(args); err != nil {
@@ -332,9 +333,14 @@ func cmdScan(args []string) error {
 		}
 	}
 	if emitMode != 0 {
+		var inds []indicators.Indicator
+		if emitMode&records.EmitIndicators != 0 {
+			inds = indicators.Extract(batch, indicators.Options{})
+		}
 		envelopes, err := records.FromBatch(batch, findings, records.BatchOptions{
 			ObservedAt: time.Now().UTC(),
 			Warnings:   warnings,
+			Indicators: inds,
 		})
 		if err != nil {
 			return err

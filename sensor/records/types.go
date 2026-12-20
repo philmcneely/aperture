@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/aperture-security/aperture/sensor/contract"
+	"github.com/aperture-security/aperture/sensor/indicators"
 	"github.com/aperture-security/aperture/sensor/redact"
 	"github.com/aperture-security/aperture/sensor/rules"
 )
@@ -33,6 +34,7 @@ const (
 	RecordSession     = "session"
 	RecordEvent       = "event"
 	RecordFinding     = "finding"
+	RecordIndicator   = "indicator"
 	RecordEnforcement = "enforcement"
 )
 
@@ -95,6 +97,7 @@ type SummaryData struct {
 	Sessions        int      `json:"sessions"`
 	Actions         int      `json:"actions"`
 	Findings        int      `json:"findings"`
+	Indicators      int      `json:"indicators"`
 	McpServers      int      `json:"mcpServers"`
 	SecretExposures int      `json:"secretExposures"`
 	Inventory       int      `json:"inventory"`
@@ -220,6 +223,7 @@ type BatchOptions struct {
 	RunID      string
 	ObservedAt time.Time
 	Warnings   []string
+	Indicators []indicators.Indicator
 }
 
 // FromBatch converts a validated ingest batch + optional local findings into
@@ -267,13 +271,13 @@ func FromBatch(batch *contract.IngestBatch, findings []rules.LocalFinding, opts 
 	}
 	summary := SummaryData{
 		BatchID: batch.BatchID, Sessions: len(sessions), Actions: actionCount,
-		Findings: len(sortedFindings), McpServers: len(batch.McpServers),
+		Findings: len(sortedFindings), Indicators: len(opts.Indicators), McpServers: len(batch.McpServers),
 		SecretExposures: len(batch.SecretExposures), Inventory: len(batch.Inventory),
 		Hooks: len(batch.Hooks), Skills: len(batch.Skills),
 		AppAccounts: len(batch.AppAccounts), BrowserUse: len(batch.BrowserUse),
 		AssistantUse: len(batch.AssistantUse), Warnings: warnings,
 	}
-	out := make([]Envelope, 0, 1+len(sessions)+actionCount+len(sortedFindings))
+	out := make([]Envelope, 0, 1+len(sessions)+actionCount+len(sortedFindings)+len(opts.Indicators))
 	summaryEnv, err := makeEnvelope(
 		RecordScanSummary, runID, recordID(RecordScanSummary, runID),
 		now, endpointFor(batch.Attribution), nil, summary,
@@ -327,6 +331,24 @@ func FromBatch(batch *contract.IngestBatch, findings []rules.LocalFinding, opts 
 		}
 		out = append(out, findingEnv)
 	}
+
+	inds := append([]indicators.Indicator(nil), opts.Indicators...)
+	sort.SliceStable(inds, func(i, j int) bool {
+		if inds[i].Type != inds[j].Type {
+			return inds[i].Type < inds[j].Type
+		}
+		return inds[i].Value < inds[j].Value
+	})
+	for _, ind := range inds {
+		indEnv, err := makeEnvelope(
+			RecordIndicator, runID, recordID(RecordIndicator, runID, ind.Type, ind.Value),
+			now, endpointFor(batch.Attribution), nil, ind,
+		)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, indEnv)
+	}
 	return out, nil
 }
 
@@ -368,9 +390,10 @@ type EmitMask uint8
 const (
 	EmitEvents EmitMask = 1 << iota
 	EmitFindings
+	EmitIndicators
 	EmitSummary
 	EmitEnforcement
-	EmitAll = EmitEvents | EmitFindings | EmitSummary | EmitEnforcement
+	EmitAll = EmitEvents | EmitFindings | EmitIndicators | EmitSummary | EmitEnforcement
 )
 
 // ParseEmit parses the --emit value.
@@ -380,6 +403,8 @@ func ParseEmit(s string) (EmitMask, error) {
 		return EmitEvents, nil
 	case "findings":
 		return EmitFindings, nil
+	case "indicators":
+		return EmitIndicators, nil
 	case "summary":
 		return EmitSummary, nil
 	case "enforcement":
@@ -387,7 +412,7 @@ func ParseEmit(s string) (EmitMask, error) {
 	case "all":
 		return EmitAll, nil
 	default:
-		return 0, fmt.Errorf("emit must be events|findings|summary|enforcement|all")
+		return 0, fmt.Errorf("emit must be events|findings|indicators|summary|enforcement|all")
 	}
 }
 
@@ -401,6 +426,8 @@ func Select(envelopes []Envelope, mask EmitMask) []Envelope {
 			include = mask&EmitEvents != 0
 		case RecordFinding:
 			include = mask&EmitFindings != 0
+		case RecordIndicator:
+			include = mask&EmitIndicators != 0
 		case RecordScanSummary:
 			include = mask&EmitSummary != 0
 		case RecordEnforcement:
@@ -420,7 +447,7 @@ func ValidateEnvelope(env *Envelope) error {
 		return fmt.Errorf("recordType: required")
 	}
 	switch env.RecordType {
-	case RecordScanSummary, RecordSession, RecordEvent, RecordFinding, RecordEnforcement:
+	case RecordScanSummary, RecordSession, RecordEvent, RecordFinding, RecordIndicator, RecordEnforcement:
 	default:
 		return fmt.Errorf("recordType: unknown %q", env.RecordType)
 	}

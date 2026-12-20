@@ -16,7 +16,7 @@ describe('dashboard auth gate', () => {
   );
 
   it('rejects unauthenticated page requests with a sign-in form', async () => {
-    for (const path of ['/', '/findings', '/agents', '/machines', '/posture', '/policy', '/governance']) {
+    for (const path of ['/', '/findings', '/indicators', '/agents', '/machines', '/posture', '/policy', '/governance']) {
       const res = await app.request(path);
       expect(res.status).toBe(401);
       expect(await res.text()).toContain('Enter an API token');

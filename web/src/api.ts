@@ -95,6 +95,35 @@ export interface BrowseFilters {
   to?: string;
 }
 
+export interface IndicatorPivot {
+  eventId?: string;
+  sessionId?: string;
+  agentId?: string;
+  subAgentId?: string;
+  toolSlug?: string;
+  machineId?: string;
+}
+
+export interface IndicatorRow {
+  id: string;
+  type: 'domain' | 'url' | 'ipv4' | 'ipv6' | 'email' | 'hash';
+  value: string;
+  machineId: string;
+  ownerEmail: string;
+  count: number;
+  firstSeenAt: string;
+  lastSeenAt: string;
+  samplePivots: IndicatorPivot[];
+}
+
+export interface IndicatorFilters {
+  type?: string;
+  machine?: string;
+  value?: string;
+  session?: string;
+  agent?: string;
+}
+
 export interface ActionRow {
   id: string;
   sessionId: string;
@@ -206,6 +235,12 @@ export const api = {
     if (sessionId) q.set('session', sessionId);
     for (const [key, value] of Object.entries(filters ?? {})) if (value) q.set(key, value);
     return get<{ actions: ActionRow[]; nextCursor?: string }>(`/api/v1/actions?${q}`);
+  },
+  indicators: (limit = 200, after?: string, filters?: IndicatorFilters) => {
+    const q = new URLSearchParams({ limit: String(limit) });
+    if (after) q.set('after', after);
+    for (const [key, value] of Object.entries(filters ?? {})) if (value) q.set(key, value);
+    return get<{ indicators: IndicatorRow[]; nextCursor?: string }>(`/api/v1/indicators?${q}`);
   },
   reviews: (status?: string) =>
     get<{ reviews: ReviewRow[] }>(`/api/v1/reviews${status ? `?status=${status}` : ''}`),

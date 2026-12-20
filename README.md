@@ -111,6 +111,7 @@ shasum -a 256 -c SHA256SUMS.txt
 ./aperture-sensor push --dry-run     # preview what would ship
 ./aperture-sensor scan --findings    # local observe findings from declarative rules
 ./aperture-sensor scan --emit events # versioned redacted NDJSON record stream
+./aperture-sensor scan --emit indicators # normalized/defanged indicator records
 ./aperture-sensor scan --spool       # write redacted records to private local spool
 ./aperture-sensor collect            # loopback OTLP/HTTP GenAI/tool logs collector
 ./aperture-sensor ship               # durable sealed-ingest spool shipping
@@ -262,6 +263,7 @@ truth (Go mirrors them via shared fixtures), migrations append-only,
 - [`docs/FORENSICS.md`](docs/FORENSICS.md) — offline agents/timeline, acquired roots, signed case bundles
 - [`docs/RECORDS.md`](docs/RECORDS.md) — versioned NDJSON records, sinks, private spool, durable sealed `ship`
 - [`docs/OTLP.md`](docs/OTLP.md) — loopback OTLP/HTTP GenAI/tool logs collector and standard mapping
+- [`docs/INDICATORS.md`](docs/INDICATORS.md) — derived defanged indicators, pivots, API/export, viewer scoping
 - [`docs/RELEASES.md`](docs/RELEASES.md) — release cadence, signing, verification
 - [`docs/CI-MINUTES.md`](docs/CI-MINUTES.md) — CI budget + self-hosted runners
 - [`docs/WINDOWS-PATHS.md`](docs/WINDOWS-PATHS.md) — Windows path verification status

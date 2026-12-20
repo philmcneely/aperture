@@ -50,6 +50,7 @@ export function openapiSpec(): Record<string, unknown> {
       '/api/v1/stats': { get: op('Fleet counters', 'read') },
       '/api/v1/sessions': { get: op('Sessions (filters: machine, tool, user, from/to; keyset ?limit&after; source-reported lineage)', 'read') },
       '/api/v1/actions': { get: op('Normalized action trail with correlation/outcome/provenance (filters: machine, class, session, tool, user, from/to; keyset ?limit&after)', 'read') },
+      '/api/v1/indicators': { get: op('Derived normalized/defanged indicators with sample pivots (filters: type, machine, value, session, agent, user, from/to; keyset ?limit&after; viewers own rows)', 'read') },
       '/api/v1/machines': { get: op('Machine health (in-memory plane)', 'read') },
       '/api/v1/machines/db': { get: op('Machine health (durable)', 'read') },
       '/api/v1/findings': { get: op('Findings (filters: status, severity, machine, user; keyset ?limit&after; viewers own rows)', 'findings') },

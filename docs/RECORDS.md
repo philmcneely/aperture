@@ -36,9 +36,9 @@ Every NDJSON line is one versioned record envelope:
 }
 ```
 
-- `recordType`: `scan_summary`, `session`, `event`, `finding`, or
-  `enforcement` (metadata-only decision records; scan currently emits the
-  first four, while enforcement conversion is available for decision data).
+- `recordType`: `scan_summary`, `session`, `event`, `finding`, `indicator`,
+  or `enforcement` (metadata-only decision records; scan emits the first five,
+  while enforcement conversion is available for decision data).
 - `schemaVersion`: `1` (strictly validated; unknown fields and unsupported
   versions are rejected).
 - `runId`: identifier shared by all records from one scan run.
@@ -54,6 +54,8 @@ Every NDJSON line is one versioned record envelope:
     (actions travel as separate event records)
   - `event`: one normalized `ActionEvent` with redacted bounded input
   - `finding`: local observe-only rule match metadata (identifiers only)
+  - `indicator`: normalized/defanged observable (`type`, `value`, `count`,
+    first/last seen, bounded sample pivots; see `docs/INDICATORS.md`)
   - `enforcement`: decision metadata (agent/tool/class/rule/host/timestamp)
 
 Session records are emitted before their event records so a stream can be
@@ -66,6 +68,7 @@ prompt text and raw tool inputs are never emitted.
 # NDJSON to stdout (pure record stream; warnings go to stderr)
 aperture-sensor scan --emit events
 aperture-sensor scan --emit findings
+aperture-sensor scan --emit indicators
 aperture-sensor scan --emit all
 aperture-sensor scan --emit summary --output records.ndjson
 
@@ -73,7 +76,8 @@ aperture-sensor scan --emit summary --output records.ndjson
 aperture-sensor scan --emit findings --rules-dir ./team-rules --output findings.ndjson
 ```
 
-`--emit` accepts `events`, `findings`, `summary`, `enforcement`, or `all`.
+`--emit` accepts `events`, `findings`, `indicators`, `summary`, `enforcement`,
+or `all`.
 When `--emit` is provided, `--json` is rejected; without `--emit`, existing
 `scan --json` and `scan --findings --json` behavior is unchanged.
 
@@ -121,8 +125,9 @@ records. `scan --spool` never writes raw prompts or secrets.
 (default: up to 100 sessions / 8 MiB per batch), seals every batch with the
 server's ML-KEM-1024 ingest key, and sends via the existing
 `POST /api/v1/ingest/batch` endpoint with bearer authentication — no second
-HTTP or signature scheme is introduced. Local `finding` and `scan_summary`
-records are not sent; the server recomputes its own detections from events.
+HTTP or signature scheme is introduced. Local `finding`, `indicator`, and
+`scan_summary` records are not sent; the server recomputes its own detections
+and indicator index from normalized events.
 
 Reliability properties:
 
