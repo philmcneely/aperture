@@ -14,12 +14,21 @@
 //
 // aperture-decision-hook
 const ENDPOINT = "__APERTURE_ENDPOINT__";
-const TOKEN = "__APERTURE_TOKEN__";
+const TOKEN_FILE = "__APERTURE_TOKEN_FILE__";
 const AGENT = "opencode:default";
 
-async function decide(toolName, args) {
+async function authHeaders() {
   const headers = { "Content-Type": "application/json" };
-  if (TOKEN) headers["Authorization"] = "Bearer " + TOKEN;
+  try {
+    const fs = await import("node:fs");
+    const token = fs.readFileSync(TOKEN_FILE, "utf8").trim();
+    if (token) headers["Authorization"] = "Bearer " + token;
+  } catch {}
+  return headers;
+}
+
+async function decide(toolName, args) {
+  const headers = await authHeaders();
   const command =
     args && typeof args === "object"
       ? args.command || args.cmd || args.script || ""

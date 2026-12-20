@@ -8,25 +8,29 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"path/filepath"
 )
 
 // InstallClaude adds the PreToolUse hook to ~/.claude/settings.json,
 // preserving all existing settings. Idempotent: re-running replaces the
 // Aperture hook entry, never duplicates it.
-func InstallClaude(settingsPath, endpoint, token string) error {
+func InstallClaude(settingsPath, endpoint, tokenFile string) error {
+	_, err := installClaudeOpt(settingsPath, endpoint, tokenFile, false)
+	return err
+}
+
+func installClaudeOpt(settingsPath, endpoint, tokenFile string, dryRun bool) (bool, error) {
 	var doc map[string]any
 	if data, err := os.ReadFile(settingsPath); err == nil {
 		if err := json.Unmarshal(data, &doc); err != nil {
-			return fmt.Errorf("hooks: existing settings malformed, refusing to touch: %w", err)
+			return false, fmt.Errorf("hooks: existing settings malformed, refusing to touch: %w", err)
 		}
 	} else if os.IsNotExist(err) {
 		doc = map[string]any{}
 	} else {
-		return err
+		return false, err
 	}
 
-	command := buildCommand(endpoint, token)
+	command := buildCommand(endpoint, tokenFile)
 	entry := map[string]any{
 		"matcher": "*",
 		"hooks": []any{map[string]any{
@@ -69,7 +73,7 @@ func InstallClaude(settingsPath, endpoint, token string) error {
 	promptEntry := map[string]any{
 		"hooks": []any{map[string]any{
 			"type":    "command",
-			"command": buildPromptCommand(endpoint, token),
+			"command": buildPromptCommand(endpoint, tokenFile),
 		}},
 	}
 	sub, _ := hooks["UserPromptSubmit"].([]any)
@@ -94,15 +98,7 @@ func InstallClaude(settingsPath, endpoint, token string) error {
 	}
 	hooks["UserPromptSubmit"] = append(keptSub, promptEntry)
 	doc["hooks"] = hooks
-
-	if err := os.MkdirAll(filepath.Dir(settingsPath), 0o755); err != nil {
-		return err
-	}
-	out, err := json.MarshalIndent(doc, "", "  ")
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(settingsPath, out, 0o600)
+	return writeDocOpt(settingsPath, doc, dryRun)
 }
 
 const marker = "aperture-decision-hook"
@@ -120,20 +116,36 @@ func indexOf(s, sub string) int {
 	return -1
 }
 
+func pyString(s string) string {
+	b, _ := json.Marshal(s)
+	return string(b)
+}
+
+func pyAuthHeaders(tokenFile string) string {
+	return "TOKEN_FILE=" + pyString(tokenFile) + `
+def _headers():
+    h={"Content-Type":"application/json"}
+    try:
+        with open(TOKEN_FILE,encoding="utf-8") as f:
+            t=f.read().strip()
+        if t:
+            h["Authorization"]="Bearer "+t
+    except Exception:
+        pass
+    return h
+`
+}
+
 // buildCommand renders the hook with the marker comment for idempotence.
-func buildCommand(endpoint, token string) string {
-	header := ""
-	if token != "" {
-		header = `,"Authorization":"Bearer ` + token + `"`
-	}
+// It embeds only the token-file path; the bearer value is read at execution.
+func buildCommand(endpoint, tokenFile string) string {
 	return `# ` + marker + `
-python3 -c 'import json,sys,urllib.request
-try:
+python3 -c 'import json,sys,urllib.request` + "\n" + pyAuthHeaders(tokenFile) + `try:
     d=json.load(sys.stdin)
     ti=d.get("tool_input") or {}
     cmd=ti.get("command","") if isinstance(ti,dict) else ""
     body=json.dumps({"agentId":"claude-code:default","toolName":d.get("tool_name",""),"toolClass":"","riskSignals":[],"command":cmd}).encode()
-    req=urllib.request.Request("` + endpoint + `/decide",body,{"Content-Type":"application/json"` + header + `})
+    req=urllib.request.Request(` + pyString(endpoint+"/decide") + `,body,_headers())
     r=json.load(urllib.request.urlopen(req,timeout=2))
     dec=r.get("decision","hold")
     pd="deny" if dec=="block" else ("allow" if dec=="allow" else "ask")
@@ -145,17 +157,12 @@ except Exception:
 // buildPromptCommand renders the UserPromptSubmit hook: scan the prompt
 // at the loopback endpoint; block submission when secret-shaped content
 // is present. Marker comment keeps install idempotent.
-func buildPromptCommand(endpoint, token string) string {
-	header := ""
-	if token != "" {
-		header = `,"Authorization":"Bearer ` + token + `"`
-	}
+func buildPromptCommand(endpoint, tokenFile string) string {
 	return `# ` + marker + `
-python3 -c 'import json,sys,urllib.request
-try:
+python3 -c 'import json,sys,urllib.request` + "\n" + pyAuthHeaders(tokenFile) + `try:
     d=json.load(sys.stdin)
     body=json.dumps({"prompt":d.get("prompt","")}).encode()
-    req=urllib.request.Request("` + endpoint + `/scan-prompt",body,{"Content-Type":"application/json"` + header + `})
+    req=urllib.request.Request(` + pyString(endpoint+"/scan-prompt") + `,body,_headers())
     r=json.load(urllib.request.urlopen(req,timeout=2))
     if r.get("decision")=="hold":
         print(json.dumps({"decision":"block","reason":"Aperture: credential-shaped content in prompt ("+",".join(r.get("patterns",[]))+"). Remove the secret or vault it first: aperture-sensor secrets vault-push"}))

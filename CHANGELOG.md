@@ -34,6 +34,10 @@ each released version.
   exposed as rule facts, fuzz/parity coverage, 18 additional high-signal
   built-in rules with companion tests, and observe-only local findings via
   `scan --findings`
+- Live hook adapter framework: secretless `0600` local token-file auth,
+  transactional atomic installs with backups and dry-run/status/uninstall,
+  registry-driven paths, managed scopes for six hosts, and Cursor, Copilot
+  CLI/VS Code, Windsurf, and Qwen Code adapters
 
 ## v0.13.0
 
