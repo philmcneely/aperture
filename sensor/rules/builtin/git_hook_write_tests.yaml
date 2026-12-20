@@ -1,0 +1,12 @@
+ruleId: persistence.git_hook_write
+cases:
+  - name: pre-commit-write
+    expect: match
+    events:
+      - eventType: file.write
+        targetPath: /repo/.git/hooks/pre-commit
+  - name: sample-write
+    expect: no_match
+    events:
+      - eventType: file.write
+        targetPath: /repo/.git/hooks/pre-commit.sample

@@ -100,8 +100,8 @@ func TestBuiltinCompanionTestsPass(t *testing.T) {
 		t.Fatal(err)
 	}
 	results := cat.RunCompanionTests(engine)
-	if len(results) != 2 {
-		t.Fatalf("expected 2 builtin test files, got %d", len(results))
+	if len(results) < 20 {
+		t.Fatalf("expected at least 20 builtin test files, got %d", len(results))
 	}
 	for _, res := range results {
 		if !res.Passed {

@@ -1,0 +1,19 @@
+id: exec.destructive_recursive_delete
+version: "1.0"
+title: Recursive delete targeting root or home
+description: A recursive forced delete command targets the filesystem root or home directory.
+severity: critical
+tags: [impact, destructive, shell]
+enabled: true
+enforce: false
+match:
+  all:
+    - field: eventType
+      op: eq
+      value: command.exec
+    - field: shell.commandNames
+      op: hasAny
+      value: [rm]
+    - field: input
+      op: matches
+      value: '(?i)(?:^|\s)rm\s+-[a-z]*r[a-z]*f[a-z]*\s+(?:/|~)(?:\s|$)'

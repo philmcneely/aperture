@@ -1,0 +1,14 @@
+ruleId: source.git_remote_tamper
+cases:
+  - name: set-remote-url
+    expect: match
+    events:
+      - eventType: command.exec
+        toolName: Bash
+        input: "git remote set-url origin https://example.invalid/repo.git"
+  - name: list-remotes
+    expect: no_match
+    events:
+      - eventType: command.exec
+        toolName: Bash
+        input: "git remote -v"

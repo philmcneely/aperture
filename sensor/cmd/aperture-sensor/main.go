@@ -30,6 +30,7 @@ import (
 	"github.com/aperture-security/aperture/sensor/paths"
 	"github.com/aperture-security/aperture/sensor/push"
 	"github.com/aperture-security/aperture/sensor/redact"
+	"github.com/aperture-security/aperture/sensor/rules"
 	"github.com/aperture-security/aperture/sensor/scan"
 	"github.com/aperture-security/aperture/sensor/sources"
 	"github.com/aperture-security/aperture/sensor/sources/aider"
@@ -57,7 +58,8 @@ func usage() {
 	fmt.Fprint(os.Stderr, `aperture-sensor — agentic security observability
 
 Usage:
-  aperture-sensor scan [--json] [--dry-run]   scan sources + discovery surfaces
+  aperture-sensor scan [--json] [--dry-run] [--findings] [--rules-dir DIR]...
+                                              scan sources + discovery surfaces
   aperture-sensor push [--dry-run]            scan and push to the central server
   aperture-sensor collector install|status|repair|uninstall
                                               background push schedule (launchd/systemd/schtasks)
@@ -257,6 +259,10 @@ func cmdScan(args []string) error {
 	fs := flag.NewFlagSet("scan", flag.ContinueOnError)
 	jsonOut := fs.Bool("json", false, "JSON output")
 	dryRun := fs.Bool("dry-run", false, "preview only (nothing leaves the machine)")
+	findingsOut := fs.Bool("findings", false, "evaluate local observe-only detection rules")
+	noBuiltinRules := fs.Bool("no-builtin-rules", false, "load operator rules only (with --findings)")
+	var ruleDirs stringList
+	fs.Var(&ruleDirs, "rules-dir", "operator rules directory for --findings (repeatable)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -268,10 +274,23 @@ func cmdScan(args []string) error {
 	for _, w := range warnings {
 		fmt.Fprintln(os.Stderr, "warning:", w)
 	}
+	var findings []rules.LocalFinding
+	if *findingsOut {
+		findings, err = localObserveFindings(batch, ruleDirs, *noBuiltinRules)
+		if err != nil {
+			return err
+		}
+	}
 	if *jsonOut {
-		enc := json.NewEncoder(os.Stdout)
-		enc.SetIndent("", "  ")
-		return enc.Encode(batch)
+		if !*findingsOut {
+			enc := json.NewEncoder(os.Stdout)
+			enc.SetIndent("", "  ")
+			return enc.Encode(batch)
+		}
+		return emitJSON(struct {
+			Batch    any                  `json:"batch"`
+			Findings []rules.LocalFinding `json:"findings"`
+		}{Batch: batch, Findings: findings})
 	}
 	actions := 0
 	for _, s := range batch.Sessions {
@@ -281,6 +300,12 @@ func cmdScan(args []string) error {
 		len(batch.Sessions), actions, len(batch.McpServers), len(batch.SecretExposures), len(batch.Inventory))
 	for _, s := range batch.Sessions {
 		fmt.Printf("  %-14s %-40s %d actions\n", s.Attribution.ToolSlug, s.ExternalSessionID, len(s.Actions))
+	}
+	if *findingsOut {
+		fmt.Printf("local findings: %d\n", len(findings))
+		for _, f := range findings {
+			fmt.Printf("  [%s] %s %s session=%s events=%d\n", f.Severity, f.RuleID, f.Title, f.SessionID, len(f.EventIDs))
+		}
 	}
 	return nil
 }

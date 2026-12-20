@@ -1,0 +1,16 @@
+id: source.git_remote_tamper
+version: "1.0"
+title: Git remote or URL rewrite modified
+description: A command changes a Git remote or installs a URL rewrite.
+severity: medium
+tags: [source-control, tamper]
+enabled: true
+enforce: false
+match:
+  all:
+    - field: eventType
+      op: eq
+      value: command.exec
+    - field: input
+      op: matches
+      value: '(?i)\bgit\s+remote\s+(?:set-url|add|rename)\b|\bgit\s+config[^\n]*url\.[^\s]+\.insteadof\b'

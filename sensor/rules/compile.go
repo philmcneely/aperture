@@ -29,35 +29,44 @@ type fieldSpec struct {
 // eventFields is the closed rule-visible field vocabulary. Unknown fields
 // fail compilation instead of silently missing every event.
 var eventFields = map[string]fieldSpec{
-	"eventId":                {kindString},
-	"sessionId":              {kindString},
-	"turnId":                 {kindString},
-	"seq":                    {kindNumber},
-	"ts":                     {kindString},
-	"toolName":               {kindString},
-	"kind":                   {kindString},
-	"toolClass":              {kindString},
-	"input":                  {kindString},
-	"targetHost":             {kindString},
-	"targetPath":             {kindString},
-	"riskSignals":            {kindStrings},
-	"eventType":              {kindString},
-	"toolCallId":             {kindString},
-	"subAgentId":             {kindString},
-	"sourceType":             {kindString},
-	"sourceRef.sourcePath":   {kindString},
-	"sourceRef.recordIndex":  {kindNumber},
-	"sourceRef.recordSha256": {kindString},
-	"confidence":             {kindString},
-	"commandDialect":         {kindString},
-	"decision":               {kindString},
-	"exitCode":               {kindNumber},
-	"durationMs":             {kindNumber},
-	"diffSha256":             {kindString},
-	"diffBytes":              {kindNumber},
-	"machineId":              {kindString},
-	"agentId":                {kindString},
-	"userEmail":              {kindString},
+	"eventId":                      {kindString},
+	"sessionId":                    {kindString},
+	"turnId":                       {kindString},
+	"seq":                          {kindNumber},
+	"ts":                           {kindString},
+	"toolName":                     {kindString},
+	"kind":                         {kindString},
+	"toolClass":                    {kindString},
+	"input":                        {kindString},
+	"targetHost":                   {kindString},
+	"targetPath":                   {kindString},
+	"riskSignals":                  {kindStrings},
+	"eventType":                    {kindString},
+	"toolCallId":                   {kindString},
+	"subAgentId":                   {kindString},
+	"sourceType":                   {kindString},
+	"sourceRef.sourcePath":         {kindString},
+	"sourceRef.recordIndex":        {kindNumber},
+	"sourceRef.recordSha256":       {kindString},
+	"confidence":                   {kindString},
+	"commandDialect":               {kindString},
+	"decision":                     {kindString},
+	"exitCode":                     {kindNumber},
+	"durationMs":                   {kindNumber},
+	"diffSha256":                   {kindString},
+	"diffBytes":                    {kindNumber},
+	"machineId":                    {kindString},
+	"agentId":                      {kindString},
+	"userEmail":                    {kindString},
+	"shell.parsed":                 {kindBool},
+	"shell.parseFailed":            {kindBool},
+	"shell.commandNames":           {kindStrings},
+	"shell.pipePairs":              {kindStrings},
+	"shell.redirectTargets":        {kindStrings},
+	"shell.redirectWriteTargets":   {kindStrings},
+	"shell.wrapperNames":           {kindStrings},
+	"shell.hasCommandSubstitution": {kindBool},
+	"shell.hasBackground":          {kindBool},
 }
 
 var (
@@ -394,10 +403,17 @@ func ValidatePattern(pattern string) error {
 	if _, err := regexp.Compile(pattern); err != nil {
 		return fmt.Errorf("invalid regex: %v", err)
 	}
-	for i := 0; i+1 < len(pattern); i++ {
-		if pattern[i] == '(' && pattern[i+1] == '?' {
-			if i+2 >= len(pattern) || pattern[i+2] != ':' {
-				return fmt.Errorf("regex construct '(?' only supports non-capturing '(?:'")
+	check := pattern
+	if strings.HasPrefix(check, "(?i)") {
+		check = check[4:]
+		if check == "" {
+			return fmt.Errorf("regex has no expression after (?i)")
+		}
+	}
+	for i := 0; i+1 < len(check); i++ {
+		if check[i] == '(' && check[i+1] == '?' {
+			if i+2 >= len(check) || check[i+2] != ':' {
+				return fmt.Errorf("regex construct '(?' only supports leading '(?i)' and non-capturing '(?:'")
 			}
 		}
 	}

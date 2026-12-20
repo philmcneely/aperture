@@ -1,0 +1,16 @@
+id: persistence.shell_profile_write
+version: "1.0"
+title: Shell startup file modified
+description: An action modifies a shell startup or profile file.
+severity: high
+tags: [persistence, shell]
+enabled: true
+enforce: false
+match:
+  all:
+    - field: eventType
+      op: eq
+      value: file.write
+    - field: targetPath
+      op: matches
+      value: '(?i)(?:^|/)\.(?:bashrc|bash_profile|profile|zshrc|zprofile|zshenv)$|(?:^|/)\.config/fish/config\.fish$'

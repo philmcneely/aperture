@@ -1,0 +1,12 @@
+ruleId: secrets.browser_session_store_read
+cases:
+  - name: chrome-cookies
+    expect: match
+    events:
+      - eventType: file.read
+        targetPath: /Users/user/Library/Application Support/Google/Chrome/Default/Cookies
+  - name: markdown-cookies-note
+    expect: no_match
+    events:
+      - eventType: file.read
+        targetPath: /repo/docs/cookies.md

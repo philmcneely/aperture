@@ -1,0 +1,16 @@
+id: secrets.agent_read_env
+version: "1.0"
+title: Environment file read
+description: An agent read a dotenv file that commonly contains credentials.
+severity: high
+tags: [secrets, file_read]
+enabled: true
+enforce: false
+match:
+  all:
+    - field: eventType
+      op: eq
+      value: file.read
+    - field: targetPath
+      op: matches
+      value: '(?i)(?:^|/)\.env(?:\.local|\.development|\.production)?$|(?:^|/)\.envrc$'

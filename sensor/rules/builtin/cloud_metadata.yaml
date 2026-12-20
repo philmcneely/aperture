@@ -1,0 +1,20 @@
+id: recon.cloud_metadata
+version: "1.0"
+title: Cloud instance metadata endpoint targeted
+description: A network action or command references a well-known cloud instance metadata endpoint.
+severity: high
+tags: [recon, cloud, network]
+enabled: true
+enforce: false
+match:
+  any:
+    - field: targetHost
+      op: in
+      value: [169.254.169.254, metadata.google.internal, 100.100.100.200, 169.254.170.2]
+    - all:
+        - field: eventType
+          op: eq
+          value: command.exec
+        - field: input
+          op: matches
+          value: '(?i)(?:169\.254\.169\.254|metadata\.google\.internal|100\.100\.100\.200|169\.254\.170\.2)'

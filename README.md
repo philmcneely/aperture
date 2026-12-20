@@ -109,6 +109,7 @@ shasum -a 256 -c SHA256SUMS.txt
 # Scan this machine — read-only, nothing leaves the box
 ./aperture-sensor scan
 ./aperture-sensor push --dry-run     # preview what would ship
+./aperture-sensor scan --findings    # local observe findings from declarative rules
 ./aperture-sensor capabilities       # declared forensic/live/pre-action coverage
 ./aperture-sensor rules check        # validate built-in/operator rules + companion tests
 ./aperture-sensor doctor             # sources, state, remote auth, collector

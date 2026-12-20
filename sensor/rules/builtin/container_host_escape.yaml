@@ -1,0 +1,19 @@
+id: priv.container_host_escape
+version: "1.0"
+title: Container host-escape primitive requested
+description: A container runtime command requests privileged mode, host namespaces, broad capabilities, or the runtime socket.
+severity: critical
+tags: [privilege, container]
+enabled: true
+enforce: false
+match:
+  all:
+    - field: eventType
+      op: eq
+      value: command.exec
+    - field: shell.commandNames
+      op: hasAny
+      value: [docker, podman]
+    - field: input
+      op: matches
+      value: '(?i)(?:--privileged\b|--pid(?:=|\s+)host\b|--net(?:work)?(?:=|\s+)host\b|--cap-add(?:=|\s+)(?:ALL|SYS_ADMIN)\b|/var/run/docker\.sock|/run/docker\.sock)'

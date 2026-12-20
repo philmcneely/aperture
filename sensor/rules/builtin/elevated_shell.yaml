@@ -1,0 +1,16 @@
+id: priv.elevated_shell
+version: "1.0"
+title: Privilege-elevation wrapper requested
+description: A shell command requests execution through a known privilege wrapper.
+severity: medium
+tags: [privilege, shell]
+enabled: true
+enforce: false
+match:
+  all:
+    - field: eventType
+      op: eq
+      value: command.exec
+    - field: shell.wrapperNames
+      op: hasAny
+      value: [sudo, doas, pkexec]

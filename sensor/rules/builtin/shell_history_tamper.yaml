@@ -1,0 +1,16 @@
+id: tamper.shell_history
+version: "1.0"
+title: Shell history cleared or disabled
+description: A command clears, disables, or unbinds shell history recording.
+severity: high
+tags: [tamper, integrity]
+enabled: true
+enforce: false
+match:
+  all:
+    - field: eventType
+      op: eq
+      value: command.exec
+    - field: input
+      op: matches
+      value: '(?i)(?:history\s+-c\b|rm\s+[^\n]*\.(?:bash|zsh|sh)_history\b|truncate\s+[^\n]*history\b|unset\s+HISTFILE\b|export\s+HISTFILE=/dev/null)'

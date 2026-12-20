@@ -1,0 +1,12 @@
+ruleId: persistence.shell_profile_write
+cases:
+  - name: zshrc-write
+    expect: match
+    events:
+      - eventType: file.write
+        targetPath: /home/user/.zshrc
+  - name: sample-file-write
+    expect: no_match
+    events:
+      - eventType: file.write
+        targetPath: /home/user/.zshrc.sample

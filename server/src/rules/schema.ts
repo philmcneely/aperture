@@ -12,6 +12,9 @@ export const RULE_FIELDS = [
   'sourceRef.sourcePath', 'sourceRef.recordIndex', 'sourceRef.recordSha256',
   'confidence', 'commandDialect', 'decision', 'exitCode', 'durationMs',
   'diffSha256', 'diffBytes', 'machineId', 'agentId', 'userEmail',
+  'shell.parsed', 'shell.parseFailed', 'shell.commandNames', 'shell.pipePairs',
+  'shell.redirectTargets', 'shell.redirectWriteTargets', 'shell.wrapperNames',
+  'shell.hasCommandSubstitution', 'shell.hasBackground',
 ] as const;
 export type RuleField = typeof RULE_FIELDS[number];
 
@@ -65,6 +68,11 @@ const FIELD_KINDS: Record<RuleField, 'string' | 'number' | 'bool' | 'strings'> =
   commandDialect: 'string', decision: 'string', exitCode: 'number',
   durationMs: 'number', diffSha256: 'string', diffBytes: 'number',
   machineId: 'string', agentId: 'string', userEmail: 'string',
+  'shell.parsed': 'bool', 'shell.parseFailed': 'bool',
+  'shell.commandNames': 'strings', 'shell.pipePairs': 'strings',
+  'shell.redirectTargets': 'strings', 'shell.redirectWriteTargets': 'strings',
+  'shell.wrapperNames': 'strings', 'shell.hasCommandSubstitution': 'bool',
+  'shell.hasBackground': 'bool',
 };
 
 const SEVERITIES = new Set(['info', 'low', 'medium', 'high', 'critical']);
@@ -85,20 +93,30 @@ function scalarMatchesKind(kind: (typeof FIELD_KINDS)[RuleField], value: unknown
   }
 }
 
+export function compileSharedPattern(pattern: string): RegExp {
+  if (pattern.startsWith('(?i)')) return new RegExp(pattern.slice(4), 'iu');
+  return new RegExp(pattern, 'u');
+}
+
 function sharedPatternError(pattern: string): string | undefined {
   if (pattern.length === 0 || pattern.length > 512) return 'matches pattern must be 1..512 chars';
-  for (let i = 0; i + 1 < pattern.length; i++) {
-    if (pattern[i] === '(' && pattern[i + 1] === '?' && pattern[i + 2] !== ':') {
-      return "regex construct '(?' only supports non-capturing '(?:'";
+  let check = pattern;
+  if (check.startsWith('(?i)')) {
+    check = check.slice(4);
+    if (check.length === 0) return 'regex has no expression after (?i)';
+  }
+  for (let i = 0; i + 1 < check.length; i++) {
+    if (check[i] === '(' && check[i + 1] === '?' && check[i + 2] !== ':') {
+      return "regex construct '(?' only supports leading '(?i)' and non-capturing '(?:'";
     }
   }
-  if (/\\[pP]\{|\\(?:A|z|Z)|\\k<|\[\[:/.test(pattern)) {
+  if (/\\[pP]\{|\\(?:A|z|Z)|\\k<|\[\[:/.test(check)) {
     return 'regex uses syntax outside the shared subset';
   }
-  if (/\\[1-9]/.test(pattern)) return 'regex backreferences are not supported';
-  if (/[*+?]\+/.test(pattern)) return 'regex possessive quantifiers are not supported';
+  if (/\\[1-9]/.test(check)) return 'regex backreferences are not supported';
+  if (/[*+?]\+/.test(check)) return 'regex possessive quantifiers are not supported';
   try {
-    new RegExp(pattern, 'u');
+    compileSharedPattern(pattern);
   } catch {
     return 'invalid regex';
   }
