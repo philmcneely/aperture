@@ -76,6 +76,10 @@ Usage:
                                               wire agent pre-tool hooks using a 0600 token file (opt-in; writes agent config)
   aperture-sensor paths [--json] [--all]      discover known source paths
   aperture-sensor capabilities [--json]       declared endpoint coverage matrix
+  aperture-sensor agents [--all] [--json]     local agent/artifact/hook inventory
+  aperture-sensor timeline [--path ROOT] [--agent NAME] [--format text|json]
+                                              offline per-session forensic timeline
+  aperture-sensor case build|verify|keygen    portable SHA-512 + ML-DSA case bundles
   aperture-sensor rules check|list|test       validate, list, or fixture-test detection rules
   aperture-sensor doctor                      config / sources / state health
   aperture-sensor capture keygen              generate an ML-KEM-1024 capture keypair
@@ -119,6 +123,12 @@ func main() {
 		err = cmdPaths(args[1:])
 	case "capabilities":
 		err = cmdCapabilities(args[1:])
+	case "agents":
+		err = cmdAgents(args[1:])
+	case "timeline":
+		err = cmdTimeline(args[1:])
+	case "case":
+		err = cmdCase(args[1:])
 	case "rules":
 		err = cmdRules(args[1:])
 	case "doctor":

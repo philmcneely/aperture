@@ -1,0 +1,120 @@
+# Offline investigation and case bundles
+
+Aperture's forensic commands are read-only and work without the server.
+
+## Inventory
+
+```bash
+aperture-sensor agents
+aperture-sensor agents --all --json
+```
+
+`agents` combines the capability registry, locally discovered artifact roots,
+and installed hook status. By default it prints agents with local signals;
+`--all` lists the full supported catalog. It never executes an agent binary or
+modifies configuration.
+
+## Timeline
+
+```bash
+aperture-sensor timeline
+aperture-sensor timeline --format json --include-input
+aperture-sensor timeline --path /mnt/acquired-host-home --agent claude-code
+```
+
+`timeline` reconstructs sessions and orders events chronologically, preserving
+session lineage (`parentSessionId`, `sessionTreeId`, `subAgentId`), tool-call
+IDs, normalized event types, targets, outcomes, and native source references.
+
+- Redacted input is omitted unless `--include-input` is explicit.
+- `--path` inspects a copied/mounted home-layout snapshot with the current OS
+  path registry; it never runs host discovery scanners against the analysis
+  machine. Repeat `--path` to analyze multiple snapshots.
+- `--agent` filters by `toolSlug` or `agentId` (repeatable).
+- Events are read-only. Timeline reconstruction evaluates no detection rules.
+
+## Portable case bundles
+
+```bash
+# Create a signing key once (seed stays in a mode-0600 file / vault)
+aperture-sensor case keygen \
+  --seed-file ~/.aperture/case-signing.seed \
+  --public-key-file ~/.aperture/case-signing.pub
+
+# Run an observe scan with local findings
+aperture-sensor scan --findings --json > scan.json
+
+# Build a bundle (default: metadata/redacted records only, no source files)
+aperture-sensor case build CASE-2026-001 \
+  --from scan.json \
+  --out ./case-2026-001 \
+  --signing-key-file ~/.aperture/case-signing.seed
+
+# Verify integrity and trust
+aperture-sensor case verify ./case-2026-001 \
+  --public-key ~/.aperture/case-signing.pub --require-signature --json
+```
+
+### Inputs
+
+`--from` accepts:
+
+- `aperture-sensor scan --findings --json` output (`{batch, findings}`)
+- a schema v1/v2 batch JSON document
+- NDJSON records using envelope keys or direct records:
+  - `{"finding": {...}}` or an object with `ruleId`
+  - `{"session": {...}, "event": {...}}`, `{"session": {...}}`,
+    `{"event": {...}}`, or direct objects with `eventId` / `startedAt`
+  - direct objects with `eventId` synthesize minimal session context when no
+    session record was supplied
+
+Sessions are deduplicated by ID and merged; findings lose exact duplicates.
+Events/sessions/findings are written in deterministic order.
+
+### Bundle layout
+
+```text
+case-2026-001/
+  manifest.json          SHA-512 index, case metadata, evidence mode
+  manifest.json.sig      optional raw ML-DSA-65 signature over manifest bytes
+  signing.pub            optional raw ML-DSA-65 public key (listed in manifest)
+  sessions.ndjson
+  events.ndjson
+  findings.ndjson
+  evidence/              optional copied evidence files
+```
+
+Manifest file entries carry path, kind, SHA-512 digest, byte size, record count
+for NDJSON files, and original source path/hash for copied evidence.
+
+### Evidence modes
+
+- `none` (default) — no source files copied; only references/digests in event
+  records
+- `redacted` — copies referenced regular files up to 16 MiB after local
+  redaction (UTF-8 text only)
+- `raw` — explicit local-only opt-in that copies referenced bytes verbatim
+
+Symlinks, non-regular files, missing files, and oversized evidence are skipped
+with warnings. Output is created in a sibling temporary directory and renamed
+into place only after all files succeed; existing output directories are never
+overwritten.
+
+### Verification guarantees
+
+`case verify` fails on:
+
+- modified content or byte-size/digest mismatch
+- missing manifest-listed files
+- unlisted files or unexpected directories
+- symlinks or non-regular files
+- unsafe manifest paths (absolute paths, `..`, backslashes, duplicates)
+- invalid NDJSON or record-count mismatch
+- missing/invalid signature when an explicit public key is supplied
+- signature mismatch against the trusted key
+
+An unsigned bundle verifies integrity only and is reported as `signed=false`.
+A bundled signature without an explicit `--public-key` is verified for
+self-consistency only (`trusted=false`) and emits a warning. Supply a trusted
+public key to establish authenticity. No raw signing seed is ever written to a
+bundle.
