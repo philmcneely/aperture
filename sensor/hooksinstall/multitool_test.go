@@ -2,6 +2,7 @@ package hooksinstall
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -163,6 +164,7 @@ func TestHookScriptReadsTokenFileAndSendsDecision(t *testing.T) {
 		gotAuth = r.Header.Get("Authorization")
 		var body map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&body)
+		_, _ = io.Copy(io.Discard, r.Body)
 		gotTool, _ = body["toolName"].(string)
 		_ = json.NewEncoder(w).Encode(map[string]any{"decision": "allow", "rule": "policy-allow"})
 	}))

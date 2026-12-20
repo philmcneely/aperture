@@ -2,6 +2,7 @@ package hooksinstall
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -235,6 +236,10 @@ func TestNewHookRenderersUseTokenFileAndFailClosed(t *testing.T) {
 	}
 	var gotAuth []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Drain the request body before responding. On Windows, closing a
+		// connection with unread request bytes can reset it before the Python
+		// hook reads the response (WinError 10054).
+		_, _ = io.Copy(io.Discard, r.Body)
 		gotAuth = append(gotAuth, r.Header.Get("Authorization"))
 		_ = json.NewEncoder(w).Encode(map[string]any{"decision": "deny", "rule": "class:dangerous"})
 	}))
