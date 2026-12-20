@@ -29,6 +29,7 @@ themselves are now confirmed, not assumed.
 | Cursor globalStorage | `%LOCALAPPDATA%\Cursor\User\globalStorage\state.vscdb` (Local is primary; Roaming also probed) |
 | Claude Desktop config | `%LOCALAPPDATA%\AnthropicClaude\claude_desktop_config.json` |
 | Roo/Cline extension tasks | both `%APPDATA%` and `%LOCALAPPDATA%` `<Editor>\User\globalStorage\<ext>\tasks` |
+| Kilo Code extension tasks (unverified) | both `%APPDATA%` and `%LOCALAPPDATA%` `<Editor>\User\globalStorage\kilocode.kilo-code\tasks` |
 
 ## Unverified (GUI-only apps — cannot be probed headlessly)
 
@@ -51,6 +52,10 @@ The `.github/workflows/windows-probe.yml` workflow uses a hosted
    candidates.
 4. Uploads `probe-report.json` as an artifact; gaps are warnings, never
    build failures (an app may be auth-gated or simply not installed).
+5. Every Windows hosted CI run executes the full Go suite on native Windows,
+   including `TestAllWindowsCandidatesExpandCleanly` (every win32 candidate
+   expands to a clean backslash path under the user home) and the
+   SQLite/WAL + `.zst` fixture tests.
 
 Run it on demand: `gh workflow run windows-probe.yml`, then
 `gh run download <id> -n windows-path-probe`. It also runs weekly

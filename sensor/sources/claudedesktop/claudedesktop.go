@@ -63,15 +63,15 @@ func (Adapter) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
 			continue
 		}
 		for _, e := range entries {
-			if e.IsDir() || !strings.HasSuffix(e.Name(), ".json") {
+			if e.IsDir() || (!strings.HasSuffix(e.Name(), ".json") && !strings.HasSuffix(e.Name(), ".json.zst")) {
 				continue
 			}
 			fp := filepath.Join(dir, e.Name())
 			if sources.FileMTimeMS(fp) < opts.SinceMillis {
 				continue
 			}
-			data, err := os.ReadFile(fp)
-			if err != nil || len(data) > 2*1024*1024 {
+			data, err := sources.ReadFileBounded(fp, 2*1024*1024)
+			if err != nil {
 				unreadable++
 				continue
 			}

@@ -23,9 +23,8 @@ import (
 	"strings"
 	"time"
 
-	_ "modernc.org/sqlite"
-
 	"github.com/aperture-security/aperture/sensor/contract"
+	"github.com/aperture-security/aperture/sensor/sqlitesafe"
 )
 
 // assistantBundles is the fixed allowlist — Siri, Apple Intelligence,
@@ -80,11 +79,11 @@ func scanStore(path string) *contract.AssistantUseObservation {
 	if _, err := os.Stat(path); err != nil {
 		return nil
 	}
-	db, err := sql.Open("sqlite", "file:"+path+"?mode=ro&_pragma=busy_timeout(1500)&immutable=1")
+	db, cleanup, err := sqlitesafe.Open(path, sqlitesafe.Options{BusyTimeoutMS: 1500, MaxSnapshotBytes: 128 * 1024 * 1024})
 	if err != nil {
 		return nil
 	}
-	defer db.Close()
+	defer cleanup()
 	rows, err := db.Query(`SELECT ZVALUESTRING, ZSTARTDATE FROM ZOBJECT
 		WHERE ZSTREAMNAME = '/app/usage' AND ZVALUESTRING IS NOT NULL LIMIT 50000`)
 	if err != nil {

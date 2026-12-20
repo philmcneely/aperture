@@ -8,19 +8,17 @@
 package cursorcli
 
 import (
-	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"time"
 
-	_ "modernc.org/sqlite"
-
 	"github.com/aperture-security/aperture/sensor/contract"
 	"github.com/aperture-security/aperture/sensor/paths"
 	"github.com/aperture-security/aperture/sensor/redact"
 	"github.com/aperture-security/aperture/sensor/sources"
+	"github.com/aperture-security/aperture/sensor/sqlitesafe"
 )
 
 const slug = "cursor-cli"
@@ -58,7 +56,7 @@ func (Adapter) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
 			if sources.FileMTimeMS(store) < opts.SinceMillis {
 				continue
 			}
-			if sess := parseStore(store, chat.Name(), opts.Attribution); sess != nil {
+			if sess := parseStore(store, chat.Name(), opts.Attribution, opts.Diagnostics); sess != nil {
 				out = append(out, *sess)
 			}
 			if len(out) >= 500 {
@@ -69,12 +67,13 @@ func (Adapter) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
 	return out, nil
 }
 
-func parseStore(store, chatID string, attr contract.Attribution) *contract.Session {
-	db, err := sql.Open("sqlite", "file:"+store+"?mode=ro&_pragma=busy_timeout(2000)")
+func parseStore(store, chatID string, attr contract.Attribution, diag *sources.Diagnostics) *contract.Session {
+	db, cleanup, err := sqlitesafe.Open(store, sqlitesafe.DefaultOptions())
 	if err != nil {
+		diag.AddCount("chat-store-open-failed", 1, "cursor chat store unavailable")
 		return nil
 	}
-	defer db.Close()
+	defer cleanup()
 
 	var meta struct {
 		CreatedAt     int64  `json:"createdAt"`

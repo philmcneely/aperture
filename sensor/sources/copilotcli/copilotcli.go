@@ -34,7 +34,8 @@ func (Adapter) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
 	files := sources.WalkJSONL(dir, false, 1000)
 	var out []contract.Session
 	for _, fp := range files {
-		if filepath.Base(fp) != "events.jsonl" {
+		base := filepath.Base(fp)
+		if base != "events.jsonl" && base != "events.jsonl.zst" {
 			continue
 		}
 		if sources.FileMTimeMS(fp) < opts.SinceMillis {

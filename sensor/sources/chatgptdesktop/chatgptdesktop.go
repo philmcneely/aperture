@@ -82,7 +82,7 @@ func shell(fp string, mtime int64, attr contract.Attribution) *contract.Session 
 	externalID := strings.TrimSuffix(filepath.Base(fp), filepath.Ext(fp))
 	started := mtime
 	ended := mtime
-	if data, err := os.ReadFile(fp); err == nil && len(data) < 8*1024*1024 {
+	if data, err := sources.ReadFileBounded(fp, 8*1024*1024); err == nil {
 		var c conversation
 		if json.Unmarshal(data, &c) == nil {
 			if c.ID != "" {

@@ -61,7 +61,7 @@ func (Adapter) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
 			chatDir := filepath.Join(root, ws.Name(), "chatSessions")
 			fs, _ := os.ReadDir(chatDir)
 			for _, f := range fs {
-				if !f.IsDir() && (strings.HasSuffix(f.Name(), ".json") || strings.HasSuffix(f.Name(), ".jsonl")) {
+				if !f.IsDir() && isChatFile(f.Name()) {
 					files = append(files, filepath.Join(chatDir, f.Name()))
 				}
 			}
@@ -72,7 +72,7 @@ func (Adapter) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
 		root := paths.ExpandFor("{appsup}/"+editor+"/User/globalStorage/emptyWindowChatSessions", paths.CurrentOS())
 		fs, _ := os.ReadDir(root)
 		for _, f := range fs {
-			if !f.IsDir() && (strings.HasSuffix(f.Name(), ".json") || strings.HasSuffix(f.Name(), ".jsonl")) {
+			if !f.IsDir() && isChatFile(f.Name()) {
 				files = append(files, filepath.Join(root, f.Name()))
 			}
 		}
@@ -80,8 +80,8 @@ func (Adapter) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
 	// .jsonl wins over .json for the same uuid.
 	byBase := map[string]string{}
 	for _, fp := range files {
-		base := strings.TrimSuffix(fp, filepath.Ext(fp))
-		if prev, ok := byBase[base]; ok && strings.HasSuffix(prev, ".jsonl") {
+		base := strings.TrimSuffix(strings.TrimSuffix(fp, ".zst"), filepath.Ext(strings.TrimSuffix(fp, ".zst")))
+		if prev, ok := byBase[base]; ok && isJSONLArtifact(prev) && !isJSONLArtifact(fp) {
 			continue
 		}
 		byBase[base] = fp
@@ -147,12 +147,21 @@ func (Adapter) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
 	return out, nil
 }
 
+func isChatFile(name string) bool {
+	return strings.HasSuffix(name, ".json") || strings.HasSuffix(name, ".jsonl") ||
+		strings.HasSuffix(name, ".json.zst") || strings.HasSuffix(name, ".jsonl.zst")
+}
+
+func isJSONLArtifact(name string) bool {
+	return strings.HasSuffix(name, ".jsonl") || strings.HasSuffix(name, ".jsonl.zst")
+}
+
 func parseChat(fp string) *chatDoc {
-	data, err := os.ReadFile(fp)
-	if err != nil || len(data) > 16*1024*1024 {
+	data, err := sources.ReadFileBounded(fp, 16*1024*1024)
+	if err != nil {
 		return nil
 	}
-	if strings.HasSuffix(fp, ".jsonl") {
+	if isJSONLArtifact(fp) {
 		return replayOps(data)
 	}
 	var doc chatDoc

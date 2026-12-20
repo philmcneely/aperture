@@ -7,7 +7,7 @@ checkin telemetry, server/dashboard coverage matrix, and this document are gener
 the same registry. Unverified, deferred, unsupported, and trust-gated capabilities are
 labeled explicitly rather than inferred from product names.
 
-**Summary:** 25 surfaces · 24 parser-backed forensic · 9 live-capable · 9 pre-action (trust-gated) · 7 managed · 5 verified / 20 unverified.
+**Summary:** 26 surfaces · 25 parser-backed forensic · 9 live-capable · 9 pre-action (trust-gated) · 7 managed · 5 verified / 21 unverified.
 
 ## Surface matrix
 
@@ -26,6 +26,7 @@ labeled explicitly rather than inferred from product names.
 | `cline` | yes | no | no (none) | no | verified / verified / unverified | unverified | parser-backed, deferred, unverified, windows-unverified |
 | `roo` | yes | no | no (none) | no | verified / verified / unverified | unverified | parser-backed, unsupported, unverified, windows-unverified |
 | `cline-standalone` | yes | no | no (none) | no | verified / verified / unverified | unverified | parser-backed, deferred, unverified, windows-unverified |
+| `kilo` | yes | no | no (none) | no | verified / verified / unverified | unverified | parser-backed, deferred, unverified, windows-unverified |
 | `goose` | yes | no | no (none) | no | verified / verified / unverified | unverified | parser-backed, deferred, unverified, windows-unverified |
 | `zed` | yes | no | no (none) | no | verified / verified / unverified | unverified | parser-backed, unsupported, unverified, windows-unverified |
 | `qwen-code` | yes | yes | yes (trust-gated) | yes | verified / verified / unverified | unverified | parser-backed, live, enforceable, trust-gated, managed, unverified, windows-unverified |
@@ -44,6 +45,7 @@ labeled explicitly rather than inferred from product names.
 - Labels distinguish parser-backed forensic sources, live hook/OTLP capture, pre-action enforcement (enforceable but trust-gated), deferred planned capabilities, unsupported modes, and unverified hosts/paths.
 - Pre-action enforcement is opt-in and trust-gated: explicit local hook install (or MDM staging), a 0600 local token file, loopback decision endpoint, and ML-DSA-65 signed policy. No raw bearer values are written into agent configs.
 - OS verification is per-platform: verified means exercised on that OS, partial means directory/location observed but file-level behavior unprobed, unverified means not yet observed on a real host. Windows GUI paths remain unverified; WSL uses Linux path expansion and is not separately verified.
+- SQLite-backed stores are read through bounded online-backup snapshots (or bounded read-only access for large stores) so live WAL stores read consistently without mutating app data. .zst compressed JSON/JSONL/task artifacts are decompressed with explicit compressed and decompressed size bounds.
 
 ## Trust gates for pre-action enforcement
 
@@ -68,6 +70,7 @@ labeled explicitly rather than inferred from product names.
 - **`cline`** — deferred: live; Live hook support is planned; task-store parser is available now.
 - **`roo`** — unsupported: live
 - **`cline-standalone`** — deferred: live
+- **`kilo`** — deferred: live; Shares the Cline/Roo task-store parser; Windows editor paths unverified; live hooks deferred.
 - **`goose`** — deferred: live; Windows desktop paths unverified; live hooks are deferred.
 - **`zed`** — unsupported: live; zstd-compressed SQLite thread JSON; Windows GUI paths unverified.
 - **`qwen-code`** — Live hooks and managed staging delivered; host fixture verification still pending.

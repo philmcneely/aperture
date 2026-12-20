@@ -6,7 +6,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/klauspost/compress/zstd"
+
 	"github.com/aperture-security/aperture/sensor/contract"
+	"github.com/aperture-security/aperture/sensor/paths"
 	"github.com/aperture-security/aperture/sensor/sources"
 )
 
@@ -57,6 +60,52 @@ func TestClineStandaloneTasks(t *testing.T) {
 		if strings.Contains(h.Redacted, secret) {
 			t.Fatal("raw secret in evidence")
 		}
+	}
+	if err := contract.Validate(&contract.IngestBatch{
+		BatchID: "b", SchemaVersion: 1, Attribution: s.Attribution,
+		PushedAt: s.StartedAt, Sessions: []contract.Session{s},
+	}); err != nil {
+		t.Fatal("schema:", err)
+	}
+}
+
+func TestKiloCompressedTaskStore(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	b := paths.Find("kilo-ext.tasks")
+	if b == nil || len(b.Candidates[paths.CurrentOS()]) == 0 {
+		t.Fatal("kilo-ext.tasks bundle missing")
+	}
+	tasksDir := paths.ExpandFor(b.Candidates[paths.CurrentOS()][0], paths.CurrentOS())
+	taskDir := filepath.Join(tasksDir, "1796000000000")
+	if err := os.MkdirAll(taskDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	msgs := `[
+		{"ts":1796000000000,"type":"ask","ask":"followup","text":"review this repo"},
+		{"ts":1796000001000,"type":"ask","ask":"command","text":"ls -la"},
+		{"ts":1796000002000,"type":"say","say":"api_req_started","tokensIn":12,"tokensOut":4}
+	]`
+	enc, err := zstd.NewWriter(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	compressed := enc.EncodeAll([]byte(msgs), nil)
+	enc.Close()
+	if err := os.WriteFile(filepath.Join(taskDir, "ui_messages.json.zst"), compressed, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sessions, err := Adapter{}.Scan(sources.ScanOpts{Attribution: attr()})
+	if err != nil || len(sessions) != 1 {
+		t.Fatalf("kilo scan: %v %d", err, len(sessions))
+	}
+	s := sessions[0]
+	if s.Attribution.ToolSlug != "kilo" || len(s.Actions) != 1 || len(s.Turns) != 1 {
+		t.Fatalf("kilo session wrong: %+v", s)
+	}
+	if s.Actions[0].ToolClass != "write" || s.Turns[0].InputTokens != 12 {
+		t.Fatalf("kilo actions/turns wrong: %+v", s)
 	}
 	if err := contract.Validate(&contract.IngestBatch{
 		BatchID: "b", SchemaVersion: 1, Attribution: s.Attribution,

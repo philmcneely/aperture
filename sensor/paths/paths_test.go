@@ -81,6 +81,32 @@ func TestResolveAllMultiInstall(t *testing.T) {
 	}
 }
 
+func TestAllWindowsCandidatesExpandCleanly(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	checked := 0
+	winHome := strings.ReplaceAll(home, "/", "\\")
+	for _, b := range KnownPaths {
+		for _, tmpl := range b.Candidates[Win32] {
+			p := ExpandFor(tmpl, Win32)
+			checked++
+			if strings.Contains(p, "/") {
+				t.Fatalf("%s: windows expansion contains forward slash: %s", b.Slug, p)
+			}
+			if strings.Contains(p, "{") || strings.Contains(p, "}") {
+				t.Fatalf("%s: unresolved template in windows expansion: %s", b.Slug, p)
+			}
+			if !strings.Contains(p, winHome) {
+				t.Fatalf("%s: windows expansion lost home root: %s", b.Slug, p)
+			}
+		}
+	}
+	if checked < 40 {
+		t.Fatalf("expected broad windows candidate coverage, checked %d", checked)
+	}
+}
+
 func TestVscodeFamilyMatrix(t *testing.T) {
 	m := vscodeFamilyExtTasks([]string{"ext.a", "ext.b"})
 	// 5 editors × 2 extensions; Windows has both AppData variants.

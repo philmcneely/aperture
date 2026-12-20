@@ -125,3 +125,24 @@ bundle.
 The sensor verifier also accepts server-signed case bundles (`tool:
 "aperture-server"`) with the optional `indicators.ndjson`, `audit.ndjson`, and
 `case.json` entries produced by the server case API; see `docs/CASES.md`.
+
+## Deferred-store and compressed-artifact safety
+
+- SQLite-backed sources (Cursor IDE/CLI, OpenCode, Warp, Zed, browser history,
+  OS assistant usage, and app identity) open stores through
+  `sensor/sqlitesafe`: symlinks/non-regular paths are refused, small/medium
+  stores are read via SQLite's online backup API into a private `0700`/`0600`
+  snapshot directory (consistent committed WAL view without mutating the app
+  database, snapshot removed after the scan), and stores above
+  `MaxSnapshotBytes` are opened directly read-only with a busy timeout rather
+  than copying multi-gigabyte files.
+- `.zst` compressed artifacts are supported where the source format is text:
+  `.jsonl.zst` / `.json.zst` files are discovered by `WalkJSONL`, decompressed
+  with explicit compressed and decompressed size bounds (32 MiB for JSONL,
+  per-file JSON limits), and skipped with content-free parser diagnostics when
+  corrupt or oversized. Task-store `ui_messages.json.zst` and compressed JSON
+  session stores are handled by the adapters as well.
+- The Kilo task-store surface reuses the shared Cline/Roo family parser
+  (`ui_messages.json` or `ui_messages.json.zst`) with its own `kilo` tool slug
+  and path bundle; live hooks for that surface remain explicitly deferred in
+  the coverage registry.
