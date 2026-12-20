@@ -189,6 +189,21 @@ describe.skipIf(!url)('rule catalog distribution', () => {
     })).status).toBe(409);
     // Staging does not activate: sensor still sees no active bundle.
     expect((await a.request('/api/v1/rules/catalog/bundle', { headers: { Authorization: 'Bearer sensor' } })).status).toBe(404);
+    // Historical dry-run accepts a staged bundle id without activating it.
+    const dryStaged = await a.request('/api/v1/rules/catalog/dry-run', {
+      method: 'POST', headers: jsonHeaders('analyst'),
+      body: JSON.stringify({ bundleId: b1.bundle.id, filters: { machine }, limit: 10 }),
+    });
+    expect(dryStaged.status).toBe(200);
+    const dryStagedBody = (await dryStaged.json()) as {
+      valid: boolean; bundleId: string; sample: { eventsScanned: number };
+      summary: { evaluatedCount: number; totalMatches: number };
+    };
+    expect(dryStagedBody.valid).toBe(true);
+    expect(dryStagedBody.bundleId).toBe(b1.bundle.id);
+    expect(dryStagedBody.sample.eventsScanned).toBeGreaterThanOrEqual(1);
+    expect(dryStagedBody.summary.evaluatedCount).toBe(2);
+    expect(dryStagedBody.summary.totalMatches).toBeGreaterThanOrEqual(1);
 
     // Externally signed upload verifies exact payload/signature.
     const signed2 = buildSignedRuleBundle(SEED, {

@@ -310,6 +310,75 @@ signatures are verified against the server's derived public key. The
 dashboard **Rules** page exposes validate/preview/stage/rollout/rollback
 and generation history.
 
+### Historical dry-run and false-positive review
+
+Operators can run candidate rules against filtered historical events without
+activating a bundle or emitting findings:
+
+```http
+POST /api/v1/rules/catalog/dry-run
+Authorization: Bearer <analyst-token>
+Content-Type: application/json
+
+{
+  "bundleId": "rb_...",
+  "filters": {
+    "machine": "m_...",
+    "tool": "Bash",
+    "user": "owner@example.com",
+    "agent": "claude-code:default",
+    "session": "sess_...",
+    "from": "2026-12-01",
+    "to": "2026-12-20"
+  },
+  "ruleIds": ["exec.download_pipe_shell"],
+  "limit": 100,
+  "sampleLimit": 2000
+}
+```
+
+- Supply either `bundleId` (active or staged signed bundle metadata) or
+  inline `rules` (canonical rule IR). `ruleIds` optionally narrows evaluation
+  to enabled rules.
+- Scans a bounded sample of up to 5000 matching action events (default 2000)
+  newest-first, then evaluates in per-session chronological order. Returns
+  per-rule match/session counts plus `falsePositive`, `truePositive`, and
+  `unreviewed` counts, and up to `limit` (max 200) match rows containing
+  redacted event metadata, `eventId`/`eventIds` (sequence citation indexes),
+  session/machine attribution, optional target and a bounded redacted input
+  preview.
+- Dry-run is observe-only: it never enforces, creates findings, or activates
+  a bundle. `enforcementProjection` reports enforce-flagged rule counts and
+  projected matches without changing execution.
+
+Review labels are stored per `(ruleId, eventId)` and audit-logged:
+
+```http
+POST /api/v1/rules/catalog/dry-run
+# mark a match false positive / true positive with an optional note
+POST /api/v1/rules/catalog/reviews
+Authorization: Bearer <analyst-token>
+Content-Type: application/json
+
+{
+  "ruleId": "exec.download_pipe_shell",
+  "ruleVersion": "1.0",
+  "eventId": "evt_...",
+  "label": "false_positive",
+  "note": "expected installer fixture"
+}
+```
+
+- Labels are `false_positive` or `true_positive`; updating a label upserts the
+  same rule/event row and records the reviewing analyst + timestamp. The
+  referenced action event must exist.
+- `GET /api/v1/rules/catalog/reviews?ruleId=...&label=...&limit=...` lists
+  recent labels (analyst+).
+- Every label change appends a `rules.review` audit-chain entry. The
+  dashboard **Rules** page includes filtered dry-run controls, per-rule match
+  summaries, redacted match rows, and inline false-positive/true-positive
+  labeling.
+
 ### Sensor sync and effective catalog diagnostics
 
 ```bash

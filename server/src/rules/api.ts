@@ -13,10 +13,21 @@
  * Every mutation is audit-logged; previews never enforce or mutate.
  */
 import { Hono } from 'hono';
+import { z } from 'zod';
 import type { Db } from '../db/client.js';
 import type { Principal } from '../auth/auth.js';
 import { isSensor, requireRole } from '../auth/auth.js';
 import { appendAudit } from '../audit/chain.js';
+import { intParam } from '../api/params.js';
+import {
+  DryRunError,
+  DryRunFiltersSchema,
+  REVIEW_LABELS,
+  listRuleReviews,
+  runRuleDryRun,
+  upsertRuleReview,
+} from './dryrun.js';
+import type { ReviewLabel, RuleReviewRow } from './dryrun.js';
 import {
   CatalogError,
   bundleMetadata,
@@ -87,7 +98,29 @@ function extractInput(raw: unknown): ExtractedInput {
 function fail(c: { json: (body: unknown, status: number) => Response }, err: unknown): Response {
   if (err instanceof CatalogError) return c.json({ error: err.message }, err.status as 400);
   if (err instanceof RuleBundleError) return c.json({ error: err.message }, 422 as 400);
+  if (err instanceof DryRunError) return c.json({ error: err.message }, err.status === 404 ? 404 : 422);
   throw err;
+}
+
+const DryRunBodySchema = z.object({
+  bundleId: z.string().min(1).max(128).optional(),
+  rules: z.unknown().optional(),
+  ruleIds: z.array(z.string().min(1).max(128)).min(1).max(100).optional(),
+  filters: DryRunFiltersSchema.optional(),
+  limit: z.number().int().min(1).max(200).optional(),
+  sampleLimit: z.number().int().min(1).max(5000).optional(),
+}).strict();
+
+const RuleReviewSchema = z.object({
+  ruleId: z.string().min(1).max(128),
+  ruleVersion: z.string().min(1).max(64),
+  eventId: z.string().min(1).max(128),
+  label: z.enum(['false_positive', 'true_positive']),
+  note: z.string().max(500).optional(),
+}).strict();
+
+function reviewView(row: RuleReviewRow) {
+  return { ...row, reviewedAt: row.reviewedAt.toISOString() };
 }
 
 export function ruleCatalogRoutes(opts: RuleCatalogApiOptions): Hono {
@@ -212,6 +245,83 @@ export function ruleCatalogRoutes(opts: RuleCatalogApiOptions): Hono {
         ...(bundleId ? { bundleId } : {}),
         ...preview,
       });
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
+  app.post('/api/v1/rules/catalog/dry-run', async (c) => {
+    const p = await principal(c);
+    if (!p || !requireRole(p, 'analyst')) return c.json({ error: 'analyst required' }, 403);
+    const raw = await c.req.json().catch(() => null);
+    const parsed = DryRunBodySchema.safeParse(raw);
+    if (!parsed.success) {
+      return c.json({ error: 'invalid dry-run payload', issues: parsed.error.issues.slice(0, 8) }, 422);
+    }
+    const body = parsed.data;
+    if (!body.bundleId && body.rules === undefined) {
+      return c.json({ error: 'bundleId or rules required' }, 422);
+    }
+    let rules;
+    let bundleId: string | undefined;
+    try {
+      if (body.bundleId) {
+        bundleId = body.bundleId;
+        const row = await loadBundleById(db, bundleId);
+        if (!row) return c.json({ error: 'rule bundle not found' }, 404);
+        rules = validateRuleBundleRules(row.rules);
+      } else {
+        rules = sortRulesById(validateRuleBundleRules(body.rules));
+      }
+      const result = await runRuleDryRun(db, {
+        rules,
+        ...(body.ruleIds ? { ruleIds: body.ruleIds } : {}),
+        ...(body.filters ? { filters: body.filters } : {}),
+        ...(body.limit ? { limit: body.limit } : {}),
+        ...(body.sampleLimit ? { sampleLimit: body.sampleLimit } : {}),
+      });
+      return c.json({ valid: true, ...(bundleId ? { bundleId } : {}), ...result });
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
+  app.get('/api/v1/rules/catalog/reviews', async (c) => {
+    const p = await principal(c);
+    if (!p || !requireRole(p, 'analyst')) return c.json({ error: 'analyst required' }, 403);
+    const label = c.req.query('label');
+    if (label && !REVIEW_LABELS.includes(label as ReviewLabel)) {
+      return c.json({ error: 'label must be false_positive|true_positive' }, 422);
+    }
+    const ruleId = c.req.query('ruleId');
+    if (ruleId && ruleId.length > 128) return c.json({ error: 'ruleId too long' }, 422);
+    const limit = intParam(c.req.query('limit'), 100, 1, 500);
+    const rows = await listRuleReviews(db, {
+      ...(ruleId ? { ruleId } : {}),
+      ...(label ? { label: label as ReviewLabel } : {}),
+      limit,
+    });
+    return c.json({ reviews: rows.map(reviewView) });
+  });
+
+  app.post('/api/v1/rules/catalog/reviews', async (c) => {
+    const p = await principal(c);
+    if (!p || !requireRole(p, 'analyst')) return c.json({ error: 'human analyst required' }, 403);
+    const raw = await c.req.json().catch(() => null);
+    const parsed = RuleReviewSchema.safeParse(raw);
+    if (!parsed.success) {
+      return c.json({ error: 'invalid review payload', issues: parsed.error.issues.slice(0, 8) }, 422);
+    }
+    try {
+      const row = await upsertRuleReview(db, parsed.data, p.email);
+      await appendAudit(db, {
+        id: randomUUID(), actor: p.email, action: 'rules.review', target: row.ruleId,
+        detail: {
+          eventId: row.eventId, ruleVersion: row.ruleVersion, label: row.label,
+          ...(row.note ? { note: row.note } : {}),
+        },
+      });
+      return c.json({ review: reviewView(row) });
     } catch (err) {
       return fail(c, err);
     }

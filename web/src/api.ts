@@ -292,6 +292,83 @@ export interface RuleDiff {
   unchanged: number;
 }
 
+export interface RuleDryRunMatch {
+  ruleId: string;
+  ruleVersion: string;
+  severity: string;
+  enforce: boolean;
+  eventId: string;
+  eventIds: string[];
+  sessionId: string;
+  machineId: string;
+  agentId: string;
+  userEmail: string;
+  ts: string;
+  toolName: string;
+  toolClass: string;
+  eventType: string | null;
+  targetHost: string | null;
+  targetPath: string | null;
+  inputPreview: string | null;
+  sourcePath: string | null;
+  sourceRecordIndex: number | null;
+  label: 'false_positive' | 'true_positive' | null;
+  note: string | null;
+  reviewedBy: string | null;
+  reviewedAt: string | null;
+}
+
+export interface RuleDryRunRuleSummary {
+  ruleId: string;
+  ruleVersion: string;
+  severity: string;
+  enforce: boolean;
+  matches: number;
+  sessions: number;
+  falsePositive: number;
+  truePositive: number;
+  unreviewed: number;
+}
+
+export interface RuleDryRunResult {
+  valid: boolean;
+  bundleId?: string;
+  sample: {
+    eventsScanned: number;
+    sessionsScanned: number;
+    windowStart: string | null;
+    windowEnd: string | null;
+    sampleLimit: number;
+    matchesTruncated: boolean;
+    filters: Record<string, string | undefined>;
+  };
+  summary: {
+    ruleCount: number;
+    enabledCount: number;
+    evaluatedCount: number;
+    enforceCount: number;
+    totalMatches: number;
+    falsePositive: number;
+    truePositive: number;
+    unreviewed: number;
+  };
+  rules: RuleDryRunRuleSummary[];
+  matches: RuleDryRunMatch[];
+  enforcementProjection: { mode: string; enforceEnabledRules: number; enforceRuleMatches: number; note: string };
+}
+
+export interface RuleReview {
+  ruleId: string;
+  eventId: string;
+  ruleVersion: string;
+  sessionId: string;
+  machineId: string;
+  label: 'false_positive' | 'true_positive';
+  note: string;
+  reviewedBy: string;
+  reviewedAt: string;
+}
+
 export interface RulePreview {
   valid: boolean;
   bundleId?: string;
@@ -489,6 +566,8 @@ export const api = {
   rulesCatalog: () => get<RuleCatalogResponse>('/api/v1/rules/catalog'),
   validateRuleCatalog: (body: Record<string, unknown>) => post<{ valid: boolean; signatureValid?: boolean; summary?: Record<string, number>; diff?: RuleDiff }>('/api/v1/rules/catalog/validate', body),
   previewRuleCatalog: (body: Record<string, unknown>) => post<RulePreview>('/api/v1/rules/catalog/preview', body),
+  dryRunRuleCatalog: (body: Record<string, unknown>) => post<RuleDryRunResult>('/api/v1/rules/catalog/dry-run', body),
+  reviewRuleMatch: (body: Record<string, unknown>) => post<{ review: RuleReview }>('/api/v1/rules/catalog/reviews', body),
   uploadRuleCatalog: (body: Record<string, unknown>) => post<{ bundle: RuleBundleMeta }>('/api/v1/rules/catalog/bundles', body),
   rolloutRuleCatalog: (id: string) => post<{ bundle: RuleBundleMeta }>(`/api/v1/rules/catalog/bundles/${encodeURIComponent(id)}/rollout`, {}),
   rollbackRuleCatalog: (body: Record<string, unknown> = {}) => post<{ bundle: RuleBundleMeta; rolledBackTo: RuleBundleMeta }>('/api/v1/rules/catalog/rollback', body),

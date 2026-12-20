@@ -106,6 +106,16 @@ each released version.
   kill/backup destruction, and untrusted-read/denied-then-encoded sequences;
   each with independent companion positive/negative fixtures and catalog
   depth/category coverage tests
+- Historical rule dry-run and false-positive review: analyst-only
+  `POST /api/v1/rules/catalog/dry-run` over bounded filtered historical action
+  events (machine/tool/user/agent/session/date filters, optional rule subset
+  and inline/staged bundle input) returning per-rule match/session and
+  false-positive/true-positive/unreviewed counts plus redacted match metadata
+  and sequence citations; append-only `rule_dryrun_reviews` migration and
+  upserted `POST /api/v1/rules/catalog/reviews` labels (`false_positive` /
+  `true_positive`) joined into subsequent dry-runs, `GET` review list,
+  audit-chain `rules.review` entries, OpenAPI/SDK updates, and dashboard Rules
+  page dry-run + inline review controls
 
 ## v0.13.0
 

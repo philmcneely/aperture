@@ -213,6 +213,11 @@ export class ApertureClient {
   }
   validateRuleCatalog(body: JsonRequest): Promise<unknown> { return this.post('/api/v1/rules/catalog/validate', body); }
   previewRuleCatalog(body: JsonRequest): Promise<unknown> { return this.post('/api/v1/rules/catalog/preview', body); }
+  dryRunRuleCatalog(body: JsonRequest): Promise<unknown> { return this.post('/api/v1/rules/catalog/dry-run', body); }
+  ruleReviews(opts: { ruleId?: string; label?: string; limit?: number } = {}): Promise<unknown> {
+    return this.get(query('/api/v1/rules/catalog/reviews', { ...opts }));
+  }
+  reviewRuleMatch(body: JsonRequest): Promise<unknown> { return this.post('/api/v1/rules/catalog/reviews', body); }
   uploadRuleCatalog(body: JsonRequest): Promise<unknown> { return this.post('/api/v1/rules/catalog/bundles', body); }
   rolloutRuleCatalog(id: string): Promise<unknown> {
     return this.post(`/api/v1/rules/catalog/bundles/${encodeURIComponent(id)}/rollout`);
