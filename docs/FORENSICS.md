@@ -60,6 +60,8 @@ aperture-sensor case verify ./case-2026-001 \
 `--from` accepts:
 
 - `aperture-sensor scan --findings --json` output (`{batch, findings}`)
+- `aperture-sensor scan --emit ... --output records.ndjson` versioned record
+  envelopes (session/event/finding records; see `docs/RECORDS.md`)
 - a schema v1/v2 batch JSON document
 - NDJSON records using envelope keys or direct records:
   - `{"finding": {...}}` or an object with `ruleId`

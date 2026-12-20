@@ -46,6 +46,12 @@ each released version.
   acquired home-layout `--path` roots, and portable case bundles with
   SHA-512 manifests, ML-DSA-65 signatures/trust verification, path/symlink
   safety checks, and explicit none/redacted/raw evidence copying
+- Local records and durable shipping: versioned redacted NDJSON envelopes
+  (`scan_summary`, `session`, `event`, `finding`, `enforcement`), stdout and
+  rotating `0600` file sinks (`scan --emit`), private bounded NDJSON spool
+  (`scan --spool`), and restart-safe `ship` through existing ML-KEM sealed
+  ingest with SQLite offsets, bounded batches, deterministic replay IDs,
+  exponential backoff/jitter, and case-bundle input support
 
 ## v0.13.0
 

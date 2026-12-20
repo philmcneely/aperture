@@ -198,6 +198,8 @@ and prints observe-only local findings with rule severity/ID, session ID,
 and cited event IDs. It never copies event inputs into findings. Without
 `--findings`, `--json` continues to emit the batch payload exactly as before;
 with `--findings --json`, output is `{ "batch": ..., "findings": [...] }`.
+For versioned NDJSON output instead of batch JSON, use `scan --emit findings`
+or `scan --emit all`; see `docs/RECORDS.md`.
 
 ## CLI
 

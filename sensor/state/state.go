@@ -50,6 +50,13 @@ func (s *DB) migrate() error {
 			payload BLOB NOT NULL,
 			created_ms INTEGER NOT NULL,
 			attempts INTEGER NOT NULL DEFAULT 0
+		);
+		CREATE TABLE IF NOT EXISTS spool_state (
+			segment TEXT PRIMARY KEY,
+			offset INTEGER NOT NULL DEFAULT 0,
+			attempts INTEGER NOT NULL DEFAULT 0,
+			next_attempt_ms INTEGER NOT NULL DEFAULT 0,
+			updated_ms INTEGER NOT NULL
 		);`)
 	return err
 }
@@ -117,6 +124,58 @@ func (s *DB) Ack(batchID string) error {
 // MarkAttempt records a failed push attempt.
 func (s *DB) MarkAttempt(batchID string) error {
 	_, err := s.db.Exec(`UPDATE outbox SET attempts = attempts + 1 WHERE batch_id = ?`, batchID)
+	return err
+}
+
+// SpoolProgress returns the durable acknowledged offset and retry state for
+// one spool segment (zero values when never attempted).
+func (s *DB) SpoolProgress(segment string) (offset int64, attempts int, nextAttemptMS int64, err error) {
+	err = s.db.QueryRow(`
+		SELECT offset, attempts, next_attempt_ms FROM spool_state WHERE segment = ?`,
+		segment).Scan(&offset, &attempts, &nextAttemptMS)
+	if err == sql.ErrNoRows {
+		return 0, 0, 0, nil
+	}
+	return offset, attempts, nextAttemptMS, err
+}
+
+// SpoolAdvance durably records the acknowledged byte offset for a segment
+// (never moves backward) and clears retry backoff.
+func (s *DB) SpoolAdvance(segment string, offset int64, nowMS int64) error {
+	if offset < 0 {
+		return fmt.Errorf("spool offset must be nonnegative")
+	}
+	_, err := s.db.Exec(`
+		INSERT INTO spool_state (segment, offset, attempts, next_attempt_ms, updated_ms)
+		VALUES (?, ?, 0, 0, ?)
+		ON CONFLICT(segment) DO UPDATE SET
+			offset = MAX(offset, excluded.offset),
+			attempts = 0,
+			next_attempt_ms = 0,
+			updated_ms = excluded.updated_ms`,
+		segment, offset, nowMS)
+	return err
+}
+
+// SpoolFail records a failed segment delivery and the next retry time.
+func (s *DB) SpoolFail(segment string, attempts int, nextAttemptMS int64, nowMS int64) error {
+	if attempts < 0 {
+		return fmt.Errorf("spool attempts must be nonnegative")
+	}
+	_, err := s.db.Exec(`
+		INSERT INTO spool_state (segment, offset, attempts, next_attempt_ms, updated_ms)
+		VALUES (?, 0, ?, ?, ?)
+		ON CONFLICT(segment) DO UPDATE SET
+			attempts = excluded.attempts,
+			next_attempt_ms = excluded.next_attempt_ms,
+			updated_ms = excluded.updated_ms`,
+		segment, attempts, nextAttemptMS, nowMS)
+	return err
+}
+
+// SpoolReset removes checkpoint state for a removed segment.
+func (s *DB) SpoolReset(segment string) error {
+	_, err := s.db.Exec(`DELETE FROM spool_state WHERE segment = ?`, segment)
 	return err
 }
 

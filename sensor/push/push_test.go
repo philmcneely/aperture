@@ -109,6 +109,52 @@ func TestFlushLosslessRetry(t *testing.T) {
 	}
 }
 
+func TestSendBatchSealsAndSendsDirectly(t *testing.T) {
+	kp, _ := apcrypto.GenerateCaptureKey()
+	var gotBatchID, gotSeal, gotAuth string
+	var gotBatch contract.IngestBatch
+	fail := false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		gotBatchID = r.Header.Get("X-Aperture-Batch-Id")
+		gotSeal = r.Header.Get("X-Aperture-Seal")
+		gotAuth = r.Header.Get("Authorization")
+		if fail {
+			w.WriteHeader(500)
+			return
+		}
+		plain, err := apcrypto.Open(kp.Decapsulation, body)
+		if err != nil {
+			w.WriteHeader(400)
+			return
+		}
+		if err := json.Unmarshal(plain, &gotBatch); err != nil {
+			w.WriteHeader(400)
+			return
+		}
+		w.WriteHeader(200)
+	}))
+	defer srv.Close()
+	client, err := NewClient(Config{ServerURL: srv.URL, Token: "tok", PublicKey: kp.PublicBytes()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	batch := testBatch("b_send_batch")
+	if err := client.SendBatch(batch); err != nil {
+		t.Fatal(err)
+	}
+	if gotBatchID != "b_send_batch" || gotSeal != "APR1/mlkem1024-aes256gcm" || gotAuth != "Bearer tok" {
+		t.Fatalf("sealed request metadata wrong: id=%q seal=%q auth=%q", gotBatchID, gotSeal, gotAuth)
+	}
+	if gotBatch.BatchID != "b_send_batch" || gotBatch.SchemaVersion != 1 {
+		t.Fatalf("sealed batch payload wrong: %+v", gotBatch)
+	}
+	fail = true
+	if err := client.SendBatch(batch); err == nil {
+		t.Fatal("server failure must return error")
+	}
+}
+
 func TestDecodePublicKey(t *testing.T) {
 	kp, _ := apcrypto.GenerateCaptureKey()
 	b64 := base64.StdEncoding.EncodeToString(kp.PublicBytes())
