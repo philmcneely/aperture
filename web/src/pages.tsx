@@ -7,7 +7,7 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { api, getToken } from './api.js';
-import type { SessionRow, ReviewRow, DecoyRow, SpendRow, ReconRow, BrowseFilters, IndicatorFilters, IndicatorPivot, CaseRow, CaseDetail, CaseSessionTree, RuleBundleMeta, RulePreview, CoverageSurface } from './api.js';
+import type { SessionRow, ReviewRow, DecoyRow, SpendRow, ReconRow, BrowseFilters, IndicatorFilters, IndicatorPivot, CaseRow, CaseDetail, CaseSessionTree, RuleBundleMeta, RulePreview, RuleDryRunResult, RuleDryRunMatch, CoverageSurface } from './api.js';
 import { useData, useCursorPages } from './hooks.js';
 import { Loading, EmptyState, ErrorState } from './states.js';
 
@@ -475,7 +475,13 @@ export function Rules(): ReactNode {
   const [busy, setBusy] = useState('');
   const [preview, setPreview] = useState<RulePreview | undefined>(undefined);
   const [validation, setValidation] = useState<{ signatureValid?: boolean; summary?: Record<string, number> } | undefined>(undefined);
+  const [dryFilters, setDryFilters] = useState<{ machine: string; tool: string; user: string; session: string; from: string; to: string }>({
+    machine: '', tool: '', user: '', session: '', from: '', to: '',
+  });
+  const [dryResult, setDryResult] = useState<RuleDryRunResult | undefined>(undefined);
+  const [reviewNotes, setReviewNotes] = useState<Record<string, string>>({});
   const isAdmin = me.data?.role === 'admin';
+  const canOperate = me.data?.role === 'analyst' || isAdmin;
   const parsePayload = (): Record<string, unknown> => {
     const parsed = JSON.parse(payloadText) as unknown;
     if (Array.isArray(parsed)) return { rules: parsed };
@@ -519,6 +525,41 @@ export function Rules(): ReactNode {
     const result = await api.previewRuleCatalog({ bundleId: b.id });
     setPreview(result);
     setValidation(undefined);
+  });
+  const dryRunPayload = (): Record<string, unknown> => {
+    const filters: Record<string, string> = {};
+    for (const [key, value] of Object.entries(dryFilters)) {
+      const trimmed = value.trim();
+      if (trimmed) filters[key] = trimmed;
+    }
+    const body: Record<string, unknown> = { filters, limit: 100, sampleLimit: 2000 };
+    if (payloadText.trim()) {
+      const parsed = parsePayload();
+      if (parsed.rules !== undefined) body.rules = parsed.rules;
+      else if (parsed.bundle && typeof parsed.bundle === 'object' && !Array.isArray(parsed.bundle)) {
+        const bundle = parsed.bundle as Record<string, unknown>;
+        if (bundle.rules !== undefined) body.rules = bundle.rules;
+      }
+      if (body.rules === undefined) throw new Error('pasted JSON must contain rules (or a bundle with rules)');
+    } else if (catalog.data?.active) {
+      body.bundleId = catalog.data.active.id;
+    } else {
+      throw new Error('paste rules JSON or activate a catalog bundle before running a dry-run');
+    }
+    return body;
+  };
+  const runDryRun = (): Promise<void> => runAction('dry-run', async () => {
+    const result = await api.dryRunRuleCatalog(dryRunPayload());
+    setDryResult(result);
+  });
+  const reviewMatch = (m: RuleDryRunMatch, label: 'false_positive' | 'true_positive'): Promise<void> => runAction(`review-${m.ruleId}-${m.eventId}`, async () => {
+    const key = `${m.ruleId}|${m.eventId}`;
+    await api.reviewRuleMatch({
+      ruleId: m.ruleId, ruleVersion: m.ruleVersion, eventId: m.eventId,
+      label, note: reviewNotes[key] ?? '',
+    });
+    const result = await api.dryRunRuleCatalog(dryRunPayload());
+    setDryResult(result);
   });
   const superseded = (catalog.data?.bundles ?? []).filter((b) => b.status === 'superseded');
   const inputStyle = { background: 'var(--bg)', color: 'var(--text)', border: '1px solid var(--border)', padding: '.35rem' };
@@ -604,6 +645,93 @@ export function Rules(): ReactNode {
               ))}
             </tbody>
           </table>
+        </>
+      )}
+
+      {canOperate && (
+        <>
+          <h2>Historical dry-run &amp; false-positive review</h2>
+          <p className="muted">Evaluates pasted rules (if provided) or the active catalog over filtered historical action events. Labels are saved per rule/event and audit-logged; no enforcement, findings, or activation occurs.</p>
+          <div style={{ display: 'flex', gap: '.6rem', flexWrap: 'wrap', margin: '.5rem 0' }}>
+            {([
+              ['machine', 'machine'], ['tool', 'tool name'], ['user', 'user'], ['session', 'session'],
+              ['from', 'from (UTC)'], ['to', 'to (UTC)'],
+            ] as const).map(([key, label]) => (
+              <label key={key} style={{ display: 'flex', flexDirection: 'column', gap: '.2rem' }}>
+                <span className="muted">{label}</span>
+                <input
+                  type={key === 'from' || key === 'to' ? 'date' : 'text'}
+                  aria-label={`Dry-run ${label}`}
+                  value={dryFilters[key]}
+                  onChange={(e) => setDryFilters((old) => ({ ...old, [key]: e.target.value }))}
+                  style={inputStyle}
+                />
+              </label>
+            ))}
+          </div>
+          <p><button type="button" disabled={Boolean(busy)} onClick={() => void runDryRun()}>run historical dry-run</button></p>
+          {dryResult && (
+            <>
+              <p className="muted">
+                sample: {dryResult.sample.eventsScanned} events / {dryResult.sample.sessionsScanned} sessions ({dryResult.sample.windowStart ?? '—'} → {dryResult.sample.windowEnd ?? '—'}) ·
+                matches: {dryResult.summary.totalMatches} · false positive: {dryResult.summary.falsePositive} · true positive: {dryResult.summary.truePositive} · unreviewed: {dryResult.summary.unreviewed}
+                {dryResult.sample.matchesTruncated ? ' · match list truncated' : ''}
+              </p>
+              <p className="muted">{dryResult.enforcementProjection.note}</p>
+              <table>
+                <thead><tr><th>rule</th><th>version</th><th>severity</th><th>enforce</th><th>matches</th><th>sessions</th><th>false positive</th><th>true positive</th><th>unreviewed</th></tr></thead>
+                <tbody>
+                  {dryResult.rules.map((r) => (
+                    <tr key={r.ruleId}>
+                      <td>{r.ruleId}</td><td>{r.ruleVersion}</td><td>{r.severity}</td><td>{r.enforce ? 'yes' : 'no'}</td>
+                      <td>{r.matches}</td><td>{r.sessions}</td><td>{r.falsePositive}</td><td>{r.truePositive}</td><td>{r.unreviewed}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <h3>Matches for review ({dryResult.matches.length})</h3>
+              {dryResult.matches.length === 0 && <EmptyState>No matches in this historical sample.</EmptyState>}
+              {dryResult.matches.length > 0 && (
+                <table>
+                  <thead><tr><th>rule</th><th>event / time</th><th>session / machine</th><th>metadata</th><th>target / redacted input</th><th>review state</th><th>label</th></tr></thead>
+                  <tbody>
+                    {dryResult.matches.map((m) => {
+                      const key = `${m.ruleId}|${m.eventId}`;
+                      return (
+                        <tr key={key}>
+                          <td>{m.ruleId}<div className="muted">v{m.ruleVersion}{m.enforce ? ' · enforce-eligible' : ''}</div></td>
+                          <td>{m.ts.slice(0, 19)}<div className="muted">{m.eventId}{m.eventIds.length > 1 ? ` (${m.eventIds.length} cited)` : ''}</div></td>
+                          <td>{m.sessionId.slice(0, 18)}…<div className="muted">{m.machineId}</div></td>
+                          <td>{m.eventType ?? m.toolClass}<div className="muted">{m.toolName} / {m.toolClass}</div></td>
+                          <td>{[m.targetHost, m.targetPath].filter(Boolean).join(' · ') || '—'}<div className="muted">{(m.inputPreview ?? '').slice(0, 120)}</div></td>
+                          <td>
+                            {m.label ? (
+                              <>
+                                <span className="pill">{m.label}</span>
+                                <div className="muted">{m.reviewedBy} · {m.reviewedAt?.slice(0, 19)}</div>
+                                {m.note ? <div className="muted">{m.note}</div> : null}
+                              </>
+                            ) : <span className="muted">unreviewed</span>}
+                            <input
+                              aria-label={`Review note for ${m.ruleId} ${m.eventId}`}
+                              placeholder="note (optional)"
+                              value={reviewNotes[key] ?? ''}
+                              onChange={(e) => setReviewNotes((old) => ({ ...old, [key]: e.target.value }))}
+                              style={{ ...inputStyle, marginTop: '.3rem', width: '100%' }}
+                            />
+                          </td>
+                          <td>
+                            <button type="button" disabled={Boolean(busy)} onClick={() => void reviewMatch(m, 'false_positive')}>false positive</button>{' '}
+                            <button type="button" disabled={Boolean(busy)} onClick={() => void reviewMatch(m, 'true_positive')}>true positive</button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )}
+            </>
+          )}
         </>
       )}
     </>

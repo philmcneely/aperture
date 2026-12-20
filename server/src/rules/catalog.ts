@@ -276,7 +276,7 @@ export async function rollbackCatalog(
   return { bundle: created!, rolledBackTo: target, previous: active };
 }
 
-function actionRuleEvent(row: typeof actionEvents.$inferSelect): Record<string, unknown> {
+export function actionRuleEvent(row: typeof actionEvents.$inferSelect): Record<string, unknown> {
   return {
     eventId: row.id,
     sessionId: row.sessionId,

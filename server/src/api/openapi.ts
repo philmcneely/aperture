@@ -86,6 +86,11 @@ export function openapiSpec(): Record<string, unknown> {
       '/api/v1/rules/catalog/bundle': { get: op('Active ML-DSA-65 signed rule bundle for sensor fetch (sensor or analyst+)', 'rules') },
       '/api/v1/rules/catalog/validate': { post: op('Validate rule IR or a signed rule bundle without persisting (human analyst+)', 'rules') },
       '/api/v1/rules/catalog/preview': { post: op('Observe-only historical impact preview and enforcement projection for rules/staged bundle (human analyst+)', 'rules') },
+      '/api/v1/rules/catalog/dry-run': { post: op('Observe-only historical dry-run over filtered events with redacted match metadata + false-positive review summaries (human analyst+)', 'rules') },
+      '/api/v1/rules/catalog/reviews': {
+        get: op('Rule dry-run review labels (filters ruleId, label; human analyst+)', 'rules'),
+        post: op('Label a dry-run match false_positive|true_positive (human analyst+; audit-logged)', 'rules'),
+      },
       '/api/v1/rules/catalog/bundles': { post: op('Upload/validate signed (or server-signed) rule bundle as staged generation (human admin)', 'rules') },
       '/api/v1/rules/catalog/bundles/{id}': { get: op('Rule bundle metadata and canonical rules (human analyst+)', 'rules') },
       '/api/v1/rules/catalog/bundles/{id}/rollout': { post: op('Activate a staged rule bundle generation (human admin; audit-logged)', 'rules') },

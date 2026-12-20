@@ -1054,6 +1054,85 @@
         }
       }
     },
+    "/api/v1/rules/catalog/dry-run": {
+      "post": {
+        "summary": "Observe-only historical dry-run over filtered events with redacted match metadata + false-positive review summaries (human analyst+)",
+        "tags": [
+          "rules"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
+          }
+        }
+      }
+    },
+    "/api/v1/rules/catalog/reviews": {
+      "get": {
+        "summary": "Rule dry-run review labels (filters ruleId, label; human analyst+)",
+        "tags": [
+          "rules"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
+          }
+        }
+      },
+      "post": {
+        "summary": "Label a dry-run match false_positive|true_positive (human analyst+; audit-logged)",
+        "tags": [
+          "rules"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
+          }
+        }
+      }
+    },
     "/api/v1/rules/catalog/bundles": {
       "post": {
         "summary": "Upload/validate signed (or server-signed) rule bundle as staged generation (human admin)",
