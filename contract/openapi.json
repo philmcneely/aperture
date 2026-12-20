@@ -221,6 +221,166 @@
         }
       }
     },
+    "/api/v1/cases": {
+      "get": {
+        "summary": "Investigation cases (filters: status, user; keyset ?limit&after; viewers own rows)",
+        "tags": [
+          "cases"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create scoped investigation case from server records (human analyst+; 200-session cap)",
+        "tags": [
+          "cases"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
+          }
+        }
+      }
+    },
+    "/api/v1/cases/import": {
+      "post": {
+        "summary": "Import a signed metadata-only portable case bundle (human analyst+; verifies SHA-512 + ML-DSA-65 trust key)",
+        "tags": [
+          "cases"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
+          }
+        }
+      }
+    },
+    "/api/v1/cases/{caseId}": {
+      "get": {
+        "summary": "Case investigation view: session tree, findings, indicators (viewer-scoped)",
+        "tags": [
+          "cases"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
+          }
+        }
+      }
+    },
+    "/api/v1/cases/{caseId}/events": {
+      "get": {
+        "summary": "Case action timeline with request/result/permission/evidence fields (keyset ?limit&after&session)",
+        "tags": [
+          "cases"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
+          }
+        }
+      }
+    },
+    "/api/v1/cases/{caseId}/export": {
+      "get": {
+        "summary": "Signed portable case bundle export (format=json|tar.gz; ML-DSA-65 via audit/policy key hierarchy; metadata only)",
+        "tags": [
+          "cases"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
+          }
+        }
+      }
+    },
     "/api/v1/machines": {
       "get": {
         "summary": "Machine health (in-memory plane)",

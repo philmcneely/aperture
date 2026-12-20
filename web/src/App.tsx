@@ -5,9 +5,9 @@ import type { FindingRow, AgentRow, Agent360, MachineRow, PostureMachine, Projec
 import { useData, useCursorPages } from './hooks.js';
 import { Sparkline } from './sparkline.js';
 import { Loading, EmptyState, ErrorState, ErrorBoundary } from './states.js';
-import { Sessions, Actions, Governance, Billing, Coverage, Indicators, ExportButton } from './pages.js';
+import { Sessions, Actions, Governance, Billing, Coverage, Indicators, Cases, ExportButton } from './pages.js';
 
-type Page = 'overview' | 'sessions' | 'actions' | 'findings' | 'indicators' | 'agents' | 'machines' | 'posture' | 'policy' | 'holds' | 'governance' | 'billing' | 'coverage';
+type Page = 'overview' | 'sessions' | 'actions' | 'findings' | 'indicators' | 'cases' | 'agents' | 'machines' | 'posture' | 'policy' | 'holds' | 'governance' | 'billing' | 'coverage';
 type Theme = 'dark' | 'light';
 const THEME_KEY = 'aperture.theme';
 
@@ -409,6 +409,7 @@ const PAGES: { id: Page; label: string; el: () => ReactNode }[] = [
   { id: 'actions', label: 'actions', el: Actions },
   { id: 'findings', label: 'findings', el: Findings },
   { id: 'indicators', label: 'indicators', el: Indicators },
+  { id: 'cases', label: 'cases', el: Cases },
   { id: 'agents', label: 'agents', el: Agents },
   { id: 'machines', label: 'machines', el: Machines },
   { id: 'posture', label: 'posture', el: Posture },

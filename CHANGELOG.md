@@ -64,6 +64,12 @@ each released version.
   pivot caps), `scan --emit indicators` record stream support, server-derived
   `indicators` table with replay-safe counts/pivots, keyset API filters,
   viewer row-scoped export dataset, and dashboard Indicators page
+- Server investigation cases: scoped case creation from session IDs or
+  filters, session-tree/event/indicator/finding investigation API, viewer
+  row-scoping and human-analyst mutation gates, signed metadata-only
+  portable bundle export (SHA-512 + ML-DSA-65 via audit/policy key hierarchy;
+  JSON and tar.gz), signed bundle import verification, React Cases page, and
+  Go sensor verifier compatibility for server-signed bundles
 
 ## v0.13.0
 
