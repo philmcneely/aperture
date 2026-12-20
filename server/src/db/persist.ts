@@ -10,8 +10,11 @@ import {
   sessions, turns, actionEvents, mcpServers, credentialFindings,
   machineTools, agentHooks, agentSkills, machines, ingestBatches,
 } from './schema.js';
-import type { IngestBatch, Session } from '../schema/events.js';
+import type { ActionEvent, IngestBatch, Session } from '../schema/events.js';
 import type { Checkin } from '../api/collector.js';
+import { indicators } from './schema13.js';
+import type { IndicatorPivot } from './schema13.js';
+import { extractActionIndicators, MAX_INDICATORS_PER_BATCH, MAX_PIVOTS_PER_INDICATOR } from '../indicators/extract.js';
 
 function hashId(prefix: string, ...parts: (string | number)[]): string {
   const h = createHash('sha256').update(parts.join('|')).digest('hex').slice(0, 32);
@@ -27,13 +30,14 @@ export interface PersistStats {
   inventory: number;
   hooks: number;
   skills: number;
+  indicators: number;
   dedupedBatch: boolean;
 }
 
 export async function persistBatch(db: Db, batch: IngestBatch): Promise<PersistStats> {
   const stats: PersistStats = {
     sessions: 0, turns: 0, actions: 0, mcpServers: 0,
-    credentials: 0, inventory: 0, hooks: 0, skills: 0, dedupedBatch: false,
+    credentials: 0, inventory: 0, hooks: 0, skills: 0, indicators: 0, dedupedBatch: false,
   };
   const machineId = batch.attribution.machineId;
 
@@ -48,11 +52,49 @@ export async function persistBatch(db: Db, batch: IngestBatch): Promise<PersistS
     return stats;
   }
 
+  const seenIndicatorKeys = new Set<string>();
   for (const s of batch.sessions) {
-    await persistSession(db, s);
+    const insertedActions = await persistSession(db, s);
     stats.sessions++;
     stats.turns += s.turns.length;
     stats.actions += s.actions.length;
+    for (const ev of insertedActions) {
+      for (const match of extractActionIndicators(ev)) {
+        const id = hashId('ind', s.attribution.machineId, s.attribution.userEmail, match.type, match.value);
+        if (!seenIndicatorKeys.has(id)) {
+          if (seenIndicatorKeys.size >= MAX_INDICATORS_PER_BATCH) continue;
+          seenIndicatorKeys.add(id);
+        }
+        const seenAt = new Date(ev.ts);
+        const pivot: IndicatorPivot = {
+          eventId: ev.eventId,
+          sessionId: s.sessionId,
+          agentId: s.attribution.agentId,
+          toolSlug: s.attribution.toolSlug,
+          machineId: s.attribution.machineId,
+          ...(ev.subAgentId ? { subAgentId: ev.subAgentId } : {}),
+        };
+        await db.insert(indicators).values({
+          id, type: match.type, value: match.value,
+          machineId: s.attribution.machineId, ownerEmail: s.attribution.userEmail,
+          count: 1, firstSeenAt: seenAt, lastSeenAt: seenAt, samplePivots: [pivot],
+        }).onConflictDoUpdate({
+          target: indicators.id,
+          set: {
+            count: sql`${indicators.count} + 1`,
+            firstSeenAt: sql`LEAST(${indicators.firstSeenAt}, EXCLUDED.first_seen_at)`,
+            lastSeenAt: sql`GREATEST(${indicators.lastSeenAt}, EXCLUDED.last_seen_at)`,
+            samplePivots: sql`(
+              SELECT COALESCE(jsonb_agg(v ORDER BY ord), '[]'::jsonb)
+              FROM jsonb_array_elements(${indicators.samplePivots} || EXCLUDED.sample_pivots)
+                WITH ORDINALITY AS t(v, ord)
+              WHERE ord <= ${MAX_PIVOTS_PER_INDICATOR}
+            )`,
+          },
+        });
+        stats.indicators++;
+      }
+    }
     // Prompt-secret exposures fold into the credential plane with a
     // prompt: source marker — redacted evidence only, dedup per
     // (machine, session, pattern).
@@ -200,7 +242,7 @@ export async function persistBatch(db: Db, batch: IngestBatch): Promise<PersistS
   return stats;
 }
 
-async function persistSession(db: Db, s: Session): Promise<void> {
+async function persistSession(db: Db, s: Session): Promise<ActionEvent[]> {
   const a = s.attribution;
   // Merge semantics: widen the window, never shrink counters.
   await db.insert(sessions).values({
@@ -244,7 +286,7 @@ async function persistSession(db: Db, s: Session): Promise<void> {
   }
 
   if (s.actions.length > 0) {
-    await db.insert(actionEvents).values(
+    const inserted = await db.insert(actionEvents).values(
       s.actions.map((ev) => ({
         id: ev.eventId, sessionId: s.sessionId, turnId: ev.turnId,
         seq: ev.seq, ts: new Date(ev.ts), toolName: ev.toolName,
@@ -262,8 +304,11 @@ async function persistSession(db: Db, s: Session): Promise<void> {
         diffBytes: ev.diffBytes, userEmail: a.userEmail,
         machineId: a.machineId, agentId: a.agentId,
       })),
-    ).onConflictDoNothing();
+    ).onConflictDoNothing().returning({ id: actionEvents.id });
+    const insertedIds = new Set(inserted.map((row) => row.id));
+    return s.actions.filter((ev) => insertedIds.has(ev.eventId));
   }
+  return [];
 }
 
 export async function persistCheckin(db: Db, ck: Checkin): Promise<void> {

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/aperture-security/aperture/sensor/contract"
+	"github.com/aperture-security/aperture/sensor/indicators"
 	"github.com/aperture-security/aperture/sensor/rules"
 )
 
@@ -202,15 +203,15 @@ func TestParseEmitAndEnforcement(t *testing.T) {
 		value string
 		want  EmitMask
 	}{
-		{"events", EmitEvents}, {"findings", EmitFindings}, {"summary", EmitSummary},
-		{"enforcement", EmitEnforcement}, {"all", EmitAll},
+		{"events", EmitEvents}, {"findings", EmitFindings}, {"indicators", EmitIndicators},
+		{"summary", EmitSummary}, {"enforcement", EmitEnforcement}, {"all", EmitAll},
 	} {
 		got, err := ParseEmit(tc.value)
 		if err != nil || got != tc.want {
 			t.Fatalf("ParseEmit(%q) = %v, %v", tc.value, got, err)
 		}
 	}
-	if _, err := ParseEmit("indicators"); err == nil {
+	if _, err := ParseEmit("unsupported"); err == nil {
 		t.Fatal("unsupported emit value must fail")
 	}
 	endpoint := Endpoint{MachineID: "m", Hostname: "h", UserEmail: "u@example.com"}
@@ -223,6 +224,36 @@ func TestParseEmitAndEnforcement(t *testing.T) {
 	}
 	if _, err := FromEnforcement([]EnforcementData{{AgentID: "a"}}, endpoint, "run_enf", time.Now()); err == nil {
 		t.Fatal("incomplete enforcement data must fail")
+	}
+}
+
+func TestFromBatchEmitsIndicatorRecords(t *testing.T) {
+	batch := fixtureBatch(t)
+	ind := indicators.Indicator{
+		Type: "domain", Value: "example[.]com", Count: 2,
+		FirstSeen: "2026-12-20T09:59:01Z", LastSeen: "2026-12-20T09:59:02Z",
+		Pivots: []indicators.Pivot{{EventID: batch.Sessions[0].Actions[0].EventID, SessionID: batch.Sessions[0].SessionID}},
+	}
+	envs, err := FromBatch(batch, nil, BatchOptions{RunID: "run_indicator_test", Indicators: []indicators.Indicator{ind}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	selected := Select(envs, EmitIndicators)
+	if len(selected) != 1 || selected[0].RecordType != RecordIndicator {
+		t.Fatalf("indicator selection wrong: %+v", selected)
+	}
+	if err := ValidateEnvelope(&selected[0]); err != nil {
+		t.Fatal(err)
+	}
+	var round indicators.Indicator
+	if err := json.Unmarshal(selected[0].Data, &round); err != nil {
+		t.Fatal(err)
+	}
+	if round.Type != ind.Type || round.Value != ind.Value || round.Count != 2 || len(round.Pivots) != 1 {
+		t.Fatalf("indicator payload wrong: %+v", round)
+	}
+	if strings.Contains(string(selected[0].Data), "example.com?") {
+		t.Fatal("indicator payload leaked raw URL")
 	}
 }
 

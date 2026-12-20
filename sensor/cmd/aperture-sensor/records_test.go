@@ -91,7 +91,7 @@ func TestScanEmitFileModesAndCaseInput(t *testing.T) {
 		}
 	}
 	if seen[records.RecordScanSummary] != 1 || seen[records.RecordSession] != 1 ||
-		seen[records.RecordEvent] < 1 || seen[records.RecordFinding] < 1 {
+		seen[records.RecordEvent] < 1 || seen[records.RecordFinding] < 1 || seen[records.RecordIndicator] < 1 {
 		t.Fatalf("emitted record types wrong: %v", seen)
 	}
 	sessions, findings, err := loadCaseInputs([]string{allPath})
@@ -117,6 +117,29 @@ func TestScanEmitFileModesAndCaseInput(t *testing.T) {
 		if env.RecordType != records.RecordFinding {
 			t.Fatalf("findings emit leaked record type %s", env.RecordType)
 		}
+	}
+	indPath := filepath.Join(outDir, "indicators.ndjson")
+	if err := cmdScan([]string{"--emit", "indicators", "--output", indPath}); err != nil {
+		t.Fatal(err)
+	}
+	indEnvs := readRecordFile(t, indPath)
+	if len(indEnvs) == 0 {
+		t.Fatal("indicator emit produced no records")
+	}
+	foundDomain := false
+	for _, env := range indEnvs {
+		if env.RecordType != records.RecordIndicator {
+			t.Fatalf("indicators emit leaked record type %s", env.RecordType)
+		}
+		if strings.Contains(string(env.Data), "example[.]invalid") {
+			foundDomain = true
+		}
+		if strings.Contains(string(env.Data), "https://") {
+			t.Fatalf("indicator record leaked raw URL: %s", env.Data)
+		}
+	}
+	if !foundDomain {
+		t.Fatalf("indicator emit missing defanged domain: %+v", indEnvs)
 	}
 }
 

@@ -19,6 +19,7 @@ import { findings, agents } from '../db/schema2.js';
 import { policyDecisions } from '../db/schema3.js';
 import { holds, accessReviews } from '../db/schema5.js';
 import { machinePosture } from '../analytics/posture.js';
+import { indicators } from '../db/schema13.js';
 import { intParam } from './params.js';
 import type { Principal } from '../auth/auth.js';
 import { scopedEmail } from '../auth/auth.js';
@@ -141,6 +142,18 @@ export const DATASETS: Record<string, Dataset> = {
     fetch: async (db, _email, limit) => {
       const { assistantUsage } = await import('../db/schema11.js');
       return (await db.select().from(assistantUsage).limit(limit)) as unknown as Record<string, unknown>[];
+    },
+  },
+  indicators: {
+    description: 'Derived normalized/defanged indicators with sample pivots',
+    emailColumn: 'ownerEmail',
+    columns: cols(['id', 'type', 'value', 'machineId', 'ownerEmail', 'count', 'firstSeenAt', 'lastSeenAt', 'samplePivots']),
+    fetch: async (db, email, limit) => {
+      const q = db.select().from(indicators).$dynamic();
+      const rows = email
+        ? await q.where(eq(indicators.ownerEmail, email)).limit(limit)
+        : await q.limit(limit);
+      return rows as unknown as Record<string, unknown>[];
     },
   },
   posture: {

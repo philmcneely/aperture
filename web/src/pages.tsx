@@ -7,7 +7,7 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { api, getToken } from './api.js';
-import type { SessionRow, ReviewRow, DecoyRow, SpendRow, ReconRow, BrowseFilters } from './api.js';
+import type { SessionRow, ReviewRow, DecoyRow, SpendRow, ReconRow, BrowseFilters, IndicatorFilters, IndicatorPivot } from './api.js';
 import { useData, useCursorPages } from './hooks.js';
 import { Loading, EmptyState, ErrorState } from './states.js';
 
@@ -188,6 +188,90 @@ export function Actions(): ReactNode {
       {list.error && <div className="error">{list.error}</div>}
       {list.loading && <p className="muted">Loading…</p>}
       {list.hasMore && <button onClick={list.loadMore}>Load more actions</button>}
+    </>
+  );
+}
+
+function pivotLabel(p: IndicatorPivot): string {
+  const event = p.eventId ? p.eventId.slice(0, 16) : '';
+  const session = p.sessionId ? p.sessionId.slice(0, 16) : '';
+  const agent = p.agentId ?? p.subAgentId ?? '';
+  return [event, session, agent].filter(Boolean).join(' · ') || p.machineId || '—';
+}
+
+export function Indicators(): ReactNode {
+  const [draft, setDraft] = useState<IndicatorFilters>({});
+  const [filters, setFilters] = useState<IndicatorFilters>({});
+  const list = useCursorPages(
+    (cursor) => api.indicators(200, cursor, filters)
+      .then((page) => ({ items: page.indicators, nextCursor: page.nextCursor })),
+    [filters.type, filters.machine, filters.value, filters.session, filters.agent],
+  );
+  const field = (key: keyof IndicatorFilters, label: string, placeholder = ''): ReactNode => (
+    <label style={{ display: 'flex', flexDirection: 'column', gap: '.2rem' }}>
+      <span className="muted">{label}</span>
+      <input
+        value={draft[key] ?? ''}
+        placeholder={placeholder}
+        onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}
+        style={{ background: 'var(--bg)', color: 'var(--text)', border: '1px solid var(--border)', padding: '.35rem' }}
+      />
+    </label>
+  );
+  return (
+    <>
+      <h1>Indicators <ExportButton dataset="indicators" /></h1>
+      <p className="muted">Derived observables from redacted action events — normalized/defanged, URL credentials/query stripped, loopback/private noise suppressed, sample pivots bounded.</p>
+      <form
+        style={{ display: 'flex', gap: '.8rem', alignItems: 'flex-end', flexWrap: 'wrap', margin: '.8rem 0' }}
+        onSubmit={(e) => { e.preventDefault(); setFilters(draft); }}
+      >
+        <label style={{ display: 'flex', flexDirection: 'column', gap: '.2rem' }}>
+          <span className="muted">type</span>
+          <select
+            value={draft.type ?? ''}
+            onChange={(e) => setDraft({ ...draft, type: e.target.value })}
+            style={{ background: 'var(--bg)', color: 'var(--text)', border: '1px solid var(--border)', padding: '.35rem' }}
+          >
+            <option value="">all</option>
+            {['domain', 'url', 'ipv4', 'ipv6', 'email', 'hash'].map((t) => <option key={t} value={t}>{t}</option>)}
+          </select>
+        </label>
+        {field('value', 'value contains', 'example[.]com')}
+        {field('machine', 'machine', 'm_…')}
+        {field('session', 'session pivot', 'sess_…')}
+        {field('agent', 'agent pivot', 'claude-code:default')}
+        <button type="submit">apply filters</button>
+        <button type="button" onClick={() => { setDraft({}); setFilters({}); }}>clear</button>
+      </form>
+      {list.error && <ErrorState message={list.error} onRetry={list.reload} />}
+      {list.loading && list.items.length === 0 && <Loading label="Loading indicators…" />}
+      {!list.loading && !list.error && list.items.length === 0 && (
+        <EmptyState>No indicators match this view yet. Push action telemetry or run an OTLP collector.</EmptyState>
+      )}
+      <table>
+        <thead><tr><th>type</th><th>value</th><th>count</th><th>first seen</th><th>last seen</th><th>machine / owner</th><th>sample pivots</th></tr></thead>
+        <tbody>
+          {list.items.map((row) => (
+            <tr key={row.id}>
+              <td><span className="pill">{row.type}</span></td>
+              <td><code>{row.value}</code></td>
+              <td>{row.count}</td>
+              <td>{row.firstSeenAt}</td>
+              <td>{row.lastSeenAt}</td>
+              <td>{row.machineId} · {row.ownerEmail}</td>
+              <td>
+                {(row.samplePivots ?? []).map((p, i) => (
+                  <span className="pill" key={`${p.eventId ?? ''}-${i}`} title={[p.eventId, p.sessionId, p.agentId, p.subAgentId].filter(Boolean).join(' / ')}>
+                    {pivotLabel(p)}
+                  </span>
+                ))}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {list.hasMore && <button onClick={list.loadMore}>Load more indicators</button>}
     </>
   );
 }

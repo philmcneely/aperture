@@ -58,6 +58,12 @@ each released version.
   protobuf logs decoding, standard GenAI/tool/agent semantic mapping into v2
   sessions/actions and usage turns, and private spool output without storing
   raw log bodies or prompts
+- Derived indicators: normalized/defanged domains, URLs, public IPs, emails,
+  and hashes extracted from redacted action events (URL userinfo/query/fragment
+  stripped, private/loopback noise suppressed, per-run cardinality and sample
+  pivot caps), `scan --emit indicators` record stream support, server-derived
+  `indicators` table with replay-safe counts/pivots, keyset API filters,
+  viewer row-scoped export dataset, and dashboard Indicators page
 
 ## v0.13.0
 

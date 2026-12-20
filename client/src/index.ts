@@ -112,6 +112,9 @@ export class ApertureClient {
   actions(opts: { machine?: string; class?: string; session?: string; tool?: string; user?: string; from?: string; to?: string; limit?: number; after?: string } = {}): Promise<{ actions: unknown[]; nextCursor?: string }> {
     return this.get(query('/api/v1/actions', { ...opts }));
   }
+  indicators(opts: { type?: string; machine?: string; value?: string; session?: string; agent?: string; user?: string; from?: string; to?: string; limit?: number; after?: string } = {}): Promise<{ indicators: unknown[]; nextCursor?: string }> {
+    return this.get(query('/api/v1/indicators', { ...opts }));
+  }
   findings(opts: { status?: string; severity?: string; machine?: string; limit?: number; after?: string } = {}): Promise<{ findings: unknown[]; nextCursor?: string }> {
     return this.get(query('/api/v1/findings', { ...opts }));
   }

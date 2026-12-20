@@ -181,7 +181,7 @@ func loadCaseInputs(files []string) ([]contract.Session, []rules.LocalFinding, e
 						return nil, nil, fmt.Errorf("%s line %d: record finding: %w", file, i+1, err)
 					}
 					addFinding(f)
-				case records.RecordScanSummary, records.RecordEnforcement:
+				case records.RecordScanSummary, records.RecordIndicator, records.RecordEnforcement:
 					// Envelope metadata only for case datasets.
 				}
 				continue

@@ -194,6 +194,33 @@
         }
       }
     },
+    "/api/v1/indicators": {
+      "get": {
+        "summary": "Derived normalized/defanged indicators with sample pivots (filters: type, machine, value, session, agent, user, from/to; keyset ?limit&after; viewers own rows)",
+        "tags": [
+          "read"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
+          }
+        }
+      }
+    },
     "/api/v1/machines": {
       "get": {
         "summary": "Machine health (in-memory plane)",
