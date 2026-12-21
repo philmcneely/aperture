@@ -110,6 +110,26 @@ except Exception:
     sys.exit(2)'`
 }
 
+// buildCursorPromptCommand renders the beforeSubmitPrompt hook: scan the
+// prompt at the loopback endpoint and block submission with continue:false
+// when secret-shaped content is present. Fails open on endpoint outage.
+func buildCursorPromptCommand(endpoint, tokenFile string) string {
+	return `# ` + marker + `
+python3 -c 'import base64,json,sys,urllib.request` + "\n" + pyAuthHeaders(tokenFile) + `try:
+    d=json.load(sys.stdin)
+    body=json.dumps({"prompt":d.get("prompt","")}).encode()
+    req=urllib.request.Request(` + pyEncodedString(endpoint+"/scan-prompt") + `,body,_headers())
+    r=json.load(_open(req))
+    if r.get("decision")=="hold":
+        pats=",".join(r.get("patterns",[]))
+        msg="Aperture: credential-shaped content in prompt ("+pats+"). Remove the secret or vault it first: aperture-sensor secrets vault-push"
+        print(json.dumps({"continue":False,"user_message":msg}))
+    else:
+        print(json.dumps({"continue":True}))
+except Exception:
+    print(json.dumps({"continue":True}))'`
+}
+
 func InstallCursor(hooksPath, endpoint, tokenFile string) error {
 	_, err := installCursorOpt(hooksPath, endpoint, tokenFile, false)
 	return err
@@ -128,6 +148,11 @@ func installCursorOpt(hooksPath, endpoint, tokenFile string, dryRun bool) (bool,
 			"command": buildCursorCommand(endpoint, tokenFile, event),
 		})
 	}
+	// beforeSubmitPrompt is Cursor's prompt-submission hook; fail open on
+	// endpoint outage by design.
+	upsertFlatHook(doc, "beforeSubmitPrompt", map[string]any{
+		"command": buildCursorPromptCommand(endpoint, tokenFile),
+	})
 	return writeDocOpt(hooksPath, doc, dryRun)
 }
 
@@ -141,6 +166,7 @@ func UninstallCursor(hooksPath string) error {
 	}
 	removeFlatHook(doc, "preToolUse")
 	removeFlatHook(doc, "beforeReadFile")
+	removeFlatHook(doc, "beforeSubmitPrompt")
 	return writeDoc(hooksPath, doc)
 }
 
@@ -212,7 +238,7 @@ func UninstallCopilot(hooksPath string) error {
 
 // ── Windsurf / Cascade ──────────────────────────────────────────────
 
-var windsurfEvents = []string{"pre_read_code", "pre_write_code", "pre_run_command", "pre_mcp_tool_use"}
+var windsurfEvents = []string{"pre_user_prompt", "pre_read_code", "pre_write_code", "pre_run_command", "pre_mcp_tool_use"}
 
 func buildWindsurfCommand(endpoint, tokenFile, event string) string {
 	return `# ` + marker + `
@@ -240,6 +266,28 @@ except Exception:
     sys.exit(2)'`
 }
 
+// buildWindsurfPromptCommand renders the pre_user_prompt hook: scan the
+// prompt at the loopback endpoint; exit 2 with the reason on stderr when
+// secret-shaped content is present. Fails open on endpoint outage.
+func buildWindsurfPromptCommand(endpoint, tokenFile string) string {
+	return `# ` + marker + `
+python3 -c 'import base64,json,sys,urllib.request` + "\n" + pyAuthHeaders(tokenFile) + `try:
+    d=json.load(sys.stdin)
+    ti=d.get("tool_info") if isinstance(d.get("tool_info"),dict) else {}
+    prompt=ti.get("user_prompt","") or d.get("user_prompt","")
+    body=json.dumps({"prompt":prompt}).encode()
+    req=urllib.request.Request(` + pyEncodedString(endpoint+"/scan-prompt") + `,body,_headers())
+    r=json.load(_open(req))
+    if r.get("decision")=="hold":
+        pats=",".join(r.get("patterns",[]))
+        sys.stderr.write("Aperture: credential-shaped content in prompt ("+pats+"). Remove the secret or vault it first: aperture-sensor secrets vault-push\n")
+        sys.exit(2)
+except SystemExit:
+    raise
+except Exception:
+    pass'`
+}
+
 func InstallWindsurf(hooksPath, endpoint, tokenFile string) error {
 	_, err := installWindsurfOpt(hooksPath, endpoint, tokenFile, false)
 	return err
@@ -251,6 +299,12 @@ func installWindsurfOpt(hooksPath, endpoint, tokenFile string, dryRun bool) (boo
 		return false, err
 	}
 	for _, event := range windsurfEvents {
+		if event == "pre_user_prompt" {
+			upsertFlatHook(doc, event, map[string]any{
+				"command": buildWindsurfPromptCommand(endpoint, tokenFile),
+			})
+			continue
+		}
 		upsertFlatHook(doc, event, map[string]any{
 			"command":     buildWindsurfCommand(endpoint, tokenFile, event),
 			"show_output": false,
@@ -318,6 +372,17 @@ func installQwenOpt(settingsPath, endpoint, tokenFile string, dryRun bool) (bool
 			"timeout": 10000,
 		}},
 	})
+	// UserPromptSubmit secret prevention fails open if the local endpoint is
+	// unavailable by design.
+	upsertHook(doc, "UserPromptSubmit", map[string]any{
+		"matcher": "*",
+		"hooks": []any{map[string]any{
+			"name":    "aperture-prompt-secret",
+			"type":    "command",
+			"command": buildPromptCommand(endpoint, tokenFile),
+			"timeout": 10000,
+		}},
+	})
 	return writeDocOpt(settingsPath, doc, dryRun)
 }
 
@@ -330,6 +395,7 @@ func UninstallQwen(settingsPath string) error {
 		return err
 	}
 	removeHook(doc, "PreToolUse")
+	removeHook(doc, "UserPromptSubmit")
 	return writeDoc(settingsPath, doc)
 }
 

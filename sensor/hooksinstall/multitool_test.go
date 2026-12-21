@@ -135,6 +135,9 @@ func TestMalformedConfigRefusedAllTools(t *testing.T) {
 	}{
 		{"codex", InstallCodex},
 		{"gemini", InstallGemini},
+		{"cursor", InstallCursor},
+		{"windsurf", InstallWindsurf},
+		{"qwen", InstallQwen},
 	} {
 		dir := t.TempDir()
 		path := filepath.Join(dir, "cfg.json")

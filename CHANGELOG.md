@@ -185,6 +185,12 @@ each released version.
   lived only in the container layer and could disappear on recreation); CI
   compose validation now asserts the volume target, and the stale Cursor
   SQLite/WAL coverage note was refreshed from the capability registry
+- Prompt-secret prevention parity: added local `/scan-prompt` hooks for Codex
+  (`UserPromptSubmit`), Gemini CLI (`BeforeAgent`), Cursor
+  (`beforeSubmitPrompt`), Qwen Code (`UserPromptSubmit`), and Windsurf
+  (`pre_user_prompt`) alongside Claude Code, with host-native block responses,
+  token-file auth, foreign-hook preservation, idempotent install/uninstall,
+  fail-open outage behavior, and Windows/unsafe-literal encoding coverage
 
 ## v0.13.0
 

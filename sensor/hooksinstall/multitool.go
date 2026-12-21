@@ -281,16 +281,26 @@ func installCodexOpt(hooksPath, endpoint, tokenFile string, dryRun bool) (bool, 
 			"onFailure": "block",
 		}},
 	})
+	// UserPromptSubmit secret prevention fails open if the local endpoint is
+	// unavailable by design; the script catches errors and exits 0.
+	upsertHook(doc, "UserPromptSubmit", map[string]any{
+		"hooks": []any{map[string]any{
+			"type":    "command",
+			"command": buildPromptCommand(endpoint, tokenFile),
+			"timeout": 10,
+		}},
+	})
 	return writeDocOpt(hooksPath, doc, dryRun)
 }
 
-// UninstallCodex removes the Aperture hook, leaving everything else.
+// UninstallCodex removes the Aperture hooks, leaving everything else.
 func UninstallCodex(hooksPath string) error {
 	doc, err := loadDoc(hooksPath)
 	if err != nil {
 		return err
 	}
 	removeHook(doc, "PreToolUse")
+	removeHook(doc, "UserPromptSubmit")
 	return writeDoc(hooksPath, doc)
 }
 
@@ -341,16 +351,28 @@ func installGeminiOpt(settingsPath, endpoint, tokenFile string, dryRun bool) (bo
 			"timeout": 10000, // milliseconds (Gemini convention)
 		}},
 	})
+	// BeforeAgent (Gemini's prompt-submit equivalent) scans prompts for
+	// credential shapes locally. It fails open if the endpoint is unavailable.
+	upsertHook(doc, "BeforeAgent", map[string]any{
+		"matcher": "*",
+		"hooks": []any{map[string]any{
+			"name":    "aperture-prompt-secret",
+			"type":    "command",
+			"command": buildGeminiPromptCommand(endpoint, tokenFile),
+			"timeout": 10000,
+		}},
+	})
 	return writeDocOpt(settingsPath, doc, dryRun)
 }
 
-// UninstallGemini removes the Aperture hook, leaving everything else.
+// UninstallGemini removes the Aperture hooks, leaving everything else.
 func UninstallGemini(settingsPath string) error {
 	doc, err := loadDoc(settingsPath)
 	if err != nil {
 		return err
 	}
 	removeHook(doc, "BeforeTool")
+	removeHook(doc, "BeforeAgent")
 	return writeDoc(settingsPath, doc)
 }
 
@@ -378,4 +400,22 @@ python3 -c 'import base64,json,sys,urllib.request` + "\n" + pyAuthHeaders(tokenF
 except Exception:
     sys.stderr.write("Aperture endpoint unreachable - fail closed")
     sys.exit(2)'`
+}
+
+// buildGeminiPromptCommand renders the BeforeAgent prompt-secret hook:
+// deny credential-shaped prompts before planning; fail open on endpoint
+// outage by design (the script catches errors and exits 0 silently).
+func buildGeminiPromptCommand(endpoint, tokenFile string) string {
+	return `# ` + marker + `
+python3 -c 'import base64,json,sys,urllib.request` + "\n" + pyAuthHeaders(tokenFile) + `try:
+    d=json.load(sys.stdin)
+    body=json.dumps({"prompt":d.get("prompt","")}).encode()
+    req=urllib.request.Request(` + pyEncodedString(endpoint+"/scan-prompt") + `,body,_headers())
+    r=json.load(_open(req))
+    if r.get("decision")=="hold":
+        pats=",".join(r.get("patterns",[]))
+        reason="Aperture: credential-shaped content in prompt ("+pats+"). Remove the secret or vault it first: aperture-sensor secrets vault-push"
+        print(json.dumps({"decision":"deny","reason":reason}))
+except Exception:
+    pass'`
 }

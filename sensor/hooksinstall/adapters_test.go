@@ -866,16 +866,19 @@ func TestGeneratedHooksEncodeWindowsPathsAndUnsafeLiterals(t *testing.T) {
 	endpoint := "http://127.0.0.1:8790"
 	winToken := `C:\Users\RUNNER~1\AppData\Local\Temp\O'Brien\enforce.token`
 	pythonCommands := map[string]string{
-		"claude":   buildCommand(endpoint, winToken),
-		"prompt":   buildPromptCommand(endpoint, winToken),
-		"codex":    buildCodexCommand(endpoint, winToken),
-		"gemini":   buildGeminiCommand(endpoint, winToken),
-		"cursor":   buildCursorCommand(endpoint, winToken, "preToolUse"),
-		"copilot":  buildCopilotCommand(endpoint, winToken),
-		"windsurf": buildWindsurfCommand(endpoint, winToken, "pre_run_command"),
-		"qwen":     buildQwenCommand(endpoint, winToken),
-		"kimi":     buildKimiCommand(endpoint, winToken),
-		"cline":    buildClineScript(endpoint, winToken),
+		"claude":          buildCommand(endpoint, winToken),
+		"prompt":          buildPromptCommand(endpoint, winToken),
+		"codex":           buildCodexCommand(endpoint, winToken),
+		"gemini":          buildGeminiCommand(endpoint, winToken),
+		"gemini-prompt":   buildGeminiPromptCommand(endpoint, winToken),
+		"cursor":          buildCursorCommand(endpoint, winToken, "preToolUse"),
+		"cursor-prompt":   buildCursorPromptCommand(endpoint, winToken),
+		"copilot":         buildCopilotCommand(endpoint, winToken),
+		"windsurf":        buildWindsurfCommand(endpoint, winToken, "pre_run_command"),
+		"windsurf-prompt": buildWindsurfPromptCommand(endpoint, winToken),
+		"qwen":            buildQwenCommand(endpoint, winToken),
+		"kimi":            buildKimiCommand(endpoint, winToken),
+		"cline":           buildClineScript(endpoint, winToken),
 	}
 	for name, command := range pythonCommands {
 		if strings.Contains(command, `C:\Users`) || strings.Contains(command, "O'Brien") {
@@ -914,6 +917,17 @@ func TestGeneratedHooksEncodeWindowsPathsAndUnsafeLiterals(t *testing.T) {
 		if strings.Contains(command, unsafeEndpoint) || strings.Contains(command, "a'b") ||
 			!strings.Contains(command, pyEncodedString(unsafeEndpoint+"/decide")) {
 			t.Fatalf("%s embeds raw or unencoded endpoint", name)
+		}
+	}
+	for name, command := range map[string]string{
+		"prompt":          buildPromptCommand(unsafeEndpoint, winToken),
+		"gemini-prompt":   buildGeminiPromptCommand(unsafeEndpoint, winToken),
+		"cursor-prompt":   buildCursorPromptCommand(unsafeEndpoint, winToken),
+		"windsurf-prompt": buildWindsurfPromptCommand(unsafeEndpoint, winToken),
+	} {
+		if strings.Contains(command, unsafeEndpoint) || strings.Contains(command, "a'b") ||
+			!strings.Contains(command, pyEncodedString(unsafeEndpoint+"/scan-prompt")) {
+			t.Fatalf("%s embeds raw or unencoded prompt endpoint", name)
 		}
 	}
 	for name, command := range map[string]string{

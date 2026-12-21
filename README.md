@@ -228,7 +228,9 @@ never embedded in agent configuration. `--dry-run`, `--settings`,
 Codex requires trust review (`/hooks`) before its hook runs; Gemini CLI and
 Kimi Code CLI hosts treat hook crashes as warnings/fail-open (our scripts exit
 2 on reachable errors); the OpenCode plugin supports both v1 and v2 plugin
-APIs; OpenClaw and Pi extensions fail closed.
+APIs; OpenClaw and Pi extensions fail closed. Prompt-secret prevention hooks
+are installed for Claude Code, Codex, Gemini CLI, Cursor, Qwen Code, and
+Windsurf; they fail open on endpoint outage by design.
 
 Policy bundles are ML-DSA-65 signed (server seed in vault; public key
 committed at `contract/policy-signing.pub`, embedded in the binary) —
