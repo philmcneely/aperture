@@ -207,6 +207,11 @@ each released version.
   access request); foreign-hook refusal, idempotent lifecycle, runtime
   renderer/node tests, Windows/unsafe-literal encoding, docs, and coverage
   registry notes updated
+- Hook lifecycle coverage: exact per-OS managed path assertions for all seven
+  managed adapters, managed-scope staging/dry-run/idempotence/foreign-preserve/
+  malformed-config tests across every managed target, and a CLI
+  `hooks --tool all --json` install/status/uninstall lifecycle test spanning
+  all 12 adapters
 
 ## v0.13.0
 

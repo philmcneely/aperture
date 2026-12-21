@@ -154,3 +154,90 @@ func TestHooksHumanOutputUnchanged(t *testing.T) {
 		t.Fatalf("human status output missing: %s", out)
 	}
 }
+
+func TestHooksAllAdaptersCLIJSONLifecycle(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("APERTURE_ENFORCE_TOKEN", "")
+	tokenFile := filepath.Join(home, "enforce.token")
+
+	out, err := captureStdout(t, func() error {
+		return cmdHooks([]string{"install", "--tool", "all", "--token-file", tokenFile, "--json"})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var installed struct {
+		Changes []hooksinstall.Change `json:"changes"`
+	}
+	if err := json.Unmarshal([]byte(out), &installed); err != nil {
+		t.Fatalf("all-adapter install --json must emit pure JSON: %v\n%s", err, out)
+	}
+	if len(installed.Changes) != 12 {
+		t.Fatalf("expected 12 adapter changes, got %d", len(installed.Changes))
+	}
+	for _, change := range installed.Changes {
+		if !change.Changed {
+			t.Fatalf("adapter %s was not installed: %+v", change.Adapter, change)
+		}
+	}
+
+	out, err = captureStdout(t, func() error {
+		return cmdHooks([]string{"status", "--tool", "all", "--token-file", tokenFile, "--json"})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var status struct {
+		Statuses []hooksinstall.Status `json:"statuses"`
+	}
+	if err := json.Unmarshal([]byte(out), &status); err != nil {
+		t.Fatalf("all-adapter status --json must emit pure JSON: %v\n%s", err, out)
+	}
+	if len(status.Statuses) != 12 {
+		t.Fatalf("expected 12 adapter statuses, got %d", len(status.Statuses))
+	}
+	for _, st := range status.Statuses {
+		if !st.Installed {
+			t.Fatalf("adapter %s not installed: %+v", st.Adapter, st)
+		}
+	}
+
+	out, err = captureStdout(t, func() error {
+		return cmdHooks([]string{"uninstall", "--tool", "all", "--token-file", tokenFile, "--json"})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var removed struct {
+		Changes []hooksinstall.Change `json:"changes"`
+	}
+	if err := json.Unmarshal([]byte(out), &removed); err != nil {
+		t.Fatalf("all-adapter uninstall --json must emit pure JSON: %v\n%s", err, out)
+	}
+	if len(removed.Changes) != 12 {
+		t.Fatalf("expected 12 adapter removals, got %d", len(removed.Changes))
+	}
+	for _, change := range removed.Changes {
+		if !change.Changed {
+			t.Fatalf("adapter %s was not removed: %+v", change.Adapter, change)
+		}
+	}
+
+	out, err = captureStdout(t, func() error {
+		return cmdHooks([]string{"status", "--tool", "all", "--token-file", tokenFile, "--json"})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	status.Statuses = nil
+	if err := json.Unmarshal([]byte(out), &status); err != nil {
+		t.Fatalf("post-uninstall status --json invalid: %v\n%s", err, out)
+	}
+	for _, st := range status.Statuses {
+		if st.Installed {
+			t.Fatalf("adapter %s still installed after uninstall: %+v", st.Adapter, st)
+		}
+	}
+}
