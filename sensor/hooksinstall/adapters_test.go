@@ -990,3 +990,168 @@ func TestGeneratedHooksEncodeWindowsPathsAndUnsafeLiterals(t *testing.T) {
 		t.Fatal("opencode plugin did not embed JS-escaped token-file path")
 	}
 }
+
+func TestManagedHookPathsExact(t *testing.T) {
+	expected := map[string]map[string]string{
+		"claude": {
+			"darwin":  "/Library/Application Support/ClaudeCode/managed-settings.d/aperture.json",
+			"linux":   "/etc/claude-code/managed-settings.d/aperture.json",
+			"windows": `C:\Program Files\ClaudeCode\managed-settings.d\aperture.json`,
+		},
+		"codex": {
+			"darwin":  "/etc/codex/hooks.json",
+			"linux":   "/etc/codex/hooks.json",
+			"windows": `C:\ProgramData\OpenAI\Codex\hooks.json`,
+		},
+		"gemini": {
+			"darwin":  "/Library/Application Support/GeminiCli/settings.json",
+			"linux":   "/etc/gemini-cli/settings.json",
+			"windows": `C:\ProgramData\gemini-cli\settings.json`,
+		},
+		"cursor": {
+			"darwin":  "/Library/Application Support/Cursor/hooks.json",
+			"linux":   "/etc/cursor/hooks.json",
+			"windows": `C:\ProgramData\Cursor\hooks.json`,
+		},
+		"copilot": {
+			"darwin":  "/Library/Application Support/github-copilot/policy.d/aperture.json",
+			"linux":   "/etc/github-copilot/policy.d/aperture.json",
+			"windows": `C:\ProgramData\GitHub\Copilot\policy.d\aperture.json`,
+		},
+		"windsurf": {
+			"darwin":  "/Library/Application Support/Windsurf/hooks.json",
+			"linux":   "/etc/windsurf/hooks.json",
+			"windows": `C:\ProgramData\Windsurf\hooks.json`,
+		},
+		"qwen": {
+			"darwin":  "/Library/Application Support/QwenCode/settings.json",
+			"linux":   "/etc/qwen-code/settings.json",
+			"windows": `C:\ProgramData\qwen-code\settings.json`,
+		},
+	}
+	for id, oses := range expected {
+		for goos, want := range oses {
+			if got := managedPathFor(goos, id); got != want {
+				t.Fatalf("managedPathFor(%s, %s) = %q want %q", goos, id, got, want)
+			}
+		}
+		for _, goos := range []string{"freebsd", "plan9", ""} {
+			if got := managedPathFor(goos, id); got != "" {
+				t.Fatalf("managedPathFor(%s, %s) must be empty, got %q", goos, id, got)
+			}
+		}
+		scopes := adapterByID(t, id).Info().Scopes
+		if len(scopes) != 2 || scopes[0] != string(ScopeUser) || scopes[1] != string(ScopeManaged) {
+			t.Fatalf("%s scopes=%v want user+managed", id, scopes)
+		}
+		mapped := managedMap(id)
+		for _, goos := range []string{"darwin", "linux", "windows"} {
+			if mapped[goos] != oses[goos] {
+				t.Fatalf("%s managedMap[%s]=%q want %q", id, goos, mapped[goos], oses[goos])
+			}
+		}
+	}
+	for _, id := range []string{"opencode", "cline", "kimi", "openclaw", "pi"} {
+		for _, goos := range []string{"darwin", "linux", "windows"} {
+			if got := managedPathFor(goos, id); got != "" {
+				t.Fatalf("%s must not claim a managed path on %s, got %q", id, goos, got)
+			}
+		}
+		scopes := adapterByID(t, id).Info().Scopes
+		if len(scopes) != 1 || scopes[0] != string(ScopeUser) {
+			t.Fatalf("%s scopes=%v want user only", id, scopes)
+		}
+	}
+}
+
+func TestManagedScopeStagingAllAdapters(t *testing.T) {
+	const endpoint = "http://127.0.0.1:8790"
+	managedIDs := []string{"claude", "codex", "gemini", "cursor", "copilot", "windsurf", "qwen"}
+	for _, id := range managedIDs {
+		t.Run(id, func(t *testing.T) {
+			root := t.TempDir()
+			home := filepath.Join(root, "home")
+			tokenFile := filepath.Join(root, "enforce.token")
+			if err := os.WriteFile(tokenFile, []byte("managed-stage-token\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			settings := filepath.Join(root, "staged", id+".json")
+			if err := os.MkdirAll(filepath.Dir(settings), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			seed := `{"foreign":"keep","hooks":{"PreToolUse":[{"matcher":"*","hooks":[{"type":"command","command":"echo foreign"}]}]}}`
+			switch id {
+			case "cursor", "copilot", "windsurf":
+				seed = `{"version":1,"foreign":"keep","hooks":{"preToolUse":[{"type":"command","command":"echo foreign"}],"pre_run_command":[{"type":"command","command":"echo foreign"}]}}`
+			}
+			if err := os.WriteFile(settings, []byte(seed), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			adapter := adapterByID(t, id)
+			opts := InstallOptions{
+				Endpoint: endpoint, TokenFile: tokenFile,
+				Scope: ScopeManaged, SettingsPath: settings,
+			}
+			before := pathSnapshot(t, settings)
+			dry := opts
+			dry.DryRun = true
+			change, err := adapter.Install(home, dry)
+			if err != nil || !change.Changed || !change.DryRun {
+				t.Fatalf("managed dry-run change=%+v err=%v", change, err)
+			}
+			if after := pathSnapshot(t, settings); before != after {
+				t.Fatal("managed dry-run modified staged config")
+			}
+			change, err = adapter.Install(home, opts)
+			if err != nil || !change.Changed {
+				t.Fatalf("managed staging install change=%+v err=%v", change, err)
+			}
+			data, err := os.ReadFile(settings)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(string(data), `"foreign": "keep"`) || !strings.Contains(string(data), "echo foreign") {
+				t.Fatalf("%s managed staging lost foreign config: %s", id, data)
+			}
+			if strings.Contains(string(data), "managed-stage-token") {
+				t.Fatalf("%s managed staging embedded raw token", id)
+			}
+			if id != "copilot" && !configStringContains(data, pyEncodedString(endpoint+"/scan-prompt")) {
+				t.Fatalf("%s managed staging missing prompt-secret hook", id)
+			}
+			status, err := adapter.Status(home, opts)
+			if err != nil || !status.Installed {
+				t.Fatalf("managed status=%+v err=%v", status, err)
+			}
+			if change, err = adapter.Install(home, opts); err != nil || change.Changed {
+				t.Fatalf("managed reinstall must be idempotent: change=%+v err=%v", change, err)
+			}
+			if _, err := adapter.Uninstall(home, opts); err != nil {
+				t.Fatal(err)
+			}
+			data, _ = os.ReadFile(settings)
+			if strings.Contains(string(data), marker) {
+				t.Fatalf("%s managed uninstall left Aperture hooks", id)
+			}
+			if !strings.Contains(string(data), "echo foreign") {
+				t.Fatalf("%s managed uninstall removed foreign hooks", id)
+			}
+			status, _ = adapter.Status(home, opts)
+			if status.Installed {
+				t.Fatalf("%s still reports installed after managed uninstall", id)
+			}
+			bad := filepath.Join(root, "malformed-"+id+".json")
+			if err := os.WriteFile(bad, []byte(`{broken`), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			badOpts := opts
+			badOpts.SettingsPath = bad
+			if _, err := adapter.Install(home, badOpts); err == nil {
+				t.Fatalf("%s malformed managed config must be refused", id)
+			}
+			if data, _ := os.ReadFile(bad); string(data) != "{broken" {
+				t.Fatalf("%s malformed managed config was modified", id)
+			}
+		})
+	}
+}
