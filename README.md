@@ -218,15 +218,17 @@ Common production additions:
 ```
 
 Supported hook targets: `claude`, `codex`, `gemini`, `opencode`, `cursor`,
-`copilot` (shared CLI/VS Code config), `windsurf`, and `qwen`. Six support
-`--scope managed` policy paths. Hooks read a per-user `0600` token file
-(`~/.aperture/enforce.token` by default) — raw tokens are never embedded in
-agent configuration. `--dry-run`, `--settings`, `hooks status`, and
-`hooks uninstall` are available; see [`docs/HOOKS.md`](docs/HOOKS.md) for host
-trust gates and failure semantics. Codex requires trust review (`/hooks`)
-before its hook runs; Gemini's harness treats hook crashes as warnings (our
-script exits 2 on reachable errors); the OpenCode plugin supports both v1 and
-v2 plugin APIs.
+`copilot` (shared CLI/VS Code config), `windsurf`, `qwen`, `cline`, `kimi`,
+`openclaw`, and `pi` (12 adapters). Six adapters support `--scope managed`
+policy paths, covering seven managed-capable surfaces. Hooks read a per-user
+`0600` token file (`~/.aperture/enforce.token` by default) — raw tokens are
+never embedded in agent configuration. `--dry-run`, `--settings`,
+`hooks status`, and `hooks uninstall` are available; see
+[`docs/HOOKS.md`](docs/HOOKS.md) for host trust gates and failure semantics.
+Codex requires trust review (`/hooks`) before its hook runs; Gemini CLI and
+Kimi Code CLI hosts treat hook crashes as warnings/fail-open (our scripts exit
+2 on reachable errors); the OpenCode plugin supports both v1 and v2 plugin
+APIs; OpenClaw and Pi extensions fail closed.
 
 Policy bundles are ML-DSA-65 signed (server seed in vault; public key
 committed at `contract/policy-signing.pub`, embedded in the binary) —

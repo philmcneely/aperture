@@ -141,6 +141,17 @@ each released version.
   public-schema database scan; logger now redacts raw-content-shaped field
   names (`prompt`, `transcript`, `content`, `body`, `messages`) alongside
   credential keys
+- Tier 1 live hook breadth: added Cline CLI (`~/.cline/hooks/PreToolUse.sh`
+  `cancel`/`errorMessage` hook), Kimi Code CLI (marked `[[hooks]]` block in
+  `~/.kimi-code/config.toml` with preserved foreign TOML), Pi
+  (`~/.pi/agent/extensions/aperture-decision.js` `tool_call` gate), and
+  OpenClaw (`~/.openclaw/extensions/aperture-policy/` hook-only plugin
+  package); 12 live hook adapters now ship while retaining six
+  managed-capable adapter configs (seven managed surfaces). Added
+  token-file-only references, loopback proxy bypass, fail-closed renderer
+  tests for Python/Node hosts, Windows/unsafe-literal encoding checks,
+  foreign-config refusal, docs/HOOKS host limits, and regenerated coverage
+  artifacts (29 surfaces, 13 live-capable, 13 pre-action)
 
 ## v0.13.0
 

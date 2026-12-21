@@ -70,10 +70,21 @@ modification. The first install preserves the preexisting config as
 | `copilot` | `~/.copilot/hooks/aperture.json` | `preToolUse` | yes | shared Copilot CLI / VS Code hook file; non-zero exit requests deny |
 | `windsurf` | `~/.codeium/windsurf/hooks.json` | pre-read, pre-write, pre-command, pre-MCP | yes | exit 2 + stderr reason on deny/hold/unreachable |
 | `qwen` | `~/.qwen/settings.json` | `PreToolUse` | yes | exit 2 + stderr reason on deny/hold/unreachable; strict JSON |
+| `cline` | `~/.cline/hooks/PreToolUse.sh` | `PreToolUse` | no | global file hook; `cancel`/`errorMessage` JSON on deny/hold/unreachable |
+| `kimi` | `~/.kimi-code/config.toml` (`[[hooks]]`) | `PreToolUse` | no | exit 2 + stderr reason on deny/hold/unreachable; host timeout/crash is fail-open |
+| `openclaw` | `~/.openclaw/extensions/aperture-policy/` | `before_tool_call` | no | hook-only plugin `block`/`blockReason`; failures block; enable/reload when an allowlist is configured |
+| `pi` | `~/.pi/agent/extensions/aperture-decision.js` | `tool_call` | no | extension `block`/`reason`; handler failures block |
 
 Managed paths by OS are declared in the adapter registry and are reported by
-`hooks status --scope managed`. Codex and OpenCode intentionally do not invent
-a managed path; use their documented user configuration or staging mechanism.
+`hooks status --scope managed` (six adapters, seven managed-capable surfaces
+because Copilot covers CLI and VS Code). Codex, OpenCode, Cline, Kimi,
+OpenClaw, and Pi intentionally do not invent a managed path; use their
+documented user configuration or staging mechanism.
+
+Plugin/extension adapters (`openclaw`, `pi`) use their plugin directory as
+the `--settings` path and load the token file at execution time. The Kimi
+adapter owns only its marked `[[hooks]]` block in `config.toml`, preserving
+foreign TOML content; malformed or foreign managed artifacts are refused.
 
 ## Host trust and limits
 
@@ -87,4 +98,13 @@ a managed path; use their documented user configuration or staging mechanism.
   documented limit.
 - Qwen Code may fail-open on hook timeout/crash depending on host version;
   malformed config is never rewritten.
+- Kimi Code CLI hook timeouts/crashes are fail-open in the host; the generated
+  script exits 2 on reachable deny/hold/unreachable errors, but host-level
+  termination remains a documented limit.
+- Cline CLI file hooks require `python3`; output is `cancel`/`errorMessage`
+  JSON and endpoint failures return a blocking error.
+- OpenClaw plugins run in-process with the host; enable the discovered
+  `aperture-policy` plugin if an allowlist is configured and reload after
+  changes. Pi extensions run with the Pi process's permissions; both fail
+  closed on handler errors.
 - Pre-action hooks are not a complete OS sandbox boundary.

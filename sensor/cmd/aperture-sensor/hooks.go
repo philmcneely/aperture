@@ -12,7 +12,7 @@ import (
 
 func cmdHooks(args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("hooks: install|uninstall|status [--tool claude|codex|gemini|opencode|cursor|copilot|windsurf|qwen|all]")
+		return fmt.Errorf("hooks: install|uninstall|status [--tool %s|all]", hooksinstall.AdapterIDs())
 	}
 	action := args[0]
 	if action != "install" && action != "uninstall" && action != "status" {

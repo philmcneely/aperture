@@ -241,10 +241,11 @@ var surfaces = []Surface{
 		withAdapters("roo-family").
 		withPathBundles("roo-ext.tasks").
 		withUnsupported("live"),
-	surface("cline-standalone", true, false, false, false, Unverified).
+	surface("cline-standalone", true, true, true, false, Unverified).
+		withHookAdapter("cline").
 		withAdapters("roo-family").
 		withPathBundles("cline-standalone.tasks").
-		withDeferred("live"),
+		withNotes("Standalone Cline CLI tasks and live PreToolUse hook; global hook script at ~/.cline/hooks returns cancel/errorMessage JSON."),
 	surface("kilo", true, false, false, false, Unverified).
 		withAdapters("roo-family").
 		withPathBundles("kilo-ext.tasks").
@@ -304,6 +305,21 @@ var surfaces = []Surface{
 		withHookAdapter("windsurf").
 		withUnsupported("forensic").
 		withNotes("Live Cascade hooks and managed staging available; no static forensic parser (live-only surface)."),
+	surface("kimi-code", false, true, true, false, Unverified).
+		withOSVerification(map[string]string{"darwin": Unverified, "linux": Unverified, "windows": Unverified}).
+		withHookAdapter("kimi").
+		withUnsupported("forensic").
+		withNotes("Live PreToolUse hook via ~/.kimi-code/config.toml; host hook timeouts/crashes fail open by design (generated script exits 2 on deny/hold/unreachable errors). No static forensic parser yet."),
+	surface("pi", false, true, true, false, Unverified).
+		withOSVerification(map[string]string{"darwin": Unverified, "linux": Unverified, "windows": Unverified}).
+		withHookAdapter("pi").
+		withUnsupported("forensic").
+		withNotes("Global extension under ~/.pi/agent/extensions gates tool_call; handler failures fail closed. No static forensic parser yet."),
+	surface("openclaw", false, true, true, false, Unverified).
+		withOSVerification(map[string]string{"darwin": Unverified, "linux": Unverified, "windows": Unverified}).
+		withHookAdapter("openclaw").
+		withUnsupported("forensic").
+		withNotes("Native before_tool_call plugin under ~/.openclaw/extensions/aperture-policy; enable it when an allowlist is configured and reload. No static forensic parser yet."),
 }
 
 func init() {

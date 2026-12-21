@@ -7,7 +7,7 @@ checkin telemetry, server/dashboard coverage matrix, and this document are gener
 the same registry. Unverified, deferred, unsupported, and trust-gated capabilities are
 labeled explicitly rather than inferred from product names.
 
-**Summary:** 26 surfaces · 25 parser-backed forensic · 9 live-capable · 9 pre-action (trust-gated) · 7 managed · 5 verified / 21 unverified.
+**Summary:** 29 surfaces · 25 parser-backed forensic · 13 live-capable · 13 pre-action (trust-gated) · 7 managed · 5 verified / 24 unverified.
 
 ## Surface matrix
 
@@ -25,7 +25,7 @@ labeled explicitly rather than inferred from product names.
 | `vscode` | yes | yes | yes (trust-gated) | yes | verified / verified / unverified | unverified | parser-backed, live, enforceable, trust-gated, managed, unverified, windows-unverified |
 | `cline` | yes | no | no (none) | no | verified / verified / unverified | unverified | parser-backed, deferred, unverified, windows-unverified |
 | `roo` | yes | no | no (none) | no | verified / verified / unverified | unverified | parser-backed, unsupported, unverified, windows-unverified |
-| `cline-standalone` | yes | no | no (none) | no | verified / verified / unverified | unverified | parser-backed, deferred, unverified, windows-unverified |
+| `cline-standalone` | yes | yes | yes (trust-gated) | no | verified / verified / unverified | unverified | parser-backed, live, enforceable, trust-gated, unverified, windows-unverified |
 | `kilo` | yes | no | no (none) | no | verified / verified / unverified | unverified | parser-backed, deferred, unverified, windows-unverified |
 | `goose` | yes | no | no (none) | no | verified / verified / unverified | unverified | parser-backed, deferred, unverified, windows-unverified |
 | `zed` | yes | no | no (none) | no | verified / verified / unverified | unverified | parser-backed, unsupported, unverified, windows-unverified |
@@ -39,6 +39,9 @@ labeled explicitly rather than inferred from product names.
 | `warp` | yes | no | no (none) | no | verified / verified / unverified | unverified | parser-backed, unsupported, unverified, windows-unverified |
 | `chatgpt-desktop` | yes | no | no (none) | no | verified / verified / unverified | unverified | parser-backed, unsupported, unverified, windows-unverified |
 | `windsurf` | no | yes | yes (trust-gated) | yes | verified / verified / unverified | unverified | live, enforceable, trust-gated, managed, unsupported, unverified, windows-unverified |
+| `kimi-code` | no | yes | yes (trust-gated) | no | unverified / unverified / unverified | unverified | live, enforceable, trust-gated, unsupported, unverified, windows-unverified |
+| `pi` | no | yes | yes (trust-gated) | no | unverified / unverified / unverified | unverified | live, enforceable, trust-gated, unsupported, unverified, windows-unverified |
+| `openclaw` | no | yes | yes (trust-gated) | no | unverified / unverified / unverified | unverified | live, enforceable, trust-gated, unsupported, unverified, windows-unverified |
 
 ## Status vocabulary
 
@@ -69,7 +72,7 @@ labeled explicitly rather than inferred from product names.
 - **`vscode`** — Copilot Chat shares the Copilot hook adapter; editor globalStorage Windows paths unverified.
 - **`cline`** — deferred: live; Live hook support is planned; task-store parser is available now.
 - **`roo`** — unsupported: live
-- **`cline-standalone`** — deferred: live
+- **`cline-standalone`** — Standalone Cline CLI tasks and live PreToolUse hook; global hook script at ~/.cline/hooks returns cancel/errorMessage JSON.
 - **`kilo`** — deferred: live; Shares the Cline/Roo task-store parser; Windows editor paths unverified; live hooks deferred.
 - **`goose`** — deferred: live; Windows desktop paths unverified; live hooks are deferred.
 - **`zed`** — unsupported: live; zstd-compressed SQLite thread JSON; Windows GUI paths unverified.
@@ -83,6 +86,9 @@ labeled explicitly rather than inferred from product names.
 - **`warp`** — unsupported: live; Windows GUI paths unverified.
 - **`chatgpt-desktop`** — unsupported: live; Windows GUI paths unverified; Linux build path unverified.
 - **`windsurf`** — unsupported: forensic; Live Cascade hooks and managed staging available; no static forensic parser (live-only surface).
+- **`kimi-code`** — unsupported: forensic; Live PreToolUse hook via ~/.kimi-code/config.toml; host hook timeouts/crashes fail open by design (generated script exits 2 on deny/hold/unreachable errors). No static forensic parser yet.
+- **`pi`** — unsupported: forensic; Global extension under ~/.pi/agent/extensions gates tool_call; handler failures fail closed. No static forensic parser yet.
+- **`openclaw`** — unsupported: forensic; Native before_tool_call plugin under ~/.openclaw/extensions/aperture-policy; enable it when an allowlist is configured and reload. No static forensic parser yet.
 
 ## CLI and telemetry
 

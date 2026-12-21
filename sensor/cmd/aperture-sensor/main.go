@@ -81,7 +81,7 @@ Usage:
   aperture-sensor secrets vault-push --source <file> --backend bitwarden|1password [--name N] [--vault V]
                                               migrate a discovered secret to your password manager (value: file → CLI stdin only; source file untouched)
   aperture-sensor verify-release <file> <sig> verify a release file (ML-DSA-87)
-  aperture-sensor hooks install|uninstall|status [--tool claude|codex|gemini|opencode|cursor|copilot|windsurf|qwen|all]
+  aperture-sensor hooks install|uninstall|status [--tool claude|codex|gemini|opencode|cursor|copilot|windsurf|qwen|cline|kimi|openclaw|pi|all]
                                               wire agent pre-tool hooks using a 0600 token file (opt-in; writes agent config)
   aperture-sensor paths [--json] [--all]      discover known source paths
   aperture-sensor capabilities [--json]       declared endpoint coverage matrix
