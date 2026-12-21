@@ -349,6 +349,62 @@ var allAdapters = []Adapter{
 			return fileAdapterStatus(path, func(doc map[string]any) bool { return nestedEventInstalled(doc, "PreToolUse") })
 		},
 	},
+	&adapterDef{
+		info: AdapterInfo{
+			ID: "cline", Name: "Cline CLI", Agents: []string{"cline-standalone"},
+			Events: []string{"PreToolUse"}, Scopes: scopesFor("cline"),
+			Notes: []string{"Global file hook at ~/.cline/hooks/PreToolUse.sh; returns cancel/errorMessage JSON and fails closed on endpoint errors."},
+		},
+		userPath:     func(home string) string { return filepath.Join(home, ".cline", "hooks") },
+		managedPaths: map[string]string{},
+		install: func(path string, opts InstallOptions) (bool, error) {
+			return installClineOpt(path, opts.Endpoint, opts.TokenFile, opts.DryRun)
+		},
+		uninstall: func(path string) error { return UninstallCline(path) },
+		status:    func(path string) (bool, []string, error) { return clineStatus(path) },
+	},
+	&adapterDef{
+		info: AdapterInfo{
+			ID: "kimi", Name: "Kimi Code CLI", Agents: []string{"kimi-code"},
+			Events: []string{"PreToolUse"}, Scopes: scopesFor("kimi"),
+			Notes: []string{"Host hook timeouts/crashes fail open by design; generated script exits 2 on deny/hold/unreachable errors."},
+		},
+		userPath:     func(home string) string { return filepath.Join(home, ".kimi-code", "config.toml") },
+		managedPaths: map[string]string{},
+		install: func(path string, opts InstallOptions) (bool, error) {
+			return installKimiOpt(path, opts.Endpoint, opts.TokenFile, opts.DryRun)
+		},
+		uninstall: func(path string) error { return UninstallKimi(path) },
+		status:    func(path string) (bool, []string, error) { return kimiStatus(path) },
+	},
+	&adapterDef{
+		info: AdapterInfo{
+			ID: "openclaw", Name: "OpenClaw", Agents: []string{"openclaw"},
+			Events: []string{"before_tool_call"}, Scopes: scopesFor("openclaw"),
+			Notes: []string{"Plugin package under ~/.openclaw/extensions; run `openclaw plugins enable aperture-policy` if an allowlist is configured, then reload."},
+		},
+		userPath:     func(home string) string { return filepath.Join(home, ".openclaw", "extensions", "aperture-policy") },
+		managedPaths: map[string]string{},
+		install: func(path string, opts InstallOptions) (bool, error) {
+			return installOpenClawOpt(path, opts.Endpoint, opts.TokenFile, opts.DryRun)
+		},
+		uninstall: func(path string) error { return UninstallOpenClaw(path) },
+		status:    func(path string) (bool, []string, error) { return openClawStatus(path) },
+	},
+	&adapterDef{
+		info: AdapterInfo{
+			ID: "pi", Name: "Pi", Agents: []string{"pi"},
+			Events: []string{"tool_call"}, Scopes: scopesFor("pi"),
+			Notes: []string{"Extension module under ~/.pi/agent/extensions; blocked/failed tool_call handlers fail closed."},
+		},
+		userPath:     func(home string) string { return filepath.Join(home, ".pi", "agent", "extensions") },
+		managedPaths: map[string]string{},
+		install: func(path string, opts InstallOptions) (bool, error) {
+			return installPiOpt(path, opts.Endpoint, opts.TokenFile, opts.DryRun)
+		},
+		uninstall: func(path string) error { return UninstallPi(path) },
+		status:    func(path string) (bool, []string, error) { return piStatus(path) },
+	},
 }
 
 // AllAdapters returns the registry sorted by adapter ID.

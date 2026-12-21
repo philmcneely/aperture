@@ -44,15 +44,15 @@ export const COVERAGE_NOTES: string[] = [
 ];
 
 export const COVERAGE_SUMMARY: CoverageSummary = {
-  "surfaces": 26,
+  "surfaces": 29,
   "forensic": 25,
-  "live": 9,
-  "preAction": 9,
+  "live": 13,
+  "preAction": 13,
   "managed": 7,
   "verified": 5,
-  "unverified": 21,
-  "deferred": 7,
-  "unsupported": 11
+  "unverified": 24,
+  "deferred": 6,
+  "unsupported": 14
 };
 
 export const COVERAGE_REGISTRY: CoverageSurface[] = [
@@ -559,10 +559,10 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
   {
     "agent": "cline-standalone",
     "forensic": true,
-    "liveCapture": false,
-    "preAction": false,
+    "liveCapture": true,
+    "preAction": true,
     "managed": false,
-    "enforcement": "none",
+    "enforcement": "trust-gated",
     "os": [
       "darwin",
       "linux",
@@ -576,18 +576,27 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
     "verification": "unverified",
     "labels": [
       "parser-backed",
-      "deferred",
+      "live",
+      "enforceable",
+      "trust-gated",
       "unverified",
       "windows-unverified"
     ],
+    "hookAdapter": "cline",
     "adapters": [
       "roo-family"
     ],
     "pathBundles": [
       "cline-standalone.tasks"
     ],
-    "deferred": [
-      "live"
+    "trustGates": [
+      "explicit local hook install or MDM staging",
+      "0600 local token file (no bearer token in agent config)",
+      "loopback decision endpoint",
+      "ML-DSA-65 signed policy bundle"
+    ],
+    "notes": [
+      "Standalone Cline CLI tasks and live PreToolUse hook; global hook script at ~/.cline/hooks returns cancel/errorMessage JSON."
     ]
   },
   {
@@ -1067,6 +1076,126 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
     ],
     "notes": [
       "Live Cascade hooks and managed staging available; no static forensic parser (live-only surface)."
+    ]
+  },
+  {
+    "agent": "kimi-code",
+    "forensic": false,
+    "liveCapture": true,
+    "preAction": true,
+    "managed": false,
+    "enforcement": "trust-gated",
+    "os": [
+      "darwin",
+      "linux",
+      "windows"
+    ],
+    "osVerification": {
+      "darwin": "unverified",
+      "linux": "unverified",
+      "windows": "unverified"
+    },
+    "verification": "unverified",
+    "labels": [
+      "live",
+      "enforceable",
+      "trust-gated",
+      "unsupported",
+      "unverified",
+      "windows-unverified"
+    ],
+    "hookAdapter": "kimi",
+    "unsupported": [
+      "forensic"
+    ],
+    "trustGates": [
+      "explicit local hook install or MDM staging",
+      "0600 local token file (no bearer token in agent config)",
+      "loopback decision endpoint",
+      "ML-DSA-65 signed policy bundle"
+    ],
+    "notes": [
+      "Live PreToolUse hook via ~/.kimi-code/config.toml; host hook timeouts/crashes fail open by design (generated script exits 2 on deny/hold/unreachable errors). No static forensic parser yet."
+    ]
+  },
+  {
+    "agent": "pi",
+    "forensic": false,
+    "liveCapture": true,
+    "preAction": true,
+    "managed": false,
+    "enforcement": "trust-gated",
+    "os": [
+      "darwin",
+      "linux",
+      "windows"
+    ],
+    "osVerification": {
+      "darwin": "unverified",
+      "linux": "unverified",
+      "windows": "unverified"
+    },
+    "verification": "unverified",
+    "labels": [
+      "live",
+      "enforceable",
+      "trust-gated",
+      "unsupported",
+      "unverified",
+      "windows-unverified"
+    ],
+    "hookAdapter": "pi",
+    "unsupported": [
+      "forensic"
+    ],
+    "trustGates": [
+      "explicit local hook install or MDM staging",
+      "0600 local token file (no bearer token in agent config)",
+      "loopback decision endpoint",
+      "ML-DSA-65 signed policy bundle"
+    ],
+    "notes": [
+      "Global extension under ~/.pi/agent/extensions gates tool_call; handler failures fail closed. No static forensic parser yet."
+    ]
+  },
+  {
+    "agent": "openclaw",
+    "forensic": false,
+    "liveCapture": true,
+    "preAction": true,
+    "managed": false,
+    "enforcement": "trust-gated",
+    "os": [
+      "darwin",
+      "linux",
+      "windows"
+    ],
+    "osVerification": {
+      "darwin": "unverified",
+      "linux": "unverified",
+      "windows": "unverified"
+    },
+    "verification": "unverified",
+    "labels": [
+      "live",
+      "enforceable",
+      "trust-gated",
+      "unsupported",
+      "unverified",
+      "windows-unverified"
+    ],
+    "hookAdapter": "openclaw",
+    "unsupported": [
+      "forensic"
+    ],
+    "trustGates": [
+      "explicit local hook install or MDM staging",
+      "0600 local token file (no bearer token in agent config)",
+      "loopback decision endpoint",
+      "ML-DSA-65 signed policy bundle"
+    ],
+    "notes": [
+      "Native before_tool_call plugin under ~/.openclaw/extensions/aperture-policy; enable it when an allowlist is configured and reload. No static forensic parser yet."
     ]
   }
 ] as CoverageSurface[];

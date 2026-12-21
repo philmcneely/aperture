@@ -1,0 +1,563 @@
+package hooksinstall
+
+import (
+	"encoding/base64"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+// jsB64String renders a JS expression that decodes s from base64. Keeping
+// token-file paths and endpoints encoded avoids raw backslash, quote, and
+// shell/Python escaping hazards in generated plugins (including Windows paths).
+func jsB64String(s string) string {
+	encoded := base64.StdEncoding.EncodeToString([]byte(s))
+	return `Buffer.from(` + pyString(encoded) + `,"base64").toString("utf8")`
+}
+
+// ── Kimi Code CLI (config.toml [[hooks]]) ───────────────────────────
+
+const kimiBlockBegin = "# aperture-decision-hook:begin"
+const kimiBlockEnd = "# aperture-decision-hook:end"
+
+func buildKimiCommand(endpoint, tokenFile string) string {
+	return `# ` + marker + `
+python3 -c 'import base64,json,sys,urllib.request` + "\n" + pyAuthHeaders(tokenFile) + `try:
+    d=json.load(sys.stdin)
+    ti=d.get("tool_input") or d.get("toolInput") or {}
+    if not isinstance(ti,dict): ti={}
+    cmd=ti.get("command","") if isinstance(ti.get("command"),str) else ""
+    target=""
+    for key in ("path","file_path","filePath"):
+        v=ti.get(key)
+        if isinstance(v,str) and v:
+            target=v
+            break
+    tool=d.get("tool_name") or d.get("toolName") or ""
+    body=json.dumps({"agentId":"kimi-code:default","toolName":tool,"toolClass":"","riskSignals":[],"command":cmd,"targetPath":target}).encode()
+    req=urllib.request.Request(` + pyEncodedString(endpoint+"/decide") + `,body,_headers())
+    r=json.load(_open(req))
+    dec=r.get("decision","hold")
+    if dec=="allow":
+        sys.exit(0)
+    reason="Aperture "+str(r.get("rule",""))
+    if dec=="hold":
+        reason+=": held for owner approval (STEP_UP) - approve in the Aperture dashboard, then retry"
+    sys.stderr.write(reason+"\n")
+    sys.exit(2)
+except SystemExit:
+    raise
+except Exception:
+    sys.stderr.write("Aperture endpoint unreachable - fail closed\n")
+    sys.exit(2)'`
+}
+
+func stripKimiBlock(data []byte) ([]byte, error) {
+	if len(data) == 0 {
+		return nil, nil
+	}
+	lines := strings.Split(string(data), "\n")
+	kept := make([]string, 0, len(lines))
+	inBlock := false
+	for _, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == kimiBlockBegin {
+			if inBlock {
+				return nil, fmt.Errorf("hooks: malformed Kimi hook block (nested begin marker)")
+			}
+			inBlock = true
+			continue
+		}
+		if trimmed == kimiBlockEnd {
+			if !inBlock {
+				return nil, fmt.Errorf("hooks: malformed Kimi hook block (orphan end marker)")
+			}
+			inBlock = false
+			continue
+		}
+		if !inBlock {
+			kept = append(kept, line)
+		}
+	}
+	if inBlock {
+		return nil, fmt.Errorf("hooks: unterminated Kimi hook block; refusing to touch config")
+	}
+	base := strings.TrimRight(strings.Join(kept, "\n"), "\n")
+	if base == "" {
+		return nil, nil
+	}
+	return []byte(base + "\n"), nil
+}
+
+func kimiConfigWithHook(existing []byte, command string) ([]byte, error) {
+	base, err := stripKimiBlock(existing)
+	if err != nil {
+		return nil, err
+	}
+	block := kimiBlockBegin + "\n" +
+		"[[hooks]]\n" +
+		"event = \"PreToolUse\"\n" +
+		"matcher = \".*\"\n" +
+		"command = " + pyString(command) + "\n" +
+		"timeout = 10\n" +
+		kimiBlockEnd + "\n"
+	if len(base) == 0 {
+		return []byte(block), nil
+	}
+	return []byte(string(base) + "\n" + block), nil
+}
+
+func InstallKimi(configPath, endpoint, tokenFile string) error {
+	_, err := installKimiOpt(configPath, endpoint, tokenFile, false)
+	return err
+}
+
+func installKimiOpt(configPath, endpoint, tokenFile string, dryRun bool) (bool, error) {
+	existing, err := os.ReadFile(configPath)
+	if err != nil && !os.IsNotExist(err) {
+		return false, err
+	}
+	if os.IsNotExist(err) {
+		existing = nil
+	}
+	updated, err := kimiConfigWithHook(existing, buildKimiCommand(endpoint, tokenFile))
+	if err != nil {
+		return false, err
+	}
+	return writeRawOpt(configPath, updated, dryRun)
+}
+
+func UninstallKimi(configPath string) error {
+	existing, err := os.ReadFile(configPath)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	updated, err := stripKimiBlock(existing)
+	if err != nil {
+		return err
+	}
+	if updated == nil {
+		updated = []byte{}
+	}
+	_, err = writeRawOpt(configPath, updated, false)
+	return err
+}
+
+func kimiStatus(configPath string) (bool, []string, error) {
+	data, err := os.ReadFile(configPath)
+	if os.IsNotExist(err) {
+		return false, []string{"config file does not exist"}, nil
+	}
+	if err != nil {
+		return false, nil, err
+	}
+	text := string(data)
+	if strings.Contains(text, kimiBlockBegin) && !strings.Contains(text, kimiBlockEnd) {
+		return false, []string{"Kimi hook block is missing its end marker"}, nil
+	}
+	if strings.Contains(text, kimiBlockEnd) && !strings.Contains(text, kimiBlockBegin) {
+		return false, []string{"Kimi hook block is missing its begin marker"}, nil
+	}
+	return strings.Contains(text, kimiBlockBegin) && strings.Contains(text, kimiBlockEnd) && containsMarker(text), nil, nil
+}
+
+// ── Cline CLI (global ~/.cline/hooks/PreToolUse.sh) ─────────────────
+
+func buildClineScript(endpoint, tokenFile string) string {
+	return "#!/usr/bin/env sh\n# " + marker + "\nexec python3 -c 'import base64,json,sys,urllib.request\n" + pyAuthHeaders(tokenFile) + `try:
+    d=json.load(sys.stdin)
+    tc=d.get("tool_call") if isinstance(d.get("tool_call"),dict) else {}
+    pre=d.get("preToolUse") if isinstance(d.get("preToolUse"),dict) else {}
+    inp=tc.get("input") if tc else pre.get("parameters")
+    if isinstance(inp,str):
+        try: inp=json.loads(inp)
+        except Exception: inp={}
+    if not isinstance(inp,dict): inp={}
+    cmd=""
+    v=inp.get("command")
+    if isinstance(v,str): cmd=v
+    elif isinstance(v,list): cmd=" ".join([x if isinstance(x,str) else str(x.get("command","") if isinstance(x,dict) else "") for x in v])
+    if not cmd:
+        v=inp.get("cmd")
+        if isinstance(v,str): cmd=v
+    if not cmd:
+        v=inp.get("commands")
+        if isinstance(v,list): cmd=" ".join([x.get("command","") if isinstance(x,dict) else str(x) for x in v])
+    target=""
+    for key in ("path","file_path","filePath"):
+        v=inp.get(key)
+        if isinstance(v,str) and v:
+            target=v
+            break
+    tool=tc.get("name") if isinstance(tc.get("name"),str) else (pre.get("toolName") if isinstance(pre.get("toolName"),str) else "")
+    body=json.dumps({"agentId":"cline:default","toolName":tool,"toolClass":"","riskSignals":[],"command":cmd,"targetPath":target}).encode()
+    req=urllib.request.Request(` + pyEncodedString(endpoint+"/decide") + `,body,_headers())
+    r=json.load(_open(req))
+    dec=r.get("decision","hold")
+    if dec=="allow":
+        print(json.dumps({"cancel":False}))
+    else:
+        reason="Aperture "+str(r.get("rule",""))
+        if dec=="hold":
+            reason+=": held for owner approval (STEP_UP) - approve in the Aperture dashboard, then retry"
+        print(json.dumps({"cancel":True,"errorMessage":reason}))
+except Exception:
+    print(json.dumps({"cancel":True,"errorMessage":"Aperture endpoint unreachable - fail closed"}))` + "'\n"
+}
+
+func writeOwnedExecutableOpt(path string, data []byte, dryRun bool) (bool, error) {
+	existing, err := os.ReadFile(path)
+	if err == nil && !containsMarker(string(existing)) {
+		return false, fmt.Errorf("hooks: existing %s is not Aperture-managed, refusing to overwrite", path)
+	}
+	if err != nil && !os.IsNotExist(err) {
+		return false, err
+	}
+	changed, err := writeRawOpt(path, data, dryRun)
+	if err != nil {
+		return false, err
+	}
+	if changed && !dryRun {
+		if err := os.Chmod(path, 0o700); err != nil {
+			return false, err
+		}
+	}
+	return changed, nil
+}
+
+func InstallCline(hooksDir, endpoint, tokenFile string) error {
+	_, err := installClineOpt(hooksDir, endpoint, tokenFile, false)
+	return err
+}
+
+func installClineOpt(hooksDir, endpoint, tokenFile string, dryRun bool) (bool, error) {
+	script := buildClineScript(endpoint, tokenFile)
+	return writeOwnedExecutableOpt(filepath.Join(hooksDir, "PreToolUse.sh"), []byte(script), dryRun)
+}
+
+func UninstallCline(hooksDir string) error {
+	scriptPath := filepath.Join(hooksDir, "PreToolUse.sh")
+	existing, err := os.ReadFile(scriptPath)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !containsMarker(string(existing)) {
+		return fmt.Errorf("hooks: %s is not Aperture-managed, refusing to remove", scriptPath)
+	}
+	if err := os.Remove(scriptPath); err != nil {
+		return err
+	}
+	_ = os.Remove(hooksDir)
+	return nil
+}
+
+func clineStatus(hooksDir string) (bool, []string, error) {
+	scriptPath := filepath.Join(hooksDir, "PreToolUse.sh")
+	data, err := os.ReadFile(scriptPath)
+	if os.IsNotExist(err) {
+		return false, []string{"hook script does not exist"}, nil
+	}
+	if err != nil {
+		return false, nil, err
+	}
+	if !containsMarker(string(data)) {
+		return false, []string{"foreign PreToolUse.sh present; refusing to modify"}, nil
+	}
+	return true, nil, nil
+}
+
+// ── Pi coding agent (global extension module) ───────────────────────
+
+func buildPiExtension(endpoint, tokenFile string) string {
+	return `// ` + marker + `
+import { readFileSync } from "node:fs";
+
+const ENDPOINT = ` + jsB64String(endpoint) + `;
+const TOKEN_FILE = ` + jsB64String(tokenFile) + `;
+
+async function decide(event) {
+  const input = event && event.input && typeof event.input === "object" ? event.input : {};
+  const command = typeof input.command === "string" ? input.command : (typeof input.cmd === "string" ? input.cmd : "");
+  let targetPath = "";
+  for (const key of ["path", "file_path", "filePath"]) {
+    if (typeof input[key] === "string" && input[key]) { targetPath = input[key]; break; }
+  }
+  let token = "";
+  try { token = readFileSync(TOKEN_FILE, "utf8").trim(); } catch {}
+  const headers = { "Content-Type": "application/json" };
+  if (token) headers.Authorization = "Bearer " + token;
+  const options = {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      agentId: "pi:default",
+      toolName: String(event && event.toolName ? event.toolName : ""),
+      toolClass: "",
+      riskSignals: [],
+      command,
+      targetPath,
+    }),
+  };
+  if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
+    options.signal = AbortSignal.timeout(2000);
+  }
+  const res = await fetch(ENDPOINT + "/decide", options);
+  if (!res.ok) throw new Error("decision endpoint " + res.status);
+  const body = await res.json();
+  const dec = body && typeof body.decision === "string" ? body.decision : "hold";
+  if (dec === "allow") return;
+  let reason = "Aperture " + (body && body.rule ? body.rule : "");
+  if (dec === "hold") reason += ": held for owner approval (STEP_UP) - approve in the Aperture dashboard, then retry";
+  return { block: true, reason };
+}
+
+export default function (pi) {
+  pi.on("tool_call", async (event) => {
+    try {
+      return await decide(event);
+    } catch {
+      return { block: true, reason: "Aperture endpoint unreachable - fail closed" };
+    }
+  });
+}
+`
+}
+
+func InstallPi(extensionsDir, endpoint, tokenFile string) error {
+	_, err := installPiOpt(extensionsDir, endpoint, tokenFile, false)
+	return err
+}
+
+func installPiOpt(extensionsDir, endpoint, tokenFile string, dryRun bool) (bool, error) {
+	extPath := filepath.Join(extensionsDir, "aperture-decision.js")
+	existing, err := os.ReadFile(extPath)
+	if err == nil && !containsMarker(string(existing)) {
+		return false, fmt.Errorf("hooks: existing %s is not Aperture-managed, refusing to overwrite", extPath)
+	}
+	if err != nil && !os.IsNotExist(err) {
+		return false, err
+	}
+	return writeRawOpt(extPath, []byte(buildPiExtension(endpoint, tokenFile)), dryRun)
+}
+
+func UninstallPi(extensionsDir string) error {
+	extPath := filepath.Join(extensionsDir, "aperture-decision.js")
+	existing, err := os.ReadFile(extPath)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !containsMarker(string(existing)) {
+		return fmt.Errorf("hooks: %s is not Aperture-managed, refusing to remove", extPath)
+	}
+	if err := os.Remove(extPath); err != nil {
+		return err
+	}
+	_ = os.Remove(extensionsDir)
+	return nil
+}
+
+func piStatus(extensionsDir string) (bool, []string, error) {
+	extPath := filepath.Join(extensionsDir, "aperture-decision.js")
+	data, err := os.ReadFile(extPath)
+	if os.IsNotExist(err) {
+		return false, []string{"extension file does not exist"}, nil
+	}
+	if err != nil {
+		return false, nil, err
+	}
+	if !containsMarker(string(data)) {
+		return false, []string{"foreign extension file present; refusing to modify"}, nil
+	}
+	return true, nil, nil
+}
+
+// ── OpenClaw native hook-only plugin package ────────────────────────
+
+func buildOpenClawIndex(endpoint, tokenFile string) string {
+	return `// ` + marker + `
+import { readFileSync } from "node:fs";
+import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
+
+const ENDPOINT = ` + jsB64String(endpoint) + `;
+const TOKEN_FILE = ` + jsB64String(tokenFile) + `;
+
+async function decide(event, ctx) {
+  const params = event && event.params && typeof event.params === "object" ? event.params : {};
+  const command = typeof params.command === "string" ? params.command : (typeof params.cmd === "string" ? params.cmd : "");
+  let targetPath = "";
+  for (const key of ["path", "file_path", "filePath", "target"]) {
+    if (typeof params[key] === "string" && params[key]) { targetPath = params[key]; break; }
+  }
+  if (!targetPath && Array.isArray(params.paths) && typeof params.paths[0] === "string") targetPath = params.paths[0];
+  let token = "";
+  try { token = readFileSync(TOKEN_FILE, "utf8").trim(); } catch {}
+  const headers = { "Content-Type": "application/json" };
+  if (token) headers.Authorization = "Bearer " + token;
+  const options = {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      agentId: ctx && ctx.agentId ? "openclaw:" + ctx.agentId : "openclaw:default",
+      toolName: String(event && event.toolName ? event.toolName : ""),
+      toolClass: "",
+      riskSignals: [],
+      command,
+      targetPath,
+    }),
+  };
+  if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
+    options.signal = AbortSignal.timeout(2000);
+  }
+  const res = await fetch(ENDPOINT + "/decide", options);
+  if (!res.ok) throw new Error("decision endpoint " + res.status);
+  const body = await res.json();
+  const dec = body && typeof body.decision === "string" ? body.decision : "hold";
+  if (dec === "allow") return;
+  let reason = "Aperture " + (body && body.rule ? body.rule : "");
+  if (dec === "hold") reason += ": held for owner approval (STEP_UP) - approve in the Aperture dashboard, then retry";
+  return { block: true, blockReason: reason };
+}
+
+export default definePluginEntry({
+  id: "aperture-policy",
+  name: "Aperture tool policy",
+  description: "Gate OpenClaw tool calls through the local Aperture decision endpoint.",
+  register(api) {
+    api.on("before_tool_call", async (event, ctx) => {
+      try {
+        return await decide(event, ctx);
+      } catch {
+        return { block: true, blockReason: "Aperture endpoint unreachable - fail closed" };
+      }
+    }, { priority: 100 });
+  },
+});
+`
+}
+
+func openClawManifest() string {
+	return `{
+  "id": "aperture-policy",
+  "name": "Aperture tool policy",
+  "description": "Gate OpenClaw tool calls through the local Aperture decision endpoint.",
+  "version": "1.0.0",
+  "activation": { "onCapabilities": ["hook"] },
+  "configSchema": { "type": "object", "additionalProperties": false, "properties": {} }
+}
+`
+}
+
+func openClawPackage() string {
+	return `{
+  "name": "aperture-openclaw-policy",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "openclaw": { "extensions": ["./index.js"] }
+}
+`
+}
+
+type openClawFile struct {
+	name string
+	data []byte
+}
+
+func openClawFiles(endpoint, tokenFile string) []openClawFile {
+	return []openClawFile{
+		{name: "index.js", data: []byte(buildOpenClawIndex(endpoint, tokenFile))},
+		{name: "openclaw.plugin.json", data: []byte(openClawManifest())},
+		{name: "package.json", data: []byte(openClawPackage())},
+	}
+}
+
+func InstallOpenClaw(pluginDir, endpoint, tokenFile string) error {
+	_, err := installOpenClawOpt(pluginDir, endpoint, tokenFile, false)
+	return err
+}
+
+func installOpenClawOpt(pluginDir, endpoint, tokenFile string, dryRun bool) (bool, error) {
+	files := openClawFiles(endpoint, tokenFile)
+	changed := false
+	for _, f := range files {
+		p := filepath.Join(pluginDir, f.name)
+		existing, err := os.ReadFile(p)
+		if err == nil {
+			if f.name == "index.js" && !containsMarker(string(existing)) {
+				return false, fmt.Errorf("hooks: existing %s is not Aperture-managed, refusing to overwrite", p)
+			}
+			if f.name == "openclaw.plugin.json" && !strings.Contains(string(existing), `"aperture-policy"`) {
+				return false, fmt.Errorf("hooks: existing %s is not the Aperture policy manifest, refusing to overwrite", p)
+			}
+			if f.name == "package.json" && !strings.Contains(string(existing), `"aperture-openclaw-policy"`) {
+				return false, fmt.Errorf("hooks: existing %s is not the Aperture policy package, refusing to overwrite", p)
+			}
+			if string(existing) != string(f.data) {
+				changed = true
+			}
+		} else if os.IsNotExist(err) {
+			changed = true
+		} else {
+			return false, err
+		}
+	}
+	if dryRun || !changed {
+		return changed, nil
+	}
+	for _, f := range files {
+		if _, err := writeRawOpt(filepath.Join(pluginDir, f.name), f.data, false); err != nil {
+			return false, err
+		}
+	}
+	return true, nil
+}
+
+func UninstallOpenClaw(pluginDir string) error {
+	indexPath := filepath.Join(pluginDir, "index.js")
+	existing, err := os.ReadFile(indexPath)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !containsMarker(string(existing)) {
+		return fmt.Errorf("hooks: %s is not Aperture-managed, refusing to remove", indexPath)
+	}
+	for _, name := range []string{"index.js", "openclaw.plugin.json", "package.json"} {
+		if err := os.Remove(filepath.Join(pluginDir, name)); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+	}
+	_ = os.Remove(pluginDir)
+	return nil
+}
+
+func openClawStatus(pluginDir string) (bool, []string, error) {
+	indexData, err := os.ReadFile(filepath.Join(pluginDir, "index.js"))
+	if os.IsNotExist(err) {
+		return false, []string{"plugin files do not exist"}, nil
+	}
+	if err != nil {
+		return false, nil, err
+	}
+	if !containsMarker(string(indexData)) {
+		return false, []string{"foreign plugin present; refusing to modify"}, nil
+	}
+	for _, name := range []string{"openclaw.plugin.json", "package.json"} {
+		if _, err := os.Stat(filepath.Join(pluginDir, name)); err != nil {
+			return false, []string{"plugin package is incomplete: missing " + name}, nil
+		}
+	}
+	return true, nil, nil
+}
