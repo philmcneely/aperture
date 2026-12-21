@@ -152,6 +152,12 @@ each released version.
   tests for Python/Node hosts, Windows/unsafe-literal encoding checks,
   foreign-config refusal, docs/HOOKS host limits, and regenerated coverage
   artifacts (29 surfaces, 13 live-capable, 13 pre-action)
+- Test hardening: Go fuzz targets (seed corpus in CI) for rule YAML/JSON
+  compilation, companion rule-test parsing, OTLP JSON/protobuf parsing and
+  bounded gzip body decoding, JSONL artifact scanning, and hook-config payload
+  parsing; warm loopback hook-decision endpoint p95 latency guard (<250 ms),
+  stale-policy endpoint fail-closed test, concurrent malformed-request
+  fail-closed test, and a decision evaluation benchmark
 
 ## v0.13.0
 
