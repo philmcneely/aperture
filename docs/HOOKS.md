@@ -57,7 +57,8 @@ aperture-sensor hooks uninstall --tool cursor
 ```
 
 `--tool all` selects every adapter supporting the requested scope. `--json`
-emits structured changes/statuses. Existing malformed JSON is refused without
+emits structured changes/statuses as pure JSON on stdout (human summary lines
+and migration notes are omitted). Existing malformed JSON is refused without
 modification. The first install preserves the preexisting config as
 `<path>.aperture.bak`, and replaced files are written atomically with mode
 `0600`.

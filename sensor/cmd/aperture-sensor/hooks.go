@@ -69,7 +69,9 @@ func cmdHooks(args []string) error {
 			if err := localauth.Write(*tokenFile, legacy); err != nil {
 				return err
 			}
-			fmt.Println("note: APERTURE_ENFORCE_TOKEN migrated to the local token file; prefer the file directly")
+			if !*jsonOut {
+				fmt.Println("note: APERTURE_ENFORCE_TOKEN migrated to the local token file; prefer the file directly")
+			}
 		} else if _, err := localauth.Ensure(*tokenFile); err != nil {
 			return err
 		}
@@ -91,15 +93,17 @@ func cmdHooks(args []string) error {
 				return err
 			}
 			result.Changes = append(result.Changes, change)
-			verb := "installed"
-			if change.DryRun {
-				verb = "would install"
-			} else if !change.Changed {
-				verb = "already installed"
-			}
-			fmt.Printf("%s: %s -> %s (%s)\n", verb, info.ID, change.Path, strings.Join(info.Events, ","))
-			for _, note := range info.Notes {
-				fmt.Printf("  note: %s\n", note)
+			if !*jsonOut {
+				verb := "installed"
+				if change.DryRun {
+					verb = "would install"
+				} else if !change.Changed {
+					verb = "already installed"
+				}
+				fmt.Printf("%s: %s -> %s (%s)\n", verb, info.ID, change.Path, strings.Join(info.Events, ","))
+				for _, note := range info.Notes {
+					fmt.Printf("  note: %s\n", note)
+				}
 			}
 		case "uninstall":
 			change, err := adapter.Uninstall(home, opts)
@@ -107,29 +111,33 @@ func cmdHooks(args []string) error {
 				return err
 			}
 			result.Changes = append(result.Changes, change)
-			verb := "removed"
-			if change.DryRun {
-				verb = "would remove"
-			} else if !change.Changed {
-				verb = "not installed"
+			if !*jsonOut {
+				verb := "removed"
+				if change.DryRun {
+					verb = "would remove"
+				} else if !change.Changed {
+					verb = "not installed"
+				}
+				fmt.Printf("%s: %s -> %s\n", verb, info.ID, change.Path)
 			}
-			fmt.Printf("%s: %s -> %s\n", verb, info.ID, change.Path)
 		case "status":
 			status, err := adapter.Status(home, opts)
 			if err != nil {
 				return err
 			}
 			result.Statuses = append(result.Statuses, status)
-			state := "not installed"
-			if status.Installed {
-				state = "installed"
-				if status.Degraded {
-					state = "degraded"
+			if !*jsonOut {
+				state := "not installed"
+				if status.Installed {
+					state = "installed"
+					if status.Degraded {
+						state = "degraded"
+					}
 				}
-			}
-			fmt.Printf("%-10s %-13s %s\n", info.ID, state, status.Path)
-			for _, warning := range status.Warnings {
-				fmt.Printf("  warning: %s\n", warning)
+				fmt.Printf("%-10s %-13s %s\n", info.ID, state, status.Path)
+				for _, warning := range status.Warnings {
+					fmt.Printf("  warning: %s\n", warning)
+				}
 			}
 		}
 	}
