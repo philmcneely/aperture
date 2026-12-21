@@ -18,7 +18,8 @@ export interface Logger {
   error(event: string, fields?: LogFields): void;
 }
 
-const secretKey = /token|password|secret|seed|private.?key|authorization|credential/i;
+/** Credential- and raw-content-shaped keys are redacted recursively. */
+const secretKey = /token|password|secret|seed|private.?key|authorization|credential|prompt|transcript|content|messages?|body/i;
 
 function redact(value: unknown, depth = 0): unknown {
   if (depth > 6) return '[truncated]';

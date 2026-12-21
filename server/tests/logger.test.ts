@@ -64,4 +64,25 @@ describe('server logger', () => {
     expect(raw.trim().split('\n')).toHaveLength(1);
     expect(raw).toContain('line1\\nlevel=ERROR forged');
   });
+
+  it('redacts raw-content-shaped fields (privacy canary)', () => {
+    capture();
+    const canary = `RAWCONTENT_CANARY_${process.pid}`;
+    const log = createLogger('json');
+    log.warn('privacy.canary', {
+      rawPrompt: canary,
+      transcript: canary,
+      nested: { prompt: canary, rawContent: canary, content: canary, body: canary, messages: [canary] },
+    });
+    const raw = err.join('');
+    expect(raw).not.toContain(canary);
+    const row = JSON.parse(raw.trim()) as Record<string, unknown>;
+    expect(row['rawPrompt']).toBe('[redacted]');
+    expect(row['transcript']).toBe('[redacted]');
+    expect(row['nested']).toEqual({
+      prompt: '[redacted]', rawContent: '[redacted]', content: '[redacted]',
+      body: '[redacted]', messages: '[redacted]',
+    });
+    expect(out).toHaveLength(0);
+  });
 });

@@ -132,6 +132,15 @@ each released version.
   Rules now avoids fetching catalog data for viewers and shows an explicit
   access-required state, with UI role gating plus cross-surface API RBAC
   and viewer-scope tests in the web and server CI jobs
+- Privacy canary coverage: end-to-end server test driving fake raw
+  prompt/tool-content and secret canaries through sealed ingest (unknown
+  raw fields stripped, unmasked secret/prompt evidence rejected `422`),
+  OTLP log bodies, sealed capture (ciphertext-only at rest; explicit
+  owner retrieval only), metadata-only case export (JSON + tar.gz), read
+  APIs, every export-registry dataset, audit export, and a full
+  public-schema database scan; logger now redacts raw-content-shaped field
+  names (`prompt`, `transcript`, `content`, `body`, `messages`) alongside
+  credential keys
 
 ## v0.13.0
 
