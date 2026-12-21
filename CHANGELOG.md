@@ -164,6 +164,14 @@ each released version.
   status`, `agents`, `doctor`, and coverage checkin diagnostics
   (`hook-status-warning`) surface the warning instead of treating a broken
   hook as healthy, without exposing token values
+- End-to-end live retest (`scripts/e2e-live.py`, wired into the container CI
+  job): starts a disposable Compose Postgres + server stack with generated
+  mounted secret files, exercises offline acquired-root timeline, sealed
+  `push` ingest, signed rule-bundle upload/rollout + sensor `rules sync`,
+  server case creation + signed export verified by the offline Go `case
+  verify`, and a generated Claude hook decision through the loopback
+  enforcement endpoint with synced signed policy and egress-host block; cleans
+  up containers/volumes/temp secrets on exit
 
 ## v0.13.0
 

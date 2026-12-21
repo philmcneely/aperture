@@ -234,6 +234,18 @@ jobs:
       - name: Stop container
         if: always()
         run: docker rm -f aperture-ci
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.5'
+      - name: Build sensor binary for live retest
+        working-directory: sensor
+        run: go build -o bin/aperture-sensor ./cmd/aperture-sensor
+      - name: End-to-end live retest (hook, sealed ingest, timeline, case verify, rule rollout)
+        env:
+          APERTURE_E2E_SKIP_BUILD: '1'
+        run: |
+          docker tag aperture-server:ci aperture-server:local
+          python3 scripts/e2e-live.py
 
   contract-interop:
     name: Cross-language contract + PQC interop
