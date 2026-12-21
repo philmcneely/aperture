@@ -27,8 +27,8 @@ allowance, almost entirely macOS.
   and verifies `/healthz`, non-root execution, `/app` HTML, and `/app/assets`
   loading — catches deployment-only regressions on every PR. It also runs a
   disposable Compose + Postgres live retest (`scripts/e2e-live.py`) covering a
-  real hook decision, sealed ingest, offline timeline, signed case verify, and
-  signed rule-bundle rollout.
+  real hook decision, prompt-secret prevention + hook-status JSON, sealed
+  ingest, offline timeline, signed case verify, and signed rule-bundle rollout.
 
 Estimated steady state: ~10 PRs/month (~200) + ~20 merges (~2,000)…
 if merge volume is high, drop the main-push matrix to Linux-only too

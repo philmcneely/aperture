@@ -195,6 +195,11 @@ each released version.
   valid JSON on stdout (human summary lines and legacy-token migration notes
   are suppressed in JSON mode), with CLI tests covering pure JSON, migration
   note suppression, and unchanged human output
+- Live Compose e2e expansion: the container CI retest now also verifies the
+  installed `hooks status --json` result, blocks a credential-shaped prompt
+  through the generated `UserPromptSubmit` hook without echoing the secret,
+  passes a clean prompt, and confirms the enforcement log never persists the
+  raw prompt
 
 ## v0.13.0
 
