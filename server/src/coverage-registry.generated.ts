@@ -268,7 +268,7 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
       "MDM staging only (no automatic deployment)"
     ],
     "notes": [
-      "Windows IDE globalStorage path unverified; SQLite/WAL snapshot safety lands with deferred-store hardening."
+      "Windows IDE globalStorage path unverified; SQLite/WAL reads use bounded online-backup snapshots."
     ]
   },
   {

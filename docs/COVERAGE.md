@@ -64,7 +64,7 @@ labeled explicitly rather than inferred from product names.
 - **`claude-desktop`** — unsupported: live; Windows GUI paths unverified; Code-tab sessions point at CLI transcripts to avoid double counting.
 - **`claude-cowork`** — unsupported: live; Windows GUI/VM store paths unverified.
 - **`codex`** — Windows home dotdir verified; session/config files require an authenticated run. User hooks require host trust review; managed system hooks.json is trusted by policy and uses onFailure:block.
-- **`cursor`** — Windows IDE globalStorage path unverified; SQLite/WAL snapshot safety lands with deferred-store hardening.
+- **`cursor`** — Windows IDE globalStorage path unverified; SQLite/WAL reads use bounded online-backup snapshots.
 - **`cursor-cli`** — unsupported: live; SQLite chat store; shares the Cursor hook adapter only for the IDE target.
 - **`opencode`** — Windows XDG-style directories verified; SQLite session files not probed.
 - **`gemini-cli`** — Windows home dotdir verified. Host hook crash/timeout is upstream fail-open; generated hook exits 2 on errors.

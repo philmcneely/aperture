@@ -10,7 +10,7 @@ services:
     ports:
       - '127.0.0.1:${POSTGRES_PORT:-5435}:5432'
     volumes:
-      - aperture-pg:/var/lib/postgresgres/data
+      - aperture-pg:/var/lib/postgresql/data
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U aperture']
       interval: 5s

@@ -203,7 +203,7 @@ var surfaces = []Surface{
 		withHookAdapter("cursor").
 		withAdapters("cursor").
 		withPathBundles("cursor.aiTracking", "cursor.globalStorage", "cursor.mcp").
-		withNotes("Windows IDE globalStorage path unverified; SQLite/WAL snapshot safety lands with deferred-store hardening."),
+		withNotes("Windows IDE globalStorage path unverified; SQLite/WAL reads use bounded online-backup snapshots."),
 	surface("cursor-cli", true, false, false, false, Unverified).
 		withAdapters("cursor-cli").
 		withPathBundles("cursor.chats").
