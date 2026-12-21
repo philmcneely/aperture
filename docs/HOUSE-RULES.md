@@ -70,5 +70,8 @@ Adopted house rules for Aperture, plus security-specific rules.
 - Both pipelines validate the same `contract/` fixtures — schema drift is a
   build failure, not a runtime surprise.
 - Crypto changes require KAT/vector tests (`contract/pqc-vectors.json`).
+- Dashboard page changes require `npm --prefix web test`: component tests
+  with automated accessibility checks plus role-gated RBAC/viewer-scope
+  assertions for the affected surfaces.
 - Silent degradation is the failure mode to design against: anything that
   can be zero when it should not be gets an explicit canary.

@@ -52,7 +52,7 @@ binaries.
 |---|---|
 | `sensor/` (Go) | **22 source surfaces** (Claude Code, Codex, Cursor IDE + CLI, OpenCode, Gemini CLI, Copilot CLI, VS Code/Copilot Chat, Roo/Cline/Kilo family, Goose, Aider, Warp, Zed, Continue, Amp, LM Studio, Qwen Code, Kiro, OpenHands, Claude Desktop/Cowork, ChatGPT Desktop); WAL-safe SQLite snapshots + bounded `.zst` artifact support; browser/OS-assistant usage metadata; MCP/credential/hook/skill/inventory discovery; **prompt-secret detection + prevention hook**; on-device redaction; lossless sealed push; self-healing collector (launchd/systemd/Scheduled Task); sealed capture; opt-in enforcement (decision endpoint, kill switch, MCP proxy with result redaction); decoy planting/watch; **vault migration** (Bitwarden MCP preferred, bw/op CLI); release verification |
 | `server/` (TypeScript) | Sealed ingest (dedup, fail-closed, per-batch volume caps); Postgres persistence + append-only migrations; identity graph + Agent 360; findings engine; observe-mode policy + projections; signed policy bundles + session capabilities; signed rule catalog distribution (validate/preview/rollout/rollback, historical dry-run + review, audit-logged); generated coverage matrix + checkin telemetry; destination policy; governance (holds, decoys, access reviews); tamper-evident audit chain; credential-posture grades; RBAC + OIDC; export registry (13 datasets); Slack alerts; bounded configurable retention; trends; bounded OTLP ingest; Docker image + dashboard |
-| `web/` (React) | Token-gated SPA at `/app`: overview with trend sparklines, paginated sessions/actions browsers with machine/tool/user/date filters, findings + evidence drawer, agents, machines, posture, policy, holds, governance, billing, coverage matrix/telemetry, rule catalog rollout/preview/historical dry-run + false-positive review |
+| `web/` (React) | Token-gated SPA at `/app`: overview with trend sparklines, paginated sessions/actions browsers with machine/tool/user/date filters, findings + evidence drawer, agents, machines, posture, policy, holds, governance, billing, coverage matrix/telemetry, indicators/cases, rule catalog rollout/preview/historical dry-run + false-positive review; automated accessibility and role/viewer-scope page tests |
 | `client/` (TS) | `@aperture/client` — zero-dependency SDK; OpenAPI 3.1 at `/api/openapi.json`; read-only MCP tools at `/mcp` |
 | `contract/` | Shared event fixtures + cross-language PQC vectors, tested by both pipelines |
 
@@ -245,7 +245,7 @@ mid-flight; approving a hold grants a time-boxed, scoped exception.
 ```bash
 cd sensor && go test ./...                   # Go 1.27.5 (toolchain pinned in go.mod)
 cd server && npm install && npm test         # Node >= 22 (DB tier needs APERTURE_TEST_DB_URL)
-cd web && npm install && npm run build
+cd web && npm install && npm test && npm run build
 npm --prefix server ci && npm --prefix server run build
 npm --prefix client ci && npm --prefix client run check:openapi  # OpenAPI snapshot + SDK drift gate
 node scripts/interop.mjs                     # cross-language PQC contract

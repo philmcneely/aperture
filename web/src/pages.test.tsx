@@ -1,0 +1,250 @@
+import { describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import axe from 'axe-core';
+import { Cases, Indicators, Rules } from './pages.js';
+import { api } from './api.js';
+import type {
+  CaseDetail, CaseEvent, CaseRow, IndicatorRow, RuleBundleMeta, RuleCatalogResponse, RuleDryRunResult,
+} from './api.js';
+
+const viewer = { email: 'viewer@example.com', role: 'viewer' };
+const analyst = { email: 'analyst@example.com', role: 'analyst' };
+const admin = { email: 'admin@example.com', role: 'admin' };
+
+const caseRow: CaseRow = {
+  id: 'case-20261220-a11y',
+  title: 'Suspicious shell chain',
+  description: 'Review redacted command trail',
+  status: 'open',
+  ownerEmail: 'viewer@example.com',
+  createdBy: 'analyst@example.com',
+  scope: { sessionIds: ['sess_a', 'sess_b'] },
+  sessionCount: 2,
+  eventCount: 2,
+  findingCount: 1,
+  indicatorCount: 1,
+  source: 'server',
+  exportCount: 0,
+  lastExportedAt: null,
+  createdAt: '2026-12-20T10:00:00.000Z',
+  updatedAt: '2026-12-20T10:05:00.000Z',
+};
+
+const indicatorRow: IndicatorRow = {
+  id: 'ind-a11y-1',
+  type: 'domain',
+  value: 'example[.]com',
+  machineId: 'm_a11y',
+  ownerEmail: 'viewer@example.com',
+  count: 2,
+  firstSeenAt: '2026-12-20T10:00:01.000Z',
+  lastSeenAt: '2026-12-20T10:00:02.000Z',
+  samplePivots: [{ eventId: 'evt_1', sessionId: 'sess_a', agentId: 'claude-code:main', machineId: 'm_a11y' }],
+};
+
+const caseEvents: CaseEvent[] = [
+  {
+    id: 'evt_1', sessionId: 'sess_a', ts: '2026-12-20T10:00:01.000Z', toolName: 'Bash', kind: 'bash',
+    toolClass: 'write', input: 'curl https://example.com/path', targetHost: 'example.com', targetPath: null,
+    eventType: 'command.exec', toolCallId: 'call_1', subAgentId: null, decision: null, exitCode: 0,
+    durationMs: 120, sourcePath: '/tmp/session.jsonl', sourceRecordIndex: 1, sourceRecordSha256: null,
+    userEmail: 'viewer@example.com', machineId: 'm_a11y', agentId: 'claude-code:main',
+  },
+  {
+    id: 'evt_2', sessionId: 'sess_b', ts: '2026-12-20T10:00:02.000Z', toolName: 'Bash', kind: 'bash',
+    toolClass: 'write', input: '8.8.8.8 status', targetHost: null, targetPath: null,
+    eventType: 'permission.denied', toolCallId: 'call_2', subAgentId: 'worker', decision: 'deny', exitCode: null,
+    durationMs: null, sourcePath: null, sourceRecordIndex: null, sourceRecordSha256: null,
+    userEmail: 'viewer@example.com', machineId: 'm_a11y', agentId: 'claude-code:main',
+  },
+];
+
+const caseDetail: CaseDetail = {
+  case: caseRow,
+  sessionTree: [
+    {
+      sessionId: 'sess_a', externalSessionId: 'main-session', toolSlug: 'claude-code',
+      agentId: 'claude-code:main', userEmail: 'viewer@example.com', machineId: 'm_a11y',
+      hostname: 'host-a11y', startedAt: '2026-12-20T10:00:00.000Z', endedAt: '2026-12-20T10:00:10.000Z',
+      repoRemote: null, gitBranch: 'main', parentSessionId: null, sessionTreeId: 'tree_1',
+      subAgentId: 'main', tags: [], actionCount: 1,
+    },
+    {
+      sessionId: 'sess_b', externalSessionId: 'child-session', toolSlug: 'claude-code',
+      agentId: 'claude-code:main', userEmail: 'viewer@example.com', machineId: 'm_a11y',
+      hostname: 'host-a11y', startedAt: '2026-12-20T10:00:03.000Z', endedAt: '2026-12-20T10:00:08.000Z',
+      repoRemote: null, gitBranch: 'main', parentSessionId: 'sess_a', sessionTreeId: 'tree_1',
+      subAgentId: 'worker', tags: [], actionCount: 1,
+    },
+  ],
+  findings: [{
+    id: 'finding_1', rule: 'rule_fixture', severity: 'high', status: 'open',
+    title: 'Suspicious command', machineId: 'm_a11y', agentId: 'claude-code:main',
+    ownerEmail: 'viewer@example.com', occurrenceCount: 1,
+    firstSeenAt: '2026-12-20T10:00:01.000Z', lastSeenAt: '2026-12-20T10:00:01.000Z',
+    evidence: { redacted: true },
+  }],
+  indicators: [indicatorRow],
+};
+
+function bundle(overrides: Partial<RuleBundleMeta> & Pick<RuleBundleMeta, 'id' | 'generation' | 'status'>): RuleBundleMeta {
+  return {
+    format: 'aperture-rule-bundle-v1',
+    createdAt: '2026-12-20T10:00:00.000Z',
+    uploadedAt: '2026-12-20T10:01:00.000Z',
+    uploadedBy: 'admin@example.com',
+    ruleCount: 2,
+    enabledCount: 2,
+    enforceCount: 1,
+    digest: 'a'.repeat(64),
+    signature: 'sig',
+    note: '',
+    rollbackOf: null,
+    activatedAt: null,
+    activatedBy: null,
+    ...overrides,
+  };
+}
+
+const activeBundle = bundle({
+  id: 'bundle_active', generation: 2, status: 'active', note: 'wave 2',
+  activatedAt: '2026-12-20T10:02:00.000Z', activatedBy: 'admin@example.com',
+});
+const stagedBundle = bundle({ id: 'bundle_staged', generation: 3, status: 'staged', note: 'pending rollout' });
+const supersededBundle = bundle({ id: 'bundle_old', generation: 1, status: 'superseded', note: 'wave 1' });
+
+const catalog: RuleCatalogResponse = {
+  active: activeBundle,
+  activeRules: [],
+  bundles: [stagedBundle, activeBundle, supersededBundle],
+  summary: { totalBundles: 3, staged: 1, activeGeneration: 2, signingConfigured: true },
+};
+
+const dryRunResult: RuleDryRunResult = {
+  valid: true,
+  bundleId: activeBundle.id,
+  sample: {
+    eventsScanned: 2, sessionsScanned: 1, windowStart: '2026-12-20T10:00:01.000Z',
+    windowEnd: '2026-12-20T10:00:02.000Z', sampleLimit: 2000, matchesTruncated: false, filters: {},
+  },
+  summary: {
+    ruleCount: 2, enabledCount: 2, evaluatedCount: 2, enforceCount: 1,
+    totalMatches: 1, falsePositive: 0, truePositive: 0, unreviewed: 1,
+  },
+  rules: [{
+    ruleId: 'acme.test', ruleVersion: '1.0', severity: 'high', enforce: false,
+    matches: 1, sessions: 1, falsePositive: 0, truePositive: 0, unreviewed: 1,
+  }],
+  matches: [{
+    ruleId: 'acme.test', ruleVersion: '1.0', severity: 'high', enforce: false,
+    eventId: 'evt_1', eventIds: ['evt_1'], sessionId: 'sess_a', machineId: 'm_a11y',
+    agentId: 'claude-code:main', userEmail: 'viewer@example.com', ts: '2026-12-20T10:00:01.000Z',
+    toolName: 'Bash', toolClass: 'write', eventType: 'command.exec', targetHost: 'example.com',
+    targetPath: null, inputPreview: 'curl https://example.com/path', sourcePath: null,
+    sourceRecordIndex: null, label: null, note: null, reviewedBy: null, reviewedAt: null,
+  }],
+  enforcementProjection: {
+    mode: 'observe-dry-run', enforceEnabledRules: 1, enforceRuleMatches: 0,
+    note: 'Observe-only dry-run; nothing is enforced or persisted.',
+  },
+};
+
+function renderPage(ui: ReactNode) {
+  return render(<main id="main-content">{ui}</main>);
+}
+
+async function expectNoAxeViolations(): Promise<void> {
+  const results = await axe.run(document);
+  const violations = results.violations.map(
+    (v) => `${v.id} (${v.impact ?? 'unknown'}): ${v.help} — ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`,
+  );
+  expect(violations).toEqual([]);
+}
+
+describe('dashboard case, rule, and indicator pages', () => {
+  it('cases page: viewer sees the scoped list without create controls and passes axe', async () => {
+    vi.spyOn(api, 'me').mockResolvedValue(viewer);
+    vi.spyOn(api, 'cases').mockResolvedValue({ cases: [caseRow] });
+    renderPage(<Cases />);
+    await screen.findByRole('button', { name: 'Suspicious shell chain' });
+    expect(screen.getByText('viewer@example.com')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'New case' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'create case' })).toBeNull();
+    await expectNoAxeViolations();
+  });
+
+  it('cases page: analyst gets the create form and investigation view, both axe-clean', async () => {
+    vi.spyOn(api, 'me').mockResolvedValue(analyst);
+    vi.spyOn(api, 'cases').mockResolvedValue({ cases: [caseRow] });
+    vi.spyOn(api, 'caseDetail').mockResolvedValue(caseDetail);
+    vi.spyOn(api, 'caseEvents').mockResolvedValue({ events: caseEvents });
+    renderPage(<Cases />);
+    const titleButton = await screen.findByRole('button', { name: 'Suspicious shell chain' });
+    expect(screen.getByRole('heading', { name: 'New case' })).toBeTruthy();
+    expect(screen.getByLabelText(/title/)).toBeTruthy();
+    await expectNoAxeViolations();
+    fireEvent.click(titleButton);
+    await screen.findByRole('heading', { level: 1, name: /Suspicious shell chain/ });
+    await screen.findByText('main-session');
+    expect(screen.getByText(/worker/)).toBeTruthy();
+    await expectNoAxeViolations();
+  });
+
+  it('indicators page: renders indicators and pivots with labeled filters and passes axe', async () => {
+    const indicatorsSpy = vi.spyOn(api, 'indicators').mockResolvedValue({ indicators: [indicatorRow] });
+    renderPage(<Indicators />);
+    await screen.findByText('example[.]com');
+    expect(screen.getByLabelText('type')).toBeTruthy();
+    expect(screen.getByLabelText('value contains')).toBeTruthy();
+    expect(indicatorsSpy).toHaveBeenCalledWith(200, undefined, {});
+    await expectNoAxeViolations();
+  });
+
+  it('rules page: viewer gets an access-required state, no catalog fetch or controls, and passes axe', async () => {
+    vi.spyOn(api, 'me').mockResolvedValue(viewer);
+    const catalogSpy = vi.spyOn(api, 'rulesCatalog').mockRejectedValue(new Error('viewer must not fetch catalog'));
+    renderPage(<Rules />);
+    await screen.findByText('Rule catalog management requires analyst or admin access.');
+    expect(catalogSpy).not.toHaveBeenCalled();
+    expect(screen.queryByRole('textbox', { name: 'Signed rule bundle JSON' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'validate' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'upload & stage' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'rollout' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /rollback/ })).toBeNull();
+    await expectNoAxeViolations();
+  });
+
+  it('rules page: analyst can validate/preview/dry-run but not stage/rollout/rollback, and passes axe', async () => {
+    vi.spyOn(api, 'me').mockResolvedValue(analyst);
+    vi.spyOn(api, 'rulesCatalog').mockResolvedValue(catalog);
+    const dryRunSpy = vi.spyOn(api, 'dryRunRuleCatalog').mockResolvedValue(dryRunResult);
+    renderPage(<Rules />);
+    await screen.findAllByRole('button', { name: 'preview' });
+    expect(screen.getByRole('button', { name: 'validate' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'preview current events' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'run historical dry-run' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'upload & stage' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'rollout' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /rollback/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'run historical dry-run' }));
+    await screen.findByRole('heading', { name: /Matches for review/ });
+    expect(dryRunSpy).toHaveBeenCalledWith(expect.objectContaining({ bundleId: activeBundle.id }));
+    expect(screen.getByRole('button', { name: 'false positive' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'true positive' })).toBeTruthy();
+    await expectNoAxeViolations();
+  });
+
+  it('rules page: admin gets stage/rollout/rollback controls and passes axe', async () => {
+    vi.spyOn(api, 'me').mockResolvedValue(admin);
+    vi.spyOn(api, 'rulesCatalog').mockResolvedValue(catalog);
+    vi.spyOn(api, 'dryRunRuleCatalog').mockResolvedValue(dryRunResult);
+    renderPage(<Rules />);
+    await screen.findByRole('button', { name: 'rollout' });
+    expect(screen.getByRole('button', { name: 'upload & stage' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'rollback to previous generation' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'run historical dry-run' }));
+    await screen.findByRole('heading', { name: /Matches for review/ });
+    await expectNoAxeViolations();
+  });
+});
