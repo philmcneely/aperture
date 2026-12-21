@@ -35,10 +35,56 @@ type HooksScanResult struct {
 	FilesScanned int
 }
 
-// Hooks scans known agent configs for hook declarations. Both shapes:
+// hookEvent is one raw hook declaration parsed from an agent config.
+type hookEvent struct {
+	Tool    string
+	Event   string
+	Matcher string
+	Command string
+}
+
+const maxParsedHookEvents = 100
+
+// parseHookDocument parses both known hook declaration shapes:
 //
 //	nested: { hooks: { PreToolUse: [{ matcher, hooks: [{ command }] }] } }
 //	flat:   { hooks: { beforeShellExecution: [{ command }] } }
+//
+// Malformed config/events/entries are skipped, matching Hooks' bounded
+// best-effort scan contract. Output is bounded to maxParsedHookEvents.
+func parseHookDocument(tool string, data []byte) []hookEvent {
+	var doc map[string]json.RawMessage
+	if err := json.Unmarshal(data, &doc); err != nil {
+		return nil
+	}
+	raw, ok := doc["hooks"]
+	if !ok {
+		return nil
+	}
+	var events map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &events); err != nil {
+		return nil
+	}
+	var out []hookEvent
+	for event, value := range events {
+		var entries []map[string]any
+		if err := json.Unmarshal(value, &entries); err != nil {
+			continue
+		}
+		for _, entry := range entries {
+			matcher, _ := entry["matcher"].(string)
+			for _, cmd := range extractCommands(entry) {
+				if len(out) >= maxParsedHookEvents {
+					return out
+				}
+				out = append(out, hookEvent{Tool: tool, Event: event, Matcher: matcher, Command: cmd})
+			}
+		}
+	}
+	return out
+}
+
+// Hooks scans known agent configs for hook declarations.
 func Hooks() HooksScanResult {
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -51,53 +97,28 @@ func Hooks() HooksScanResult {
 			continue
 		}
 		res.FilesScanned++
-		var doc map[string]json.RawMessage
-		if err := json.Unmarshal(data, &doc); err != nil {
-			continue
-		}
-		raw, ok := doc["hooks"]
-		if !ok {
-			continue
-		}
-		var events map[string]json.RawMessage
-		if err := json.Unmarshal(raw, &events); err != nil {
-			continue
-		}
 		world := worldReadable(src.file)
-		for event, value := range events {
-			var entries []map[string]any
-			if err := json.Unmarshal(value, &entries); err != nil {
+		for _, parsed := range parseHookDocument(src.tool, data) {
+			if len(res.Hooks) >= maxParsedHookEvents {
+				return res
+			}
+			cleaned := redact.Cap(strings.Join(strings.Fields(redact.Text(parsed.Command)), " "), maxHookCommandChars)
+			if cleaned == "" {
 				continue
 			}
-			for _, entry := range entries {
-				if len(res.Hooks) >= 100 {
-					return res
-				}
-				matcher, _ := entry["matcher"].(string)
-				commands := extractCommands(entry)
-				for _, cmd := range commands {
-					cleaned := redact.Cap(strings.Join(strings.Fields(redact.Text(cmd)), " "), maxHookCommandChars)
-					if cleaned == "" {
-						continue
-					}
-					h := contract.HookObservation{
-						Tool:          src.tool,
-						Event:         redact.Cap(event, 100),
-						Command:       cleaned,
-						RemoteScript:  remoteScriptRe.MatchString(cmd),
-						WorldReadable: world,
-						Source:        src.file,
-						ContentHash:   hookScriptHash(cmd),
-					}
-					if matcher != "" {
-						h.Matcher = redact.Cap(matcher, 200)
-					}
-					res.Hooks = append(res.Hooks, h)
-					if len(res.Hooks) >= 100 {
-						return res
-					}
-				}
+			h := contract.HookObservation{
+				Tool:          src.tool,
+				Event:         redact.Cap(parsed.Event, 100),
+				Command:       cleaned,
+				RemoteScript:  remoteScriptRe.MatchString(parsed.Command),
+				WorldReadable: world,
+				Source:        src.file,
+				ContentHash:   hookScriptHash(parsed.Command),
 			}
+			if parsed.Matcher != "" {
+				h.Matcher = redact.Cap(parsed.Matcher, 200)
+			}
+			res.Hooks = append(res.Hooks, h)
 		}
 	}
 	return res
