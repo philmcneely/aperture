@@ -53,6 +53,9 @@ Adopted house rules for Aperture, plus security-specific rules.
 3. Findings are leads for humans, never automated conclusions about people.
 4. Non-loopback push URLs must be HTTPS, and every push payload is
    additionally sealed at the application layer (ML-KEM + AES-256-GCM).
+5. Raw-content canaries are CI-tested across server DB, logs, APIs,
+   exports, and default case bundles (`server/tests/privacy-canary.test.ts`);
+   the logger redacts credential- and raw-content-shaped field names.
 
 ## Operational secrets
 
