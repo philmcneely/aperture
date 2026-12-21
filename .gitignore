@@ -7,6 +7,9 @@ web/dist/
 # Aperture local state
 .aperture/
 
+# Python bytecode (helper scripts)
+__pycache__/
+
 # Logs
 logs
 *.log

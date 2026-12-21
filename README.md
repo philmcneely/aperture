@@ -252,6 +252,8 @@ npm --prefix server ci && npm --prefix server run build
 npm --prefix client ci && npm --prefix client run check:openapi  # OpenAPI snapshot + SDK drift gate
 node scripts/interop.mjs                     # cross-language PQC contract
 node scripts/audit-crypto.mjs                # PQC-only rule
+(cd sensor && go build -o bin/aperture-sensor ./cmd/aperture-sensor)
+python3 scripts/e2e-live.py                  # disposable Compose live retest (Docker)
 ```
 
 House rules: strict TS, ESM-only, Zod schemas are the single source of

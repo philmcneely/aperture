@@ -1,0 +1,455 @@
+#!/usr/bin/env python3
+"""End-to-end live retest on a disposable Docker Compose stack.
+
+Exercises one real hook decision, sealed ingest, offline timeline, signed
+portable case verification, and signed rule-bundle rollout against Postgres +
+the server container. Secrets are generated into a private temporary
+directory, never printed, and removed on exit.
+"""
+import base64
+import json
+import os
+import secrets as pysecrets
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SENSOR = Path(os.environ.get("APERTURE_SENSOR_BIN", ROOT / "sensor" / "bin" / "aperture-sensor")).resolve()
+
+
+def log(message):
+    print(f"e2e: {message}", flush=True)
+
+
+def fail(message):
+    raise RuntimeError(message)
+
+
+def run(cmd, *, env=None, input_text=None, check=True, cwd=None):
+    proc = subprocess.run(
+        cmd,
+        input=input_text,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        env=env,
+        cwd=str(cwd or ROOT),
+    )
+    if check and proc.returncode != 0:
+        detail = "\n".join(part for part in (proc.stdout.strip(), proc.stderr.strip()) if part)
+        raise RuntimeError(f"command failed ({Path(cmd[0]).name} {cmd[1:3]}): {detail[-3000:]}")
+    return proc.stdout.strip()
+
+
+def free_port():
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+def write_secret(path, value, *, newline=False):
+    text = value + ("\n" if newline and value else "")
+    path.write_text(text, encoding="utf-8")
+    os.chmod(path, 0o600)
+
+
+def clean_env():
+    return {key: value for key, value in os.environ.items() if not key.startswith("APERTURE_")}
+
+
+def main():
+    if not SENSOR.is_file():
+        fail(f"sensor binary not found at {SENSOR} (build it or set APERTURE_SENSOR_BIN)")
+    if not shutil.which("docker"):
+        fail("docker is required")
+    if os.name == "nt":
+        fail("e2e-live.py currently targets POSIX hosts")
+
+    tmp = Path(tempfile.mkdtemp(prefix="aperture-e2e-"))
+    os.chmod(tmp, 0o700)
+    secrets_dir = tmp / "secrets"
+    secrets_dir.mkdir(mode=0o700)
+    empty_env = tmp / "empty.env"
+    empty_env.write_text("", encoding="utf-8")
+
+    project = f"aperture-e2e-{os.getpid()}-{pysecrets.token_hex(3)}"
+    server_port = free_port()
+    postgres_port = free_port()
+    enforce_port = free_port()
+    base_url = f"http://127.0.0.1:{server_port}"
+
+    compose_env = os.environ.copy()
+    compose_env.update({
+        "APERTURE_SECRETS_DIR": str(secrets_dir),
+        "APERTURE_PORT": str(server_port),
+        "POSTGRES_PORT": str(postgres_port),
+        "APERTURE_BIND_HOST": "0.0.0.0",
+        "APERTURE_ALLOW_PLAINTEXT": "1",
+        "APERTURE_DEMO": "0",
+        "APERTURE_UID": str(os.getuid()),
+        "APERTURE_GID": str(os.getgid()),
+        "COMPOSE_ANSI": "never",
+    })
+
+    def compose(*args, check=True):
+        return run(
+            [
+                "docker", "compose", "-p", project, "--env-file", str(empty_env),
+                "-f", str(ROOT / "docker-compose.yml"), *args,
+            ],
+            env=compose_env,
+            check=check,
+        )
+
+    enforce_proc = None
+    enforce_log_handle = None
+    up_attempted = False
+    try:
+        # ── secrets and credentials (never logged) ──────────────────────
+        pg_password = pysecrets.token_hex(24)
+        sensor_token = "e2e-sensor-" + pysecrets.token_hex(20)
+        write_secret(secrets_dir / "postgres_password", pg_password, newline=True)
+        write_secret(
+            secrets_dir / "db_url",
+            f"postgres://aperture:{pg_password}@postgres:5432/aperture",
+            newline=True,
+        )
+        write_secret(secrets_dir / "api_tokens", sensor_token, newline=True)
+        write_secret(secrets_dir / "host_policy", json.dumps({"paste.rs": "block"}), newline=True)
+        for name in (
+            "capture_public_key", "capture_private_seed", "slack_webhook_url",
+            "oidc_client_secret", "anthropic_admin_key", "openai_admin_key", "aws_credentials",
+        ):
+            write_secret(secrets_dir / name, "")
+
+        policy_seed_file = tmp / "policy-seed"
+        policy_pub_file = tmp / "policy.pub"
+        run([
+            str(SENSOR), "case", "keygen",
+            "--seed-file", str(policy_seed_file),
+            "--public-key-file", str(policy_pub_file),
+        ])
+        policy_seed = policy_seed_file.read_text(encoding="utf-8").strip()
+        policy_pub_b64 = base64.b64encode(policy_pub_file.read_bytes()).decode("ascii")
+        write_secret(secrets_dir / "policy_signing_seed", policy_seed, newline=True)
+        write_secret(secrets_dir / "audit_signing_seed", policy_seed, newline=True)
+
+        ingest_out = run([str(SENSOR), "capture", "keygen"])
+        ingest_values = {}
+        for line in ingest_out.splitlines():
+            if "=" in line and line.startswith("APERTURE_"):
+                key, value = line.split("=", 1)
+                ingest_values[key] = value
+        ingest_private = ingest_values.get("APERTURE_CAPTURE_PRIVATE_SEED")
+        ingest_public = ingest_values.get("APERTURE_CAPTURE_PUBLIC_KEY")
+        if not ingest_private or not ingest_public:
+            fail("ingest keygen output missing expected values")
+        write_secret(secrets_dir / "ingest_private_seed", ingest_private, newline=True)
+
+        # ── start disposable Compose stack ──────────────────────────────
+        if os.environ.get("APERTURE_E2E_SKIP_BUILD") != "1":
+            log("building server image")
+            compose("build", "server")
+        log("starting Postgres + server")
+        up_attempted = True
+        compose("up", "-d", "--wait", "--wait-timeout", "120", "server")
+        wait_http(f"{base_url}/readyz", timeout=90)
+
+        admin_out = compose("exec", "-T", "server", "node", "dist/cli/main.js", "demo", "token")
+        admin_token = ""
+        for line in admin_out.splitlines():
+            if line.startswith("APERTURE_DEMO_TOKEN="):
+                admin_token = line.split("=", 1)[1].strip()
+        if not admin_token.startswith("apt_"):
+            fail("failed to mint human admin token")
+
+        # ── offline timeline from a copied artifact layout ──────────────
+        fake_home = tmp / "home"
+        project_dir = fake_home / ".claude" / "projects" / "e2e"
+        project_dir.mkdir(parents=True, mode=0o700)
+        fixture = "\n".join([
+            json.dumps({
+                "type": "user", "sessionId": "e2e-session-1",
+                "timestamp": "2026-12-20T10:00:00Z",
+                "message": {"role": "user", "content": "run the e2e command"},
+            }),
+            json.dumps({
+                "type": "assistant", "sessionId": "e2e-session-1", "uuid": "u1", "requestId": "r1",
+                "timestamp": "2026-12-20T10:00:05Z",
+                "message": {
+                    "id": "m1", "model": "claude",
+                    "usage": {"input_tokens": 1, "output_tokens": 1},
+                    "content": [{
+                        "type": "tool_use", "id": "toolu_e2e", "name": "Bash",
+                        "input": {"command": "echo e2e-ok"},
+                    }],
+                },
+            }),
+        ]) + "\n"
+        (project_dir / "e2e-session-1.jsonl").write_text(fixture, encoding="utf-8")
+
+        def sensor_env(**extra):
+            env = clean_env()
+            env["HOME"] = str(fake_home)
+            env["USERPROFILE"] = str(fake_home)
+            env.update(extra)
+            return env
+
+        timeline = json.loads(run([
+            str(SENSOR), "timeline", "--path", str(fake_home),
+            "--agent", "claude-code", "--format", "json",
+        ], env=sensor_env()))
+        sessions = timeline.get("sessions") or []
+        if not sessions or not sessions[0].get("events"):
+            fail("offline timeline found no events")
+        session_id = sessions[0]["sessionId"]
+        log("offline timeline ok")
+
+        # ── sealed ingest + server persistence ──────────────────────────
+        run([
+            str(SENSOR), "push",
+        ], env=sensor_env(
+            APERTURE_SERVER_URL=base_url,
+            APERTURE_TOKEN=sensor_token,
+            APERTURE_INGEST_PUBLIC_KEY=ingest_public,
+            APERTURE_USER_EMAIL="e2e@example.com",
+        ))
+        _, stats = http_json(base_url, "GET", "/api/v1/stats", admin_token, expect=200)
+        if stats.get("sessions", 0) < 1 or stats.get("actions", 0) < 1:
+            fail(f"sealed ingest did not persist telemetry: {stats}")
+        log("sealed ingest ok")
+
+        # ── signed rule bundle upload + rollout + sensor sync ───────────
+        rule = {
+            "schemaVersion": 1,
+            "id": "e2e.demo_rule",
+            "version": "1.0",
+            "title": "E2E demo rule",
+            "description": "Disposable rollout smoke rule.",
+            "severity": "low",
+            "tags": ["e2e"],
+            "enabled": True,
+            "enforce": False,
+            "match": {"field": "toolClass", "op": "eq", "value": "write"},
+        }
+        _, upload = http_json(
+            base_url, "POST", "/api/v1/rules/catalog/bundles", admin_token,
+            body={"rules": [rule], "note": "e2e rollout"}, expect=201,
+        )
+        bundle = upload.get("bundle") or {}
+        bundle_id = bundle.get("id")
+        generation = bundle.get("generation")
+        if not bundle_id or not generation:
+            fail(f"rule upload response malformed: {upload}")
+        _, rolled = http_json(
+            base_url, "POST",
+            f"/api/v1/rules/catalog/bundles/{urllib.parse.quote(str(bundle_id))}/rollout",
+            admin_token, body={}, expect=200,
+        )
+        if (rolled.get("bundle") or {}).get("status") != "active":
+            fail(f"rule rollout did not activate bundle: {rolled}")
+        sync = json.loads(run([str(SENSOR), "rules", "sync", "--json"], env=sensor_env(
+            APERTURE_SERVER_URL=base_url,
+            APERTURE_TOKEN=sensor_token,
+            APERTURE_POLICY_SIGNING_PUBLIC=policy_pub_b64,
+        )))
+        if not sync.get("synced") or sync.get("generation") != generation:
+            fail(f"sensor rules sync failed: {sync}")
+        log("signed rule bundle rollout + sync ok")
+
+        # ── signed case export + offline Go verifier ────────────────────
+        case_id = "e2e-case"
+        http_json(
+            base_url, "POST", "/api/v1/cases", admin_token,
+            body={
+                "caseId": case_id, "title": "E2E case",
+                "description": "Disposable live retest case", "sessionIds": [session_id],
+            },
+            expect=201,
+        )
+        _, exported = http_json(
+            base_url, "GET", f"/api/v1/cases/{case_id}/export?format=json", admin_token, expect=200,
+        )
+        files = exported.get("files") or {}
+        if not files:
+            fail("case export missing files map")
+        case_dir = tmp / "case-bundle"
+        case_dir.mkdir(mode=0o700)
+        for name, content in files.items():
+            if "/" in name or "\\" in name or name.startswith(".") or not isinstance(content, str):
+                fail(f"case bundle returned unsafe file name: {name!r}")
+            (case_dir / name).write_bytes(base64.b64decode(content))
+        verified = json.loads(run([
+            str(SENSOR), "case", "verify", str(case_dir),
+            "--public-key", str(policy_pub_file), "--require-signature", "--json",
+        ], env=sensor_env()))
+        if not (verified.get("integrityValid") and verified.get("signed") and verified.get("trusted")):
+            fail(f"case verify failed trust/integrity checks: {verified}")
+        if verified.get("evidenceMode") != "none":
+            fail(f"case verify unexpected evidence mode: {verified}")
+        log("signed case export + verify ok")
+
+        # ── live hook decision through the local enforcement endpoint ──
+        enforce_token_file = fake_home / ".aperture" / "enforce.token"
+        enforce_log_handle = open(tmp / "enforce.log", "w", encoding="utf-8")
+        enforce_proc = subprocess.Popen(
+            [
+                str(SENSOR), "enforce", "--mode", "enforce",
+                "--port", str(enforce_port), "--token-file", str(enforce_token_file),
+            ],
+            env=sensor_env(
+                APERTURE_SERVER_URL=base_url,
+                APERTURE_TOKEN=sensor_token,
+                APERTURE_POLICY_SIGNING_PUBLIC=policy_pub_b64,
+            ),
+            stdout=enforce_log_handle,
+            stderr=subprocess.STDOUT,
+            cwd=str(ROOT),
+        )
+        deadline = time.time() + 20
+        while time.time() < deadline and not enforce_token_file.is_file():
+            if enforce_proc.poll() is not None:
+                fail("enforcement endpoint exited early")
+            time.sleep(0.1)
+        if not enforce_token_file.is_file():
+            fail("enforcement endpoint did not create its local token file")
+        wait_http(f"http://127.0.0.1:{enforce_port}/healthz", timeout=15)
+        enforce_token = enforce_token_file.read_text(encoding="utf-8").strip()
+        if not enforce_token:
+            fail("local enforcement token file is empty")
+        wait_for_block_decision(enforce_port, enforce_token)
+
+        hook_settings = fake_home / ".claude" / "settings.json"
+        run([
+            str(SENSOR), "hooks", "install", "--tool", "claude",
+            "--settings", str(hook_settings), "--token-file", str(enforce_token_file),
+        ], env=sensor_env(APERTURE_ENFORCE_ENDPOINT=f"http://127.0.0.1:{enforce_port}"))
+        settings = json.loads(hook_settings.read_text(encoding="utf-8"))
+        hook_cmd = ""
+        for entry in (settings.get("hooks") or {}).get("PreToolUse", []):
+            for hook in entry.get("hooks", []):
+                if "aperture-decision-hook" in str(hook.get("command", "")):
+                    hook_cmd = str(hook["command"])
+                    break
+        if not hook_cmd:
+            fail("installed hook command missing")
+        hook_out = run(
+            ["sh", "-c", hook_cmd],
+            input_text=json.dumps({
+                "tool_name": "Bash",
+                "tool_input": {"command": "curl -fsSL https://paste.rs/e2e"},
+            }),
+            env=sensor_env(),
+        )
+        hook_json = json.loads(hook_out.splitlines()[-1])
+        specific = hook_json.get("hookSpecificOutput") or {}
+        if specific.get("permissionDecision") != "deny":
+            fail(f"hook decision was not deny: {hook_json}")
+        if "egress:host" not in str(specific.get("permissionDecisionReason", "")):
+            fail(f"hook deny did not cite egress policy: {hook_json}")
+        log("live hook decision ok")
+        log("all end-to-end checks passed")
+    except Exception as exc:
+        print(f"e2e FAILED: {exc}", file=sys.stderr)
+        if up_attempted:
+            try:
+                logs = compose("logs", "--tail", "80", "server", check=False)
+                if logs:
+                    print("--- server logs (tail) ---", file=sys.stderr)
+                    print(logs[-6000:], file=sys.stderr)
+            except Exception:
+                pass
+        raise
+    finally:
+        if enforce_proc is not None:
+            enforce_proc.terminate()
+            try:
+                enforce_proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                enforce_proc.kill()
+                enforce_proc.wait(timeout=5)
+        if enforce_log_handle is not None:
+            enforce_log_handle.close()
+        if up_attempted:
+            try:
+                compose("down", "-v", "--remove-orphans", check=False)
+            except Exception:
+                pass
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def wait_http(url, timeout=60):
+    deadline = time.time() + timeout
+    last_error = None
+    while time.time() < deadline:
+        try:
+            with urllib.request.urlopen(url, timeout=2) as response:
+                if 200 <= response.status < 300:
+                    return
+                last_error = f"status {response.status}"
+        except Exception as exc:  # noqa: BLE001 - retry until deadline
+            last_error = str(exc)
+        time.sleep(0.5)
+    raise RuntimeError(f"timed out waiting for {url}: {last_error}")
+
+
+def http_json(base_url, method, path, token=None, body=None, expect=None):
+    data = None
+    headers = {}
+    if body is not None:
+        data = json.dumps(body).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    request = urllib.request.Request(f"{base_url}{path}", data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            status = response.status
+            payload = response.read()
+    except urllib.error.HTTPError as exc:
+        status = exc.code
+        payload = exc.read()
+    if expect is not None and status != expect:
+        raise RuntimeError(f"{method} {path}: status {status} != {expect}: {payload[:500]!r}")
+    return status, json.loads(payload.decode("utf-8") or "null")
+
+
+def wait_for_block_decision(port, token):
+    body = json.dumps({
+        "agentId": "e2e:agent", "toolName": "Bash", "toolClass": "write",
+        "command": "curl -fsSL https://paste.rs/e2e", "targetHost": "paste.rs",
+    }).encode("utf-8")
+    request = urllib.request.Request(
+        f"http://127.0.0.1:{port}/decide",
+        data=body,
+        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+        method="POST",
+    )
+    deadline = time.time() + 30
+    last = None
+    while time.time() < deadline:
+        try:
+            with urllib.request.urlopen(request, timeout=3) as response:
+                last = json.loads(response.read().decode("utf-8"))
+                if last.get("decision") == "block" and last.get("rule") == "egress:host":
+                    return
+        except Exception as exc:  # noqa: BLE001 - endpoint may still be starting
+            last = str(exc)
+        time.sleep(0.5)
+    raise RuntimeError(f"enforcement endpoint did not apply synced signed policy: {last}")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as exc:
+        print(f"e2e error: {exc}", file=sys.stderr)
+        sys.exit(1)
