@@ -67,13 +67,13 @@ modification. The first install preserves the preexisting config as
 | Tool (`--tool`) | Hook config / target | Events | Managed scope | Decision path |
 |---|---|---|---|---|
 | `claude` | `~/.claude/settings.json` | `PreToolUse`, `UserPromptSubmit` | yes | PreToolUse: Claude permission ask/deny; prompt-secret hook stays fail-open on outage by design |
-| `codex` | `~/.codex/hooks.json` / system `/etc/codex/hooks.json` (`%ProgramData%\OpenAI\Codex\hooks.json`) | `PreToolUse` | yes | `onFailure: block`; deny JSON; holds render as deny with STEP_UP guidance |
-| `gemini` | `~/.gemini/settings.json` | `BeforeTool` | yes | timeout in ms; top-level allow/deny decision; script exits 2 on reachable errors |
+| `codex` | `~/.codex/hooks.json` / system `/etc/codex/hooks.json` (`%ProgramData%\OpenAI\Codex\hooks.json`) | `PreToolUse`, `UserPromptSubmit` | yes | `onFailure: block` on PreToolUse; deny JSON; holds render as deny with STEP_UP guidance; prompt-secret hook fails open on outage by design |
+| `gemini` | `~/.gemini/settings.json` | `BeforeTool`, `BeforeAgent` | yes | timeout in ms; top-level allow/deny decision; script exits 2 on reachable errors; BeforeAgent prompt-secret hook fails open on outage by design |
 | `opencode` | `~/.config/opencode/plugin/aperture-decision.js` | `tool.execute.before` | no | plugin throws on non-allow/unreachable (v1+v2 API support) |
-| `cursor` | `~/.cursor/hooks.json` | `preToolUse`, `beforeReadFile` | yes | native `permission: deny` JSON; endpoint failure emits deny and exits 2 |
+| `cursor` | `~/.cursor/hooks.json` | `preToolUse`, `beforeReadFile`, `beforeSubmitPrompt` | yes | native `permission: deny` JSON; endpoint failure emits deny and exits 2; beforeSubmitPrompt returns `continue: false` and fails open on outage by design |
 | `copilot` | `~/.copilot/hooks/aperture.json` | `preToolUse` | yes | shared Copilot CLI / VS Code hook file; non-zero exit requests deny |
-| `windsurf` | `~/.codeium/windsurf/hooks.json` | pre-read, pre-write, pre-command, pre-MCP | yes | exit 2 + stderr reason on deny/hold/unreachable |
-| `qwen` | `~/.qwen/settings.json` | `PreToolUse` | yes | exit 2 + stderr reason on deny/hold/unreachable; strict JSON |
+| `windsurf` | `~/.codeium/windsurf/hooks.json` | `pre_user_prompt`, pre-read, pre-write, pre-command, pre-MCP | yes | exit 2 + stderr reason on deny/hold/unreachable; `pre_user_prompt` blocks secret-shaped prompts with exit 2 and fails open on outage by design |
+| `qwen` | `~/.qwen/settings.json` | `PreToolUse`, `UserPromptSubmit` | yes | exit 2 + stderr reason on deny/hold/unreachable; strict JSON; UserPromptSubmit prompt-secret hook fails open on outage by design |
 | `cline` | `~/.cline/hooks/PreToolUse.sh` | `PreToolUse` | no | global file hook; `cancel`/`errorMessage` JSON on deny/hold/unreachable |
 | `kimi` | `~/.kimi-code/config.toml` (`[[hooks]]`) | `PreToolUse` | no | exit 2 + stderr reason on deny/hold/unreachable; host timeout/crash is fail-open |
 | `openclaw` | `~/.openclaw/extensions/aperture-policy/` | `before_tool_call` | no | hook-only plugin `block`/`blockReason`; failures block; enable/reload when an allowlist is configured |
@@ -112,4 +112,9 @@ foreign TOML content; malformed or foreign managed artifacts are refused.
   `aperture-policy` plugin if an allowlist is configured and reload after
   changes. Pi extensions run with the Pi process's permissions; both fail
   closed on handler errors.
+- Prompt-secret prevention hooks are installed for Claude Code, Codex, Gemini
+  CLI, Cursor, Qwen Code, and Windsurf. They scan prompts locally through the
+  loopback `/scan-prompt` endpoint and block credential-shaped submissions
+  without echoing the prompt; all of them deliberately fail open when the
+  local endpoint is unreachable so a dead daemon cannot block every prompt.
 - Pre-action hooks are not a complete OS sandbox boundary.

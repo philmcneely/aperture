@@ -247,8 +247,8 @@ var allAdapters = []Adapter{
 	&adapterDef{
 		info: AdapterInfo{
 			ID: "codex", Name: "Codex", Agents: []string{"codex"},
-			Events: []string{"PreToolUse"}, Scopes: scopesFor("codex"),
-			Notes: []string{"User hooks require interactive trust review (/hooks); managed system hooks are trusted by policy. onFailure:block makes hook errors deny."},
+			Events: []string{"PreToolUse", "UserPromptSubmit"}, Scopes: scopesFor("codex"),
+			Notes: []string{"User hooks require interactive trust review (/hooks); managed system hooks are trusted by policy. PreToolUse uses onFailure:block; UserPromptSubmit secret prevention fails open on endpoint outage by design."},
 		},
 		userPath:     func(home string) string { return filepath.Join(home, ".codex", "hooks.json") },
 		managedPaths: managedMap("codex"),
@@ -258,14 +258,16 @@ var allAdapters = []Adapter{
 		},
 		uninstall: func(path string) error { return UninstallCodex(path) },
 		status: func(path string) (bool, []string, error) {
-			return fileAdapterStatus(path, func(doc map[string]any) bool { return nestedEventInstalled(doc, "PreToolUse") })
+			return fileAdapterStatus(path, func(doc map[string]any) bool {
+				return nestedEventInstalled(doc, "PreToolUse") && nestedEventInstalled(doc, "UserPromptSubmit")
+			})
 		},
 	},
 	&adapterDef{
 		info: AdapterInfo{
 			ID: "gemini", Name: "Gemini CLI", Agents: []string{"gemini-cli"},
-			Events: []string{"BeforeTool"}, Scopes: scopesFor("gemini"),
-			Notes: []string{"Gemini hook crash/timeout is upstream fail-open; generated script exits 2 on reachable errors."},
+			Events: []string{"BeforeTool", "BeforeAgent"}, Scopes: scopesFor("gemini"),
+			Notes: []string{"Gemini hook crash/timeout is upstream fail-open; generated script exits 2 on reachable errors. BeforeAgent secret prevention fails open on endpoint outage by design."},
 		},
 		userPath:     func(home string) string { return filepath.Join(home, ".gemini", "settings.json") },
 		managedPaths: managedMap("gemini"),
@@ -275,7 +277,9 @@ var allAdapters = []Adapter{
 		},
 		uninstall: func(path string) error { return UninstallGemini(path) },
 		status: func(path string) (bool, []string, error) {
-			return fileAdapterStatus(path, func(doc map[string]any) bool { return nestedEventInstalled(doc, "BeforeTool") })
+			return fileAdapterStatus(path, func(doc map[string]any) bool {
+				return nestedEventInstalled(doc, "BeforeTool") && nestedEventInstalled(doc, "BeforeAgent")
+			})
 		},
 	},
 	&adapterDef{
@@ -306,8 +310,8 @@ var allAdapters = []Adapter{
 	&adapterDef{
 		info: AdapterInfo{
 			ID: "cursor", Name: "Cursor", Agents: []string{"cursor"},
-			Events: []string{"preToolUse", "beforeReadFile"}, Scopes: scopesFor("cursor"),
-			Notes: []string{"Uses Cursor native permission deny response; endpoint failures emit deny and exit 2."},
+			Events: []string{"preToolUse", "beforeReadFile", "beforeSubmitPrompt"}, Scopes: scopesFor("cursor"),
+			Notes: []string{"Uses Cursor native permission deny response; endpoint failures emit deny and exit 2. beforeSubmitPrompt secret prevention fails open on endpoint outage by design."},
 		},
 		userPath:     func(home string) string { return filepath.Join(home, ".cursor", "hooks.json") },
 		managedPaths: managedMap("cursor"),
@@ -318,7 +322,7 @@ var allAdapters = []Adapter{
 		uninstall: func(path string) error { return UninstallCursor(path) },
 		status: func(path string) (bool, []string, error) {
 			return fileAdapterStatus(path, func(doc map[string]any) bool {
-				return flatEventInstalled(doc, "preToolUse") && flatEventInstalled(doc, "beforeReadFile")
+				return flatEventInstalled(doc, "preToolUse") && flatEventInstalled(doc, "beforeReadFile") && flatEventInstalled(doc, "beforeSubmitPrompt")
 			})
 		},
 	},
@@ -345,7 +349,7 @@ var allAdapters = []Adapter{
 			ID: "windsurf", Name: "Windsurf / Cascade",
 			Agents: []string{"windsurf"},
 			Events: append([]string(nil), windsurfEvents...), Scopes: scopesFor("windsurf"),
-			Notes: []string{"Pre-action events deny via exit code 2; endpoint failures also exit 2."},
+			Notes: []string{"Pre-action events deny via exit code 2; endpoint failures also exit 2. pre_user_prompt secret prevention fails open on endpoint outage by design."},
 		},
 		userPath:     func(home string) string { return filepath.Join(home, ".codeium", "windsurf", "hooks.json") },
 		managedPaths: managedMap("windsurf"),
@@ -368,8 +372,8 @@ var allAdapters = []Adapter{
 	&adapterDef{
 		info: AdapterInfo{
 			ID: "qwen", Name: "Qwen Code", Agents: []string{"qwen-code"},
-			Events: []string{"PreToolUse"}, Scopes: scopesFor("qwen"),
-			Notes: []string{"Strict JSON only; comments/trailing commas are refused rather than rewritten."},
+			Events: []string{"PreToolUse", "UserPromptSubmit"}, Scopes: scopesFor("qwen"),
+			Notes: []string{"Strict JSON only; comments/trailing commas are refused rather than rewritten. UserPromptSubmit secret prevention fails open on endpoint outage by design."},
 		},
 		userPath:     func(home string) string { return filepath.Join(home, ".qwen", "settings.json") },
 		managedPaths: managedMap("qwen"),
@@ -379,7 +383,9 @@ var allAdapters = []Adapter{
 		},
 		uninstall: func(path string) error { return UninstallQwen(path) },
 		status: func(path string) (bool, []string, error) {
-			return fileAdapterStatus(path, func(doc map[string]any) bool { return nestedEventInstalled(doc, "PreToolUse") })
+			return fileAdapterStatus(path, func(doc map[string]any) bool {
+				return nestedEventInstalled(doc, "PreToolUse") && nestedEventInstalled(doc, "UserPromptSubmit")
+			})
 		},
 	},
 	&adapterDef{
