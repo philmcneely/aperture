@@ -191,6 +191,10 @@ each released version.
   (`pre_user_prompt`) alongside Claude Code, with host-native block responses,
   token-file auth, foreign-hook preservation, idempotent install/uninstall,
   fail-open outage behavior, and Windows/unsafe-literal encoding coverage
+- Hooks CLI JSON purity: `hooks install|uninstall|status --json` now emits only
+  valid JSON on stdout (human summary lines and legacy-token migration notes
+  are suppressed in JSON mode), with CLI tests covering pure JSON, migration
+  note suppression, and unchanged human output
 
 ## v0.13.0
 
