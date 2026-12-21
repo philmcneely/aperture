@@ -469,7 +469,13 @@ export function Cases(): ReactNode {
  * observe-only historical preview, rollout, and monotonic rollback. */
 export function Rules(): ReactNode {
   const me = useData(() => api.me());
-  const catalog = useData(() => api.rulesCatalog());
+  const role = me.data?.role;
+  const isAdmin = role === 'admin';
+  const canOperate = role === 'analyst' || isAdmin;
+  const catalog = useData(
+    () => (canOperate ? api.rulesCatalog() : Promise.resolve(undefined)),
+    [canOperate],
+  );
   const [payloadText, setPayloadText] = useState('');
   const [actionError, setActionError] = useState('');
   const [busy, setBusy] = useState('');
@@ -480,8 +486,31 @@ export function Rules(): ReactNode {
   });
   const [dryResult, setDryResult] = useState<RuleDryRunResult | undefined>(undefined);
   const [reviewNotes, setReviewNotes] = useState<Record<string, string>>({});
-  const isAdmin = me.data?.role === 'admin';
-  const canOperate = me.data?.role === 'analyst' || isAdmin;
+  if (me.loading && !me.data) {
+    return (
+      <>
+        <h1>Rule catalog</h1>
+        <Loading label="Checking rule catalog access…" />
+      </>
+    );
+  }
+  if (me.error) {
+    return (
+      <>
+        <h1>Rule catalog</h1>
+        <ErrorState message={me.error} onRetry={me.reload} />
+      </>
+    );
+  }
+  if (!canOperate) {
+    return (
+      <>
+        <h1>Rule catalog</h1>
+        <p className="muted">Signed ML-DSA-65 rule bundles with monotonic generations. Preview is observe-only; rollout and rollback are admin actions and every change is audit-logged. Sensors reject stale-generation rollback.</p>
+        <EmptyState>Rule catalog management requires analyst or admin access.</EmptyState>
+      </>
+    );
+  }
   const parsePayload = (): Record<string, unknown> => {
     const parsed = JSON.parse(payloadText) as unknown;
     if (Array.isArray(parsed)) return { rules: parsed };

@@ -125,6 +125,13 @@ each released version.
   writes) plus within-request actor/parent/lineage upsert aggregation;
   keyset pagination (`limit` + opaque `after` cursor) for the audit log;
   docs/VOLUME.md and env example settings
+- Dashboard accessibility and RBAC coverage: browser-component test suite
+  for Cases, Rules, and Indicators pages with automated accessibility
+  checks across populated lists, case investigation detail, admin/analyst
+  rule controls, dry-run review tables, and viewer access-required state;
+  Rules now avoids fetching catalog data for viewers and shows an explicit
+  access-required state, with UI role gating plus cross-surface API RBAC
+  and viewer-scope tests in the web and server CI jobs
 
 ## v0.13.0
 

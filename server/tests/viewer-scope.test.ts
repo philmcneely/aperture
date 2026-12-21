@@ -8,14 +8,20 @@ import { browseRoutes } from '../src/api/browse.js';
 import { findingsRoutes } from '../src/findings/api.js';
 import { governanceRoutes } from '../src/governance/api.js';
 import { providersRoutes } from '../src/providers/api.js';
+import { casesRoutes } from '../src/cases/api.js';
+import { indicatorRoutes } from '../src/indicators/api.js';
+import { ruleCatalogRoutes } from '../src/rules/api.js';
 import { sessions, actionEvents, machines } from '../src/db/schema.js';
 import { agents, findings } from '../src/db/schema2.js';
 import { holds } from '../src/db/schema5.js';
+import { indicators } from '../src/db/schema13.js';
+import { cases } from '../src/db/schema14.js';
 import type { Principal } from '../src/auth/auth.js';
 
 const url = process.env['APERTURE_TEST_DB_URL'];
 const MACHINE = `m_scope_${process.pid}`;
 const OTHER_MACHINE = `m_scope_other_${process.pid}`;
+const CASE_IDS = [`case_agent_scope_${process.pid}`, `case_agent_scope_other_${process.pid}`];
 const viewer: Principal = { userId: 'viewer', email: 'viewer@scope.local', role: 'viewer' };
 const analyst: Principal = { userId: 'analyst', email: 'analyst@scope.local', role: 'analyst' };
 const sensor: Principal = { userId: 'sensor-token', email: 'sensor@machine', role: 'admin', kind: 'sensor' };
@@ -31,6 +37,10 @@ describe.skipIf(!url)('viewer read scoping', () => {
     db = opened.db;
     close = opened.close;
     await db.delete(holds).where(eq(holds.machineId, MACHINE));
+    await db.delete(holds).where(eq(holds.machineId, OTHER_MACHINE));
+    await db.delete(indicators).where(eq(indicators.machineId, MACHINE));
+    await db.delete(indicators).where(eq(indicators.machineId, OTHER_MACHINE));
+    for (const caseId of CASE_IDS) await db.delete(cases).where(eq(cases.id, caseId));
     await db.delete(findings).where(eq(findings.machineId, MACHINE));
     await db.delete(findings).where(eq(findings.machineId, OTHER_MACHINE));
     await db.delete(actionEvents).where(eq(actionEvents.machineId, MACHINE));
@@ -64,12 +74,25 @@ describe.skipIf(!url)('viewer read scoping', () => {
         id: `hold_${id}`, sourceKind: 'finding', sourceId: id, machineId, agentId: `agent:${id}`,
         ownerEmail: email, title: id, context: {},
       });
+      await db.insert(indicators).values({
+        id: `ind_${id}`, type: 'domain', value: `${id}.example`, machineId, ownerEmail: email,
+        count: 1, firstSeenAt: new Date(), lastSeenAt: new Date(), samplePivots: [],
+      });
+      await db.insert(cases).values({
+        id: `case_${id}`, title: `Case ${id}`, description: 'scope fixture', status: 'open',
+        ownerEmail: email, createdBy: analyst.email, scope: { sessionIds: [`sess_${id}`] },
+        sessionCount: 1, eventCount: 1, findingCount: 1, indicatorCount: 1,
+        source: 'server', createdAt: new Date(), updatedAt: new Date(),
+      });
     }
   }, 30_000);
 
   afterAll(async () => {
     await db.delete(holds).where(eq(holds.machineId, MACHINE));
     await db.delete(holds).where(eq(holds.machineId, OTHER_MACHINE));
+    await db.delete(indicators).where(eq(indicators.machineId, MACHINE));
+    await db.delete(indicators).where(eq(indicators.machineId, OTHER_MACHINE));
+    for (const caseId of CASE_IDS) await db.delete(cases).where(eq(cases.id, caseId));
     for (const [id, machineId] of [[`agent_scope_${process.pid}`, MACHINE], [`agent_scope_other_${process.pid}`, OTHER_MACHINE]] as const) {
       await db.delete(findings).where(eq(findings.machineId, machineId));
       await db.delete(actionEvents).where(eq(actionEvents.machineId, machineId));
@@ -113,4 +136,63 @@ describe.skipIf(!url)('viewer read scoping', () => {
     expect((await providers.request('/api/v1/providers/spend', { headers: { Authorization: 'Bearer viewer' } })).status).toBe(403);
     expect((await providers.request('/api/v1/providers/spend', { headers: { Authorization: 'Bearer sensor' } })).status).toBe(200);
   });
+
+  it('row-scopes cases and indicators for viewers and gates rule catalog management by role', async () => {
+    const vh = { Authorization: 'Bearer viewer' };
+    const ah = { Authorization: 'Bearer analyst' };
+    const sh = { Authorization: 'Bearer sensor' };
+    const json = (headers: Record<string, string>): Record<string, string> => ({
+      ...headers, 'Content-Type': 'application/json',
+    });
+    const ownCaseId = `case_agent_scope_${process.pid}`;
+    const otherCaseId = `case_agent_scope_other_${process.pid}`;
+    const casesApp = casesRoutes({ db, authenticate: auth, signingSeed: new Uint8Array(32).fill(9) });
+    const viewerCases = await (await casesApp.request('/api/v1/cases?limit=100', { headers: vh })).json() as { cases: { id: string; ownerEmail: string }[] };
+    expect(viewerCases.cases.length).toBeGreaterThan(0);
+    expect(viewerCases.cases.every((r) => r.ownerEmail === viewer.email)).toBe(true);
+    expect(viewerCases.cases.some((r) => r.id === ownCaseId)).toBe(true);
+    expect(viewerCases.cases.some((r) => r.id === otherCaseId)).toBe(false);
+    expect((await casesApp.request(`/api/v1/cases/${otherCaseId}`, { headers: vh })).status).toBe(404);
+    expect((await casesApp.request(`/api/v1/cases/${otherCaseId}/events`, { headers: vh })).status).toBe(404);
+    expect((await casesApp.request(`/api/v1/cases/${otherCaseId}/export?format=json`, { headers: vh })).status).toBe(404);
+    expect((await casesApp.request(`/api/v1/cases/${ownCaseId}`, { headers: vh })).status).toBe(200);
+    const analystCases = await (await casesApp.request('/api/v1/cases?limit=100', { headers: ah })).json() as { cases: { id: string }[] };
+    expect(analystCases.cases.some((r) => r.id === otherCaseId)).toBe(true);
+    expect((await casesApp.request('/api/v1/cases', {
+      method: 'POST', headers: json(vh), body: JSON.stringify({ title: 'no', sessionIds: [`sess_agent_scope_${process.pid}`] }),
+    })).status).toBe(403);
+    expect((await casesApp.request('/api/v1/cases/import', {
+      method: 'POST', headers: json(vh), body: '{}',
+    })).status).toBe(403);
+
+    const indicatorApp = indicatorRoutes({ db, authenticate: auth });
+    const viewerIndicators = await (await indicatorApp.request('/api/v1/indicators?limit=500', { headers: vh })).json() as { indicators: { ownerEmail: string }[] };
+    expect(viewerIndicators.indicators.length).toBeGreaterThan(0);
+    expect(viewerIndicators.indicators.every((r) => r.ownerEmail === viewer.email)).toBe(true);
+    const analystIndicators = await (await indicatorApp.request('/api/v1/indicators?limit=500', { headers: ah })).json() as { indicators: { ownerEmail: string }[] };
+    expect(analystIndicators.indicators.some((r) => r.ownerEmail === viewer.email)).toBe(true);
+    expect(analystIndicators.indicators.some((r) => r.ownerEmail === 'other@scope.local')).toBe(true);
+
+    const rulesApp = ruleCatalogRoutes({ db, authenticate: auth, signingSeed: new Uint8Array(32).fill(9) });
+    expect((await rulesApp.request('/api/v1/rules/catalog', { headers: ah })).status).toBe(200);
+    expect((await rulesApp.request('/api/v1/rules/catalog/bundle', { headers: vh })).status).toBe(403);
+    expect([200, 404]).toContain((await rulesApp.request('/api/v1/rules/catalog/bundle', { headers: sh })).status);
+    for (const headers of [vh, sh]) {
+      expect((await rulesApp.request('/api/v1/rules/catalog', { headers })).status).toBe(403);
+      expect((await rulesApp.request('/api/v1/rules/catalog/bundles/none', { headers })).status).toBe(403);
+      expect((await rulesApp.request('/api/v1/rules/catalog/validate', { method: 'POST', headers: json(headers), body: '{}' })).status).toBe(403);
+      expect((await rulesApp.request('/api/v1/rules/catalog/preview', { method: 'POST', headers: json(headers), body: '{}' })).status).toBe(403);
+      expect((await rulesApp.request('/api/v1/rules/catalog/dry-run', { method: 'POST', headers: json(headers), body: '{}' })).status).toBe(403);
+      expect((await rulesApp.request('/api/v1/rules/catalog/reviews', { headers })).status).toBe(403);
+      expect((await rulesApp.request('/api/v1/rules/catalog/reviews', { method: 'POST', headers: json(headers), body: '{}' })).status).toBe(403);
+      expect((await rulesApp.request('/api/v1/rules/catalog/bundles', { method: 'POST', headers: json(headers), body: '{}' })).status).toBe(403);
+      expect((await rulesApp.request('/api/v1/rules/catalog/bundles/none/rollout', { method: 'POST', headers })).status).toBe(403);
+      expect((await rulesApp.request('/api/v1/rules/catalog/rollback', { method: 'POST', headers: json(headers), body: '{}' })).status).toBe(403);
+    }
+    expect((await rulesApp.request('/api/v1/rules/catalog/validate', { method: 'POST', headers: json(ah), body: '{}' })).status).toBe(422);
+    expect((await rulesApp.request('/api/v1/rules/catalog/preview', { method: 'POST', headers: json(ah), body: '{}' })).status).toBe(422);
+    expect((await rulesApp.request('/api/v1/rules/catalog/bundles', { method: 'POST', headers: json(ah), body: '{}' })).status).toBe(403);
+    expect((await rulesApp.request('/api/v1/rules/catalog/bundles/none/rollout', { method: 'POST', headers: ah })).status).toBe(403);
+    expect((await rulesApp.request('/api/v1/rules/catalog/rollback', { method: 'POST', headers: json(ah), body: '{}' })).status).toBe(403);
+  }, 30_000);
 });
