@@ -158,6 +158,12 @@ each released version.
   parsing; warm loopback hook-decision endpoint p95 latency guard (<250 ms),
   stale-policy endpoint fail-closed test, concurrent malformed-request
   fail-closed test, and a decision evaluation benchmark
+- Hook degradation detection: installed adapters now report `degraded` status
+  when the local auth token file is unusable, the required Python runtime is
+  missing from `PATH`, or the Cline hook script is not executable; `hooks
+  status`, `agents`, `doctor`, and coverage checkin diagnostics
+  (`hook-status-warning`) surface the warning instead of treating a broken
+  hook as healthy, without exposing token values
 
 ## v0.13.0
 

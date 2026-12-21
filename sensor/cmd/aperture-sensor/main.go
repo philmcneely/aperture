@@ -24,6 +24,7 @@ import (
 	"github.com/aperture-security/aperture/sensor/crypto"
 	"github.com/aperture-security/aperture/sensor/decoy"
 	"github.com/aperture-security/aperture/sensor/enforce"
+	"github.com/aperture-security/aperture/sensor/hooksinstall"
 	"github.com/aperture-security/aperture/sensor/indicators"
 	"github.com/aperture-security/aperture/sensor/localauth"
 	"github.com/aperture-security/aperture/sensor/mcpproxy"
@@ -794,6 +795,12 @@ func cmdDoctor() error {
 		}
 	}
 	fmt.Printf("hooks: %d adapter(s) installed (see `aperture-sensor agents` for per-surface wiring)\n", installedHooks)
+	for _, adapter := range hooksinstall.AllAdapters() {
+		info := adapter.Info()
+		if h := hookStates[info.ID]; h.installed && h.warning != "" {
+			fmt.Printf("  hook degraded: %s: %s\n", info.ID, h.warning)
+		}
+	}
 	fmt.Printf("path bundles resolved: %d\n", len(paths.Discover()))
 	st, err := state.Open(stateDir())
 	if err != nil {

@@ -8,6 +8,8 @@ import (
 
 	"github.com/aperture-security/aperture/sensor/capabilities"
 	"github.com/aperture-security/aperture/sensor/contract"
+	"github.com/aperture-security/aperture/sensor/hooksinstall"
+	"github.com/aperture-security/aperture/sensor/push"
 	"github.com/aperture-security/aperture/sensor/sources"
 )
 
@@ -45,6 +47,37 @@ func TestBuildCoverageTelemetryJoinsRegistryAndDiagnostics(t *testing.T) {
 	// Undetected surfaces are explicitly present.
 	if rows[byAgent["codex"]].Detected {
 		t.Fatalf("codex should not be detected in empty home: %+v", rows[byAgent["codex"]])
+	}
+}
+
+func TestBuildCoverageTelemetryReportsDegradedInstalledHook(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	settings := filepath.Join(home, ".claude", "settings.json")
+	tokenFile := filepath.Join(home, ".aperture", "enforce.token")
+	if err := hooksinstall.InstallClaude(settings, "http://127.0.0.1:8790", tokenFile); err != nil {
+		t.Fatal(err)
+	}
+	rows := buildCoverageTelemetry(&contract.IngestBatch{}, nil)
+	var claudeRow *push.CoverageIntegration
+	for i := range rows {
+		if rows[i].Agent == "claude-code" {
+			claudeRow = &rows[i]
+			break
+		}
+	}
+	if claudeRow == nil || !claudeRow.HookInstalled {
+		t.Fatalf("installed claude hook missing from coverage telemetry: %+v", claudeRow)
+	}
+	found := false
+	for _, d := range claudeRow.Diagnostics {
+		if d.Kind == "hook-status-warning" && d.Count == 1 {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("degraded hook diagnostic missing: %+v", claudeRow.Diagnostics)
 	}
 }
 

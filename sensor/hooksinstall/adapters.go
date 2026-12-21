@@ -3,10 +3,13 @@ package hooksinstall
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"sort"
 	"strings"
+
+	"github.com/aperture-security/aperture/sensor/localauth"
 )
 
 type Scope string
@@ -36,6 +39,7 @@ type Status struct {
 	Adapter   string   `json:"adapter"`
 	Path      string   `json:"path"`
 	Installed bool     `json:"installed"`
+	Degraded  bool     `json:"degraded,omitempty"`
 	Warnings  []string `json:"warnings,omitempty"`
 }
 
@@ -60,6 +64,7 @@ type adapterDef struct {
 	info         AdapterInfo
 	userPath     func(home string) string
 	managedPaths map[string]string
+	needsPython  bool
 	install      func(path string, opts InstallOptions) (bool, error)
 	uninstall    func(path string) error
 	status       func(path string) (bool, []string, error)
@@ -144,7 +149,23 @@ func (a *adapterDef) Status(home string, opts InstallOptions) (Status, error) {
 	if err != nil {
 		return Status{}, err
 	}
-	return Status{Adapter: a.info.ID, Path: path, Installed: installed, Warnings: warnings}, nil
+	status := Status{Adapter: a.info.ID, Path: path, Installed: installed, Warnings: warnings}
+	if installed {
+		tokenFile := opts.TokenFile
+		if tokenFile == "" {
+			tokenFile = localauth.ResolvePath(home)
+		}
+		if _, err := localauth.Read(tokenFile); err != nil {
+			status.Warnings = append(status.Warnings, "local auth token file unusable: "+err.Error())
+		}
+		if a.needsPython {
+			if _, err := exec.LookPath("python3"); err != nil {
+				status.Warnings = append(status.Warnings, "hook runtime python3 not found on PATH")
+			}
+		}
+		status.Degraded = len(status.Warnings) > 0
+	}
+	return status, nil
 }
 
 func managedPathFor(goos, id string) string {
@@ -207,6 +228,7 @@ var allAdapters = []Adapter{
 		},
 		userPath:     func(home string) string { return filepath.Join(home, ".claude", "settings.json") },
 		managedPaths: managedMap("claude"),
+		needsPython:  true,
 		install: func(path string, opts InstallOptions) (bool, error) {
 			return installClaudeOpt(path, opts.Endpoint, opts.TokenFile, opts.DryRun)
 		},
@@ -225,6 +247,7 @@ var allAdapters = []Adapter{
 		},
 		userPath:     func(home string) string { return filepath.Join(home, ".codex", "hooks.json") },
 		managedPaths: map[string]string{},
+		needsPython:  true,
 		install: func(path string, opts InstallOptions) (bool, error) {
 			return installCodexOpt(path, opts.Endpoint, opts.TokenFile, opts.DryRun)
 		},
@@ -241,6 +264,7 @@ var allAdapters = []Adapter{
 		},
 		userPath:     func(home string) string { return filepath.Join(home, ".gemini", "settings.json") },
 		managedPaths: managedMap("gemini"),
+		needsPython:  true,
 		install: func(path string, opts InstallOptions) (bool, error) {
 			return installGeminiOpt(path, opts.Endpoint, opts.TokenFile, opts.DryRun)
 		},
@@ -282,6 +306,7 @@ var allAdapters = []Adapter{
 		},
 		userPath:     func(home string) string { return filepath.Join(home, ".cursor", "hooks.json") },
 		managedPaths: managedMap("cursor"),
+		needsPython:  true,
 		install: func(path string, opts InstallOptions) (bool, error) {
 			return installCursorOpt(path, opts.Endpoint, opts.TokenFile, opts.DryRun)
 		},
@@ -301,6 +326,7 @@ var allAdapters = []Adapter{
 		},
 		userPath:     func(home string) string { return filepath.Join(home, ".copilot", "hooks", "aperture.json") },
 		managedPaths: managedMap("copilot"),
+		needsPython:  true,
 		install: func(path string, opts InstallOptions) (bool, error) {
 			return installCopilotOpt(path, opts.Endpoint, opts.TokenFile, opts.DryRun)
 		},
@@ -318,6 +344,7 @@ var allAdapters = []Adapter{
 		},
 		userPath:     func(home string) string { return filepath.Join(home, ".codeium", "windsurf", "hooks.json") },
 		managedPaths: managedMap("windsurf"),
+		needsPython:  true,
 		install: func(path string, opts InstallOptions) (bool, error) {
 			return installWindsurfOpt(path, opts.Endpoint, opts.TokenFile, opts.DryRun)
 		},
@@ -341,6 +368,7 @@ var allAdapters = []Adapter{
 		},
 		userPath:     func(home string) string { return filepath.Join(home, ".qwen", "settings.json") },
 		managedPaths: managedMap("qwen"),
+		needsPython:  true,
 		install: func(path string, opts InstallOptions) (bool, error) {
 			return installQwenOpt(path, opts.Endpoint, opts.TokenFile, opts.DryRun)
 		},
@@ -357,6 +385,7 @@ var allAdapters = []Adapter{
 		},
 		userPath:     func(home string) string { return filepath.Join(home, ".cline", "hooks") },
 		managedPaths: map[string]string{},
+		needsPython:  true,
 		install: func(path string, opts InstallOptions) (bool, error) {
 			return installClineOpt(path, opts.Endpoint, opts.TokenFile, opts.DryRun)
 		},
@@ -371,6 +400,7 @@ var allAdapters = []Adapter{
 		},
 		userPath:     func(home string) string { return filepath.Join(home, ".kimi-code", "config.toml") },
 		managedPaths: map[string]string{},
+		needsPython:  true,
 		install: func(path string, opts InstallOptions) (bool, error) {
 			return installKimiOpt(path, opts.Endpoint, opts.TokenFile, opts.DryRun)
 		},

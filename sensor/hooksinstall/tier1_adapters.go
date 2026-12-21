@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 )
 
@@ -269,6 +270,11 @@ func clineStatus(hooksDir string) (bool, []string, error) {
 	}
 	if !containsMarker(string(data)) {
 		return false, []string{"foreign PreToolUse.sh present; refusing to modify"}, nil
+	}
+	if runtime.GOOS != "windows" {
+		if info, err := os.Stat(scriptPath); err == nil && info.Mode().Perm()&0o100 == 0 {
+			return true, []string{"hook script is not executable"}, nil
+		}
 	}
 	return true, nil, nil
 }

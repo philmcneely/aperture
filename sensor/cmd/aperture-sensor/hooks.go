@@ -123,6 +123,9 @@ func cmdHooks(args []string) error {
 			state := "not installed"
 			if status.Installed {
 				state = "installed"
+				if status.Degraded {
+					state = "degraded"
+				}
 			}
 			fmt.Printf("%-10s %-13s %s\n", info.ID, state, status.Path)
 			for _, warning := range status.Warnings {
