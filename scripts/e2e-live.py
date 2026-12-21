@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """End-to-end live retest on a disposable Docker Compose stack.
 
-Exercises one real hook decision, sealed ingest, offline timeline, signed
-portable case verification, and signed rule-bundle rollout against Postgres +
-the server container. Secrets are generated into a private temporary
-directory, never printed, and removed on exit.
+Exercises one real hook decision, prompt-secret prevention, sealed ingest,
+offline timeline, signed portable case verification, and signed rule-bundle
+rollout against Postgres + the server container. Secrets are generated into a
+private temporary directory, never printed, and removed on exit.
 """
 import base64
 import json
@@ -333,14 +333,19 @@ def main():
             "--settings", str(hook_settings), "--token-file", str(enforce_token_file),
         ], env=sensor_env(APERTURE_ENFORCE_ENDPOINT=f"http://127.0.0.1:{enforce_port}"))
         settings = json.loads(hook_settings.read_text(encoding="utf-8"))
-        hook_cmd = ""
-        for entry in (settings.get("hooks") or {}).get("PreToolUse", []):
-            for hook in entry.get("hooks", []):
-                if "aperture-decision-hook" in str(hook.get("command", "")):
-                    hook_cmd = str(hook["command"])
-                    break
-        if not hook_cmd:
-            fail("installed hook command missing")
+        hook_cmd = extract_hook_command(settings, "PreToolUse")
+        prompt_cmd = extract_hook_command(settings, "UserPromptSubmit")
+        if not hook_cmd or not prompt_cmd:
+            fail("installed hook commands missing")
+        status_out = run([
+            str(SENSOR), "hooks", "status", "--tool", "claude",
+            "--settings", str(hook_settings), "--token-file", str(enforce_token_file), "--json",
+        ], env=sensor_env())
+        statuses = json.loads(status_out).get("statuses") or []
+        if len(statuses) != 1 or not statuses[0].get("installed") or statuses[0].get("degraded"):
+            fail(f"installed hook status unexpected: {status_out}")
+        if statuses[0].get("path") != str(hook_settings):
+            fail(f"hook status path mismatch: {status_out}")
         hook_out = run(
             ["sh", "-c", hook_cmd],
             input_text=json.dumps({
@@ -356,6 +361,38 @@ def main():
         if "egress:host" not in str(specific.get("permissionDecisionReason", "")):
             fail(f"hook deny did not cite egress policy: {hook_json}")
         log("live hook decision ok")
+
+        # Prompt-secret prevention: credential-shaped prompts block locally
+        # without echoing the secret; clean prompts pass; the loopback
+        # enforcement log never persists the raw prompt.
+        prompt_secret = "ghp_" + "Z" * 36
+        prompt_out = run(
+            ["sh", "-c", prompt_cmd],
+            input_text=json.dumps({
+                "prompt": f"debug this failed request with token {prompt_secret}",
+            }),
+            env=sensor_env(),
+        )
+        prompt_json = json.loads(prompt_out.splitlines()[-1])
+        if prompt_json.get("decision") != "block":
+            fail(f"prompt-secret hook did not block: {prompt_json}")
+        prompt_reason = str(prompt_json.get("reason", ""))
+        if "credential-shaped" not in prompt_reason or "vault-push" not in prompt_reason:
+            fail(f"prompt-secret block reason unexpected: {prompt_json}")
+        if prompt_secret in prompt_out:
+            fail("prompt-secret hook echoed the raw secret")
+        clean_out = run(
+            ["sh", "-c", prompt_cmd],
+            input_text=json.dumps({"prompt": "summarize the e2e fixture"}),
+            env=sensor_env(),
+        )
+        if clean_out.strip():
+            fail(f"clean prompt produced hook output: {clean_out}")
+        enforce_log_handle.flush()
+        enforce_log = (tmp / "enforce.log").read_text(encoding="utf-8", errors="replace")
+        if prompt_secret in enforce_log:
+            fail("enforcement log persisted the raw prompt secret")
+        log("live prompt-secret hook ok")
         log("all end-to-end checks passed")
     except Exception as exc:
         print(f"e2e FAILED: {exc}", file=sys.stderr)
@@ -384,6 +421,14 @@ def main():
             except Exception:
                 pass
         shutil.rmtree(tmp, ignore_errors=True)
+
+
+def extract_hook_command(settings, event):
+    for entry in (settings.get("hooks") or {}).get(event, []):
+        for hook in entry.get("hooks", []):
+            if "aperture-decision-hook" in str(hook.get("command", "")):
+                return str(hook["command"])
+    return ""
 
 
 def wait_http(url, timeout=60):
