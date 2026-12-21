@@ -219,8 +219,8 @@ Common production additions:
 
 Supported hook targets: `claude`, `codex`, `gemini`, `opencode`, `cursor`,
 `copilot` (shared CLI/VS Code config), `windsurf`, `qwen`, `cline`, `kimi`,
-`openclaw`, and `pi` (12 adapters). Six adapters support `--scope managed`
-policy paths, covering seven managed-capable surfaces. Hooks read a per-user
+`openclaw`, and `pi` (12 adapters). Seven adapters support `--scope managed`
+policy paths, covering eight managed-capable surfaces. Hooks read a per-user
 `0600` token file (`~/.aperture/enforce.token` by default) — raw tokens are
 never embedded in agent configuration. `--dry-run`, `--settings`,
 `hooks status`, and `hooks uninstall` are available; see

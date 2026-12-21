@@ -7,7 +7,7 @@ checkin telemetry, server/dashboard coverage matrix, and this document are gener
 the same registry. Unverified, deferred, unsupported, and trust-gated capabilities are
 labeled explicitly rather than inferred from product names.
 
-**Summary:** 29 surfaces · 25 parser-backed forensic · 13 live-capable · 13 pre-action (trust-gated) · 7 managed · 5 verified / 24 unverified.
+**Summary:** 29 surfaces · 25 parser-backed forensic · 13 live-capable · 13 pre-action (trust-gated) · 8 managed · 5 verified / 24 unverified.
 
 ## Surface matrix
 
@@ -16,7 +16,7 @@ labeled explicitly rather than inferred from product names.
 | `claude-code` | yes | yes | yes (trust-gated) | yes | verified / verified / unverified | verified | parser-backed, live, enforceable, trust-gated, managed, windows-unverified |
 | `claude-desktop` | yes | no | no (none) | no | verified / verified / unverified | unverified | parser-backed, unsupported, unverified, windows-unverified |
 | `claude-cowork` | yes | no | no (none) | no | verified / verified / unverified | unverified | parser-backed, unsupported, unverified, windows-unverified |
-| `codex` | yes | yes | yes (trust-gated) | no | verified / verified / partial | verified | parser-backed, live, enforceable, trust-gated, windows-partial |
+| `codex` | yes | yes | yes (trust-gated) | yes | verified / verified / partial | verified | parser-backed, live, enforceable, trust-gated, managed, windows-partial |
 | `cursor` | yes | yes | yes (trust-gated) | yes | verified / verified / unverified | unverified | parser-backed, live, enforceable, trust-gated, managed, unverified, windows-unverified |
 | `cursor-cli` | yes | no | no (none) | no | verified / verified / unverified | unverified | parser-backed, unsupported, unverified, windows-unverified |
 | `opencode` | yes | yes | yes (trust-gated) | no | verified / verified / partial | verified | parser-backed, live, enforceable, trust-gated, windows-partial |
@@ -63,7 +63,7 @@ labeled explicitly rather than inferred from product names.
 - **`claude-code`** — Windows CLI paths are documented but not yet probed on a real host.
 - **`claude-desktop`** — unsupported: live; Windows GUI paths unverified; Code-tab sessions point at CLI transcripts to avoid double counting.
 - **`claude-cowork`** — unsupported: live; Windows GUI/VM store paths unverified.
-- **`codex`** — Windows home dotdir verified; session/config files require an authenticated run. Hook requires host trust review and uses onFailure:block.
+- **`codex`** — Windows home dotdir verified; session/config files require an authenticated run. User hooks require host trust review; managed system hooks.json is trusted by policy and uses onFailure:block.
 - **`cursor`** — Windows IDE globalStorage path unverified; SQLite/WAL snapshot safety lands with deferred-store hardening.
 - **`cursor-cli`** — unsupported: live; SQLite chat store; shares the Cursor hook adapter only for the IDE target.
 - **`opencode`** — Windows XDG-style directories verified; SQLite session files not probed.

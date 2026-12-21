@@ -193,12 +193,12 @@ var surfaces = []Surface{
 		withPathBundles("claude-cowork.sessions").
 		withUnsupported("live").
 		withNotes("Windows GUI/VM store paths unverified."),
-	surface("codex", true, true, true, false, Verified).
+	surface("codex", true, true, true, true, Verified).
 		withOSVerification(verifiedHostOS(Partial)).
 		withHookAdapter("codex").
 		withAdapters("codex").
 		withPathBundles("codex.sessions", "codex.history", "codex.config").
-		withNotes("Windows home dotdir verified; session/config files require an authenticated run. Hook requires host trust review and uses onFailure:block."),
+		withNotes("Windows home dotdir verified; session/config files require an authenticated run. User hooks require host trust review; managed system hooks.json is trusted by policy and uses onFailure:block."),
 	surface("cursor", true, true, true, true, Unverified).
 		withHookAdapter("cursor").
 		withAdapters("cursor").

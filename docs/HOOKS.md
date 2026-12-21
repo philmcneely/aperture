@@ -67,7 +67,7 @@ modification. The first install preserves the preexisting config as
 | Tool (`--tool`) | Hook config / target | Events | Managed scope | Decision path |
 |---|---|---|---|---|
 | `claude` | `~/.claude/settings.json` | `PreToolUse`, `UserPromptSubmit` | yes | PreToolUse: Claude permission ask/deny; prompt-secret hook stays fail-open on outage by design |
-| `codex` | `~/.codex/hooks.json` | `PreToolUse` | no | `onFailure: block`; deny JSON; holds render as deny with STEP_UP guidance |
+| `codex` | `~/.codex/hooks.json` / system `/etc/codex/hooks.json` (`%ProgramData%\OpenAI\Codex\hooks.json`) | `PreToolUse` | yes | `onFailure: block`; deny JSON; holds render as deny with STEP_UP guidance |
 | `gemini` | `~/.gemini/settings.json` | `BeforeTool` | yes | timeout in ms; top-level allow/deny decision; script exits 2 on reachable errors |
 | `opencode` | `~/.config/opencode/plugin/aperture-decision.js` | `tool.execute.before` | no | plugin throws on non-allow/unreachable (v1+v2 API support) |
 | `cursor` | `~/.cursor/hooks.json` | `preToolUse`, `beforeReadFile` | yes | native `permission: deny` JSON; endpoint failure emits deny and exits 2 |
@@ -80,10 +80,10 @@ modification. The first install preserves the preexisting config as
 | `pi` | `~/.pi/agent/extensions/aperture-decision.js` | `tool_call` | no | extension `block`/`reason`; handler failures block |
 
 Managed paths by OS are declared in the adapter registry and are reported by
-`hooks status --scope managed` (six adapters, seven managed-capable surfaces
-because Copilot covers CLI and VS Code). Codex, OpenCode, Cline, Kimi,
-OpenClaw, and Pi intentionally do not invent a managed path; use their
-documented user configuration or staging mechanism.
+`hooks status --scope managed` (seven adapters, eight managed-capable surfaces
+because Copilot covers CLI and VS Code). OpenCode, Cline, Kimi, OpenClaw, and
+Pi intentionally do not invent a managed path; use their documented user
+configuration or staging mechanism.
 
 Plugin/extension adapters (`openclaw`, `pi`) use their plugin directory as
 the `--settings` path and load the token file at execution time. The Kimi
@@ -92,7 +92,8 @@ foreign TOML content; malformed or foreign managed artifacts are refused.
 
 ## Host trust and limits
 
-- Codex requires interactive hook trust review (`/hooks`) after changes.
+- Codex user hooks require interactive hook trust review (`/hooks`) after
+  changes; managed system hooks are trusted by policy (onFailure:block).
 - Claude Code project/local hooks require workspace trust; managed delivery
   depends on the active policy tier.
 - Cursor project hooks require workspace trust; managed policy requires the

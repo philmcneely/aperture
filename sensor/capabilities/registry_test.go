@@ -72,8 +72,8 @@ func TestRegistryIsConsistent(t *testing.T) {
 	if len(live) != 13 {
 		t.Fatalf("expected thirteen live-capable agents, got %d", len(live))
 	}
-	if managed != 7 {
-		t.Fatalf("expected seven managed-capable agents, got %d", managed)
+	if managed != 8 {
+		t.Fatalf("expected eight managed-capable agents, got %d", managed)
 	}
 	if preAction != 13 {
 		t.Fatalf("expected thirteen pre-action agents, got %d", preAction)
@@ -102,7 +102,7 @@ func TestLookupReturnsDefensiveCopy(t *testing.T) {
 
 func TestSummaryAndLabels(t *testing.T) {
 	sum := Summarize()
-	if sum.Surfaces != len(All()) || sum.Live != 13 || sum.Managed != 7 || sum.PreAction != 13 {
+	if sum.Surfaces != len(All()) || sum.Live != 13 || sum.Managed != 8 || sum.PreAction != 13 {
 		t.Fatalf("summary mismatch: %+v", sum)
 	}
 	codex, _ := Lookup("codex")

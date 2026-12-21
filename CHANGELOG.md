@@ -146,8 +146,7 @@ each released version.
   `~/.kimi-code/config.toml` with preserved foreign TOML), Pi
   (`~/.pi/agent/extensions/aperture-decision.js` `tool_call` gate), and
   OpenClaw (`~/.openclaw/extensions/aperture-policy/` hook-only plugin
-  package); 12 live hook adapters now ship while retaining six
-  managed-capable adapter configs (seven managed surfaces). Added
+  package); 12 live hook adapters now ship. Added
   token-file-only references, loopback proxy bypass, fail-closed renderer
   tests for Python/Node hosts, Windows/unsafe-literal encoding checks,
   foreign-config refusal, docs/HOOKS host limits, and regenerated coverage
@@ -172,6 +171,11 @@ each released version.
   verify`, and a generated Claude hook decision through the loopback
   enforcement endpoint with synced signed policy and egress-host block; cleans
   up containers/volumes/temp secrets on exit
+- Codex managed hook scope: added documented system hooks.json paths
+  (`/etc/codex/hooks.json` on macOS/Linux, `ProgramData\OpenAI\Codex\hooks.json`
+  on Windows), bringing managed scope to seven adapters / eight managed-capable
+  surfaces; user hooks still require interactive trust review, managed hooks
+  are trusted by policy, and coverage registry/docs/installer tests are updated
 
 ## v0.13.0
 
