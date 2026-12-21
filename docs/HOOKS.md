@@ -23,7 +23,11 @@ The enforcement daemon and generated hook scripts share a per-user token file:
   supplying the local file through your secret/vault mechanism directly
 
 If the token file is unavailable, requests fail authentication and hooks take
-their documented fail-closed path.
+their documented fail-closed path. `hooks status` marks an installed adapter
+`degraded` (and emits warnings) when its token file is missing/insecure, its
+Python runtime is missing from `PATH`, or its generated script/config needs
+attention. `agents`, `doctor`, and checkin coverage diagnostics surface the
+same degraded state instead of reporting a broken hook as healthy.
 
 ## CLI
 

@@ -325,6 +325,85 @@ func TestAllAdaptersTransactionalLifecycle(t *testing.T) {
 	}
 }
 
+func TestStatusDetectsDegradedInstalledHooks(t *testing.T) {
+	root := t.TempDir()
+	home := filepath.Join(root, "home")
+	extDir := filepath.Join(root, "pi-extensions")
+	tokenFile := filepath.Join(root, "enforce.token")
+	endpoint := "http://127.0.0.1:8790"
+	if err := InstallPi(extDir, endpoint, tokenFile); err != nil {
+		t.Fatal(err)
+	}
+	adapter := adapterByID(t, "pi")
+	opts := InstallOptions{Endpoint: endpoint, TokenFile: tokenFile, Scope: ScopeUser, SettingsPath: extDir}
+	status, err := adapter.Status(home, opts)
+	if err != nil || !status.Installed {
+		t.Fatalf("installed pi hook status=%+v err=%v", status, err)
+	}
+	if !status.Degraded || len(status.Warnings) == 0 || !strings.Contains(strings.Join(status.Warnings, "; "), "local auth token file unusable") {
+		t.Fatalf("missing token file must mark hook degraded: %+v", status)
+	}
+	if err := os.WriteFile(tokenFile, []byte("status-secret\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	status, err = adapter.Status(home, opts)
+	if err != nil || !status.Installed || status.Degraded || len(status.Warnings) != 0 {
+		t.Fatalf("healthy installed hook must not be degraded: %+v err=%v", status, err)
+	}
+	if strings.Contains(strings.Join(status.Warnings, "; "), "status-secret") {
+		t.Fatal("token value leaked into hook status warnings")
+	}
+
+	// A Python-rendered hook reports a missing runtime as degraded.
+	claudeConfig := filepath.Join(root, "claude-settings.json")
+	if err := InstallClaude(claudeConfig, endpoint, tokenFile); err != nil {
+		t.Fatal(err)
+	}
+	emptyPath := filepath.Join(root, "empty-path")
+	if err := os.MkdirAll(emptyPath, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", emptyPath)
+	claudeStatus, err := adapterByID(t, "claude").Status(home, InstallOptions{
+		Endpoint: endpoint, TokenFile: tokenFile, Scope: ScopeUser, SettingsPath: claudeConfig,
+	})
+	if err != nil || !claudeStatus.Installed || !claudeStatus.Degraded {
+		t.Fatalf("missing python runtime must mark hook degraded: %+v err=%v", claudeStatus, err)
+	}
+	if !strings.Contains(strings.Join(claudeStatus.Warnings, "; "), "python3 not found") {
+		t.Fatalf("python runtime warning missing: %+v", claudeStatus.Warnings)
+	}
+}
+
+func TestClineStatusWarnsWhenScriptNotExecutable(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("unix executable bit only")
+	}
+	root := t.TempDir()
+	home := filepath.Join(root, "home")
+	hooksDir := filepath.Join(root, "cline-hooks")
+	tokenFile := filepath.Join(root, "enforce.token")
+	if err := os.WriteFile(tokenFile, []byte("cline-status-token\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := InstallCline(hooksDir, "http://127.0.0.1:8790", tokenFile); err != nil {
+		t.Fatal(err)
+	}
+	scriptPath := filepath.Join(hooksDir, "PreToolUse.sh")
+	if err := os.Chmod(scriptPath, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	status, err := adapterByID(t, "cline").Status(home, InstallOptions{
+		TokenFile: tokenFile, Scope: ScopeUser, SettingsPath: hooksDir,
+	})
+	if err != nil || !status.Installed || !status.Degraded {
+		t.Fatalf("non-executable cline hook must be degraded: %+v err=%v", status, err)
+	}
+	if !strings.Contains(strings.Join(status.Warnings, "; "), "not executable") {
+		t.Fatalf("executable warning missing: %+v", status.Warnings)
+	}
+}
+
 func TestAdapterValidationAndManagedOverride(t *testing.T) {
 	adapter := adapterByID(t, "cursor")
 	home := t.TempDir()

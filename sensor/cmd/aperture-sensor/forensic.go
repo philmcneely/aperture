@@ -32,6 +32,7 @@ type agentInventory struct {
 	Bundles        []string          `json:"bundles,omitempty"`
 	HookAdapter    string            `json:"hookAdapter,omitempty"`
 	HookInstalled  bool              `json:"hookInstalled"`
+	HookDegraded   bool              `json:"hookDegraded,omitempty"`
 	HookPath       string            `json:"hookPath,omitempty"`
 	HookWarning    string            `json:"hookWarning,omitempty"`
 	Next           string            `json:"next,omitempty"`
@@ -39,6 +40,7 @@ type agentInventory struct {
 
 type hookState struct {
 	installed bool
+	degraded  bool
 	path      string
 	warning   string
 }
@@ -53,7 +55,10 @@ func localHookStates() map[string]hookState {
 			states[info.ID] = hookState{warning: err.Error()}
 			continue
 		}
-		states[info.ID] = hookState{installed: status.Installed, path: status.Path, warning: strings.Join(status.Warnings, "; ")}
+		states[info.ID] = hookState{
+			installed: status.Installed, degraded: status.Degraded,
+			path: status.Path, warning: strings.Join(status.Warnings, "; "),
+		}
 	}
 	return states
 }
@@ -118,11 +123,14 @@ func cmdAgents(args []string) error {
 			row.HookAdapter = adapterID
 			if h := hooks[adapterID]; h.path != "" || h.warning != "" {
 				row.HookInstalled = h.installed
+				row.HookDegraded = h.degraded
 				row.HookPath = h.path
 				row.HookWarning = h.warning
 			}
 		}
 		switch {
+		case row.HookInstalled && row.HookDegraded:
+			row.Next = "hook degraded — check token/runtime/config"
 		case row.HookInstalled:
 			row.Next = "hook installed"
 		case row.Installed && row.LiveCapture && row.HookAdapter != "":
@@ -150,11 +158,14 @@ func cmdAgents(args []string) error {
 		status := "forensic"
 		if row.HookInstalled {
 			status = "live"
+			if row.HookDegraded {
+				status = "degraded"
+			}
 		} else if row.LiveCapture {
 			status = "live-capable"
 		}
 		fmt.Printf("%-18s %-12s verified=%-10s %s\n", row.Agent, status, row.Verification, row.Next)
-		if row.HookWarning != "" && !row.HookInstalled {
+		if row.HookWarning != "" {
 			fmt.Printf("  warning: %s\n", row.HookWarning)
 		}
 	}
