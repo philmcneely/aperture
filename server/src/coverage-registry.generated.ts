@@ -598,7 +598,7 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
       "ML-DSA-65 signed policy bundle"
     ],
     "notes": [
-      "Standalone Cline CLI tasks and live PreToolUse hook; global hook script at ~/.cline/hooks returns cancel/errorMessage JSON."
+      "Standalone Cline CLI tasks and live PreToolUse + UserPromptSubmit hooks; global hook scripts at ~/.cline/hooks return cancel/errorMessage JSON."
     ]
   },
   {
@@ -1117,7 +1117,7 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
       "ML-DSA-65 signed policy bundle"
     ],
     "notes": [
-      "Live PreToolUse hook via ~/.kimi-code/config.toml; host hook timeouts/crashes fail open by design (generated script exits 2 on deny/hold/unreachable errors). No static forensic parser yet."
+      "Live PreToolUse + UserPromptSubmit hooks via ~/.kimi-code/config.toml; host hook timeouts/crashes fail open by design (generated PreToolUse exits 2 on deny/hold/unreachable errors; prompt-secret hook fails open on outage). No static forensic parser yet."
     ]
   },
   {
@@ -1157,7 +1157,7 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
       "ML-DSA-65 signed policy bundle"
     ],
     "notes": [
-      "Global extension under ~/.pi/agent/extensions gates tool_call; handler failures fail closed. No static forensic parser yet."
+      "Global extension under ~/.pi/agent/extensions gates tool_call and input prompts; tool handler failures fail closed while prompt-secret checks fail open on outage by design. No static forensic parser yet."
     ]
   },
   {
@@ -1197,7 +1197,7 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
       "ML-DSA-65 signed policy bundle"
     ],
     "notes": [
-      "Native before_tool_call plugin under ~/.openclaw/extensions/aperture-policy; enable it when an allowlist is configured and reload. No static forensic parser yet."
+      "Native before_tool_call + before_agent_run plugin under ~/.openclaw/extensions/aperture-policy; prompt blocking requires conversation-access approval and fails open on outage by design. Enable/reload when an allowlist is configured. No static forensic parser yet."
     ]
   }
 ] as CoverageSurface[];

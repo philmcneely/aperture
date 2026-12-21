@@ -75,10 +75,10 @@ modification. The first install preserves the preexisting config as
 | `copilot` | `~/.copilot/hooks/aperture.json` | `preToolUse` | yes | shared Copilot CLI / VS Code hook file; non-zero exit requests deny |
 | `windsurf` | `~/.codeium/windsurf/hooks.json` | `pre_user_prompt`, pre-read, pre-write, pre-command, pre-MCP | yes | exit 2 + stderr reason on deny/hold/unreachable; `pre_user_prompt` blocks secret-shaped prompts with exit 2 and fails open on outage by design |
 | `qwen` | `~/.qwen/settings.json` | `PreToolUse`, `UserPromptSubmit` | yes | exit 2 + stderr reason on deny/hold/unreachable; strict JSON; UserPromptSubmit prompt-secret hook fails open on outage by design |
-| `cline` | `~/.cline/hooks/PreToolUse.sh` | `PreToolUse` | no | global file hook; `cancel`/`errorMessage` JSON on deny/hold/unreachable |
-| `kimi` | `~/.kimi-code/config.toml` (`[[hooks]]`) | `PreToolUse` | no | exit 2 + stderr reason on deny/hold/unreachable; host timeout/crash is fail-open |
-| `openclaw` | `~/.openclaw/extensions/aperture-policy/` | `before_tool_call` | no | hook-only plugin `block`/`blockReason`; failures block; enable/reload when an allowlist is configured |
-| `pi` | `~/.pi/agent/extensions/aperture-decision.js` | `tool_call` | no | extension `block`/`reason`; handler failures block |
+| `cline` | `~/.cline/hooks/PreToolUse.sh`, `~/.cline/hooks/UserPromptSubmit.sh` | `PreToolUse`, `UserPromptSubmit` | no | global file hooks; `cancel`/`errorMessage` JSON; PreToolUse fails closed on endpoint errors, UserPromptSubmit prompt-secret hook fails open on outage by design |
+| `kimi` | `~/.kimi-code/config.toml` (`[[hooks]]`) | `PreToolUse`, `UserPromptSubmit` | no | exit 2 + stderr reason on deny/hold/unreachable; host timeout/crash is fail-open; UserPromptSubmit prompt-secret hook fails open on outage by design |
+| `openclaw` | `~/.openclaw/extensions/aperture-policy/` | `before_tool_call`, `before_agent_run` | no | tool hook `block`/`blockReason` fails closed; prompt hook `outcome: block` fails open on outage and requires conversation-access approval; enable/reload when an allowlist is configured |
+| `pi` | `~/.pi/agent/extensions/aperture-decision.js` | `tool_call`, `input` | no | extension `block`/`reason` on tool failures; `input` prompt-secret matches return `action: handled` with a warning and fail open on outage by design |
 
 Managed paths by OS are declared in the adapter registry and are reported by
 `hooks status --scope managed` (seven adapters, eight managed-capable surfaces
@@ -105,17 +105,25 @@ foreign TOML content; malformed or foreign managed artifacts are refused.
 - Qwen Code may fail-open on hook timeout/crash depending on host version;
   malformed config is never rewritten.
 - Kimi Code CLI hook timeouts/crashes are fail-open in the host; the generated
-  script exits 2 on reachable deny/hold/unreachable errors, but host-level
-  termination remains a documented limit.
+  PreToolUse script exits 2 on reachable deny/hold/unreachable errors, while
+  the UserPromptSubmit prompt-secret hook stays fail-open on outage by design.
 - Cline CLI file hooks require `python3`; output is `cancel`/`errorMessage`
-  JSON and endpoint failures return a blocking error.
+  JSON. PreToolUse failures return a blocking error; UserPromptSubmit prompt
+  checks fail open on outage by design. A foreign script at either path blocks
+  install/uninstall rather than partially rewriting hooks.
 - OpenClaw plugins run in-process with the host; enable the discovered
   `aperture-policy` plugin if an allowlist is configured and reload after
-  changes. Pi extensions run with the Pi process's permissions; both fail
-  closed on handler errors.
+  changes. The manifest requests `conversationAccess: ["read"]` for the
+  `before_agent_run` prompt gate; approve the capability review (or set
+  `plugins.entries.aperture-policy.hooks.allowConversationAccess: true`), and
+  note the prompt gate fails open on endpoint outage while tool checks fail
+  closed. Pi extensions run with the Pi process's permissions; tool handler
+  failures fail closed, while the `input` prompt gate fails open on outage.
 - Prompt-secret prevention hooks are installed for Claude Code, Codex, Gemini
-  CLI, Cursor, Qwen Code, and Windsurf. They scan prompts locally through the
-  loopback `/scan-prompt` endpoint and block credential-shaped submissions
-  without echoing the prompt; all of them deliberately fail open when the
-  local endpoint is unreachable so a dead daemon cannot block every prompt.
+  CLI, Cursor, Qwen Code, Windsurf, Kimi Code CLI, Cline CLI, Pi, and OpenClaw
+  (all live adapters that expose a synchronous prompt gate). They scan prompts
+  locally through the loopback `/scan-prompt` endpoint and block
+  credential-shaped submissions without echoing the prompt; all of them
+  deliberately fail open when the local endpoint is unreachable so a dead
+  daemon cannot block every prompt.
 - Pre-action hooks are not a complete OS sandbox boundary.

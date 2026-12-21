@@ -287,7 +287,7 @@ func TestAllAdaptersTransactionalLifecycle(t *testing.T) {
 				t.Fatal("uninstall left hook installed")
 			}
 			if directoryAdapters[info.ID] {
-				for _, name := range []string{"PreToolUse.sh", "aperture-decision.js", "index.js", "openclaw.plugin.json", "package.json"} {
+				for _, name := range []string{"PreToolUse.sh", "UserPromptSubmit.sh", "aperture-decision.js", "index.js", "openclaw.plugin.json", "package.json"} {
 					if _, err := os.Stat(filepath.Join(settingsPath, name)); err == nil {
 						t.Fatalf("%s uninstall left %s", info.ID, name)
 					}
@@ -823,6 +823,28 @@ func TestTier1RefusesForeignOrMalformedState(t *testing.T) {
 	if data, _ := os.ReadFile(clineScript); !strings.Contains(string(data), "echo foreign") {
 		t.Fatal("foreign cline script modified")
 	}
+	// A foreign UserPromptSubmit.sh must block the whole Cline install before
+	// PreToolUse.sh is written, and must not be removed by uninstall.
+	clineForeignDir := filepath.Join(dir, "cline-foreign-prompt")
+	if err := os.MkdirAll(clineForeignDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	foreignPrompt := filepath.Join(clineForeignDir, "UserPromptSubmit.sh")
+	if err := os.WriteFile(foreignPrompt, []byte("#!/bin/sh\necho foreign prompt\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := installClineOpt(clineForeignDir, endpoint, token, false); err == nil {
+		t.Fatal("foreign cline prompt script must be refused")
+	}
+	if _, err := os.Stat(filepath.Join(clineForeignDir, "PreToolUse.sh")); !os.IsNotExist(err) {
+		t.Fatal("cline install must not leave a partial PreToolUse.sh")
+	}
+	if err := UninstallCline(clineForeignDir); err == nil {
+		t.Fatal("foreign cline prompt script must not be removed")
+	}
+	if data, _ := os.ReadFile(foreignPrompt); !strings.Contains(string(data), "echo foreign prompt") {
+		t.Fatal("foreign cline prompt script modified")
+	}
 
 	// Pi and OpenClaw: foreign files refuse overwrite/uninstall.
 	piDir := filepath.Join(dir, "pi")
@@ -878,7 +900,9 @@ func TestGeneratedHooksEncodeWindowsPathsAndUnsafeLiterals(t *testing.T) {
 		"windsurf-prompt": buildWindsurfPromptCommand(endpoint, winToken),
 		"qwen":            buildQwenCommand(endpoint, winToken),
 		"kimi":            buildKimiCommand(endpoint, winToken),
+		"kimi-prompt":     buildKimiPromptCommand(endpoint, winToken),
 		"cline":           buildClineScript(endpoint, winToken),
+		"cline-prompt":    buildClinePromptScript(endpoint, winToken),
 	}
 	for name, command := range pythonCommands {
 		if strings.Contains(command, `C:\Users`) || strings.Contains(command, "O'Brien") {
@@ -924,6 +948,8 @@ func TestGeneratedHooksEncodeWindowsPathsAndUnsafeLiterals(t *testing.T) {
 		"gemini-prompt":   buildGeminiPromptCommand(unsafeEndpoint, winToken),
 		"cursor-prompt":   buildCursorPromptCommand(unsafeEndpoint, winToken),
 		"windsurf-prompt": buildWindsurfPromptCommand(unsafeEndpoint, winToken),
+		"kimi-prompt":     buildKimiPromptCommand(unsafeEndpoint, winToken),
+		"cline-prompt":    buildClinePromptScript(unsafeEndpoint, winToken),
 	} {
 		if strings.Contains(command, unsafeEndpoint) || strings.Contains(command, "a'b") ||
 			!strings.Contains(command, pyEncodedString(unsafeEndpoint+"/scan-prompt")) {

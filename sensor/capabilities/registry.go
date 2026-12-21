@@ -245,7 +245,7 @@ var surfaces = []Surface{
 		withHookAdapter("cline").
 		withAdapters("roo-family").
 		withPathBundles("cline-standalone.tasks").
-		withNotes("Standalone Cline CLI tasks and live PreToolUse hook; global hook script at ~/.cline/hooks returns cancel/errorMessage JSON."),
+		withNotes("Standalone Cline CLI tasks and live PreToolUse + UserPromptSubmit hooks; global hook scripts at ~/.cline/hooks return cancel/errorMessage JSON."),
 	surface("kilo", true, false, false, false, Unverified).
 		withAdapters("roo-family").
 		withPathBundles("kilo-ext.tasks").
@@ -309,17 +309,17 @@ var surfaces = []Surface{
 		withOSVerification(map[string]string{"darwin": Unverified, "linux": Unverified, "windows": Unverified}).
 		withHookAdapter("kimi").
 		withUnsupported("forensic").
-		withNotes("Live PreToolUse hook via ~/.kimi-code/config.toml; host hook timeouts/crashes fail open by design (generated script exits 2 on deny/hold/unreachable errors). No static forensic parser yet."),
+		withNotes("Live PreToolUse + UserPromptSubmit hooks via ~/.kimi-code/config.toml; host hook timeouts/crashes fail open by design (generated PreToolUse exits 2 on deny/hold/unreachable errors; prompt-secret hook fails open on outage). No static forensic parser yet."),
 	surface("pi", false, true, true, false, Unverified).
 		withOSVerification(map[string]string{"darwin": Unverified, "linux": Unverified, "windows": Unverified}).
 		withHookAdapter("pi").
 		withUnsupported("forensic").
-		withNotes("Global extension under ~/.pi/agent/extensions gates tool_call; handler failures fail closed. No static forensic parser yet."),
+		withNotes("Global extension under ~/.pi/agent/extensions gates tool_call and input prompts; tool handler failures fail closed while prompt-secret checks fail open on outage by design. No static forensic parser yet."),
 	surface("openclaw", false, true, true, false, Unverified).
 		withOSVerification(map[string]string{"darwin": Unverified, "linux": Unverified, "windows": Unverified}).
 		withHookAdapter("openclaw").
 		withUnsupported("forensic").
-		withNotes("Native before_tool_call plugin under ~/.openclaw/extensions/aperture-policy; enable it when an allowlist is configured and reload. No static forensic parser yet."),
+		withNotes("Native before_tool_call + before_agent_run plugin under ~/.openclaw/extensions/aperture-policy; prompt blocking requires conversation-access approval and fails open on outage by design. Enable/reload when an allowlist is configured. No static forensic parser yet."),
 }
 
 func init() {
