@@ -212,6 +212,11 @@ each released version.
   malformed-config tests across every managed target, and a CLI
   `hooks --tool all --json` install/status/uninstall lifecycle test spanning
   all 12 adapters
+- Enforcement concurrency fix: policy evaluation now holds the engine read
+  lock for the full decision, including kill-switch/revocation reads, so live
+  `Revoke`/`Halt`/`Update` calls cannot race in-flight decisions; added a
+  concurrent evaluate + kill-switch test that fails under `-race` without the
+  fix
 
 ## v0.13.0
 

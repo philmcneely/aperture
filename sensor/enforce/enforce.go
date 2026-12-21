@@ -216,9 +216,12 @@ func (e *Engine) DrainRecords() []DecisionRecord {
 }
 
 func (e *Engine) evaluate(req Request) Decision {
+	// Hold the read lock for the whole evaluation: Revoke/Halt mutate the
+	// policy in place under the write lock, so releasing RLock before the
+	// fields are read would race live kill-switch updates with decisions.
 	e.mu.RLock()
+	defer e.mu.RUnlock()
 	p := e.policy
-	e.mu.RUnlock()
 
 	if p.GlobalHalt {
 		return Decision{Decision: "block", Rule: "kill-switch:global", Reason: "global halt engaged"}
