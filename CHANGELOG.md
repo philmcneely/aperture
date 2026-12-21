@@ -180,6 +180,11 @@ each released version.
   2,000-action transcript (parse guard ceiling 5s; local ~50ms) and built-in
   catalog evaluation throughput test + benchmark over 2,000 actions × 54 rules
   (guard ceiling 10s; local ~130ms), completing the performance test layer
+- Compose persistence fix: mounted the named PostgreSQL volume at the
+  official `/var/lib/postgresql/data` path (previously a typo path meant data
+  lived only in the container layer and could disappear on recreation); CI
+  compose validation now asserts the volume target, and the stale Cursor
+  SQLite/WAL coverage note was refreshed from the capability registry
 
 ## v0.13.0
 

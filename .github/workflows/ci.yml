@@ -196,6 +196,10 @@ jobs:
               raise SystemExit("secret-file wiring missing")
           if not doc.get("secrets") or any("file" not in item for item in doc["secrets"].values()):
               raise SystemExit("mounted file secret declarations missing")
+          pg_volumes = doc["services"]["postgres"].get("volumes", [])
+          pg_targets = {item.get("target") for item in pg_volumes if isinstance(item, dict)}
+          if "/var/lib/postgresql/data" not in pg_targets:
+              raise SystemExit(f"postgres data volume target missing: {sorted(t for t in pg_targets if t)}")
           '
       - name: Start container with mounted secret (in-memory server)
         shell: bash
