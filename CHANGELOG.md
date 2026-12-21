@@ -200,6 +200,13 @@ each released version.
   through the generated `UserPromptSubmit` hook without echoing the secret,
   passes a clean prompt, and confirms the enforcement log never persists the
   raw prompt
+- Prompt-secret prevention completion: added local `/scan-prompt` gates for
+  Kimi Code CLI (`UserPromptSubmit` TOML hook), Cline CLI
+  (`UserPromptSubmit.sh`), Pi (`input` handler returning `handled` with a
+  warning), and OpenClaw (`before_agent_run` block with manifest conversation
+  access request); foreign-hook refusal, idempotent lifecycle, runtime
+  renderer/node tests, Windows/unsafe-literal encoding, docs, and coverage
+  registry notes updated
 
 ## v0.13.0
 

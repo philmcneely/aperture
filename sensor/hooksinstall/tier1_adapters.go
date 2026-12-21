@@ -54,6 +54,26 @@ except Exception:
     sys.exit(2)'`
 }
 
+// buildKimiPromptCommand renders the Kimi UserPromptSubmit hook: scan the
+// prompt at the loopback endpoint and deny credential-shaped submissions.
+// Fails open on endpoint outage by design (no output, exit 0).
+func buildKimiPromptCommand(endpoint, tokenFile string) string {
+	return `# ` + marker + `
+python3 -c 'import base64,json,sys,urllib.request` + "\n" + pyAuthHeaders(tokenFile) + `try:
+    d=json.load(sys.stdin)
+    prompt=d.get("prompt","")
+    if not isinstance(prompt,str): prompt=""
+    body=json.dumps({"prompt":prompt}).encode()
+    req=urllib.request.Request(` + pyEncodedString(endpoint+"/scan-prompt") + `,body,_headers())
+    r=json.load(_open(req))
+    if r.get("decision")=="hold":
+        pats=",".join(r.get("patterns",[]))
+        reason="Aperture: credential-shaped content in prompt ("+pats+"). Remove the secret or vault it first: aperture-sensor secrets vault-push"
+        print(json.dumps({"hookSpecificOutput":{"permissionDecision":"deny","permissionDecisionReason":reason}}))
+except Exception:
+    pass'`
+}
+
 func stripKimiBlock(data []byte) ([]byte, error) {
 	if len(data) == 0 {
 		return nil, nil
@@ -91,7 +111,7 @@ func stripKimiBlock(data []byte) ([]byte, error) {
 	return []byte(base + "\n"), nil
 }
 
-func kimiConfigWithHook(existing []byte, command string) ([]byte, error) {
+func kimiConfigWithHooks(existing []byte, preCommand, promptCommand string) ([]byte, error) {
 	base, err := stripKimiBlock(existing)
 	if err != nil {
 		return nil, err
@@ -100,7 +120,12 @@ func kimiConfigWithHook(existing []byte, command string) ([]byte, error) {
 		"[[hooks]]\n" +
 		"event = \"PreToolUse\"\n" +
 		"matcher = \".*\"\n" +
-		"command = " + pyString(command) + "\n" +
+		"command = " + pyString(preCommand) + "\n" +
+		"timeout = 10\n\n" +
+		"[[hooks]]\n" +
+		"event = \"UserPromptSubmit\"\n" +
+		"matcher = \".*\"\n" +
+		"command = " + pyString(promptCommand) + "\n" +
 		"timeout = 10\n" +
 		kimiBlockEnd + "\n"
 	if len(base) == 0 {
@@ -122,7 +147,7 @@ func installKimiOpt(configPath, endpoint, tokenFile string, dryRun bool) (bool, 
 	if os.IsNotExist(err) {
 		existing = nil
 	}
-	updated, err := kimiConfigWithHook(existing, buildKimiCommand(endpoint, tokenFile))
+	updated, err := kimiConfigWithHooks(existing, buildKimiCommand(endpoint, tokenFile), buildKimiPromptCommand(endpoint, tokenFile))
 	if err != nil {
 		return false, err
 	}
@@ -163,7 +188,11 @@ func kimiStatus(configPath string) (bool, []string, error) {
 	if strings.Contains(text, kimiBlockEnd) && !strings.Contains(text, kimiBlockBegin) {
 		return false, []string{"Kimi hook block is missing its begin marker"}, nil
 	}
-	return strings.Contains(text, kimiBlockBegin) && strings.Contains(text, kimiBlockEnd) && containsMarker(text), nil, nil
+	installed := strings.Contains(text, kimiBlockBegin) && strings.Contains(text, kimiBlockEnd) &&
+		containsMarker(text) &&
+		strings.Contains(text, `event = "PreToolUse"`) &&
+		strings.Contains(text, `event = "UserPromptSubmit"`)
+	return installed, nil, nil
 }
 
 // ── Cline CLI (global ~/.cline/hooks/PreToolUse.sh) ─────────────────
@@ -210,6 +239,25 @@ except Exception:
     print(json.dumps({"cancel":True,"errorMessage":"Aperture endpoint unreachable - fail closed"}))` + "'\n"
 }
 
+func buildClinePromptScript(endpoint, tokenFile string) string {
+	return "#!/usr/bin/env sh\n# " + marker + "\nexec python3 -c 'import base64,json,sys,urllib.request\n" + pyAuthHeaders(tokenFile) + `try:
+    d=json.load(sys.stdin)
+    ups=d.get("userPromptSubmit") if isinstance(d.get("userPromptSubmit"),dict) else {}
+    prompt=ups.get("prompt","") if ups else (d.get("prompt","") or d.get("text",""))
+    if not isinstance(prompt,str): prompt=""
+    body=json.dumps({"prompt":prompt}).encode()
+    req=urllib.request.Request(` + pyEncodedString(endpoint+"/scan-prompt") + `,body,_headers())
+    r=json.load(_open(req))
+    if r.get("decision")=="hold":
+        pats=",".join(r.get("patterns",[]))
+        reason="Aperture: credential-shaped content in prompt ("+pats+"). Remove the secret or vault it first: aperture-sensor secrets vault-push"
+        print(json.dumps({"cancel":True,"errorMessage":reason}))
+    else:
+        print(json.dumps({"cancel":False}))
+except Exception:
+    print(json.dumps({"cancel":False}))` + "'\n"
+}
+
 func writeOwnedExecutableOpt(path string, data []byte, dryRun bool) (bool, error) {
 	existing, err := os.ReadFile(path)
 	if err == nil && !containsMarker(string(existing)) {
@@ -235,46 +283,91 @@ func InstallCline(hooksDir, endpoint, tokenFile string) error {
 	return err
 }
 
+var clineHookScripts = []string{"PreToolUse.sh", "UserPromptSubmit.sh"}
+
 func installClineOpt(hooksDir, endpoint, tokenFile string, dryRun bool) (bool, error) {
-	script := buildClineScript(endpoint, tokenFile)
-	return writeOwnedExecutableOpt(filepath.Join(hooksDir, "PreToolUse.sh"), []byte(script), dryRun)
+	scripts := map[string]string{
+		"PreToolUse.sh":       buildClineScript(endpoint, tokenFile),
+		"UserPromptSubmit.sh": buildClinePromptScript(endpoint, tokenFile),
+	}
+	// Preflight both owned paths so a foreign script cannot leave a partial
+	// install behind.
+	for _, name := range clineHookScripts {
+		path := filepath.Join(hooksDir, name)
+		existing, err := os.ReadFile(path)
+		if err == nil && !containsMarker(string(existing)) {
+			return false, fmt.Errorf("hooks: existing %s is not Aperture-managed, refusing to overwrite", path)
+		}
+		if err != nil && !os.IsNotExist(err) {
+			return false, err
+		}
+	}
+	changed := false
+	for _, name := range clineHookScripts {
+		didChange, err := writeOwnedExecutableOpt(filepath.Join(hooksDir, name), []byte(scripts[name]), dryRun)
+		if err != nil {
+			return false, err
+		}
+		if didChange {
+			changed = true
+		}
+	}
+	return changed, nil
 }
 
 func UninstallCline(hooksDir string) error {
-	scriptPath := filepath.Join(hooksDir, "PreToolUse.sh")
-	existing, err := os.ReadFile(scriptPath)
-	if os.IsNotExist(err) {
+	paths := make([]string, 0, len(clineHookScripts))
+	for _, name := range clineHookScripts {
+		paths = append(paths, filepath.Join(hooksDir, name))
+	}
+	found := false
+	for _, scriptPath := range paths {
+		existing, err := os.ReadFile(scriptPath)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if !containsMarker(string(existing)) {
+			return fmt.Errorf("hooks: %s is not Aperture-managed, refusing to remove", scriptPath)
+		}
+		found = true
+	}
+	if !found {
 		return nil
 	}
-	if err != nil {
-		return err
-	}
-	if !containsMarker(string(existing)) {
-		return fmt.Errorf("hooks: %s is not Aperture-managed, refusing to remove", scriptPath)
-	}
-	if err := os.Remove(scriptPath); err != nil {
-		return err
+	for _, scriptPath := range paths {
+		if err := os.Remove(scriptPath); err != nil && !os.IsNotExist(err) {
+			return err
+		}
 	}
 	_ = os.Remove(hooksDir)
 	return nil
 }
 
 func clineStatus(hooksDir string) (bool, []string, error) {
-	scriptPath := filepath.Join(hooksDir, "PreToolUse.sh")
-	data, err := os.ReadFile(scriptPath)
-	if os.IsNotExist(err) {
-		return false, []string{"hook script does not exist"}, nil
-	}
-	if err != nil {
-		return false, nil, err
-	}
-	if !containsMarker(string(data)) {
-		return false, []string{"foreign PreToolUse.sh present; refusing to modify"}, nil
-	}
-	if runtime.GOOS != "windows" {
-		if info, err := os.Stat(scriptPath); err == nil && info.Mode().Perm()&0o100 == 0 {
-			return true, []string{"hook script is not executable"}, nil
+	executable := true
+	for _, name := range clineHookScripts {
+		scriptPath := filepath.Join(hooksDir, name)
+		data, err := os.ReadFile(scriptPath)
+		if os.IsNotExist(err) {
+			return false, []string{name + " does not exist"}, nil
 		}
+		if err != nil {
+			return false, nil, err
+		}
+		if !containsMarker(string(data)) {
+			return false, []string{"foreign " + name + " present; refusing to modify"}, nil
+		}
+		if runtime.GOOS != "windows" {
+			if info, err := os.Stat(scriptPath); err == nil && info.Mode().Perm()&0o100 == 0 {
+				executable = false
+			}
+		}
+	}
+	if !executable {
+		return true, []string{"hook script is not executable"}, nil
 	}
 	return true, nil, nil
 }
@@ -324,7 +417,44 @@ async function decide(event) {
   return { block: true, reason };
 }
 
+async function scanPrompt(text) {
+  if (typeof text !== "string" || !text) return "";
+  let token = "";
+  try { token = readFileSync(TOKEN_FILE, "utf8").trim(); } catch {}
+  const headers = { "Content-Type": "application/json" };
+  if (token) headers.Authorization = "Bearer " + token;
+  const options = {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ prompt: text }),
+  };
+  if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
+    options.signal = AbortSignal.timeout(2000);
+  }
+  const res = await fetch(ENDPOINT + "/scan-prompt", options);
+  if (!res.ok) throw new Error("scan-prompt endpoint " + res.status);
+  const body = await res.json();
+  if (!body || body.decision !== "hold") return "";
+  const patterns = Array.isArray(body.patterns) ? body.patterns.join(",") : "";
+  return "Aperture: credential-shaped content in prompt (" + patterns + "). Remove the secret or vault it first: aperture-sensor secrets vault-push";
+}
+
 export default function (pi) {
+  pi.on("input", async (event, ctx) => {
+    if (!event || typeof event.text !== "string") {
+      return { action: "continue" };
+    }
+    try {
+      const reason = await scanPrompt(event.text);
+      if (reason) {
+        if (ctx && ctx.ui && typeof ctx.ui.notify === "function") {
+          ctx.ui.notify(reason, "warning");
+        }
+        return { action: "handled" };
+      }
+    } catch {}
+    return { action: "continue" };
+  });
   pi.on("tool_call", async (event) => {
     try {
       return await decide(event);
@@ -434,11 +564,45 @@ async function decide(event, ctx) {
   return { block: true, blockReason: reason };
 }
 
+async function scanPrompt(event) {
+  const prompt = event && typeof event.prompt === "string" ? event.prompt : "";
+  if (!prompt) return { outcome: "pass" };
+  let token = "";
+  try { token = readFileSync(TOKEN_FILE, "utf8").trim(); } catch {}
+  const headers = { "Content-Type": "application/json" };
+  if (token) headers.Authorization = "Bearer " + token;
+  const options = {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ prompt }),
+  };
+  if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
+    options.signal = AbortSignal.timeout(2000);
+  }
+  const res = await fetch(ENDPOINT + "/scan-prompt", options);
+  if (!res.ok) throw new Error("scan-prompt endpoint " + res.status);
+  const body = await res.json();
+  if (!body || body.decision !== "hold") return { outcome: "pass" };
+  const patterns = Array.isArray(body.patterns) ? body.patterns.join(",") : "";
+  return {
+    outcome: "block",
+    reason: "secret_shaped_prompt",
+    message: "Aperture: credential-shaped content in prompt (" + patterns + "). Remove the secret or vault it first: aperture-sensor secrets vault-push",
+  };
+}
+
 export default definePluginEntry({
   id: "aperture-policy",
-  name: "Aperture tool policy",
-  description: "Gate OpenClaw tool calls through the local Aperture decision endpoint.",
+  name: "Aperture policy",
+  description: "Gate OpenClaw prompts and tool calls through the local Aperture decision endpoint.",
   register(api) {
+    api.on("before_agent_run", async (event, ctx) => {
+      try {
+        return await scanPrompt(event);
+      } catch {
+        return { outcome: "pass" };
+      }
+    }, { priority: 100 });
     api.on("before_tool_call", async (event, ctx) => {
       try {
         return await decide(event, ctx);
@@ -454,10 +618,11 @@ export default definePluginEntry({
 func openClawManifest() string {
 	return `{
   "id": "aperture-policy",
-  "name": "Aperture tool policy",
-  "description": "Gate OpenClaw tool calls through the local Aperture decision endpoint.",
+  "name": "Aperture policy",
+  "description": "Gate OpenClaw prompts and tool calls through the local Aperture decision endpoint.",
   "version": "1.0.0",
   "activation": { "onCapabilities": ["hook"] },
+  "contracts": { "conversationAccess": ["read"] },
   "configSchema": { "type": "object", "additionalProperties": false, "properties": {} }
 }
 `

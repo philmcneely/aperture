@@ -72,7 +72,7 @@ labeled explicitly rather than inferred from product names.
 - **`vscode`** — Copilot Chat shares the Copilot hook adapter; editor globalStorage Windows paths unverified.
 - **`cline`** — deferred: live; Live hook support is planned; task-store parser is available now.
 - **`roo`** — unsupported: live
-- **`cline-standalone`** — Standalone Cline CLI tasks and live PreToolUse hook; global hook script at ~/.cline/hooks returns cancel/errorMessage JSON.
+- **`cline-standalone`** — Standalone Cline CLI tasks and live PreToolUse + UserPromptSubmit hooks; global hook scripts at ~/.cline/hooks return cancel/errorMessage JSON.
 - **`kilo`** — deferred: live; Shares the Cline/Roo task-store parser; Windows editor paths unverified; live hooks deferred.
 - **`goose`** — deferred: live; Windows desktop paths unverified; live hooks are deferred.
 - **`zed`** — unsupported: live; zstd-compressed SQLite thread JSON; Windows GUI paths unverified.
@@ -86,9 +86,9 @@ labeled explicitly rather than inferred from product names.
 - **`warp`** — unsupported: live; Windows GUI paths unverified.
 - **`chatgpt-desktop`** — unsupported: live; Windows GUI paths unverified; Linux build path unverified.
 - **`windsurf`** — unsupported: forensic; Live Cascade hooks and managed staging available; no static forensic parser (live-only surface).
-- **`kimi-code`** — unsupported: forensic; Live PreToolUse hook via ~/.kimi-code/config.toml; host hook timeouts/crashes fail open by design (generated script exits 2 on deny/hold/unreachable errors). No static forensic parser yet.
-- **`pi`** — unsupported: forensic; Global extension under ~/.pi/agent/extensions gates tool_call; handler failures fail closed. No static forensic parser yet.
-- **`openclaw`** — unsupported: forensic; Native before_tool_call plugin under ~/.openclaw/extensions/aperture-policy; enable it when an allowlist is configured and reload. No static forensic parser yet.
+- **`kimi-code`** — unsupported: forensic; Live PreToolUse + UserPromptSubmit hooks via ~/.kimi-code/config.toml; host hook timeouts/crashes fail open by design (generated PreToolUse exits 2 on deny/hold/unreachable errors; prompt-secret hook fails open on outage). No static forensic parser yet.
+- **`pi`** — unsupported: forensic; Global extension under ~/.pi/agent/extensions gates tool_call and input prompts; tool handler failures fail closed while prompt-secret checks fail open on outage by design. No static forensic parser yet.
+- **`openclaw`** — unsupported: forensic; Native before_tool_call + before_agent_run plugin under ~/.openclaw/extensions/aperture-policy; prompt blocking requires conversation-access approval and fails open on outage by design. Enable/reload when an allowlist is configured. No static forensic parser yet.
 
 ## CLI and telemetry
 

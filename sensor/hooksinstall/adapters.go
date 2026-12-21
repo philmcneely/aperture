@@ -391,8 +391,8 @@ var allAdapters = []Adapter{
 	&adapterDef{
 		info: AdapterInfo{
 			ID: "cline", Name: "Cline CLI", Agents: []string{"cline-standalone"},
-			Events: []string{"PreToolUse"}, Scopes: scopesFor("cline"),
-			Notes: []string{"Global file hook at ~/.cline/hooks/PreToolUse.sh; returns cancel/errorMessage JSON and fails closed on endpoint errors."},
+			Events: []string{"PreToolUse", "UserPromptSubmit"}, Scopes: scopesFor("cline"),
+			Notes: []string{"Global file hooks at ~/.cline/hooks/PreToolUse.sh and UserPromptSubmit.sh; return cancel/errorMessage JSON. PreToolUse fails closed on endpoint errors; UserPromptSubmit secret prevention fails open on outage by design."},
 		},
 		userPath:     func(home string) string { return filepath.Join(home, ".cline", "hooks") },
 		managedPaths: map[string]string{},
@@ -406,8 +406,8 @@ var allAdapters = []Adapter{
 	&adapterDef{
 		info: AdapterInfo{
 			ID: "kimi", Name: "Kimi Code CLI", Agents: []string{"kimi-code"},
-			Events: []string{"PreToolUse"}, Scopes: scopesFor("kimi"),
-			Notes: []string{"Host hook timeouts/crashes fail open by design; generated script exits 2 on deny/hold/unreachable errors."},
+			Events: []string{"PreToolUse", "UserPromptSubmit"}, Scopes: scopesFor("kimi"),
+			Notes: []string{"Host hook timeouts/crashes fail open by design; PreToolUse exits 2 on deny/hold/unreachable errors; UserPromptSubmit secret prevention fails open on endpoint outage by design."},
 		},
 		userPath:     func(home string) string { return filepath.Join(home, ".kimi-code", "config.toml") },
 		managedPaths: map[string]string{},
@@ -421,8 +421,8 @@ var allAdapters = []Adapter{
 	&adapterDef{
 		info: AdapterInfo{
 			ID: "openclaw", Name: "OpenClaw", Agents: []string{"openclaw"},
-			Events: []string{"before_tool_call"}, Scopes: scopesFor("openclaw"),
-			Notes: []string{"Plugin package under ~/.openclaw/extensions; run `openclaw plugins enable aperture-policy` if an allowlist is configured, then reload."},
+			Events: []string{"before_tool_call", "before_agent_run"}, Scopes: scopesFor("openclaw"),
+			Notes: []string{"Plugin package under ~/.openclaw/extensions; run `openclaw plugins enable aperture-policy` if an allowlist is configured, then reload. Prompt blocking requires conversation-access approval (manifest capability review or allowConversationAccess) and fails open on outage by design."},
 		},
 		userPath:     func(home string) string { return filepath.Join(home, ".openclaw", "extensions", "aperture-policy") },
 		managedPaths: map[string]string{},
@@ -435,8 +435,8 @@ var allAdapters = []Adapter{
 	&adapterDef{
 		info: AdapterInfo{
 			ID: "pi", Name: "Pi", Agents: []string{"pi"},
-			Events: []string{"tool_call"}, Scopes: scopesFor("pi"),
-			Notes: []string{"Extension module under ~/.pi/agent/extensions; blocked/failed tool_call handlers fail closed."},
+			Events: []string{"tool_call", "input"}, Scopes: scopesFor("pi"),
+			Notes: []string{"Extension module under ~/.pi/agent/extensions; blocked/failed tool_call handlers fail closed. input prompt-secret matches are handled with a warning and fail open on endpoint outage by design."},
 		},
 		userPath:     func(home string) string { return filepath.Join(home, ".pi", "agent", "extensions") },
 		managedPaths: map[string]string{},
