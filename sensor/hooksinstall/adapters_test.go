@@ -36,17 +36,17 @@ func TestAdapterRegistryAndManagedPaths(t *testing.T) {
 			managed++
 		}
 	}
-	if managed != 6 {
-		t.Fatalf("expected 6 managed-capable adapters, got %d", managed)
+	if managed != 7 {
+		t.Fatalf("expected 7 managed-capable adapters, got %d", managed)
 	}
-	for _, id := range []string{"claude", "gemini", "cursor", "copilot", "windsurf", "qwen"} {
+	for _, id := range []string{"claude", "codex", "gemini", "cursor", "copilot", "windsurf", "qwen"} {
 		for _, goos := range []string{"darwin", "linux", "windows"} {
 			if managedPathFor(goos, id) == "" {
 				t.Fatalf("missing managed path for %s/%s", id, goos)
 			}
 		}
 	}
-	for _, id := range []string{"codex", "opencode", "cline", "kimi", "openclaw", "pi"} {
+	for _, id := range []string{"opencode", "cline", "kimi", "openclaw", "pi"} {
 		if managedPathFor("linux", id) != "" {
 			t.Fatalf("%s must not claim an invented managed path", id)
 		}
@@ -424,9 +424,25 @@ func TestAdapterValidationAndManagedOverride(t *testing.T) {
 	if change, err := adapter.Install(home, opts); err != nil || !change.Changed {
 		t.Fatalf("managed staging install failed: %+v err=%v", change, err)
 	}
-	// Adapters without a managed target reject it rather than inventing a path.
+	// Codex system scope stages hooks.json for the documented OS path.
 	codex := adapterByID(t, "codex")
-	if _, err := codex.Install(home, InstallOptions{
+	codexManaged := filepath.Join(home, "codex-managed.json")
+	if change, err := codex.Install(home, InstallOptions{
+		Endpoint: "http://127.0.0.1:8790", TokenFile: tokenFile, Scope: ScopeManaged,
+		SettingsPath: codexManaged,
+	}); err != nil || !change.Changed {
+		t.Fatalf("codex managed staging install failed: %+v err=%v", change, err)
+	}
+	if managedPathFor("darwin", "codex") != "/etc/codex/hooks.json" ||
+		managedPathFor("linux", "codex") != "/etc/codex/hooks.json" {
+		t.Fatal("unexpected codex managed path")
+	}
+	if !strings.HasSuffix(managedPathFor("windows", "codex"), `ProgramData\OpenAI\Codex\hooks.json`) {
+		t.Fatalf("unexpected codex windows managed path: %q", managedPathFor("windows", "codex"))
+	}
+	// Adapters without a managed target reject it rather than inventing a path.
+	opencode := adapterByID(t, "opencode")
+	if _, err := opencode.Install(home, InstallOptions{
 		Endpoint: "http://127.0.0.1:8790", TokenFile: tokenFile, Scope: ScopeManaged, DryRun: true,
 	}); err == nil {
 		t.Fatal("unsupported managed scope must fail")

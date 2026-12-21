@@ -180,6 +180,11 @@ func managedPathFor(goos, id string) string {
 			"linux":   "/etc/gemini-cli/settings.json",
 			"windows": `C:\ProgramData\gemini-cli\settings.json`,
 		},
+		"codex": {
+			"darwin":  "/etc/codex/hooks.json",
+			"linux":   "/etc/codex/hooks.json",
+			"windows": `C:\ProgramData\OpenAI\Codex\hooks.json`,
+		},
 		"cursor": {
 			"darwin":  "/Library/Application Support/Cursor/hooks.json",
 			"linux":   "/etc/cursor/hooks.json",
@@ -243,10 +248,10 @@ var allAdapters = []Adapter{
 		info: AdapterInfo{
 			ID: "codex", Name: "Codex", Agents: []string{"codex"},
 			Events: []string{"PreToolUse"}, Scopes: scopesFor("codex"),
-			Notes: []string{"Codex requires interactive hook trust review (/hooks); onFailure:block makes hook errors deny."},
+			Notes: []string{"User hooks require interactive trust review (/hooks); managed system hooks are trusted by policy. onFailure:block makes hook errors deny."},
 		},
 		userPath:     func(home string) string { return filepath.Join(home, ".codex", "hooks.json") },
-		managedPaths: map[string]string{},
+		managedPaths: managedMap("codex"),
 		needsPython:  true,
 		install: func(path string, opts InstallOptions) (bool, error) {
 			return installCodexOpt(path, opts.Endpoint, opts.TokenFile, opts.DryRun)

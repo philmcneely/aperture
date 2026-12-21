@@ -48,7 +48,7 @@ export const COVERAGE_SUMMARY: CoverageSummary = {
   "forensic": 25,
   "live": 13,
   "preAction": 13,
-  "managed": 7,
+  "managed": 8,
   "verified": 5,
   "unverified": 24,
   "deferred": 6,
@@ -183,7 +183,7 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
     "forensic": true,
     "liveCapture": true,
     "preAction": true,
-    "managed": false,
+    "managed": true,
     "enforcement": "trust-gated",
     "os": [
       "darwin",
@@ -201,6 +201,7 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
       "live",
       "enforceable",
       "trust-gated",
+      "managed",
       "windows-partial"
     ],
     "hookAdapter": "codex",
@@ -216,10 +217,11 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
       "explicit local hook install or MDM staging",
       "0600 local token file (no bearer token in agent config)",
       "loopback decision endpoint",
-      "ML-DSA-65 signed policy bundle"
+      "ML-DSA-65 signed policy bundle",
+      "MDM staging only (no automatic deployment)"
     ],
     "notes": [
-      "Windows home dotdir verified; session/config files require an authenticated run. Hook requires host trust review and uses onFailure:block."
+      "Windows home dotdir verified; session/config files require an authenticated run. User hooks require host trust review; managed system hooks.json is trusted by policy and uses onFailure:block."
     ]
   },
   {
