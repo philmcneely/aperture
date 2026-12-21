@@ -176,6 +176,10 @@ each released version.
   on Windows), bringing managed scope to seven adapters / eight managed-capable
   surfaces; user hooks still require interactive trust review, managed hooks
   are trusted by policy, and coverage registry/docs/installer tests are updated
+- Performance guards: scan throughput test + benchmark over a synthetic
+  2,000-action transcript (parse guard ceiling 5s; local ~50ms) and built-in
+  catalog evaluation throughput test + benchmark over 2,000 actions × 54 rules
+  (guard ceiling 10s; local ~130ms), completing the performance test layer
 
 ## v0.13.0
 
