@@ -1963,3 +1963,111 @@ func devinStatus(configPath string) (bool, []string, error) {
 		return nestedEventInstalled(doc, "PreToolUse")
 	})
 }
+
+// ── Junie CLI (~/.junie/config.json) ───────────────────────────────
+
+func buildJuniePreToolCommand(endpoint, tokenFile string) string {
+	source := `import base64,json,sys,urllib.request` + "\n" + pyAuthHeaders(tokenFile) + `try:
+    d=json.load(sys.stdin)
+    ti=d.get("tool_input") if isinstance(d.get("tool_input"),dict) else {}
+    cmd=ti.get("command","") if isinstance(ti,dict) else ""
+    if not isinstance(cmd,str): cmd=""
+    target=""
+    for key in ("file_path","path","filePath","target_file"):
+        v=ti.get(key) if isinstance(ti,dict) else None
+        if isinstance(v,str) and v:
+            target=v
+            break
+    tool=d.get("tool_name","")
+    if not isinstance(tool,str): tool=""
+    body=json.dumps({"agentId":"junie:default","toolName":tool,"toolClass":"","riskSignals":[],"command":cmd,"targetPath":target}).encode()
+    req=urllib.request.Request(` + pyEncodedString(endpoint+"/decide") + `,body,_headers())
+    r=json.load(_open(req))
+    dec=r.get("decision","hold")
+    if dec=="allow":
+        sys.exit(0)
+    reason="Aperture "+str(r.get("rule",""))
+    if dec=="hold":
+        reason+=": held for owner approval (STEP_UP) - approve in the Aperture dashboard, then retry"
+    print(json.dumps({"decision":"block","reason":reason}))
+    sys.exit(0)
+except SystemExit:
+    raise
+except Exception:
+    print(json.dumps({"decision":"block","reason":"Aperture endpoint unreachable - fail closed"}))
+    sys.exit(0)`
+	return shellSafePython(source)
+}
+
+func buildJuniePromptCommand(endpoint, tokenFile string) string {
+	source := `import base64,json,sys,urllib.request` + "\n" + pyAuthHeaders(tokenFile) + `try:
+    d=json.load(sys.stdin)
+    prompt=d.get("prompt","")
+    if not isinstance(prompt,str): prompt=""
+    body=json.dumps({"prompt":prompt}).encode()
+    req=urllib.request.Request(` + pyEncodedString(endpoint+"/scan-prompt") + `,body,_headers())
+    r=json.load(_open(req))
+    if r.get("decision")=="hold":
+        pats=",".join(r.get("patterns",[]))
+        reason="Aperture: credential-shaped content in prompt ("+pats+"). Remove the secret or vault it first: aperture-sensor secrets vault-push"
+        print(json.dumps({"decision":"block","reason":reason}))
+except SystemExit:
+    raise
+except Exception:
+    pass`
+	return shellSafePython(source)
+}
+
+func InstallJunie(configPath, endpoint, tokenFile string) error {
+	_, err := installJunieOpt(configPath, endpoint, tokenFile, false)
+	return err
+}
+
+func installJunieOpt(configPath, endpoint, tokenFile string, dryRun bool) (bool, error) {
+	doc, err := loadDoc(configPath)
+	if err != nil {
+		return false, err
+	}
+	// Junie accepts Claude-style nested matcher groups. PreToolUse sets
+	// blockOnError + strictJsonOutput so host failures and invalid output
+	// fail closed; omission of matcher covers every tool (including MCP).
+	upsertHook(doc, "PreToolUse", map[string]any{
+		"hooks": []any{map[string]any{
+			"type":             "command",
+			"command":          buildJuniePreToolCommand(endpoint, tokenFile),
+			"timeout":          10,
+			"strictJsonOutput": true,
+			"blockOnError":     true,
+		}},
+	})
+	// UserPromptSubmit secret prevention intentionally fails open on endpoint
+	// outage by design; strict JSON output keeps empty-stdout allow valid.
+	upsertHook(doc, "UserPromptSubmit", map[string]any{
+		"hooks": []any{map[string]any{
+			"type":             "command",
+			"command":          buildJuniePromptCommand(endpoint, tokenFile),
+			"timeout":          10,
+			"strictJsonOutput": true,
+		}},
+	})
+	return writeDocOpt(configPath, doc, dryRun)
+}
+
+func UninstallJunie(configPath string) error {
+	if _, err := os.Stat(configPath); os.IsNotExist(err) {
+		return nil
+	}
+	doc, err := loadDoc(configPath)
+	if err != nil {
+		return err
+	}
+	removeHook(doc, "PreToolUse")
+	removeHook(doc, "UserPromptSubmit")
+	return writeDoc(configPath, doc)
+}
+
+func junieStatus(configPath string) (bool, []string, error) {
+	return fileAdapterStatus(configPath, func(doc map[string]any) bool {
+		return nestedEventInstalled(doc, "PreToolUse") && nestedEventInstalled(doc, "UserPromptSubmit")
+	})
+}

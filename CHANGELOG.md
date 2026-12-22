@@ -304,6 +304,16 @@ each released version.
   live-capable and 23 pre-action (host timeout/crash remains fail-open;
   UserPromptSubmit blocking behavior is undocumented so no prompt-secret gate
   is claimed; no static forensic parser yet)
+- New live-only Tier 2 surface: Junie CLI nested Claude-style PreToolUse +
+  UserPromptSubmit hooks in `~/.junie/config.json` (matcher omitted for all
+  tools; timeout in seconds; PreToolUse `blockOnError` + `strictJsonOutput`
+  fail-closed), shell-safe inline Python with token-file auth, fail-closed
+  `decision: block` JSON on tool deny/hold/unreachable, prompt-secret
+  UserPromptSubmit gate with fail-open outage behavior and no prompt echo,
+  foreign settings/hooks preservation, malformed-config refusal, dry-run
+  lifecycle, and runtime/encoding tests; registry/docs/README updated to 34
+  surfaces with 24 live-capable and 24 pre-action (no static forensic parser
+  yet)
 
 ## v0.13.0
 
