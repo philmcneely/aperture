@@ -1736,3 +1736,78 @@ func kiloStatus(pluginsDir string) (bool, []string, error) {
 	}
 	return true, nil, nil
 }
+
+// ── Crush (~/.config/crush/crush.json) ─────────────────────────────
+
+func buildCrushCommand(endpoint, tokenFile string) string {
+	source := `import base64,json,sys,urllib.request` + "\n" + pyAuthHeaders(tokenFile) + `try:
+    d=json.load(sys.stdin)
+    ti=d.get("tool_input") if isinstance(d.get("tool_input"),dict) else {}
+    cmd=ti.get("command","") if isinstance(ti,dict) else ""
+    if not isinstance(cmd,str): cmd=""
+    target=""
+    for key in ("file_path","path","filePath","target_file"):
+        v=ti.get(key) if isinstance(ti,dict) else None
+        if isinstance(v,str) and v:
+            target=v
+            break
+    tool=d.get("tool_name","")
+    if not isinstance(tool,str): tool=""
+    body=json.dumps({"agentId":"crush:default","toolName":tool,"toolClass":"","riskSignals":[],"command":cmd,"targetPath":target}).encode()
+    req=urllib.request.Request(` + pyEncodedString(endpoint+"/decide") + `,body,_headers())
+    r=json.load(_open(req))
+    dec=r.get("decision","hold")
+    if dec=="allow":
+        sys.exit(0)
+    reason="Aperture "+str(r.get("rule",""))
+    if dec=="hold":
+        reason+=": held for owner approval (STEP_UP) - approve in the Aperture dashboard, then retry"
+    sys.stderr.write(reason+"\n")
+    sys.exit(2)
+except SystemExit:
+    raise
+except Exception:
+    sys.stderr.write("Aperture endpoint unreachable - fail closed\n")
+    sys.exit(2)`
+	return shellSafePython(source)
+}
+
+func InstallCrush(hooksPath, endpoint, tokenFile string) error {
+	_, err := installCrushOpt(hooksPath, endpoint, tokenFile, false)
+	return err
+}
+
+func installCrushOpt(hooksPath, endpoint, tokenFile string, dryRun bool) (bool, error) {
+	doc, err := loadDoc(hooksPath)
+	if err != nil {
+		return false, err
+	}
+	// Crush hook entries are flat objects under hooks.PreToolUse. on_error:deny
+	// makes hook crashes/timeouts fail closed in addition to the script's own
+	// exit 2 behavior.
+	upsertFlatHook(doc, "PreToolUse", map[string]any{
+		"name":     "aperture-decision",
+		"command":  buildCrushCommand(endpoint, tokenFile),
+		"timeout":  10,
+		"on_error": "deny",
+	})
+	return writeDocOpt(hooksPath, doc, dryRun)
+}
+
+func UninstallCrush(hooksPath string) error {
+	if _, err := os.Stat(hooksPath); os.IsNotExist(err) {
+		return nil
+	}
+	doc, err := loadDoc(hooksPath)
+	if err != nil {
+		return err
+	}
+	removeFlatHook(doc, "PreToolUse")
+	return writeDoc(hooksPath, doc)
+}
+
+func crushStatus(hooksPath string) (bool, []string, error) {
+	return fileAdapterStatus(hooksPath, func(doc map[string]any) bool {
+		return flatEventInstalled(doc, "PreToolUse")
+	})
+}

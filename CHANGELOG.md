@@ -278,6 +278,14 @@ each released version.
   live + pre-action (20 live-capable / 20 pre-action across 30 surfaces),
   explicitly documenting the host's Unix/macOS-only hook support and separate
   workspace `.clinerules/hooks/` location
+- New live-only Tier 2 surface: Crush JSON hooks at
+  `~/.config/crush/crush.json` under flat `hooks.PreToolUse` entries with
+  `on_error: deny`, shell-safe inline Python command with token-file auth,
+  fail-closed exit 2 denial and silent allow preserving host permission flow,
+  foreign config/hook preservation, malformed-config refusal, dry-run lifecycle,
+  and runtime/encoding tests; registry/docs/README updated to 31 surfaces with
+  21 live-capable and 21 pre-action (no prompt-secret gate claimed; no static
+  forensic parser yet)
 
 ## v0.13.0
 
