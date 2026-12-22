@@ -1811,3 +1811,79 @@ func crushStatus(hooksPath string) (bool, []string, error) {
 		return flatEventInstalled(doc, "PreToolUse")
 	})
 }
+
+// ── Auggie (~/.augment/settings.json) ──────────────────────────────
+
+func buildAuggieCommand(endpoint, tokenFile string) string {
+	source := `import base64,json,sys,urllib.request` + "\n" + pyAuthHeaders(tokenFile) + `try:
+    d=json.load(sys.stdin)
+    ti=d.get("tool_input") if isinstance(d.get("tool_input"),dict) else {}
+    cmd=ti.get("command","") if isinstance(ti,dict) else ""
+    if not isinstance(cmd,str): cmd=""
+    target=""
+    for key in ("path","file_path","filePath","target_file"):
+        v=ti.get(key) if isinstance(ti,dict) else None
+        if isinstance(v,str) and v:
+            target=v
+            break
+    tool=d.get("tool_name","")
+    if not isinstance(tool,str): tool=""
+    body=json.dumps({"agentId":"auggie:default","toolName":tool,"toolClass":"","riskSignals":[],"command":cmd,"targetPath":target}).encode()
+    req=urllib.request.Request(` + pyEncodedString(endpoint+"/decide") + `,body,_headers())
+    r=json.load(_open(req))
+    dec=r.get("decision","hold")
+    if dec=="allow":
+        sys.exit(0)
+    reason="Aperture "+str(r.get("rule",""))
+    if dec=="hold":
+        reason+=": held for owner approval (STEP_UP) - approve in the Aperture dashboard, then retry"
+    sys.stderr.write(reason+"\n")
+    sys.exit(2)
+except SystemExit:
+    raise
+except Exception:
+    sys.stderr.write("Aperture endpoint unreachable - fail closed\n")
+    sys.exit(2)`
+	return shellSafePython(source)
+}
+
+func InstallAuggie(settingsPath, endpoint, tokenFile string) error {
+	_, err := installAuggieOpt(settingsPath, endpoint, tokenFile, false)
+	return err
+}
+
+func installAuggieOpt(settingsPath, endpoint, tokenFile string, dryRun bool) (bool, error) {
+	doc, err := loadDoc(settingsPath)
+	if err != nil {
+		return false, err
+	}
+	// Auggie accepts Claude-style nested matcher groups; timeout is in
+	// milliseconds (10s) and matcher ".*" also covers MCP tools.
+	upsertHook(doc, "PreToolUse", map[string]any{
+		"matcher": ".*",
+		"hooks": []any{map[string]any{
+			"type":    "command",
+			"command": buildAuggieCommand(endpoint, tokenFile),
+			"timeout": 10000,
+		}},
+	})
+	return writeDocOpt(settingsPath, doc, dryRun)
+}
+
+func UninstallAuggie(settingsPath string) error {
+	if _, err := os.Stat(settingsPath); os.IsNotExist(err) {
+		return nil
+	}
+	doc, err := loadDoc(settingsPath)
+	if err != nil {
+		return err
+	}
+	removeHook(doc, "PreToolUse")
+	return writeDoc(settingsPath, doc)
+}
+
+func auggieStatus(settingsPath string) (bool, []string, error) {
+	return fileAdapterStatus(settingsPath, func(doc map[string]any) bool {
+		return nestedEventInstalled(doc, "PreToolUse")
+	})
+}
