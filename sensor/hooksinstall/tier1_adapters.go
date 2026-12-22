@@ -1207,3 +1207,219 @@ func kiroStatus(hooksPath string) (bool, []string, error) {
 		return pre && prompt
 	})
 }
+
+// ── OpenHands (~/.openhands/hooks.json) ────────────────────────────
+
+func buildOpenHandsPreToolCommand(endpoint, tokenFile string) string {
+	source := `import base64,json,sys,urllib.request` + "\n" + pyAuthHeaders(tokenFile) + `try:
+    d=json.load(sys.stdin)
+    ti=d.get("tool_input") if isinstance(d.get("tool_input"),dict) else {}
+    cmd=ti.get("command","") if isinstance(ti,dict) else ""
+    if not isinstance(cmd,str): cmd=""
+    target=""
+    for key in ("path","file_path","filePath","target_file"):
+        v=ti.get(key) if isinstance(ti,dict) else None
+        if isinstance(v,str) and v:
+            target=v
+            break
+    tool=d.get("tool_name","")
+    if not isinstance(tool,str): tool=""
+    body=json.dumps({"agentId":"openhands:default","toolName":tool,"toolClass":"","riskSignals":[],"command":cmd,"targetPath":target}).encode()
+    req=urllib.request.Request(` + pyEncodedString(endpoint+"/decide") + `,body,_headers())
+    r=json.load(_open(req))
+    dec=r.get("decision","hold")
+    if dec=="allow":
+        sys.exit(0)
+    reason="Aperture "+str(r.get("rule",""))
+    if dec=="hold":
+        reason+=": held for owner approval (STEP_UP) - approve in the Aperture dashboard, then retry"
+    sys.stderr.write(reason+"\n")
+    sys.exit(2)
+except SystemExit:
+    raise
+except Exception:
+    sys.stderr.write("Aperture endpoint unreachable - fail closed\n")
+    sys.exit(2)`
+	return shellSafePython(source)
+}
+
+func buildOpenHandsPromptCommand(endpoint, tokenFile string) string {
+	source := `import base64,json,sys,urllib.request` + "\n" + pyAuthHeaders(tokenFile) + `try:
+    d=json.load(sys.stdin)
+    prompt=d.get("message","")
+    if not isinstance(prompt,str) or not prompt:
+        prompt=d.get("prompt","")
+    if not isinstance(prompt,str): prompt=""
+    body=json.dumps({"prompt":prompt}).encode()
+    req=urllib.request.Request(` + pyEncodedString(endpoint+"/scan-prompt") + `,body,_headers())
+    r=json.load(_open(req))
+    if r.get("decision")=="hold":
+        pats=",".join(r.get("patterns",[]))
+        reason="Aperture: credential-shaped content in prompt ("+pats+"). Remove the secret or vault it first: aperture-sensor secrets vault-push"
+        sys.stderr.write(reason+"\n")
+        sys.exit(2)
+except SystemExit:
+    raise
+except Exception:
+    pass`
+	return shellSafePython(source)
+}
+
+// openHandsEventMap returns the hook-event map and whether the document uses
+// the legacy Claude-compatible {"hooks": {...}} wrapper.
+func openHandsEventMap(doc map[string]any) (map[string]any, bool, error) {
+	if raw, ok := doc["hooks"]; ok {
+		events, ok := raw.(map[string]any)
+		if !ok {
+			return nil, false, fmt.Errorf("hooks: existing OpenHands hooks wrapper malformed, refusing to touch")
+		}
+		return events, true, nil
+	}
+	return doc, false, nil
+}
+
+func openHandsHasKey(m map[string]any, key string) bool {
+	_, ok := m[key]
+	return ok
+}
+
+// openHandsEventKeys chooses the event-key spelling already used by the file
+// so mixed snake_case/PascalCase keys never trigger OpenHands duplicate-event
+// validation errors.
+func openHandsEventKeys(events map[string]any, wrapper bool) (string, string, error) {
+	snakePre := openHandsHasKey(events, "pre_tool_use")
+	pascalPre := openHandsHasKey(events, "PreToolUse")
+	snakePrompt := openHandsHasKey(events, "user_prompt_submit")
+	pascalPrompt := openHandsHasKey(events, "UserPromptSubmit")
+	if snakePre && pascalPre {
+		return "", "", fmt.Errorf("hooks: existing config has duplicate OpenHands PreToolUse keys, refusing to touch")
+	}
+	if snakePrompt && pascalPrompt {
+		return "", "", fmt.Errorf("hooks: existing config has duplicate OpenHands UserPromptSubmit keys, refusing to touch")
+	}
+	if pascalPre || pascalPrompt {
+		return "PreToolUse", "UserPromptSubmit", nil
+	}
+	if snakePre || snakePrompt {
+		return "pre_tool_use", "user_prompt_submit", nil
+	}
+	if wrapper {
+		return "PreToolUse", "UserPromptSubmit", nil
+	}
+	return "pre_tool_use", "user_prompt_submit", nil
+}
+
+func upsertEventEntry(events map[string]any, event string, entry map[string]any) {
+	pre, _ := events[event].([]any)
+	kept := make([]any, 0, len(pre)+1)
+	for _, e := range pre {
+		if !containsMarkerValue(e) {
+			kept = append(kept, e)
+		}
+	}
+	events[event] = append(kept, entry)
+}
+
+func removeEventEntries(events map[string]any, event string) {
+	pre, ok := events[event].([]any)
+	if !ok {
+		return
+	}
+	kept := make([]any, 0, len(pre))
+	for _, e := range pre {
+		if !containsMarkerValue(e) {
+			kept = append(kept, e)
+		}
+	}
+	events[event] = kept
+}
+
+func eventEntryInstalled(events map[string]any, event string) bool {
+	entries, _ := events[event].([]any)
+	for _, e := range entries {
+		if containsMarkerValue(e) {
+			return true
+		}
+	}
+	return false
+}
+
+func InstallOpenHands(hooksPath, endpoint, tokenFile string) error {
+	_, err := installOpenHandsOpt(hooksPath, endpoint, tokenFile, false)
+	return err
+}
+
+func installOpenHandsOpt(hooksPath, endpoint, tokenFile string, dryRun bool) (bool, error) {
+	doc, err := loadDoc(hooksPath)
+	if err != nil {
+		return false, err
+	}
+	events, wrapper, err := openHandsEventMap(doc)
+	if err != nil {
+		return false, err
+	}
+	preKey, promptKey, err := openHandsEventKeys(events, wrapper)
+	if err != nil {
+		return false, err
+	}
+	upsertEventEntry(events, preKey, map[string]any{
+		"matcher": "*",
+		"hooks": []any{map[string]any{
+			"type":    "command",
+			"command": buildOpenHandsPreToolCommand(endpoint, tokenFile),
+			"timeout": 10,
+		}},
+	})
+	// UserPromptSubmit secret prevention fails open on endpoint outage by
+	// design; the command catches errors and exits 0 silently.
+	upsertEventEntry(events, promptKey, map[string]any{
+		"matcher": "*",
+		"hooks": []any{map[string]any{
+			"type":    "command",
+			"command": buildOpenHandsPromptCommand(endpoint, tokenFile),
+			"timeout": 10,
+		}},
+	})
+	return writeDocOpt(hooksPath, doc, dryRun)
+}
+
+func UninstallOpenHands(hooksPath string) error {
+	if _, err := os.Stat(hooksPath); os.IsNotExist(err) {
+		return nil
+	}
+	doc, err := loadDoc(hooksPath)
+	if err != nil {
+		return err
+	}
+	events, wrapper, err := openHandsEventMap(doc)
+	if err != nil {
+		return err
+	}
+	if _, _, err := openHandsEventKeys(events, wrapper); err != nil {
+		return err
+	}
+	removeEventEntries(events, "pre_tool_use")
+	removeEventEntries(events, "PreToolUse")
+	removeEventEntries(events, "user_prompt_submit")
+	removeEventEntries(events, "UserPromptSubmit")
+	return writeDoc(hooksPath, doc)
+}
+
+func openhandsStatus(hooksPath string) (bool, []string, error) {
+	if _, err := os.Stat(hooksPath); os.IsNotExist(err) {
+		return false, []string{"hooks.json does not exist"}, nil
+	}
+	doc, err := loadDoc(hooksPath)
+	if err != nil {
+		return false, nil, err
+	}
+	events, wrapper, err := openHandsEventMap(doc)
+	if err != nil {
+		return false, []string{err.Error()}, nil
+	}
+	preKey, promptKey, err := openHandsEventKeys(events, wrapper)
+	if err != nil {
+		return false, []string{err.Error()}, nil
+	}
+	return eventEntryInstalled(events, preKey) && eventEntryInstalled(events, promptKey), nil, nil
+}

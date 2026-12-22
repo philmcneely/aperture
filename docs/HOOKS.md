@@ -82,12 +82,13 @@ modification. The first install preserves the preexisting config as
 | `goose` | `~/.agents/plugins/aperture-policy/` | `PreToolUse` | no | hook plugin; exit 2 + stderr reason on deny/hold/unreachable with `on_failure: block`; host `UserPromptSubmit` is observation-only so prompt-secret blocking is unavailable |
 | `droid` | `~/.factory/hooks.json` | `PreToolUse`, `UserPromptSubmit` | no | exit 2 + stderr reason; PreToolUse uses `onFailure: block`; shell-safe inline Python works with POSIX sh and Windows `cmd.exe`; UserPromptSubmit prompt-secret hook fails open on outage by design |
 | `kiro` | `~/.kiro/hooks/aperture-policy.json` | `PreToolUse`, `UserPromptSubmit` | no | exit 2 + stderr reason; shell-safe inline Python works with POSIX sh and Windows `cmd.exe`; PreToolUse fails closed on errors, UserPromptSubmit prompt-secret hook fails open on outage by design |
+| `openhands` | `~/.openhands/hooks.json` | `PreToolUse`, `UserPromptSubmit` | no | exit 2 + stderr reason; shell-safe inline Python works with POSIX sh and Windows `cmd.exe`; preserves foreign hooks and snake_case/PascalCase/Claude-wrapper layout; PreToolUse fails closed on errors, UserPromptSubmit prompt-secret hook fails open on outage by design |
 
 Managed paths by OS are declared in the adapter registry and are reported by
 `hooks status --scope managed` (seven adapters, eight managed-capable surfaces
 because Copilot covers CLI and VS Code). OpenCode, Cline, Kimi, OpenClaw, Pi,
-Goose, Droid, and Kiro intentionally do not invent a managed path; use their
-documented user configuration or staging mechanism.
+Goose, Droid, Kiro, and OpenHands intentionally do not invent a managed path;
+use their documented user configuration or staging mechanism.
 
 Plugin/extension adapters (`openclaw`, `pi`, `goose`) use their plugin
 directory as the `--settings` path and load the token file at execution time.
@@ -115,6 +116,14 @@ preserving foreign TOML content; the Goose adapter owns `plugin.json` and
   JSON. PreToolUse failures return a blocking error; UserPromptSubmit prompt
   checks fail open on outage by design. A foreign script at either path blocks
   install/uninstall rather than partially rewriting hooks.
+- OpenHands reads user hooks from `~/.openhands/hooks.json` (the project
+  `.openhands/hooks.json` takes precedence when present). The adapter keeps
+  the file's existing snake_case, PascalCase, or Claude-compatible
+  `{"hooks": {...}}` wrapper layout and preserves foreign entries; commands
+  use base64-wrapped inline Python for POSIX `sh` and Windows `cmd.exe`.
+  PreToolUse exits 2 on deny/hold/unreachable (fail closed); UserPromptSubmit
+  reads the OpenHands `message` payload, blocks credential-shaped prompts with
+  exit 2/stderr without echoing them, and fails open on outage by design.
 - Kiro CLI V3 reads global hooks from `~/.kiro/hooks/aperture-policy.json`
   (standalone v1 schema with trigger entries). PreToolUse fails closed on
   errors; Prompt Submit (UserPromptSubmit) secret prevention fails open on
@@ -139,8 +148,8 @@ preserving foreign TOML content; the Goose adapter owns `plugin.json` and
   failures fail closed, while the `input` prompt gate fails open on outage.
 - Prompt-secret prevention hooks are installed for Claude Code, Codex, Gemini
   CLI, Cursor, Qwen Code, Windsurf, Kimi Code CLI, Cline CLI, Pi, OpenClaw,
-  Factory Droid, and Kiro (all live adapters that expose a synchronous prompt
-  gate). They scan prompts
+  Factory Droid, Kiro, and OpenHands (all live adapters that expose a
+  synchronous prompt gate). They scan prompts
   locally through the loopback `/scan-prompt` endpoint and block
   credential-shaped submissions without echoing the prompt; all of them
   deliberately fail open when the local endpoint is unreachable so a dead

@@ -271,10 +271,11 @@ var surfaces = []Surface{
 		withAdapters("kiro").
 		withPathBundles("kiro.sessions").
 		withNotes("Live PreToolUse + UserPromptSubmit hooks via ~/.kiro/hooks/aperture-policy.json; PreToolUse fails closed on errors and UserPromptSubmit prompt-secret prevention fails open on outage by design. Windows GUI paths unverified."),
-	surface("openhands", true, false, false, false, Unverified).
+	surface("openhands", true, true, true, false, Unverified).
+		withHookAdapter("openhands").
 		withAdapters("openhands").
 		withPathBundles("openhands.conversations").
-		withDeferred("live"),
+		withNotes("Reads V1 conversation event JSON; live PreToolUse + UserPromptSubmit hooks via ~/.openhands/hooks.json (project .openhands/hooks.json takes precedence when present); PreToolUse fails closed on errors and UserPromptSubmit secret prevention fails open on outage by design. Windows paths unverified."),
 	surface("continue", true, false, false, false, Unverified).
 		withAdapters("continue").
 		withPathBundles("continue.sessions").
