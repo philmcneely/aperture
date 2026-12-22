@@ -220,7 +220,7 @@ Common production additions:
 Supported hook targets: `claude`, `codex`, `gemini`, `opencode`, `cursor`,
 `copilot` (shared CLI/VS Code config), `windsurf`, `qwen`, `cline`, `cline-ide`,
 `kimi`, `openclaw`, `pi`, `goose`, `droid`, `kiro`, `openhands`, `amp`, and
-`kilo` (19 adapters). Seven adapters support `--scope managed`
+`kilo`, and `crush` (20 adapters). Seven adapters support `--scope managed`
 policy paths, covering eight managed-capable surfaces. Hooks read a per-user
 `0600` token file (`~/.aperture/enforce.token` by default) — raw tokens are
 never embedded in agent configuration. `--dry-run`, `--settings`,
@@ -229,7 +229,8 @@ never embedded in agent configuration. `--dry-run`, `--settings`,
 Codex requires trust review (`/hooks`) before its hook runs; Gemini CLI and
 Kimi Code CLI hosts treat hook crashes as warnings/fail-open (our scripts exit
 2 on reachable errors); the OpenCode plugin supports both v1 and v2 plugin
-APIs; OpenClaw, Pi, Amp, and Kilo plugins fail closed for tool calls. Prompt-secret
+APIs; OpenClaw, Pi, Amp, and Kilo plugins fail closed for tool calls, and
+Crush hooks use `on_error: deny` plus fail-closed exit codes. Prompt-secret
 prevention hooks are installed for Claude Code, Codex, Gemini CLI, Cursor,
 Qwen Code, Windsurf, Kimi Code CLI, Cline CLI, Cline IDE extension, Pi,
 OpenClaw, Factory Droid, Kiro, OpenHands, and Amp (OpenClaw requires

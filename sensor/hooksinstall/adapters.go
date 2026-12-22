@@ -435,6 +435,21 @@ var allAdapters = []Adapter{
 	},
 	&adapterDef{
 		info: AdapterInfo{
+			ID: "crush", Name: "Crush", Agents: []string{"crush"},
+			Events: []string{"PreToolUse"}, Scopes: scopesFor("crush"),
+			Notes: []string{"Writes ~/.config/crush/crush.json under hooks.PreToolUse with flat hook entries and on_error:deny; shell-safe inline Python works under Crush's shell and exits 2 on deny/hold/unreachable (fail closed). Crush has no synchronous prompt-submit hook, so prompt-secret prevention is not claimed. Windows paths unverified."},
+		},
+		userPath:     func(home string) string { return filepath.Join(home, ".config", "crush", "crush.json") },
+		managedPaths: map[string]string{},
+		needsPython:  true,
+		install: func(path string, opts InstallOptions) (bool, error) {
+			return installCrushOpt(path, opts.Endpoint, opts.TokenFile, opts.DryRun)
+		},
+		uninstall: func(path string) error { return UninstallCrush(path) },
+		status:    func(path string) (bool, []string, error) { return crushStatus(path) },
+	},
+	&adapterDef{
+		info: AdapterInfo{
 			ID: "cline-ide", Name: "Cline IDE Extension", Agents: []string{"cline"},
 			Events: []string{"PreToolUse", "UserPromptSubmit"}, Scopes: scopesFor("cline-ide"),
 			Notes: []string{"Writes extensionless executable hooks PreToolUse and UserPromptSubmit under ~/Documents/Cline/Hooks/; enable Hooks in Cline settings. Cline hooks are Unix/macOS only (Windows unsupported by host). cancel/errorMessage JSON; PreToolUse fails closed on endpoint errors, UserPromptSubmit prompt-secret hook fails open on outage by design."},

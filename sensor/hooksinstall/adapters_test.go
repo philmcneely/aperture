@@ -18,8 +18,8 @@ import (
 
 func TestAdapterRegistryAndManagedPaths(t *testing.T) {
 	adapters := AllAdapters()
-	if len(adapters) != 19 {
-		t.Fatalf("expected 19 adapters, got %d", len(adapters))
+	if len(adapters) != 20 {
+		t.Fatalf("expected 20 adapters, got %d", len(adapters))
 	}
 	seen := map[string]bool{}
 	managed := 0
@@ -46,12 +46,12 @@ func TestAdapterRegistryAndManagedPaths(t *testing.T) {
 			}
 		}
 	}
-	for _, id := range []string{"opencode", "cline", "cline-ide", "kimi", "openclaw", "pi", "goose", "droid", "kiro", "openhands", "amp", "kilo"} {
+	for _, id := range []string{"opencode", "cline", "cline-ide", "kimi", "openclaw", "pi", "goose", "droid", "kiro", "openhands", "amp", "kilo", "crush"} {
 		if managedPathFor("linux", id) != "" {
 			t.Fatalf("%s must not claim an invented managed path", id)
 		}
 	}
-	for _, id := range []string{"cline", "cline-ide", "kimi", "openclaw", "pi", "goose", "droid", "kiro", "openhands", "amp", "kilo"} {
+	for _, id := range []string{"cline", "cline-ide", "kimi", "openclaw", "pi", "goose", "droid", "kiro", "openhands", "amp", "kilo", "crush"} {
 		if got := adapterByID(t, id).Info().ID; got != id {
 			t.Fatalf("lookup failed for %s: %s", id, got)
 		}
@@ -191,6 +191,11 @@ func TestAllAdaptersTransactionalLifecycle(t *testing.T) {
 					t.Fatal(err)
 				}
 				if err := os.WriteFile(filepath.Join(settingsPath, "foreign.txt"), []byte("keep"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			case info.ID == "crush":
+				settingsPath = filepath.Join(root, "crush.json")
+				if err := os.WriteFile(settingsPath, []byte(`{"$schema":"https://charm.land/crush.json","model":"keep","hooks":{"PreToolUse":[{"name":"foreign","command":"echo pre-keep"}]}}`), 0o600); err != nil {
 					t.Fatal(err)
 				}
 			case info.ID == "openhands":
@@ -356,6 +361,33 @@ func TestAllAdaptersTransactionalLifecycle(t *testing.T) {
 						t.Fatalf("amp plugin missing %q", needle)
 					}
 				}
+			case "crush":
+				config, _ := os.ReadFile(settingsPath)
+				if strings.Contains(string(config), "SECRET_HOOK_TOKEN") || !containsMarker(string(config)) {
+					t.Fatalf("crush config must reference token file, not raw token: %s", config)
+				}
+				var doc map[string]any
+				if json.Unmarshal(config, &doc) != nil {
+					t.Fatalf("crush config invalid: %s", config)
+				}
+				hooks, _ := doc["hooks"].(map[string]any)
+				entries, _ := hooks["PreToolUse"].([]any)
+				if len(entries) != 2 {
+					t.Fatalf("crush config expected 2 PreToolUse entries, got %s", config)
+				}
+				for _, e := range entries {
+					m, _ := e.(map[string]any)
+					cmd, _ := m["command"].(string)
+					if containsMarker(cmd) && !strings.Contains(decodeShellSafePython(t, cmd), "TOKEN_FILE="+pyEncodedString(tokenFile)) {
+						t.Fatalf("crush command must reference token file: %s", config)
+					}
+				}
+				if !strings.Contains(string(config), `"on_error": "deny"`) || !strings.Contains(string(config), `"echo pre-keep"`) || !strings.Contains(string(config), `"model": "keep"`) {
+					t.Fatalf("crush config lost foreign data or fail-closed hook option: %s", config)
+				}
+				if _, err := os.Stat(settingsPath + ".aperture.bak"); err != nil {
+					t.Fatalf("crush backup missing: %v", err)
+				}
 			case "openhands":
 				config, _ := os.ReadFile(settingsPath)
 				if strings.Contains(string(config), "SECRET_HOOK_TOKEN") || !containsMarker(string(config)) {
@@ -462,6 +494,10 @@ func TestAllAdaptersTransactionalLifecycle(t *testing.T) {
 				} else if info.ID == "kiro" {
 					if _, err := os.Stat(settingsPath); !os.IsNotExist(err) {
 						t.Fatal("kiro uninstall left hooks file behind")
+					}
+				} else if info.ID == "crush" {
+					if !strings.Contains(string(config), `"echo pre-keep"`) || !strings.Contains(string(config), `"model": "keep"`) {
+						t.Fatalf("crush uninstall lost foreign config: %s", config)
 					}
 				} else if info.ID == "openhands" {
 					for _, keep := range []string{"echo pre-keep", "echo prompt-keep", "echo post-keep"} {
