@@ -128,14 +128,17 @@ The sensor verifier also accepts server-signed case bundles (`tool:
 
 ## Deferred-store and compressed-artifact safety
 
-- SQLite-backed sources (Cursor IDE/CLI, OpenCode, Warp, Zed, browser history,
-  OS assistant usage, and app identity) open stores through
+- SQLite-backed sources (Cursor IDE/CLI, OpenCode, Warp, Zed, Goose
+  `sessions.db`, browser history, OS assistant usage, and app identity) open stores through
   `sensor/sqlitesafe`: symlinks/non-regular paths are refused, small/medium
   stores are read via SQLite's online backup API into a private `0700`/`0600`
   snapshot directory (consistent committed WAL view without mutating the app
   database, snapshot removed after the scan), and stores above
   `MaxSnapshotBytes` are opened directly read-only with a busy timeout rather
   than copying multi-gigabyte files.
+- Goose reads `sessions.db` when present and skips legacy per-session JSONL
+  files whose session id is already in SQLite to avoid double counting; older
+  schemas use dynamic column discovery.
 - `.zst` compressed artifacts are supported where the source format is text:
   `.jsonl.zst` / `.json.zst` files are discovered by `WalkJSONL`, decompressed
   with explicit compressed and decompressed size bounds (32 MiB for JSONL,

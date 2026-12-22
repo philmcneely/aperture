@@ -238,6 +238,14 @@ each released version.
   fail-closed PreToolUse and fail-open prompt-secret outage behavior, foreign/
   malformed-file refusal, and runtime/encoding tests; Kiro coverage surface now
   live + pre-action (16 live-capable / 16 pre-action across 30 surfaces)
+- Goose forensic depth: reads the SQLite `sessions.db` store through bounded
+  WAL-safe snapshots with dynamic column discovery across schemas, extracting
+  `toolRequest` actions/classification/tool-call IDs, token/model rollups,
+  parent/sub-agent lineage, and prompt-secret evidence only from user-visible
+  user text (excluding tool responses and internal messages); legacy
+  per-session JSONL files already present in SQLite are skipped to avoid
+  double counting, malformed rows emit content-free diagnostics, and
+  rollup/action/lineage/WAL/dedupe tests validate the contract
 
 ## v0.13.0
 
