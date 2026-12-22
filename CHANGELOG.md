@@ -224,6 +224,13 @@ each released version.
   Goose `UserPromptSubmit` is observation-only in the host, so no
   prompt-secret gate is claimed; coverage registry/generated artifacts now
   report 14 live-capable and 14 pre-action surfaces (Goose live)
+- Tier 2 live hook adapter: Factory Droid `~/.factory/hooks.json` with
+  PreToolUse (`onFailure: block`) and UserPromptSubmit prompt-secret gates,
+  shell-safe single-line base64-wrapped inline Python for POSIX sh and
+  Windows cmd.exe, foreign-event/`hooksDisabled` preservation, transactional
+  install/status/uninstall, malformed-config refusal, and runtime/encoding
+  tests; coverage registry/generated artifacts now report 30 surfaces with
+  15 live-capable and 15 pre-action surfaces
 
 ## v0.13.0
 

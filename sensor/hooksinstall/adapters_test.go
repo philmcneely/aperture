@@ -18,8 +18,8 @@ import (
 
 func TestAdapterRegistryAndManagedPaths(t *testing.T) {
 	adapters := AllAdapters()
-	if len(adapters) != 13 {
-		t.Fatalf("expected 13 adapters, got %d", len(adapters))
+	if len(adapters) != 14 {
+		t.Fatalf("expected 14 adapters, got %d", len(adapters))
 	}
 	seen := map[string]bool{}
 	managed := 0
@@ -46,12 +46,12 @@ func TestAdapterRegistryAndManagedPaths(t *testing.T) {
 			}
 		}
 	}
-	for _, id := range []string{"opencode", "cline", "kimi", "openclaw", "pi", "goose"} {
+	for _, id := range []string{"opencode", "cline", "kimi", "openclaw", "pi", "goose", "droid"} {
 		if managedPathFor("linux", id) != "" {
 			t.Fatalf("%s must not claim an invented managed path", id)
 		}
 	}
-	for _, id := range []string{"cline", "kimi", "openclaw", "pi", "goose"} {
+	for _, id := range []string{"cline", "kimi", "openclaw", "pi", "goose", "droid"} {
 		if got := adapterByID(t, id).Info().ID; got != id {
 			t.Fatalf("lookup failed for %s: %s", id, got)
 		}
@@ -265,6 +265,17 @@ func TestAllAdaptersTransactionalLifecycle(t *testing.T) {
 				var manifest map[string]any
 				if json.Unmarshal(manifestData, &manifest) != nil || manifest["name"] != "aperture-policy" {
 					t.Fatalf("goose manifest invalid: %s", manifestData)
+				}
+			case "droid":
+				config, _ := os.ReadFile(settingsPath)
+				if strings.Contains(string(config), "SECRET_HOOK_TOKEN") || !containsMarker(string(config)) {
+					t.Fatalf("droid config must reference token file, not raw token: %s", config)
+				}
+				if !configStringContains(config, "aperture-decision-hook") {
+					t.Fatal("droid marker missing from hooks config")
+				}
+				if _, err := os.Stat(settingsPath + ".aperture.bak"); err != nil {
+					t.Fatalf("droid backup missing: %v", err)
 				}
 			case "kimi":
 				config, _ := os.ReadFile(settingsPath)
