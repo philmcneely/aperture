@@ -678,7 +678,7 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
       "ML-DSA-65 signed policy bundle"
     ],
     "notes": [
-      "Live PreToolUse hook plugin under ~/.agents/plugins/aperture-policy; host UserPromptSubmit is observation-only so prompt-secret blocking is unavailable. Windows desktop paths unverified."
+      "Reads SQLite sessions.db (authoritative) and legacy per-session JSONL; live PreToolUse hook plugin under ~/.agents/plugins/aperture-policy; host UserPromptSubmit is observation-only so prompt-secret blocking is unavailable. Windows desktop paths unverified."
     ]
   },
   {

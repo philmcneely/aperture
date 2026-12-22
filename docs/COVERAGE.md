@@ -75,7 +75,7 @@ labeled explicitly rather than inferred from product names.
 - **`roo`** — unsupported: live
 - **`cline-standalone`** — Standalone Cline CLI tasks and live PreToolUse + UserPromptSubmit hooks; global hook scripts at ~/.cline/hooks return cancel/errorMessage JSON.
 - **`kilo`** — deferred: live; Shares the Cline/Roo task-store parser; Windows editor paths unverified; live hooks deferred.
-- **`goose`** — Live PreToolUse hook plugin under ~/.agents/plugins/aperture-policy; host UserPromptSubmit is observation-only so prompt-secret blocking is unavailable. Windows desktop paths unverified.
+- **`goose`** — Reads SQLite sessions.db (authoritative) and legacy per-session JSONL; live PreToolUse hook plugin under ~/.agents/plugins/aperture-policy; host UserPromptSubmit is observation-only so prompt-secret blocking is unavailable. Windows desktop paths unverified.
 - **`zed`** — unsupported: live; zstd-compressed SQLite thread JSON; Windows GUI paths unverified.
 - **`qwen-code`** — Live hooks and managed staging delivered; host fixture verification still pending.
 - **`kiro`** — Live PreToolUse + UserPromptSubmit hooks via ~/.kiro/hooks/aperture-policy.json; PreToolUse fails closed on errors and UserPromptSubmit prompt-secret prevention fails open on outage by design. Windows GUI paths unverified.

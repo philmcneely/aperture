@@ -255,7 +255,7 @@ var surfaces = []Surface{
 		withHookAdapter("goose").
 		withAdapters("goose").
 		withPathBundles("goose.sessions").
-		withNotes("Live PreToolUse hook plugin under ~/.agents/plugins/aperture-policy; host UserPromptSubmit is observation-only so prompt-secret blocking is unavailable. Windows desktop paths unverified."),
+		withNotes("Reads SQLite sessions.db (authoritative) and legacy per-session JSONL; live PreToolUse hook plugin under ~/.agents/plugins/aperture-policy; host UserPromptSubmit is observation-only so prompt-secret blocking is unavailable. Windows desktop paths unverified."),
 	surface("zed", true, false, false, false, Unverified).
 		withAdapters("zed").
 		withPathBundles("zed.threads").
