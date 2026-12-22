@@ -286,6 +286,15 @@ each released version.
   and runtime/encoding tests; registry/docs/README updated to 31 surfaces with
   21 live-capable and 21 pre-action (no prompt-secret gate claimed; no static
   forensic parser yet)
+- New live-only Tier 2 surface: Auggie nested Claude-style PreToolUse hooks in
+  `~/.augment/settings.json` (matcher `.*` including MCP tools, timeout in
+  milliseconds), shell-safe inline Python command with token-file auth and
+  fail-closed exit 2 denial, foreign settings/hooks preservation,
+  malformed-config refusal, dry-run lifecycle, and runtime/encoding tests;
+  registry/docs/README updated to 32 surfaces with 22 live-capable and 22
+  pre-action (host timeout/crash remains fail-open; background PromptSubmit
+  cannot block so no prompt-secret gate is claimed; no static forensic parser
+  yet)
 
 ## v0.13.0
 

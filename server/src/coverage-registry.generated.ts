@@ -44,15 +44,15 @@ export const COVERAGE_NOTES: string[] = [
 ];
 
 export const COVERAGE_SUMMARY: CoverageSummary = {
-  "surfaces": 31,
+  "surfaces": 32,
   "forensic": 25,
-  "live": 21,
-  "preAction": 21,
+  "live": 22,
+  "preAction": 22,
   "managed": 8,
   "verified": 5,
-  "unverified": 26,
+  "unverified": 27,
   "deferred": 0,
-  "unsupported": 16
+  "unsupported": 17
 };
 
 export const COVERAGE_REGISTRY: CoverageSurface[] = [
@@ -1323,6 +1323,46 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
     ],
     "notes": [
       "Live PreToolUse hooks via ~/.config/crush/crush.json flat hook entries with on_error:deny; generated command exits 2 on deny/hold/unreachable (fail closed). Crush has no synchronous prompt-submit hook, so prompt-secret prevention is not claimed. No static forensic parser yet; Windows paths unverified."
+    ]
+  },
+  {
+    "agent": "auggie",
+    "forensic": false,
+    "liveCapture": true,
+    "preAction": true,
+    "managed": false,
+    "enforcement": "trust-gated",
+    "os": [
+      "darwin",
+      "linux",
+      "windows"
+    ],
+    "osVerification": {
+      "darwin": "unverified",
+      "linux": "unverified",
+      "windows": "unverified"
+    },
+    "verification": "unverified",
+    "labels": [
+      "live",
+      "enforceable",
+      "trust-gated",
+      "unsupported",
+      "unverified",
+      "windows-unverified"
+    ],
+    "hookAdapter": "auggie",
+    "unsupported": [
+      "forensic"
+    ],
+    "trustGates": [
+      "explicit local hook install or MDM staging",
+      "0600 local token file (no bearer token in agent config)",
+      "loopback decision endpoint",
+      "ML-DSA-65 signed policy bundle"
+    ],
+    "notes": [
+      "Live PreToolUse hooks in user-level ~/.augment/settings.json (nested matcher groups; timeout in milliseconds; matcher .* also covers MCP tools; system/project settings can add more hooks); host hook timeout/crash is fail-open but the generated command exits 2 on deny/hold/unreachable. PromptSubmit runs in background and cannot block, so prompt-secret prevention is not claimed. No static forensic parser yet; Windows paths unverified."
     ]
   }
 ] as CoverageSurface[];

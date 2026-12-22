@@ -435,6 +435,21 @@ var allAdapters = []Adapter{
 	},
 	&adapterDef{
 		info: AdapterInfo{
+			ID: "auggie", Name: "Auggie CLI", Agents: []string{"auggie"},
+			Events: []string{"PreToolUse"}, Scopes: scopesFor("auggie"),
+			Notes: []string{"Writes nested Claude-style PreToolUse hooks in ~/.augment/settings.json (timeout in milliseconds; matcher .* also covers MCP tools). Host hook timeout/crash is fail-open, but generated shell-safe inline Python exits 2 on deny/hold/unreachable. PromptSubmit runs in background and cannot block, so no prompt-secret gate is claimed."},
+		},
+		userPath:     func(home string) string { return filepath.Join(home, ".augment", "settings.json") },
+		managedPaths: map[string]string{},
+		needsPython:  true,
+		install: func(path string, opts InstallOptions) (bool, error) {
+			return installAuggieOpt(path, opts.Endpoint, opts.TokenFile, opts.DryRun)
+		},
+		uninstall: func(path string) error { return UninstallAuggie(path) },
+		status:    func(path string) (bool, []string, error) { return auggieStatus(path) },
+	},
+	&adapterDef{
+		info: AdapterInfo{
 			ID: "crush", Name: "Crush", Agents: []string{"crush"},
 			Events: []string{"PreToolUse"}, Scopes: scopesFor("crush"),
 			Notes: []string{"Writes ~/.config/crush/crush.json under hooks.PreToolUse with flat hook entries and on_error:deny; shell-safe inline Python works under Crush's shell and exits 2 on deny/hold/unreachable (fail closed). Crush has no synchronous prompt-submit hook, so prompt-secret prevention is not claimed. Windows paths unverified."},

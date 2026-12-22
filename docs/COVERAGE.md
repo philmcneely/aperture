@@ -7,7 +7,7 @@ checkin telemetry, server/dashboard coverage matrix, and this document are gener
 the same registry. Unverified, deferred, unsupported, and trust-gated capabilities are
 labeled explicitly rather than inferred from product names.
 
-**Summary:** 31 surfaces · 25 parser-backed forensic · 21 live-capable · 21 pre-action (trust-gated) · 8 managed · 5 verified / 26 unverified.
+**Summary:** 32 surfaces · 25 parser-backed forensic · 22 live-capable · 22 pre-action (trust-gated) · 8 managed · 5 verified / 27 unverified.
 
 ## Surface matrix
 
@@ -44,6 +44,7 @@ labeled explicitly rather than inferred from product names.
 | `openclaw` | no | yes | yes (trust-gated) | no | unverified / unverified / unverified | unverified | live, enforceable, trust-gated, unsupported, unverified, windows-unverified |
 | `factory-droid` | no | yes | yes (trust-gated) | no | unverified / unverified / unverified | unverified | live, enforceable, trust-gated, unsupported, unverified, windows-unverified |
 | `crush` | no | yes | yes (trust-gated) | no | unverified / unverified / unverified | unverified | live, enforceable, trust-gated, unsupported, unverified, windows-unverified |
+| `auggie` | no | yes | yes (trust-gated) | no | unverified / unverified / unverified | unverified | live, enforceable, trust-gated, unsupported, unverified, windows-unverified |
 
 ## Status vocabulary
 
@@ -93,6 +94,7 @@ labeled explicitly rather than inferred from product names.
 - **`openclaw`** — unsupported: forensic; Native before_tool_call + before_agent_run plugin under ~/.openclaw/extensions/aperture-policy; prompt blocking requires conversation-access approval and fails open on outage by design. Enable/reload when an allowlist is configured. No static forensic parser yet.
 - **`factory-droid`** — unsupported: forensic; Live PreToolUse + UserPromptSubmit hooks via ~/.factory/hooks.json; PreToolUse uses onFailure:block and UserPromptSubmit prompt-secret prevention fails open on outage by design. No static forensic parser yet.
 - **`crush`** — unsupported: forensic; Live PreToolUse hooks via ~/.config/crush/crush.json flat hook entries with on_error:deny; generated command exits 2 on deny/hold/unreachable (fail closed). Crush has no synchronous prompt-submit hook, so prompt-secret prevention is not claimed. No static forensic parser yet; Windows paths unverified.
+- **`auggie`** — unsupported: forensic; Live PreToolUse hooks in user-level ~/.augment/settings.json (nested matcher groups; timeout in milliseconds; matcher .* also covers MCP tools; system/project settings can add more hooks); host hook timeout/crash is fail-open but the generated command exits 2 on deny/hold/unreachable. PromptSubmit runs in background and cannot block, so prompt-secret prevention is not claimed. No static forensic parser yet; Windows paths unverified.
 
 ## CLI and telemetry
 

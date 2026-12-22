@@ -78,6 +78,7 @@ modification. The first install preserves the preexisting config as
 | `cline` | `~/.cline/hooks/PreToolUse.sh`, `~/.cline/hooks/UserPromptSubmit.sh` | `PreToolUse`, `UserPromptSubmit` | no | global file hooks; `cancel`/`errorMessage` JSON; PreToolUse fails closed on endpoint errors, UserPromptSubmit prompt-secret hook fails open on outage by design |
 | `cline-ide` | `~/Documents/Cline/Hooks/PreToolUse`, `~/Documents/Cline/Hooks/UserPromptSubmit` | `PreToolUse`, `UserPromptSubmit` | no | extensionless executable file hooks; enable Hooks in Cline settings; Unix/macOS only (host does not support Windows hooks); `cancel`/`errorMessage` JSON; PreToolUse fails closed on endpoint errors, UserPromptSubmit prompt-secret hook fails open on outage by design |
 | `crush` | `~/.config/crush/crush.json` | `PreToolUse` | no | flat `hooks.PreToolUse` entries with `on_error: deny`; shell-safe inline Python exits 2 on deny/hold/unreachable (fail closed) and stays silent on allow so normal permission flow applies; no synchronous prompt-submit hook, so no prompt-secret gate is claimed |
+| `auggie` | `~/.augment/settings.json` | `PreToolUse` | no | nested matcher groups; timeout in milliseconds; matcher `.*` also covers MCP tools; host hook timeout/crash is fail-open, but shell-safe inline Python exits 2 on deny/hold/unreachable; `PromptSubmit` runs in background and cannot block, so no prompt-secret gate is claimed |
 | `kimi` | `~/.kimi-code/config.toml` (`[[hooks]]`) | `PreToolUse`, `UserPromptSubmit` | no | exit 2 + stderr reason on deny/hold/unreachable; host timeout/crash is fail-open; UserPromptSubmit prompt-secret hook fails open on outage by design |
 | `openclaw` | `~/.openclaw/extensions/aperture-policy/` | `before_tool_call`, `before_agent_run` | no | tool hook `block`/`blockReason` fails closed; prompt hook `outcome: block` fails open on outage and requires conversation-access approval; enable/reload when an allowlist is configured |
 | `pi` | `~/.pi/agent/extensions/aperture-decision.js` | `tool_call`, `input` | no | extension `block`/`reason` on tool failures; `input` prompt-secret matches return `action: handled` with a warning and fail open on outage by design |
@@ -91,9 +92,9 @@ modification. The first install preserves the preexisting config as
 Managed paths by OS are declared in the adapter registry and are reported by
 `hooks status --scope managed` (seven adapters, eight managed-capable surfaces
 because Copilot covers CLI and VS Code). OpenCode, Cline, Kimi, OpenClaw, Pi,
-Goose, Droid, Kiro, OpenHands, Amp, Kilo, Cline IDE, and Crush intentionally do
-not invent a managed path; use their documented user configuration or staging
-mechanism.
+Goose, Droid, Kiro, OpenHands, Amp, Kilo, Cline IDE, Crush, and Auggie
+intentionally do not invent a managed path; use their documented user
+configuration or staging mechanism.
 
 Plugin/extension adapters (`amp`, `kilo`, `openclaw`, `pi`, `goose`) use their
 plugin directory as the `--settings` path and load the token file at execution time.
@@ -125,6 +126,16 @@ preserving foreign TOML content; the Goose adapter owns `plugin.json` and
   by design. A foreign script at either path blocks install/uninstall rather
   than partially rewriting hooks. Cline reports IDE extension hooks as
   Unix/macOS only; Windows hooks are unsupported by the host.
+- Auggie reads nested Claude-style hooks from user settings
+  `~/.augment/settings.json` under `hooks.PreToolUse` (system `/etc/augment/
+  settings.json` and workspace `.augment/settings*.json` files can add more
+  hooks; every matching hook runs). The adapter uses matcher `.*` (also covers
+  MCP tools), timeout `10000` ms, and shell-safe inline Python that exits 2
+  with a stderr reason on deny/hold/unreachable. The host treats hook
+  crashes/timeouts as fail-open, so host-level termination remains a
+  documented limit. `PromptSubmit` runs in the background and cannot block,
+  so no prompt-secret gate is claimed. Foreign settings and hooks are
+  preserved; malformed JSON is refused.
 - Crush reads global JSON hooks from `~/.config/crush/crush.json` under
   `hooks.PreToolUse` (flat `name`/`command`/`timeout`/`on_error` entries;
   project config can add hooks alongside). The adapter preserves foreign
