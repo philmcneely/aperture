@@ -174,8 +174,8 @@ func TestHooksAllAdaptersCLIJSONLifecycle(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &installed); err != nil {
 		t.Fatalf("all-adapter install --json must emit pure JSON: %v\n%s", err, out)
 	}
-	if len(installed.Changes) != 16 {
-		t.Fatalf("expected 16 adapter changes, got %d", len(installed.Changes))
+	if len(installed.Changes) != 17 {
+		t.Fatalf("expected 17 adapter changes, got %d", len(installed.Changes))
 	}
 	for _, change := range installed.Changes {
 		if !change.Changed {
@@ -195,8 +195,8 @@ func TestHooksAllAdaptersCLIJSONLifecycle(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &status); err != nil {
 		t.Fatalf("all-adapter status --json must emit pure JSON: %v\n%s", err, out)
 	}
-	if len(status.Statuses) != 16 {
-		t.Fatalf("expected 16 adapter statuses, got %d", len(status.Statuses))
+	if len(status.Statuses) != 17 {
+		t.Fatalf("expected 17 adapter statuses, got %d", len(status.Statuses))
 	}
 	for _, st := range status.Statuses {
 		if !st.Installed {
@@ -216,8 +216,8 @@ func TestHooksAllAdaptersCLIJSONLifecycle(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &removed); err != nil {
 		t.Fatalf("all-adapter uninstall --json must emit pure JSON: %v\n%s", err, out)
 	}
-	if len(removed.Changes) != 16 {
-		t.Fatalf("expected 16 adapter removals, got %d", len(removed.Changes))
+	if len(removed.Changes) != 17 {
+		t.Fatalf("expected 17 adapter removals, got %d", len(removed.Changes))
 	}
 	for _, change := range removed.Changes {
 		if !change.Changed {

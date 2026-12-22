@@ -7,7 +7,7 @@ checkin telemetry, server/dashboard coverage matrix, and this document are gener
 the same registry. Unverified, deferred, unsupported, and trust-gated capabilities are
 labeled explicitly rather than inferred from product names.
 
-**Summary:** 30 surfaces · 25 parser-backed forensic · 17 live-capable · 17 pre-action (trust-gated) · 8 managed · 5 verified / 25 unverified.
+**Summary:** 30 surfaces · 25 parser-backed forensic · 18 live-capable · 18 pre-action (trust-gated) · 8 managed · 5 verified / 25 unverified.
 
 ## Surface matrix
 
@@ -33,7 +33,7 @@ labeled explicitly rather than inferred from product names.
 | `kiro` | yes | yes | yes (trust-gated) | no | verified / verified / unverified | unverified | parser-backed, live, enforceable, trust-gated, unverified, windows-unverified |
 | `openhands` | yes | yes | yes (trust-gated) | no | verified / verified / unverified | unverified | parser-backed, live, enforceable, trust-gated, unverified, windows-unverified |
 | `continue` | yes | no | no (none) | no | verified / verified / unverified | unverified | parser-backed, unsupported, unverified, windows-unverified |
-| `amp` | yes | no | no (none) | no | verified / verified / unverified | unverified | parser-backed, deferred, unverified, windows-unverified |
+| `amp` | yes | yes | yes (trust-gated) | no | verified / verified / unverified | unverified | parser-backed, live, enforceable, trust-gated, unverified, windows-unverified |
 | `lmstudio` | yes | no | no (none) | no | verified / verified / unverified | unverified | parser-backed, unsupported, unverified, windows-unverified |
 | `aider` | yes | no | no (none) | no | verified / verified / unverified | unverified | parser-backed, unsupported, unverified, windows-unverified |
 | `warp` | yes | no | no (none) | no | verified / verified / unverified | unverified | parser-backed, unsupported, unverified, windows-unverified |
@@ -81,7 +81,7 @@ labeled explicitly rather than inferred from product names.
 - **`kiro`** — Live PreToolUse + UserPromptSubmit hooks via ~/.kiro/hooks/aperture-policy.json; PreToolUse fails closed on errors and UserPromptSubmit prompt-secret prevention fails open on outage by design. Windows GUI paths unverified.
 - **`openhands`** — Reads V1 conversation event JSON; live PreToolUse + UserPromptSubmit hooks via ~/.openhands/hooks.json (project .openhands/hooks.json takes precedence when present); PreToolUse fails closed on errors and UserPromptSubmit secret prevention fails open on outage by design. Windows paths unverified.
 - **`continue`** — unsupported: live
-- **`amp`** — deferred: live
+- **`amp`** — Reads thread/log artifacts; live tool.call + agent.start hooks via ~/.config/amp/plugins/aperture-policy.ts (executed by Bun; reload configuration after install/removal; project .amp/plugins/ with the same filename takes precedence when present); tool.call rejects fail closed and agent.start prompt-secret blocking cancels the turn and fails open on outage by design. Windows paths unverified.
 - **`lmstudio`** — unsupported: live
 - **`aider`** — unsupported: live; Analytics log is opt-in in the source tool.
 - **`warp`** — unsupported: live; Windows GUI paths unverified.

@@ -254,6 +254,14 @@ each released version.
   duplicate-key/malformed-file refusal, and runtime/encoding tests; OpenHands
   surface now live + pre-action (17 live-capable / 17 pre-action across 30
   surfaces)
+- Tier 2 live hook adapter: Amp TypeScript plugin at
+  `~/.config/amp/plugins/aperture-policy.ts` with `tool.call` and
+  `agent.start` handlers, encoded endpoint/token-file literals and token-file
+  auth, `reject-and-continue` fail-closed tool blocking, prompt-secret
+  scanning that cancels the turn via `ctx.thread.cancel()` and fails open on
+  outage, foreign plugin preservation/refusal, and lifecycle/runtime/encoding
+  tests; Amp surface now live + pre-action (18 live-capable / 18 pre-action
+  across 30 surfaces)
 
 ## v0.13.0
 
