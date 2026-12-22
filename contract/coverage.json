@@ -1,15 +1,15 @@
 {
   "schemaVersion": 1,
   "summary": {
-    "surfaces": 34,
+    "surfaces": 35,
     "forensic": 25,
-    "live": 24,
-    "preAction": 24,
+    "live": 25,
+    "preAction": 25,
     "managed": 8,
     "verified": 5,
-    "unverified": 29,
+    "unverified": 30,
     "deferred": 0,
-    "unsupported": 19
+    "unsupported": 20
   },
   "notes": [
     "Labels distinguish parser-backed forensic sources, live hook/OTLP capture, pre-action enforcement (enforceable but trust-gated), deferred planned capabilities, unsupported modes, and unverified hosts/paths.",
@@ -1405,6 +1405,46 @@
       ],
       "notes": [
         "Live PreToolUse + UserPromptSubmit hooks in ~/.junie/config.json (project-local hooks are ignored by Junie by default; extensions/explicit config files can add more). PreToolUse sets blockOnError:true + strictJsonOutput:true so host failures/invalid output fail closed; UserPromptSubmit scans prompts for credential shapes and fails open on endpoint outage by design. No static forensic parser yet; Windows paths unverified."
+      ]
+    },
+    {
+      "agent": "grok-build",
+      "forensic": false,
+      "liveCapture": true,
+      "preAction": true,
+      "managed": false,
+      "enforcement": "trust-gated",
+      "os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "osVerification": {
+        "darwin": "unverified",
+        "linux": "unverified",
+        "windows": "unverified"
+      },
+      "verification": "unverified",
+      "labels": [
+        "live",
+        "enforceable",
+        "trust-gated",
+        "unsupported",
+        "unverified",
+        "windows-unverified"
+      ],
+      "hookAdapter": "grok",
+      "unsupported": [
+        "forensic"
+      ],
+      "trustGates": [
+        "explicit local hook install or MDM staging",
+        "0600 local token file (no bearer token in agent config)",
+        "loopback decision endpoint",
+        "ML-DSA-65 signed policy bundle"
+      ],
+      "notes": [
+        "Live PreToolUse + UserPromptSubmit hooks via dedicated ~/.grok/hooks/aperture-policy.json (personal hook files are always trusted; project .grok/hooks hooks require folder trust). PreToolUse sets failClosed:true per host docs and prints allow/deny JSON; UserPromptSubmit scans prompts for credential shapes and fails open on outage by design. No static forensic parser yet; Windows paths unverified."
       ]
     }
   ]

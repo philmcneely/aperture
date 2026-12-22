@@ -220,7 +220,7 @@ Common production additions:
 Supported hook targets: `claude`, `codex`, `gemini`, `opencode`, `cursor`,
 `copilot` (shared CLI/VS Code config), `windsurf`, `qwen`, `cline`, `cline-ide`,
 `kimi`, `openclaw`, `pi`, `goose`, `droid`, `kiro`, `openhands`, `amp`,
-`kilo`, `crush`, `auggie`, `devin`, and `junie` (23 adapters). Seven adapters support `--scope managed`
+`kilo`, `crush`, `auggie`, `devin`, `junie`, and `grok` (24 adapters). Seven adapters support `--scope managed`
 policy paths, covering eight managed-capable surfaces. Hooks read a per-user
 `0600` token file (`~/.aperture/enforce.token` by default) — raw tokens are
 never embedded in agent configuration. `--dry-run`, `--settings`,
@@ -233,11 +233,12 @@ APIs; OpenClaw, Pi, Amp, and Kilo plugins fail closed for tool calls, and
 Crush hooks use `on_error: deny` plus fail-closed exit codes, Auggie
 PreToolUse hooks exit 2 on reachable errors, Devin hooks print
 `decision: block` JSON on errors (host timeout/crash remains fail-open), and
-Junie PreToolUse sets `blockOnError`/`strictJsonOutput`. Prompt-secret
-prevention hooks are installed for Claude Code, Codex, Gemini CLI, Cursor,
-Qwen Code, Windsurf, Kimi Code CLI, Cline CLI, Cline IDE extension, Pi,
-OpenClaw, Factory Droid, Kiro, OpenHands, Amp, and Junie (OpenClaw requires
-conversation access approval); they fail open on endpoint outage by design.
+Junie PreToolUse sets `blockOnError`/`strictJsonOutput`, and Grok PreToolUse
+sets `failClosed: true`. Prompt-secret prevention hooks are installed for
+Claude Code, Codex, Gemini CLI, Cursor, Qwen Code, Windsurf, Kimi Code CLI,
+Cline CLI, Cline IDE extension, Pi, OpenClaw, Factory Droid, Kiro, OpenHands,
+Amp, Junie, and Grok Build (OpenClaw requires conversation access approval);
+they fail open on endpoint outage by design.
 
 Policy bundles are ML-DSA-65 signed (server seed in vault; public key
 committed at `contract/policy-signing.pub`, embedded in the binary) —

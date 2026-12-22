@@ -81,6 +81,7 @@ modification. The first install preserves the preexisting config as
 | `auggie` | `~/.augment/settings.json` | `PreToolUse` | no | nested matcher groups; timeout in milliseconds; matcher `.*` also covers MCP tools; host hook timeout/crash is fail-open, but shell-safe inline Python exits 2 on deny/hold/unreachable; `PromptSubmit` runs in background and cannot block, so no prompt-secret gate is claimed |
 | `devin` | `~/.config/devin/config.json` | `PreToolUse` | no | nested matcher groups under `hooks`; timeout in seconds; host hook timeout/crash is fail-open, but shell-safe inline Python prints `decision: block` JSON on deny/hold/unreachable; `UserPromptSubmit` blocking behavior is undocumented, so no prompt-secret gate is claimed |
 | `junie` | `~/.junie/config.json` | `PreToolUse`, `UserPromptSubmit` | no | nested matcher groups under `hooks`; timeout in seconds; PreToolUse sets `blockOnError` + `strictJsonOutput` (host failures/invalid output fail closed); UserPromptSubmit scans prompts and fails open on outage by design; project-local hooks are ignored by Junie by default |
+| `grok` | `~/.grok/hooks/aperture-policy.json` | `PreToolUse`, `UserPromptSubmit` | no | dedicated hooks file; PreToolUse sets `failClosed: true` per host docs and prints allow/deny JSON; UserPromptSubmit blocks via `decision: block` and fails open on outage by design; project hooks require folder trust |
 | `kimi` | `~/.kimi-code/config.toml` (`[[hooks]]`) | `PreToolUse`, `UserPromptSubmit` | no | exit 2 + stderr reason on deny/hold/unreachable; host timeout/crash is fail-open; UserPromptSubmit prompt-secret hook fails open on outage by design |
 | `openclaw` | `~/.openclaw/extensions/aperture-policy/` | `before_tool_call`, `before_agent_run` | no | tool hook `block`/`blockReason` fails closed; prompt hook `outcome: block` fails open on outage and requires conversation-access approval; enable/reload when an allowlist is configured |
 | `pi` | `~/.pi/agent/extensions/aperture-decision.js` | `tool_call`, `input` | no | extension `block`/`reason` on tool failures; `input` prompt-secret matches return `action: handled` with a warning and fail open on outage by design |
@@ -94,9 +95,9 @@ modification. The first install preserves the preexisting config as
 Managed paths by OS are declared in the adapter registry and are reported by
 `hooks status --scope managed` (seven adapters, eight managed-capable surfaces
 because Copilot covers CLI and VS Code). OpenCode, Cline, Kimi, OpenClaw, Pi,
-Goose, Droid, Kiro, OpenHands, Amp, Kilo, Cline IDE, Crush, Auggie, Devin, and
-Junie intentionally do not invent a managed path; use their documented user
-configuration or staging mechanism.
+Goose, Droid, Kiro, OpenHands, Amp, Kilo, Cline IDE, Crush, Auggie, Devin,
+Junie, and Grok Build intentionally do not invent a managed path; use their
+documented user configuration or staging mechanism.
 
 Plugin/extension adapters (`amp`, `kilo`, `openclaw`, `pi`, `goose`) use their
 plugin directory as the `--settings` path and load the token file at execution time.
@@ -128,6 +129,14 @@ preserving foreign TOML content; the Goose adapter owns `plugin.json` and
   by design. A foreign script at either path blocks install/uninstall rather
   than partially rewriting hooks. Cline reports IDE extension hooks as
   Unix/macOS only; Windows hooks are unsupported by the host.
+- Grok Build reads personal hooks from `~/.grok/hooks/aperture-policy.json`
+  (dedicated file, always trusted; project `.grok/hooks/*.json` hooks require
+  folder trust). PreToolUse sets `failClosed: true` and a 10s timeout, reads
+  camelCase stdin fields (`toolName`/`toolInput`) with snake_case fallbacks,
+  and prints allow/deny JSON. UserPromptSubmit scans the prompt for credential
+  shapes, blocks with `decision: block` without echoing it, and intentionally
+  fails open on endpoint outage. Foreign files at the managed path are
+  refused untouched.
 - Junie CLI reads nested Claude-style hooks from user config
   `~/.junie/config.json` under `hooks.PreToolUse` and `hooks.UserPromptSubmit`
   (project-local hooks are ignored by default; explicit `--config-location`
@@ -214,8 +223,9 @@ preserving foreign TOML content; the Goose adapter owns `plugin.json` and
   failures fail closed, while the `input` prompt gate fails open on outage.
 - Prompt-secret prevention hooks are installed for Claude Code, Codex, Gemini
   CLI, Cursor, Qwen Code, Windsurf, Kimi Code CLI, Cline CLI, Cline IDE
-  extension, Pi, OpenClaw, Factory Droid, Kiro, OpenHands, Amp, and Junie (all
-  live adapters that expose a synchronous prompt gate). They scan prompts
+  extension, Pi, OpenClaw, Factory Droid, Kiro, OpenHands, Amp, Junie, and Grok
+  Build (all live adapters that expose a synchronous prompt gate). They scan
+  prompts
   locally through the loopback `/scan-prompt` endpoint and block
   credential-shaped submissions without echoing the prompt; all of them
   deliberately fail open when the local endpoint is unreachable so a dead
