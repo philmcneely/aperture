@@ -435,6 +435,21 @@ var allAdapters = []Adapter{
 	},
 	&adapterDef{
 		info: AdapterInfo{
+			ID: "devin", Name: "Devin CLI", Agents: []string{"devin-cli"},
+			Events: []string{"PreToolUse"}, Scopes: scopesFor("devin"),
+			Notes: []string{"Writes nested Claude-style PreToolUse hooks under hooks in ~/.config/devin/config.json (timeout in seconds; matcher .* matches all tools). Host hook crash/timeout is fail-open, but generated shell-safe inline Python prints decision:block JSON on deny/hold/unreachable. UserPromptSubmit blocking behavior is not documented, so no prompt-secret gate is claimed."},
+		},
+		userPath:     func(home string) string { return filepath.Join(home, ".config", "devin", "config.json") },
+		managedPaths: map[string]string{},
+		needsPython:  true,
+		install: func(path string, opts InstallOptions) (bool, error) {
+			return installDevinOpt(path, opts.Endpoint, opts.TokenFile, opts.DryRun)
+		},
+		uninstall: func(path string) error { return UninstallDevin(path) },
+		status:    func(path string) (bool, []string, error) { return devinStatus(path) },
+	},
+	&adapterDef{
+		info: AdapterInfo{
 			ID: "auggie", Name: "Auggie CLI", Agents: []string{"auggie"},
 			Events: []string{"PreToolUse"}, Scopes: scopesFor("auggie"),
 			Notes: []string{"Writes nested Claude-style PreToolUse hooks in ~/.augment/settings.json (timeout in milliseconds; matcher .* also covers MCP tools). Host hook timeout/crash is fail-open, but generated shell-safe inline Python exits 2 on deny/hold/unreachable. PromptSubmit runs in background and cannot block, so no prompt-secret gate is claimed."},

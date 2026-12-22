@@ -338,6 +338,11 @@ var surfaces = []Surface{
 		withHookAdapter("auggie").
 		withUnsupported("forensic").
 		withNotes("Live PreToolUse hooks in user-level ~/.augment/settings.json (nested matcher groups; timeout in milliseconds; matcher .* also covers MCP tools; system/project settings can add more hooks); host hook timeout/crash is fail-open but the generated command exits 2 on deny/hold/unreachable. PromptSubmit runs in background and cannot block, so prompt-secret prevention is not claimed. No static forensic parser yet; Windows paths unverified."),
+	surface("devin-cli", false, true, true, false, Unverified).
+		withOSVerification(map[string]string{"darwin": Unverified, "linux": Unverified, "windows": Unverified}).
+		withHookAdapter("devin").
+		withUnsupported("forensic").
+		withNotes("Live PreToolUse hooks under hooks in ~/.config/devin/config.json (nested matcher groups; timeout in seconds; project .devin/hooks.v1.json and .claude hooks can add more hooks); host hook timeout/crash is fail-open but generated command prints decision:block JSON on deny/hold/unreachable. UserPromptSubmit blocking behavior is not documented, so prompt-secret prevention is not claimed. No static forensic parser yet; Windows paths unverified."),
 }
 
 func init() {

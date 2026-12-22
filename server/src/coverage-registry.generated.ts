@@ -44,15 +44,15 @@ export const COVERAGE_NOTES: string[] = [
 ];
 
 export const COVERAGE_SUMMARY: CoverageSummary = {
-  "surfaces": 32,
+  "surfaces": 33,
   "forensic": 25,
-  "live": 22,
-  "preAction": 22,
+  "live": 23,
+  "preAction": 23,
   "managed": 8,
   "verified": 5,
-  "unverified": 27,
+  "unverified": 28,
   "deferred": 0,
-  "unsupported": 17
+  "unsupported": 18
 };
 
 export const COVERAGE_REGISTRY: CoverageSurface[] = [
@@ -1363,6 +1363,46 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
     ],
     "notes": [
       "Live PreToolUse hooks in user-level ~/.augment/settings.json (nested matcher groups; timeout in milliseconds; matcher .* also covers MCP tools; system/project settings can add more hooks); host hook timeout/crash is fail-open but the generated command exits 2 on deny/hold/unreachable. PromptSubmit runs in background and cannot block, so prompt-secret prevention is not claimed. No static forensic parser yet; Windows paths unverified."
+    ]
+  },
+  {
+    "agent": "devin-cli",
+    "forensic": false,
+    "liveCapture": true,
+    "preAction": true,
+    "managed": false,
+    "enforcement": "trust-gated",
+    "os": [
+      "darwin",
+      "linux",
+      "windows"
+    ],
+    "osVerification": {
+      "darwin": "unverified",
+      "linux": "unverified",
+      "windows": "unverified"
+    },
+    "verification": "unverified",
+    "labels": [
+      "live",
+      "enforceable",
+      "trust-gated",
+      "unsupported",
+      "unverified",
+      "windows-unverified"
+    ],
+    "hookAdapter": "devin",
+    "unsupported": [
+      "forensic"
+    ],
+    "trustGates": [
+      "explicit local hook install or MDM staging",
+      "0600 local token file (no bearer token in agent config)",
+      "loopback decision endpoint",
+      "ML-DSA-65 signed policy bundle"
+    ],
+    "notes": [
+      "Live PreToolUse hooks under hooks in ~/.config/devin/config.json (nested matcher groups; timeout in seconds; project .devin/hooks.v1.json and .claude hooks can add more hooks); host hook timeout/crash is fail-open but generated command prints decision:block JSON on deny/hold/unreachable. UserPromptSubmit blocking behavior is not documented, so prompt-secret prevention is not claimed. No static forensic parser yet; Windows paths unverified."
     ]
   }
 ] as CoverageSurface[];

@@ -295,6 +295,15 @@ each released version.
   pre-action (host timeout/crash remains fail-open; background PromptSubmit
   cannot block so no prompt-secret gate is claimed; no static forensic parser
   yet)
+- New live-only Tier 2 surface: Devin CLI nested Claude-style PreToolUse hooks
+  under `hooks` in `~/.config/devin/config.json` (matcher `.*`, timeout in
+  seconds), shell-safe inline Python with token-file auth and fail-closed
+  `decision: block` JSON on deny/hold/unreachable, foreign config/hooks
+  preservation, malformed-config refusal, dry-run lifecycle, and
+  runtime/encoding tests; registry/docs/README updated to 33 surfaces with 23
+  live-capable and 23 pre-action (host timeout/crash remains fail-open;
+  UserPromptSubmit blocking behavior is undocumented so no prompt-secret gate
+  is claimed; no static forensic parser yet)
 
 ## v0.13.0
 
