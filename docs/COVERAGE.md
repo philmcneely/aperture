@@ -7,7 +7,7 @@ checkin telemetry, server/dashboard coverage matrix, and this document are gener
 the same registry. Unverified, deferred, unsupported, and trust-gated capabilities are
 labeled explicitly rather than inferred from product names.
 
-**Summary:** 30 surfaces · 25 parser-backed forensic · 19 live-capable · 19 pre-action (trust-gated) · 8 managed · 5 verified / 25 unverified.
+**Summary:** 30 surfaces · 25 parser-backed forensic · 20 live-capable · 20 pre-action (trust-gated) · 8 managed · 5 verified / 25 unverified.
 
 ## Surface matrix
 
@@ -23,7 +23,7 @@ labeled explicitly rather than inferred from product names.
 | `gemini-cli` | yes | yes | yes (trust-gated) | yes | verified / verified / partial | verified | parser-backed, live, enforceable, trust-gated, managed, windows-partial |
 | `copilot-cli` | yes | yes | yes (trust-gated) | yes | verified / verified / partial | verified | parser-backed, live, enforceable, trust-gated, managed, windows-partial |
 | `vscode` | yes | yes | yes (trust-gated) | yes | verified / verified / unverified | unverified | parser-backed, live, enforceable, trust-gated, managed, unverified, windows-unverified |
-| `cline` | yes | no | no (none) | no | verified / verified / unverified | unverified | parser-backed, deferred, unverified, windows-unverified |
+| `cline` | yes | yes | yes (trust-gated) | no | verified / verified / unverified | unverified | parser-backed, live, enforceable, trust-gated, unverified, windows-unverified |
 | `roo` | yes | no | no (none) | no | verified / verified / unverified | unverified | parser-backed, unsupported, unverified, windows-unverified |
 | `cline-standalone` | yes | yes | yes (trust-gated) | no | verified / verified / unverified | unverified | parser-backed, live, enforceable, trust-gated, unverified, windows-unverified |
 | `kilo` | yes | yes | yes (trust-gated) | no | verified / verified / unverified | unverified | parser-backed, live, enforceable, trust-gated, unverified, windows-unverified |
@@ -71,7 +71,7 @@ labeled explicitly rather than inferred from product names.
 - **`gemini-cli`** — Windows home dotdir verified. Host hook crash/timeout is upstream fail-open; generated hook exits 2 on errors.
 - **`copilot-cli`** — Windows home + runtime cache dirs verified; session files not probed.
 - **`vscode`** — Copilot Chat shares the Copilot hook adapter; editor globalStorage Windows paths unverified.
-- **`cline`** — deferred: live; Live hook support is planned; task-store parser is available now.
+- **`cline`** — Reads task-store JSON; live PreToolUse + UserPromptSubmit hooks via extensionless executable files in ~/Documents/Cline/Hooks/ (enable Hooks in Cline settings; workspace .clinerules/hooks/ hooks run alongside); host documents Cline hooks as Unix/macOS only, Windows unsupported; PreToolUse fails closed on errors and UserPromptSubmit secret prevention fails open on outage by design.
 - **`roo`** — unsupported: live
 - **`cline-standalone`** — Standalone Cline CLI tasks and live PreToolUse + UserPromptSubmit hooks; global hook scripts at ~/.cline/hooks return cancel/errorMessage JSON.
 - **`kilo`** — Shares the Cline/Roo task-store parser; live tool.execute.before plugin at ~/.config/kilo/plugin/aperture-policy.ts (auto-loaded by Kilo CLI and VS Code extension via Bun) fails closed on deny/hold/unreachable. Host chat.message cannot reliably block prompts, so prompt-secret prevention is not claimed. Windows paths unverified.

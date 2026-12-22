@@ -63,20 +63,20 @@ func TestRegistryIsConsistent(t *testing.T) {
 	}
 	for _, want := range []string{
 		"claude-code", "codex", "gemini-cli", "opencode", "cursor", "copilot-cli", "vscode",
-		"qwen-code", "windsurf", "cline-standalone", "kimi-code", "pi", "openclaw", "goose", "factory-droid", "kiro", "openhands", "amp", "kilo",
+		"qwen-code", "windsurf", "cline", "cline-standalone", "kimi-code", "pi", "openclaw", "goose", "factory-droid", "kiro", "openhands", "amp", "kilo",
 	} {
 		if !live[want] {
 			t.Fatalf("%s must declare live capture", want)
 		}
 	}
-	if len(live) != 19 {
-		t.Fatalf("expected nineteen live-capable agents, got %d", len(live))
+	if len(live) != 20 {
+		t.Fatalf("expected twenty live-capable agents, got %d", len(live))
 	}
 	if managed != 8 {
 		t.Fatalf("expected eight managed-capable agents, got %d", managed)
 	}
-	if preAction != 19 {
-		t.Fatalf("expected nineteen pre-action agents, got %d", preAction)
+	if preAction != 20 {
+		t.Fatalf("expected twenty pre-action agents, got %d", preAction)
 	}
 	if forensic < 24 {
 		t.Fatalf("expected at least 24 forensic surfaces, got %d", forensic)
@@ -102,7 +102,7 @@ func TestLookupReturnsDefensiveCopy(t *testing.T) {
 
 func TestSummaryAndLabels(t *testing.T) {
 	sum := Summarize()
-	if sum.Surfaces != len(All()) || sum.Live != 19 || sum.Managed != 8 || sum.PreAction != 19 {
+	if sum.Surfaces != len(All()) || sum.Live != 20 || sum.Managed != 8 || sum.PreAction != 20 {
 		t.Fatalf("summary mismatch: %+v", sum)
 	}
 	codex, _ := Lookup("codex")
@@ -134,13 +134,17 @@ func TestSummaryAndLabels(t *testing.T) {
 		t.Fatalf("live-only windsurf must carry unsupported label: %v", windsurf.Labels)
 	}
 	cline, _ := Lookup("cline")
+	if !cline.LiveCapture || !cline.PreAction {
+		t.Fatalf("cline now declares live + pre-action coverage: %+v", cline)
+	}
+	deferredSurface := surface("sample", true, false, false, false, Unverified).withDeferred("live")
 	hasDeferred := false
-	for _, l := range cline.Labels {
+	for _, l := range labelsFor(deferredSurface) {
 		if l == "deferred" {
 			hasDeferred = true
 		}
 	}
 	if !hasDeferred {
-		t.Fatalf("deferred live surface must carry deferred label: %v", cline.Labels)
+		t.Fatalf("deferred surface must carry deferred label: %v", labelsFor(deferredSurface))
 	}
 }

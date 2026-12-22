@@ -435,6 +435,21 @@ var allAdapters = []Adapter{
 	},
 	&adapterDef{
 		info: AdapterInfo{
+			ID: "cline-ide", Name: "Cline IDE Extension", Agents: []string{"cline"},
+			Events: []string{"PreToolUse", "UserPromptSubmit"}, Scopes: scopesFor("cline-ide"),
+			Notes: []string{"Writes extensionless executable hooks PreToolUse and UserPromptSubmit under ~/Documents/Cline/Hooks/; enable Hooks in Cline settings. Cline hooks are Unix/macOS only (Windows unsupported by host). cancel/errorMessage JSON; PreToolUse fails closed on endpoint errors, UserPromptSubmit prompt-secret hook fails open on outage by design."},
+		},
+		userPath:     func(home string) string { return filepath.Join(home, "Documents", "Cline", "Hooks") },
+		managedPaths: map[string]string{},
+		needsPython:  true,
+		install: func(path string, opts InstallOptions) (bool, error) {
+			return installClineIDEOpt(path, opts.Endpoint, opts.TokenFile, opts.DryRun)
+		},
+		uninstall: func(path string) error { return UninstallClineIDE(path) },
+		status:    func(path string) (bool, []string, error) { return clineIDEStatus(path) },
+	},
+	&adapterDef{
+		info: AdapterInfo{
 			ID: "kilo", Name: "Kilo Code", Agents: []string{"kilo"},
 			Events: []string{"tool.execute.before"}, Scopes: scopesFor("kilo"),
 			Notes: []string{"Writes ~/.config/kilo/plugin/aperture-policy.ts; Kilo CLI and VS Code extension auto-load plugin files from plugin/ via Bun. tool.execute.before throws on deny/hold/unreachable (fail closed). Host chat.message cannot reliably block prompts, so prompt-secret prevention is not claimed."},

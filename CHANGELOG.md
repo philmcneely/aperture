@@ -270,6 +270,14 @@ each released version.
   lifecycle/runtime/encoding tests; Kilo surface now live + pre-action
   (19 live-capable / 19 pre-action across 30 surfaces) with no prompt-secret
   gate claimed because host `chat.message` cannot reliably block prompts
+- Tier 1 live hook adapter: Cline IDE extension extensionless executable hooks
+  under `~/Documents/Cline/Hooks/` (`PreToolUse`, `UserPromptSubmit`), using
+  the IDE's `preToolUse`/`userPromptSubmit` stdin payloads and
+  `cancel`/`errorMessage` responses, executable perms, foreign-script refusal,
+  dry-run/idempotent lifecycle, and runtime/encoding tests; Cline surface now
+  live + pre-action (20 live-capable / 20 pre-action across 30 surfaces),
+  explicitly documenting the host's Unix/macOS-only hook support and separate
+  workspace `.clinerules/hooks/` location
 
 ## v0.13.0
 
