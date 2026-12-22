@@ -18,8 +18,8 @@ import (
 
 func TestAdapterRegistryAndManagedPaths(t *testing.T) {
 	adapters := AllAdapters()
-	if len(adapters) != 15 {
-		t.Fatalf("expected 15 adapters, got %d", len(adapters))
+	if len(adapters) != 16 {
+		t.Fatalf("expected 16 adapters, got %d", len(adapters))
 	}
 	seen := map[string]bool{}
 	managed := 0
@@ -46,12 +46,12 @@ func TestAdapterRegistryAndManagedPaths(t *testing.T) {
 			}
 		}
 	}
-	for _, id := range []string{"opencode", "cline", "kimi", "openclaw", "pi", "goose", "droid", "kiro"} {
+	for _, id := range []string{"opencode", "cline", "kimi", "openclaw", "pi", "goose", "droid", "kiro", "openhands"} {
 		if managedPathFor("linux", id) != "" {
 			t.Fatalf("%s must not claim an invented managed path", id)
 		}
 	}
-	for _, id := range []string{"cline", "kimi", "openclaw", "pi", "goose", "droid", "kiro"} {
+	for _, id := range []string{"cline", "kimi", "openclaw", "pi", "goose", "droid", "kiro", "openhands"} {
 		if got := adapterByID(t, id).Info().ID; got != id {
 			t.Fatalf("lookup failed for %s: %s", id, got)
 		}
@@ -167,6 +167,11 @@ func TestAllAdaptersTransactionalLifecycle(t *testing.T) {
 					t.Fatal(err)
 				}
 				if err := os.WriteFile(filepath.Join(settingsPath, "foreign.txt"), []byte("keep"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			case info.ID == "openhands":
+				settingsPath = filepath.Join(root, "openhands-hooks.json")
+				if err := os.WriteFile(settingsPath, []byte(`{"pre_tool_use":[{"matcher":"terminal","hooks":[{"type":"command","command":"echo pre-keep"}]}],"user_prompt_submit":[{"matcher":"*","hooks":[{"type":"command","command":"echo prompt-keep"}]}],"post_tool_use":[{"matcher":"*","hooks":[{"type":"command","command":"echo post-keep"}]}]}`), 0o600); err != nil {
 					t.Fatal(err)
 				}
 			case info.ID == "kimi":
@@ -292,6 +297,34 @@ func TestAllAdaptersTransactionalLifecycle(t *testing.T) {
 				if len(hooks) != 2 {
 					t.Fatalf("kiro hooks count=%d want 2", len(hooks))
 				}
+			case "openhands":
+				config, _ := os.ReadFile(settingsPath)
+				if strings.Contains(string(config), "SECRET_HOOK_TOKEN") || !containsMarker(string(config)) {
+					t.Fatalf("openhands config must reference token file, not raw token: %s", config)
+				}
+				var doc map[string]any
+				if json.Unmarshal(config, &doc) != nil {
+					t.Fatalf("openhands config invalid: %s", config)
+				}
+				for _, key := range []string{"pre_tool_use", "user_prompt_submit", "post_tool_use"} {
+					if _, ok := doc[key].([]any); !ok {
+						t.Fatalf("openhands config missing %s: %s", key, config)
+					}
+				}
+				preCmd, promptCmd := openhandsHookCommands(t, settingsPath)
+				if preCmd == "" || promptCmd == "" ||
+					!strings.Contains(decodeShellSafePython(t, preCmd), "TOKEN_FILE="+pyEncodedString(tokenFile)) ||
+					!strings.Contains(decodeShellSafePython(t, promptCmd), "TOKEN_FILE="+pyEncodedString(tokenFile)) {
+					t.Fatal("openhands hook commands must reference token file, not raw token")
+				}
+				for _, keep := range []string{"echo pre-keep", "echo prompt-keep", "echo post-keep"} {
+					if !strings.Contains(string(config), keep) {
+						t.Fatalf("openhands install lost foreign hook %q", keep)
+					}
+				}
+				if _, err := os.Stat(settingsPath + ".aperture.bak"); err != nil {
+					t.Fatalf("openhands backup missing: %v", err)
+				}
 			case "kimi":
 				config, _ := os.ReadFile(settingsPath)
 				encodedToken := base64.StdEncoding.EncodeToString([]byte(tokenFile))
@@ -370,6 +403,12 @@ func TestAllAdaptersTransactionalLifecycle(t *testing.T) {
 				} else if info.ID == "kiro" {
 					if _, err := os.Stat(settingsPath); !os.IsNotExist(err) {
 						t.Fatal("kiro uninstall left hooks file behind")
+					}
+				} else if info.ID == "openhands" {
+					for _, keep := range []string{"echo pre-keep", "echo prompt-keep", "echo post-keep"} {
+						if !strings.Contains(string(config), keep) {
+							t.Fatalf("openhands uninstall lost foreign hook %q: %s", keep, config)
+						}
 					}
 				} else if !strings.Contains(string(config), `"foreign": "keep"`) {
 					t.Fatalf("%s uninstall handling broken: %s", info.ID, config)

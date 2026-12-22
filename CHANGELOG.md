@@ -246,6 +246,14 @@ each released version.
   per-session JSONL files already present in SQLite are skipped to avoid
   double counting, malformed rows emit content-free diagnostics, and
   rollup/action/lineage/WAL/dedupe tests validate the contract
+- Tier 2 live hook adapter: OpenHands user-level `~/.openhands/hooks.json` with
+  `PreToolUse` and `UserPromptSubmit` command entries, shell-safe inline
+  Python for POSIX sh and Windows cmd.exe, stdin JSON (`tool_input`/`message`)
+  handling, fail-closed PreToolUse and fail-open prompt-secret outage behavior,
+  foreign-hook preservation across snake_case/PascalCase/Claude-wrapper layouts,
+  duplicate-key/malformed-file refusal, and runtime/encoding tests; OpenHands
+  surface now live + pre-action (17 live-capable / 17 pre-action across 30
+  surfaces)
 
 ## v0.13.0
 

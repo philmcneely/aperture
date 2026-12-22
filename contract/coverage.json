@@ -3,12 +3,12 @@
   "summary": {
     "surfaces": 30,
     "forensic": 25,
-    "live": 16,
-    "preAction": 16,
+    "live": 17,
+    "preAction": 17,
     "managed": 8,
     "verified": 5,
     "unverified": 25,
-    "deferred": 4,
+    "deferred": 3,
     "unsupported": 15
   },
   "notes": [
@@ -771,10 +771,10 @@
     {
       "agent": "openhands",
       "forensic": true,
-      "liveCapture": false,
-      "preAction": false,
+      "liveCapture": true,
+      "preAction": true,
       "managed": false,
-      "enforcement": "none",
+      "enforcement": "trust-gated",
       "os": [
         "darwin",
         "linux",
@@ -788,18 +788,27 @@
       "verification": "unverified",
       "labels": [
         "parser-backed",
-        "deferred",
+        "live",
+        "enforceable",
+        "trust-gated",
         "unverified",
         "windows-unverified"
       ],
+      "hookAdapter": "openhands",
       "adapters": [
         "openhands"
       ],
       "pathBundles": [
         "openhands.conversations"
       ],
-      "deferred": [
-        "live"
+      "trustGates": [
+        "explicit local hook install or MDM staging",
+        "0600 local token file (no bearer token in agent config)",
+        "loopback decision endpoint",
+        "ML-DSA-65 signed policy bundle"
+      ],
+      "notes": [
+        "Reads V1 conversation event JSON; live PreToolUse + UserPromptSubmit hooks via ~/.openhands/hooks.json (project .openhands/hooks.json takes precedence when present); PreToolUse fails closed on errors and UserPromptSubmit secret prevention fails open on outage by design. Windows paths unverified."
       ]
     },
     {

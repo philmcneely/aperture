@@ -435,6 +435,21 @@ var allAdapters = []Adapter{
 	},
 	&adapterDef{
 		info: AdapterInfo{
+			ID: "openhands", Name: "OpenHands", Agents: []string{"openhands"},
+			Events: []string{"PreToolUse", "UserPromptSubmit"}, Scopes: scopesFor("openhands"),
+			Notes: []string{"Writes ~/.openhands/hooks.json (or preserves Claude-compatible wrapper/PascalCase layout); project .openhands/hooks.json takes precedence when present. Hook commands use base64-wrapped inline Python safe for POSIX sh and Windows cmd.exe. PreToolUse fails closed on errors; UserPromptSubmit secret prevention fails open on outage by design."},
+		},
+		userPath:     func(home string) string { return filepath.Join(home, ".openhands", "hooks.json") },
+		managedPaths: map[string]string{},
+		needsPython:  true,
+		install: func(path string, opts InstallOptions) (bool, error) {
+			return installOpenHandsOpt(path, opts.Endpoint, opts.TokenFile, opts.DryRun)
+		},
+		uninstall: func(path string) error { return UninstallOpenHands(path) },
+		status:    func(path string) (bool, []string, error) { return openhandsStatus(path) },
+	},
+	&adapterDef{
+		info: AdapterInfo{
 			ID: "kimi", Name: "Kimi Code CLI", Agents: []string{"kimi-code"},
 			Events: []string{"PreToolUse", "UserPromptSubmit"}, Scopes: scopesFor("kimi"),
 			Notes: []string{"Host hook timeouts/crashes fail open by design; PreToolUse exits 2 on deny/hold/unreachable errors; UserPromptSubmit secret prevention fails open on endpoint outage by design."},
