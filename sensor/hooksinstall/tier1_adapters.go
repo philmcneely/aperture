@@ -2,6 +2,7 @@ package hooksinstall
 
 import (
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -729,6 +730,180 @@ func openClawStatus(pluginDir string) (bool, []string, error) {
 		if _, err := os.Stat(filepath.Join(pluginDir, name)); err != nil {
 			return false, []string{"plugin package is incomplete: missing " + name}, nil
 		}
+	}
+	return true, nil, nil
+}
+
+// ── Goose (hook plugin under ~/.agents/plugins/aperture-policy) ──────
+
+func buildGooseCommand(endpoint, tokenFile string) string {
+	return `# ` + marker + `
+python3 -c 'import base64,json,sys,urllib.request` + "\n" + pyAuthHeaders(tokenFile) + `try:
+    d=json.load(sys.stdin)
+    ti=d.get("tool_input") if isinstance(d.get("tool_input"),dict) else {}
+    cmd=ti.get("command","") if isinstance(ti,dict) else ""
+    if not isinstance(cmd,str): cmd=""
+    target=""
+    for key in ("path","file_path","filePath"):
+        v=ti.get(key) if isinstance(ti,dict) else None
+        if isinstance(v,str) and v:
+            target=v
+            break
+    tool=d.get("tool_name","")
+    if not isinstance(tool,str): tool=""
+    body=json.dumps({"agentId":"goose:default","toolName":tool,"toolClass":"","riskSignals":[],"command":cmd,"targetPath":target}).encode()
+    req=urllib.request.Request(` + pyEncodedString(endpoint+"/decide") + `,body,_headers())
+    r=json.load(_open(req))
+    dec=r.get("decision","hold")
+    if dec=="allow":
+        sys.exit(0)
+    reason="Aperture "+str(r.get("rule",""))
+    if dec=="hold":
+        reason+=": held for owner approval (STEP_UP) - approve in the Aperture dashboard, then retry"
+    sys.stderr.write(reason+"\n")
+    sys.exit(2)
+except SystemExit:
+    raise
+except Exception:
+    sys.stderr.write("Aperture endpoint unreachable - fail closed\n")
+    sys.exit(2)'`
+}
+
+func goosePluginManifest() string {
+	return `{
+  "name": "aperture-policy",
+  "version": "1.0.0",
+  "description": "Gate goose tool calls through the local Aperture decision endpoint."
+}
+`
+}
+
+func gooseHooksJSON(endpoint, tokenFile string) ([]byte, error) {
+	doc := map[string]any{
+		"hooks": map[string]any{
+			"PreToolUse": []any{
+				map[string]any{
+					"hooks": []any{
+						map[string]any{
+							"type":       "command",
+							"command":    buildGooseCommand(endpoint, tokenFile),
+							"timeout":    10,
+							"on_failure": "block",
+						},
+					},
+				},
+			},
+		},
+	}
+	out, err := json.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	return append(out, '\n'), nil
+}
+
+func InstallGoose(pluginDir, endpoint, tokenFile string) error {
+	_, err := installGooseOpt(pluginDir, endpoint, tokenFile, false)
+	return err
+}
+
+func installGooseOpt(pluginDir, endpoint, tokenFile string, dryRun bool) (bool, error) {
+	hooksPath := filepath.Join(pluginDir, "hooks", "hooks.json")
+	manifestPath := filepath.Join(pluginDir, "plugin.json")
+	hooksData, err := gooseHooksJSON(endpoint, tokenFile)
+	if err != nil {
+		return false, err
+	}
+	manifestData := []byte(goosePluginManifest())
+	hooksChanged := false
+	if existing, err := os.ReadFile(hooksPath); err == nil {
+		if !containsMarker(string(existing)) {
+			return false, fmt.Errorf("hooks: existing %s is not Aperture-managed, refusing to overwrite", hooksPath)
+		}
+		hooksChanged = string(existing) != string(hooksData)
+	} else if os.IsNotExist(err) {
+		hooksChanged = true
+	} else {
+		return false, err
+	}
+	manifestChanged := false
+	if existing, err := os.ReadFile(manifestPath); err == nil {
+		if !strings.Contains(string(existing), `"aperture-policy"`) {
+			return false, fmt.Errorf("hooks: existing %s is not the Aperture plugin manifest, refusing to overwrite", manifestPath)
+		}
+		manifestChanged = string(existing) != string(manifestData)
+	} else if os.IsNotExist(err) {
+		manifestChanged = true
+	} else {
+		return false, err
+	}
+	changed := hooksChanged || manifestChanged
+	if dryRun || !changed {
+		return changed, nil
+	}
+	if _, err := writeRawOpt(hooksPath, hooksData, false); err != nil {
+		return false, err
+	}
+	if _, err := writeRawOpt(manifestPath, manifestData, false); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+func UninstallGoose(pluginDir string) error {
+	hooksPath := filepath.Join(pluginDir, "hooks", "hooks.json")
+	manifestPath := filepath.Join(pluginDir, "plugin.json")
+	found := false
+	if existing, err := os.ReadFile(hooksPath); err == nil {
+		if !containsMarker(string(existing)) {
+			return fmt.Errorf("hooks: %s is not Aperture-managed, refusing to remove", hooksPath)
+		}
+		found = true
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	if existing, err := os.ReadFile(manifestPath); err == nil {
+		if !strings.Contains(string(existing), `"aperture-policy"`) {
+			return fmt.Errorf("hooks: %s is not the Aperture plugin manifest, refusing to remove", manifestPath)
+		}
+		found = true
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	if !found {
+		return nil
+	}
+	for _, path := range []string{hooksPath, manifestPath} {
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+	}
+	_ = os.Remove(filepath.Dir(hooksPath))
+	_ = os.Remove(pluginDir)
+	return nil
+}
+
+func gooseHookStatus(pluginDir string) (bool, []string, error) {
+	hooksPath := filepath.Join(pluginDir, "hooks", "hooks.json")
+	hooksData, err := os.ReadFile(hooksPath)
+	if os.IsNotExist(err) {
+		return false, []string{"hooks/hooks.json does not exist"}, nil
+	}
+	if err != nil {
+		return false, nil, err
+	}
+	if !containsMarker(string(hooksData)) {
+		return false, []string{"foreign hooks/hooks.json present; refusing to modify"}, nil
+	}
+	manifestData, err := os.ReadFile(filepath.Join(pluginDir, "plugin.json"))
+	if os.IsNotExist(err) {
+		return false, []string{"plugin.json does not exist"}, nil
+	}
+	if err != nil {
+		return false, nil, err
+	}
+	if !strings.Contains(string(manifestData), `"aperture-policy"`) {
+		return false, []string{"foreign plugin.json present; refusing to modify"}, nil
 	}
 	return true, nil, nil
 }

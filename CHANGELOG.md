@@ -217,6 +217,13 @@ each released version.
   `Revoke`/`Halt`/`Update` calls cannot race in-flight decisions; added a
   concurrent evaluate + kill-switch test that fails under `-race` without the
   fix
+- Tier 2 live hook adapter: Goose PreToolUse hook plugin under
+  `~/.agents/plugins/aperture-policy/` (`plugin.json` + `hooks/hooks.json`),
+  exit 2/stderr deny with `on_failure: block`, transactional foreign-file
+  refusal, status/uninstall lifecycle, and runtime/Windows encoding tests.
+  Goose `UserPromptSubmit` is observation-only in the host, so no
+  prompt-secret gate is claimed; coverage registry/generated artifacts now
+  report 14 live-capable and 14 pre-action surfaces (Goose live)
 
 ## v0.13.0
 
