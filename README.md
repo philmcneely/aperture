@@ -218,8 +218,9 @@ Common production additions:
 ```
 
 Supported hook targets: `claude`, `codex`, `gemini`, `opencode`, `cursor`,
-`copilot` (shared CLI/VS Code config), `windsurf`, `qwen`, `cline`, `kimi`,
-`openclaw`, `pi`, `goose`, `droid`, `kiro`, `openhands`, `amp`, and `kilo` (18 adapters). Seven adapters support `--scope managed`
+`copilot` (shared CLI/VS Code config), `windsurf`, `qwen`, `cline`, `cline-ide`,
+`kimi`, `openclaw`, `pi`, `goose`, `droid`, `kiro`, `openhands`, `amp`, and
+`kilo` (19 adapters). Seven adapters support `--scope managed`
 policy paths, covering eight managed-capable surfaces. Hooks read a per-user
 `0600` token file (`~/.aperture/enforce.token` by default) — raw tokens are
 never embedded in agent configuration. `--dry-run`, `--settings`,
@@ -230,9 +231,9 @@ Kimi Code CLI hosts treat hook crashes as warnings/fail-open (our scripts exit
 2 on reachable errors); the OpenCode plugin supports both v1 and v2 plugin
 APIs; OpenClaw, Pi, Amp, and Kilo plugins fail closed for tool calls. Prompt-secret
 prevention hooks are installed for Claude Code, Codex, Gemini CLI, Cursor,
-Qwen Code, Windsurf, Kimi Code CLI, Cline CLI, Pi, OpenClaw, Factory Droid,
-Kiro, OpenHands, and Amp (OpenClaw requires conversation access approval);
-they fail open on endpoint outage by design.
+Qwen Code, Windsurf, Kimi Code CLI, Cline CLI, Cline IDE extension, Pi,
+OpenClaw, Factory Droid, Kiro, OpenHands, and Amp (OpenClaw requires
+conversation access approval); they fail open on endpoint outage by design.
 
 Policy bundles are ML-DSA-65 signed (server seed in vault; public key
 committed at `contract/policy-signing.pub`, embedded in the binary) —

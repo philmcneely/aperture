@@ -285,15 +285,16 @@ func InstallCline(hooksDir, endpoint, tokenFile string) error {
 }
 
 var clineHookScripts = []string{"PreToolUse.sh", "UserPromptSubmit.sh"}
+var clineIDEHookScripts = []string{"PreToolUse", "UserPromptSubmit"}
 
-func installClineOpt(hooksDir, endpoint, tokenFile string, dryRun bool) (bool, error) {
+func installClineFilesOpt(hooksDir string, names []string, endpoint, tokenFile string, dryRun bool) (bool, error) {
 	scripts := map[string]string{
-		"PreToolUse.sh":       buildClineScript(endpoint, tokenFile),
-		"UserPromptSubmit.sh": buildClinePromptScript(endpoint, tokenFile),
+		names[0]: buildClineScript(endpoint, tokenFile),
+		names[1]: buildClinePromptScript(endpoint, tokenFile),
 	}
 	// Preflight both owned paths so a foreign script cannot leave a partial
 	// install behind.
-	for _, name := range clineHookScripts {
+	for _, name := range names {
 		path := filepath.Join(hooksDir, name)
 		existing, err := os.ReadFile(path)
 		if err == nil && !containsMarker(string(existing)) {
@@ -304,7 +305,7 @@ func installClineOpt(hooksDir, endpoint, tokenFile string, dryRun bool) (bool, e
 		}
 	}
 	changed := false
-	for _, name := range clineHookScripts {
+	for _, name := range names {
 		didChange, err := writeOwnedExecutableOpt(filepath.Join(hooksDir, name), []byte(scripts[name]), dryRun)
 		if err != nil {
 			return false, err
@@ -316,9 +317,13 @@ func installClineOpt(hooksDir, endpoint, tokenFile string, dryRun bool) (bool, e
 	return changed, nil
 }
 
-func UninstallCline(hooksDir string) error {
-	paths := make([]string, 0, len(clineHookScripts))
-	for _, name := range clineHookScripts {
+func installClineOpt(hooksDir, endpoint, tokenFile string, dryRun bool) (bool, error) {
+	return installClineFilesOpt(hooksDir, clineHookScripts, endpoint, tokenFile, dryRun)
+}
+
+func uninstallClineFiles(hooksDir string, names []string) error {
+	paths := make([]string, 0, len(names))
+	for _, name := range names {
 		paths = append(paths, filepath.Join(hooksDir, name))
 	}
 	found := false
@@ -347,9 +352,13 @@ func UninstallCline(hooksDir string) error {
 	return nil
 }
 
-func clineStatus(hooksDir string) (bool, []string, error) {
+func UninstallCline(hooksDir string) error {
+	return uninstallClineFiles(hooksDir, clineHookScripts)
+}
+
+func clineFilesStatus(hooksDir string, names []string) (bool, []string, error) {
 	executable := true
-	for _, name := range clineHookScripts {
+	for _, name := range names {
 		scriptPath := filepath.Join(hooksDir, name)
 		data, err := os.ReadFile(scriptPath)
 		if os.IsNotExist(err) {
@@ -371,6 +380,29 @@ func clineStatus(hooksDir string) (bool, []string, error) {
 		return true, []string{"hook script is not executable"}, nil
 	}
 	return true, nil, nil
+}
+
+func clineStatus(hooksDir string) (bool, []string, error) {
+	return clineFilesStatus(hooksDir, clineHookScripts)
+}
+
+// ── Cline IDE extension (~/Documents/Cline/Hooks/) ──────────────────
+
+func InstallClineIDE(hooksDir, endpoint, tokenFile string) error {
+	_, err := installClineIDEOpt(hooksDir, endpoint, tokenFile, false)
+	return err
+}
+
+func installClineIDEOpt(hooksDir, endpoint, tokenFile string, dryRun bool) (bool, error) {
+	return installClineFilesOpt(hooksDir, clineIDEHookScripts, endpoint, tokenFile, dryRun)
+}
+
+func UninstallClineIDE(hooksDir string) error {
+	return uninstallClineFiles(hooksDir, clineIDEHookScripts)
+}
+
+func clineIDEStatus(hooksDir string) (bool, []string, error) {
+	return clineFilesStatus(hooksDir, clineIDEHookScripts)
 }
 
 // ── Pi coding agent (global extension module) ───────────────────────

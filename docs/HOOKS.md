@@ -76,6 +76,7 @@ modification. The first install preserves the preexisting config as
 | `windsurf` | `~/.codeium/windsurf/hooks.json` | `pre_user_prompt`, pre-read, pre-write, pre-command, pre-MCP | yes | exit 2 + stderr reason on deny/hold/unreachable; `pre_user_prompt` blocks secret-shaped prompts with exit 2 and fails open on outage by design |
 | `qwen` | `~/.qwen/settings.json` | `PreToolUse`, `UserPromptSubmit` | yes | exit 2 + stderr reason on deny/hold/unreachable; strict JSON; UserPromptSubmit prompt-secret hook fails open on outage by design |
 | `cline` | `~/.cline/hooks/PreToolUse.sh`, `~/.cline/hooks/UserPromptSubmit.sh` | `PreToolUse`, `UserPromptSubmit` | no | global file hooks; `cancel`/`errorMessage` JSON; PreToolUse fails closed on endpoint errors, UserPromptSubmit prompt-secret hook fails open on outage by design |
+| `cline-ide` | `~/Documents/Cline/Hooks/PreToolUse`, `~/Documents/Cline/Hooks/UserPromptSubmit` | `PreToolUse`, `UserPromptSubmit` | no | extensionless executable file hooks; enable Hooks in Cline settings; Unix/macOS only (host does not support Windows hooks); `cancel`/`errorMessage` JSON; PreToolUse fails closed on endpoint errors, UserPromptSubmit prompt-secret hook fails open on outage by design |
 | `kimi` | `~/.kimi-code/config.toml` (`[[hooks]]`) | `PreToolUse`, `UserPromptSubmit` | no | exit 2 + stderr reason on deny/hold/unreachable; host timeout/crash is fail-open; UserPromptSubmit prompt-secret hook fails open on outage by design |
 | `openclaw` | `~/.openclaw/extensions/aperture-policy/` | `before_tool_call`, `before_agent_run` | no | tool hook `block`/`blockReason` fails closed; prompt hook `outcome: block` fails open on outage and requires conversation-access approval; enable/reload when an allowlist is configured |
 | `pi` | `~/.pi/agent/extensions/aperture-decision.js` | `tool_call`, `input` | no | extension `block`/`reason` on tool failures; `input` prompt-secret matches return `action: handled` with a warning and fail open on outage by design |
@@ -89,8 +90,9 @@ modification. The first install preserves the preexisting config as
 Managed paths by OS are declared in the adapter registry and are reported by
 `hooks status --scope managed` (seven adapters, eight managed-capable surfaces
 because Copilot covers CLI and VS Code). OpenCode, Cline, Kimi, OpenClaw, Pi,
-Goose, Droid, Kiro, OpenHands, Amp, and Kilo intentionally do not invent a
-managed path; use their documented user configuration or staging mechanism.
+Goose, Droid, Kiro, OpenHands, Amp, Kilo, and Cline IDE intentionally do not
+invent a managed path; use their documented user configuration or staging
+mechanism.
 
 Plugin/extension adapters (`amp`, `kilo`, `openclaw`, `pi`, `goose`) use their
 plugin directory as the `--settings` path and load the token file at execution time.
@@ -114,10 +116,14 @@ preserving foreign TOML content; the Goose adapter owns `plugin.json` and
 - Kimi Code CLI hook timeouts/crashes are fail-open in the host; the generated
   PreToolUse script exits 2 on reachable deny/hold/unreachable errors, while
   the UserPromptSubmit prompt-secret hook stays fail-open on outage by design.
-- Cline CLI file hooks require `python3`; output is `cancel`/`errorMessage`
-  JSON. PreToolUse failures return a blocking error; UserPromptSubmit prompt
-  checks fail open on outage by design. A foreign script at either path blocks
-  install/uninstall rather than partially rewriting hooks.
+- Cline CLI (`~/.cline/hooks/PreToolUse.sh`/`UserPromptSubmit.sh`) and Cline
+  IDE extension (`~/Documents/Cline/Hooks/PreToolUse`/`UserPromptSubmit`, no
+  extensions, executable; enable Hooks in Cline settings) file hooks require
+  `python3`; output is `cancel`/`errorMessage` JSON. PreToolUse failures
+  return a blocking error; UserPromptSubmit prompt checks fail open on outage
+  by design. A foreign script at either path blocks install/uninstall rather
+  than partially rewriting hooks. Cline reports IDE extension hooks as
+  Unix/macOS only; Windows hooks are unsupported by the host.
 - Kilo Code auto-loads every `.ts`/`.js` file in
   `~/.config/kilo/plugin/` (global) in both the Kilo CLI and the VS Code
   extension via Bun. The adapter writes `aperture-policy.ts` and preserves
@@ -165,9 +171,9 @@ preserving foreign TOML content; the Goose adapter owns `plugin.json` and
   closed. Pi extensions run with the Pi process's permissions; tool handler
   failures fail closed, while the `input` prompt gate fails open on outage.
 - Prompt-secret prevention hooks are installed for Claude Code, Codex, Gemini
-  CLI, Cursor, Qwen Code, Windsurf, Kimi Code CLI, Cline CLI, Pi, OpenClaw,
-  Factory Droid, Kiro, OpenHands, and Amp (all live adapters that expose a
-  synchronous prompt gate). They scan prompts
+  CLI, Cursor, Qwen Code, Windsurf, Kimi Code CLI, Cline CLI, Cline IDE
+  extension, Pi, OpenClaw, Factory Droid, Kiro, OpenHands, and Amp (all live
+  adapters that expose a synchronous prompt gate). They scan prompts
   locally through the loopback `/scan-prompt` endpoint and block
   credential-shaped submissions without echoing the prompt; all of them
   deliberately fail open when the local endpoint is unreachable so a dead

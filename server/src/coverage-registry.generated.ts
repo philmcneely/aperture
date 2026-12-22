@@ -46,12 +46,12 @@ export const COVERAGE_NOTES: string[] = [
 export const COVERAGE_SUMMARY: CoverageSummary = {
   "surfaces": 30,
   "forensic": 25,
-  "live": 19,
-  "preAction": 19,
+  "live": 20,
+  "preAction": 20,
   "managed": 8,
   "verified": 5,
   "unverified": 25,
-  "deferred": 1,
+  "deferred": 0,
   "unsupported": 15
 };
 
@@ -490,10 +490,10 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
   {
     "agent": "cline",
     "forensic": true,
-    "liveCapture": false,
-    "preAction": false,
+    "liveCapture": true,
+    "preAction": true,
     "managed": false,
-    "enforcement": "none",
+    "enforcement": "trust-gated",
     "os": [
       "darwin",
       "linux",
@@ -507,21 +507,27 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
     "verification": "unverified",
     "labels": [
       "parser-backed",
-      "deferred",
+      "live",
+      "enforceable",
+      "trust-gated",
       "unverified",
       "windows-unverified"
     ],
+    "hookAdapter": "cline-ide",
     "adapters": [
       "roo-family"
     ],
     "pathBundles": [
       "cline-ext.tasks"
     ],
-    "deferred": [
-      "live"
+    "trustGates": [
+      "explicit local hook install or MDM staging",
+      "0600 local token file (no bearer token in agent config)",
+      "loopback decision endpoint",
+      "ML-DSA-65 signed policy bundle"
     ],
     "notes": [
-      "Live hook support is planned; task-store parser is available now."
+      "Reads task-store JSON; live PreToolUse + UserPromptSubmit hooks via extensionless executable files in ~/Documents/Cline/Hooks/ (enable Hooks in Cline settings; workspace .clinerules/hooks/ hooks run alongside); host documents Cline hooks as Unix/macOS only, Windows unsupported; PreToolUse fails closed on errors and UserPromptSubmit secret prevention fails open on outage by design."
     ]
   },
   {

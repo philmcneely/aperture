@@ -232,11 +232,11 @@ var surfaces = []Surface{
 		withAdapters("vscode").
 		withPathBundles("vscode.workspaceStorage").
 		withNotes("Copilot Chat shares the Copilot hook adapter; editor globalStorage Windows paths unverified."),
-	surface("cline", true, false, false, false, Unverified).
+	surface("cline", true, true, true, false, Unverified).
+		withHookAdapter("cline-ide").
 		withAdapters("roo-family").
 		withPathBundles("cline-ext.tasks").
-		withDeferred("live").
-		withNotes("Live hook support is planned; task-store parser is available now."),
+		withNotes("Reads task-store JSON; live PreToolUse + UserPromptSubmit hooks via extensionless executable files in ~/Documents/Cline/Hooks/ (enable Hooks in Cline settings; workspace .clinerules/hooks/ hooks run alongside); host documents Cline hooks as Unix/macOS only, Windows unsupported; PreToolUse fails closed on errors and UserPromptSubmit secret prevention fails open on outage by design."),
 	surface("roo", true, false, false, false, Unverified).
 		withAdapters("roo-family").
 		withPathBundles("roo-ext.tasks").
