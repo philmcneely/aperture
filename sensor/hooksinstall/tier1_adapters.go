@@ -1423,3 +1423,158 @@ func openhandsStatus(hooksPath string) (bool, []string, error) {
 	}
 	return eventEntryInstalled(events, preKey) && eventEntryInstalled(events, promptKey), nil, nil
 }
+
+// ── Amp (~/.config/amp/plugins/aperture-policy.ts) ──────────────────
+
+func buildAmpPlugin(endpoint, tokenFile string) string {
+	return `// ` + marker + `
+import { readFileSync } from "node:fs";
+
+const ENDPOINT = ` + jsB64String(endpoint) + `;
+const TOKEN_FILE = ` + jsB64String(tokenFile) + `;
+
+function authHeaders() {
+  const headers = { "Content-Type": "application/json" };
+  let token = "";
+  try { token = readFileSync(TOKEN_FILE, "utf8").trim(); } catch {}
+  if (token) headers.Authorization = "Bearer " + token;
+  return headers;
+}
+
+async function post(path, payload) {
+  const options = { method: "POST", headers: authHeaders(), body: JSON.stringify(payload) };
+  if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
+    options.signal = AbortSignal.timeout(2000);
+  }
+  const res = await fetch(ENDPOINT + path, options);
+  if (!res.ok) throw new Error("Aperture endpoint " + res.status);
+  return await res.json();
+}
+
+function commandFrom(amp, event) {
+  try {
+    const sc = amp && amp.helpers && typeof amp.helpers.shellCommandFromToolCall === "function"
+      ? amp.helpers.shellCommandFromToolCall(event) : null;
+    if (sc && typeof sc.command === "string" && sc.command) return sc.command;
+  } catch {}
+  const input = event && event.input && typeof event.input === "object" ? event.input : {};
+  for (const key of ["command", "cmd", "script"]) {
+    if (typeof input[key] === "string" && input[key]) return input[key];
+  }
+  return "";
+}
+
+function targetPathFrom(event) {
+  const input = event && event.input && typeof event.input === "object" ? event.input : {};
+  for (const key of ["path", "file_path", "filePath", "target_file"]) {
+    if (typeof input[key] === "string" && input[key]) return input[key];
+  }
+  return "";
+}
+
+async function decide(amp, event) {
+  const body = await post("/decide", {
+    agentId: "amp:default",
+    toolName: String(event && event.tool ? event.tool : ""),
+    toolClass: "",
+    riskSignals: [],
+    command: commandFrom(amp, event),
+    targetPath: targetPathFrom(event),
+  });
+  const dec = body && typeof body.decision === "string" ? body.decision : "hold";
+  if (dec === "allow") return { action: "allow" };
+  let reason = "Aperture " + (body && body.rule ? body.rule : "");
+  if (dec === "hold") reason += ": held for owner approval (STEP_UP) - approve in the Aperture dashboard, then retry";
+  return { action: "reject-and-continue", message: reason };
+}
+
+async function scanPrompt(text) {
+  if (typeof text !== "string" || !text) return "";
+  const body = await post("/scan-prompt", { prompt: text });
+  if (!body || body.decision !== "hold") return "";
+  const patterns = Array.isArray(body.patterns) ? body.patterns.join(",") : "";
+  return "Aperture: credential-shaped content in prompt (" + patterns + "). Remove the secret or vault it first: aperture-sensor secrets vault-push";
+}
+
+export const description = "Gate Amp tool calls and prompts through the local Aperture decision endpoint.";
+
+export default function (amp) {
+  amp.on("tool.call", async (event) => {
+    try {
+      return await decide(amp, event);
+    } catch {
+      return { action: "reject-and-continue", message: "Aperture endpoint unreachable - fail closed" };
+    }
+  });
+  amp.on("agent.start", async (event, ctx) => {
+    let reason = "";
+    try {
+      reason = await scanPrompt(event && event.message);
+    } catch {
+      return {};
+    }
+    if (!reason) return {};
+    if (ctx && ctx.thread && typeof ctx.thread.cancel === "function") {
+      await ctx.thread.cancel();
+    }
+    if (ctx && ctx.ui && typeof ctx.ui.notify === "function") {
+      try { await ctx.ui.notify(reason); } catch {}
+    }
+    return {};
+  });
+}
+`
+}
+
+const ampPluginFile = "aperture-policy.ts"
+
+func InstallAmp(pluginsDir, endpoint, tokenFile string) error {
+	_, err := installAmpOpt(pluginsDir, endpoint, tokenFile, false)
+	return err
+}
+
+func installAmpOpt(pluginsDir, endpoint, tokenFile string, dryRun bool) (bool, error) {
+	pluginPath := filepath.Join(pluginsDir, ampPluginFile)
+	existing, err := os.ReadFile(pluginPath)
+	if err == nil && !containsMarker(string(existing)) {
+		return false, fmt.Errorf("hooks: existing %s is not Aperture-managed, refusing to overwrite", pluginPath)
+	}
+	if err != nil && !os.IsNotExist(err) {
+		return false, err
+	}
+	return writeRawOpt(pluginPath, []byte(buildAmpPlugin(endpoint, tokenFile)), dryRun)
+}
+
+func UninstallAmp(pluginsDir string) error {
+	pluginPath := filepath.Join(pluginsDir, ampPluginFile)
+	existing, err := os.ReadFile(pluginPath)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !containsMarker(string(existing)) {
+		return fmt.Errorf("hooks: %s is not Aperture-managed, refusing to remove", pluginPath)
+	}
+	if err := os.Remove(pluginPath); err != nil {
+		return err
+	}
+	_ = os.Remove(pluginsDir)
+	return nil
+}
+
+func ampStatus(pluginsDir string) (bool, []string, error) {
+	pluginPath := filepath.Join(pluginsDir, ampPluginFile)
+	data, err := os.ReadFile(pluginPath)
+	if os.IsNotExist(err) {
+		return false, []string{"plugin file does not exist"}, nil
+	}
+	if err != nil {
+		return false, nil, err
+	}
+	if !containsMarker(string(data)) {
+		return false, []string{"foreign plugin file present; refusing to modify"}, nil
+	}
+	return true, nil, nil
+}

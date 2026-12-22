@@ -18,8 +18,8 @@ import (
 
 func TestAdapterRegistryAndManagedPaths(t *testing.T) {
 	adapters := AllAdapters()
-	if len(adapters) != 16 {
-		t.Fatalf("expected 16 adapters, got %d", len(adapters))
+	if len(adapters) != 17 {
+		t.Fatalf("expected 17 adapters, got %d", len(adapters))
 	}
 	seen := map[string]bool{}
 	managed := 0
@@ -46,12 +46,12 @@ func TestAdapterRegistryAndManagedPaths(t *testing.T) {
 			}
 		}
 	}
-	for _, id := range []string{"opencode", "cline", "kimi", "openclaw", "pi", "goose", "droid", "kiro", "openhands"} {
+	for _, id := range []string{"opencode", "cline", "kimi", "openclaw", "pi", "goose", "droid", "kiro", "openhands", "amp"} {
 		if managedPathFor("linux", id) != "" {
 			t.Fatalf("%s must not claim an invented managed path", id)
 		}
 	}
-	for _, id := range []string{"cline", "kimi", "openclaw", "pi", "goose", "droid", "kiro", "openhands"} {
+	for _, id := range []string{"cline", "kimi", "openclaw", "pi", "goose", "droid", "kiro", "openhands", "amp"} {
 		if got := adapterByID(t, id).Info().ID; got != id {
 			t.Fatalf("lookup failed for %s: %s", id, got)
 		}
@@ -115,7 +115,7 @@ func adapterByID(t *testing.T, id string) Adapter {
 }
 
 func TestAllAdaptersTransactionalLifecycle(t *testing.T) {
-	directoryAdapters := map[string]bool{"opencode": true, "cline": true, "pi": true, "openclaw": true, "goose": true}
+	directoryAdapters := map[string]bool{"opencode": true, "cline": true, "pi": true, "openclaw": true, "goose": true, "amp": true}
 	for _, a := range AllAdapters() {
 		info := a.Info()
 		t.Run(info.ID, func(t *testing.T) {
@@ -163,6 +163,14 @@ func TestAllAdaptersTransactionalLifecycle(t *testing.T) {
 				settingsPath = filepath.Join(root, "kiro-hooks", "aperture-policy.json")
 			case info.ID == "goose":
 				settingsPath = filepath.Join(root, "agents", "plugins", "aperture-policy")
+				if err := os.MkdirAll(settingsPath, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(settingsPath, "foreign.txt"), []byte("keep"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			case info.ID == "amp":
+				settingsPath = filepath.Join(root, "amp-plugins")
 				if err := os.MkdirAll(settingsPath, 0o700); err != nil {
 					t.Fatal(err)
 				}
@@ -297,6 +305,16 @@ func TestAllAdaptersTransactionalLifecycle(t *testing.T) {
 				if len(hooks) != 2 {
 					t.Fatalf("kiro hooks count=%d want 2", len(hooks))
 				}
+			case "amp":
+				plugin, _ := os.ReadFile(filepath.Join(settingsPath, ampPluginFile))
+				if strings.Contains(string(plugin), "SECRET_HOOK_TOKEN") || !strings.Contains(string(plugin), jsB64String(tokenFile)) || !containsMarker(string(plugin)) {
+					t.Fatal("amp plugin must reference token file, not raw token")
+				}
+				for _, needle := range []string{`amp.on("tool.call"`, `amp.on("agent.start"`, `/decide`, `/scan-prompt`} {
+					if !strings.Contains(string(plugin), needle) {
+						t.Fatalf("amp plugin missing %q", needle)
+					}
+				}
 			case "openhands":
 				config, _ := os.ReadFile(settingsPath)
 				if strings.Contains(string(config), "SECRET_HOOK_TOKEN") || !containsMarker(string(config)) {
@@ -370,12 +388,12 @@ func TestAllAdaptersTransactionalLifecycle(t *testing.T) {
 				t.Fatal("uninstall left hook installed")
 			}
 			if directoryAdapters[info.ID] {
-				for _, name := range []string{"PreToolUse.sh", "UserPromptSubmit.sh", "aperture-decision.js", "index.js", "openclaw.plugin.json", "package.json", "plugin.json", filepath.Join("hooks", "hooks.json")} {
+				for _, name := range []string{"PreToolUse.sh", "UserPromptSubmit.sh", "aperture-decision.js", "index.js", "openclaw.plugin.json", "package.json", "plugin.json", "aperture-policy.ts", filepath.Join("hooks", "hooks.json")} {
 					if _, err := os.Stat(filepath.Join(settingsPath, name)); err == nil {
 						t.Fatalf("%s uninstall left %s", info.ID, name)
 					}
 				}
-				if info.ID == "cline" || info.ID == "pi" || info.ID == "openclaw" || info.ID == "goose" {
+				if info.ID == "cline" || info.ID == "pi" || info.ID == "openclaw" || info.ID == "goose" || info.ID == "amp" {
 					if _, err := os.Stat(filepath.Join(settingsPath, "foreign.txt")); info.ID != "pi" && err != nil {
 						t.Fatalf("%s uninstall removed foreign files", info.ID)
 					}

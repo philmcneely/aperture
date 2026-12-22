@@ -83,14 +83,15 @@ modification. The first install preserves the preexisting config as
 | `droid` | `~/.factory/hooks.json` | `PreToolUse`, `UserPromptSubmit` | no | exit 2 + stderr reason; PreToolUse uses `onFailure: block`; shell-safe inline Python works with POSIX sh and Windows `cmd.exe`; UserPromptSubmit prompt-secret hook fails open on outage by design |
 | `kiro` | `~/.kiro/hooks/aperture-policy.json` | `PreToolUse`, `UserPromptSubmit` | no | exit 2 + stderr reason; shell-safe inline Python works with POSIX sh and Windows `cmd.exe`; PreToolUse fails closed on errors, UserPromptSubmit prompt-secret hook fails open on outage by design |
 | `openhands` | `~/.openhands/hooks.json` | `PreToolUse`, `UserPromptSubmit` | no | exit 2 + stderr reason; shell-safe inline Python works with POSIX sh and Windows `cmd.exe`; preserves foreign hooks and snake_case/PascalCase/Claude-wrapper layout; PreToolUse fails closed on errors, UserPromptSubmit prompt-secret hook fails open on outage by design |
+| `amp` | `~/.config/amp/plugins/aperture-policy.ts` | `tool.call`, `agent.start` | no | TypeScript plugin executed by Bun; reload configuration after install/removal; `tool.call` returns `reject-and-continue` on deny/hold/unreachable (fail closed); `agent.start` scans prompts, cancels the turn with `ctx.thread.cancel()` on credential-shaped content, and fails open on outage by design |
 
 Managed paths by OS are declared in the adapter registry and are reported by
 `hooks status --scope managed` (seven adapters, eight managed-capable surfaces
 because Copilot covers CLI and VS Code). OpenCode, Cline, Kimi, OpenClaw, Pi,
-Goose, Droid, Kiro, and OpenHands intentionally do not invent a managed path;
-use their documented user configuration or staging mechanism.
+Goose, Droid, Kiro, OpenHands, and Amp intentionally do not invent a managed
+path; use their documented user configuration or staging mechanism.
 
-Plugin/extension adapters (`openclaw`, `pi`, `goose`) use their plugin
+Plugin/extension adapters (`amp`, `openclaw`, `pi`, `goose`) use their plugin
 directory as the `--settings` path and load the token file at execution time.
 The Kimi adapter owns only its marked `[[hooks]]` block in `config.toml`,
 preserving foreign TOML content; the Goose adapter owns `plugin.json` and
@@ -116,6 +117,15 @@ preserving foreign TOML content; the Goose adapter owns `plugin.json` and
   JSON. PreToolUse failures return a blocking error; UserPromptSubmit prompt
   checks fail open on outage by design. A foreign script at either path blocks
   install/uninstall rather than partially rewriting hooks.
+- Amp plugins are TypeScript files executed by Bun. The adapter writes
+  `~/.config/amp/plugins/aperture-policy.ts` and preserves other plugin files;
+  reload configuration (`thread: reload configuration`) after install or
+  removal. A project `.amp/plugins/` plugin with the same filename takes
+  precedence when present. `tool.call` scans the event's shell command/path
+  metadata and returns `reject-and-continue` on deny/hold/unreachable (fail
+  closed); `agent.start` sends the prompt to `/scan-prompt` and calls
+  `ctx.thread.cancel()` on credential-shaped content without echoing the
+  prompt, failing open on endpoint outage by design.
 - OpenHands reads user hooks from `~/.openhands/hooks.json` (the project
   `.openhands/hooks.json` takes precedence when present). The adapter keeps
   the file's existing snake_case, PascalCase, or Claude-compatible
@@ -148,7 +158,7 @@ preserving foreign TOML content; the Goose adapter owns `plugin.json` and
   failures fail closed, while the `input` prompt gate fails open on outage.
 - Prompt-secret prevention hooks are installed for Claude Code, Codex, Gemini
   CLI, Cursor, Qwen Code, Windsurf, Kimi Code CLI, Cline CLI, Pi, OpenClaw,
-  Factory Droid, Kiro, and OpenHands (all live adapters that expose a
+  Factory Droid, Kiro, OpenHands, and Amp (all live adapters that expose a
   synchronous prompt gate). They scan prompts
   locally through the loopback `/scan-prompt` endpoint and block
   credential-shaped submissions without echoing the prompt; all of them

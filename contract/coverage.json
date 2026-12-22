@@ -3,12 +3,12 @@
   "summary": {
     "surfaces": 30,
     "forensic": 25,
-    "live": 17,
-    "preAction": 17,
+    "live": 18,
+    "preAction": 18,
     "managed": 8,
     "verified": 5,
     "unverified": 25,
-    "deferred": 3,
+    "deferred": 2,
     "unsupported": 15
   },
   "notes": [
@@ -848,10 +848,10 @@
     {
       "agent": "amp",
       "forensic": true,
-      "liveCapture": false,
-      "preAction": false,
+      "liveCapture": true,
+      "preAction": true,
       "managed": false,
-      "enforcement": "none",
+      "enforcement": "trust-gated",
       "os": [
         "darwin",
         "linux",
@@ -865,18 +865,27 @@
       "verification": "unverified",
       "labels": [
         "parser-backed",
-        "deferred",
+        "live",
+        "enforceable",
+        "trust-gated",
         "unverified",
         "windows-unverified"
       ],
+      "hookAdapter": "amp",
       "adapters": [
         "amp"
       ],
       "pathBundles": [
         "amp.threads"
       ],
-      "deferred": [
-        "live"
+      "trustGates": [
+        "explicit local hook install or MDM staging",
+        "0600 local token file (no bearer token in agent config)",
+        "loopback decision endpoint",
+        "ML-DSA-65 signed policy bundle"
+      ],
+      "notes": [
+        "Reads thread/log artifacts; live tool.call + agent.start hooks via ~/.config/amp/plugins/aperture-policy.ts (executed by Bun; reload configuration after install/removal; project .amp/plugins/ with the same filename takes precedence when present); tool.call rejects fail closed and agent.start prompt-secret blocking cancels the turn and fails open on outage by design. Windows paths unverified."
       ]
     },
     {

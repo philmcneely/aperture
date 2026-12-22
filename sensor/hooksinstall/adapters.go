@@ -435,6 +435,20 @@ var allAdapters = []Adapter{
 	},
 	&adapterDef{
 		info: AdapterInfo{
+			ID: "amp", Name: "Amp", Agents: []string{"amp"},
+			Events: []string{"tool.call", "agent.start"}, Scopes: scopesFor("amp"),
+			Notes: []string{"Writes ~/.config/amp/plugins/aperture-policy.ts (executed by Bun); reload configuration (`thread: reload configuration`) after install or removal. Project .amp/plugins/ with the same filename takes precedence when present. tool.call rejects fail closed on deny/hold/unreachable; agent.start cancels the turn on credential-shaped prompts and fails open on endpoint outage by design."},
+		},
+		userPath:     func(home string) string { return filepath.Join(home, ".config", "amp", "plugins") },
+		managedPaths: map[string]string{},
+		install: func(path string, opts InstallOptions) (bool, error) {
+			return installAmpOpt(path, opts.Endpoint, opts.TokenFile, opts.DryRun)
+		},
+		uninstall: func(path string) error { return UninstallAmp(path) },
+		status:    func(path string) (bool, []string, error) { return ampStatus(path) },
+	},
+	&adapterDef{
+		info: AdapterInfo{
 			ID: "openhands", Name: "OpenHands", Agents: []string{"openhands"},
 			Events: []string{"PreToolUse", "UserPromptSubmit"}, Scopes: scopesFor("openhands"),
 			Notes: []string{"Writes ~/.openhands/hooks.json (or preserves Claude-compatible wrapper/PascalCase layout); project .openhands/hooks.json takes precedence when present. Hook commands use base64-wrapped inline Python safe for POSIX sh and Windows cmd.exe. PreToolUse fails closed on errors; UserPromptSubmit secret prevention fails open on outage by design."},

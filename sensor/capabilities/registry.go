@@ -280,10 +280,11 @@ var surfaces = []Surface{
 		withAdapters("continue").
 		withPathBundles("continue.sessions").
 		withUnsupported("live"),
-	surface("amp", true, false, false, false, Unverified).
+	surface("amp", true, true, true, false, Unverified).
+		withHookAdapter("amp").
 		withAdapters("amp").
 		withPathBundles("amp.threads").
-		withDeferred("live"),
+		withNotes("Reads thread/log artifacts; live tool.call + agent.start hooks via ~/.config/amp/plugins/aperture-policy.ts (executed by Bun; reload configuration after install/removal; project .amp/plugins/ with the same filename takes precedence when present); tool.call rejects fail closed and agent.start prompt-secret blocking cancels the turn and fails open on outage by design. Windows paths unverified."),
 	surface("lmstudio", true, false, false, false, Unverified).
 		withAdapters("lmstudio").
 		withPathBundles("lmstudio.conversations").
