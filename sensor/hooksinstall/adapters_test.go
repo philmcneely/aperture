@@ -18,8 +18,8 @@ import (
 
 func TestAdapterRegistryAndManagedPaths(t *testing.T) {
 	adapters := AllAdapters()
-	if len(adapters) != 21 {
-		t.Fatalf("expected 21 adapters, got %d", len(adapters))
+	if len(adapters) != 22 {
+		t.Fatalf("expected 22 adapters, got %d", len(adapters))
 	}
 	seen := map[string]bool{}
 	managed := 0
@@ -46,12 +46,12 @@ func TestAdapterRegistryAndManagedPaths(t *testing.T) {
 			}
 		}
 	}
-	for _, id := range []string{"opencode", "cline", "cline-ide", "kimi", "openclaw", "pi", "goose", "droid", "kiro", "openhands", "amp", "kilo", "crush", "auggie"} {
+	for _, id := range []string{"opencode", "cline", "cline-ide", "kimi", "openclaw", "pi", "goose", "droid", "kiro", "openhands", "amp", "kilo", "crush", "auggie", "devin"} {
 		if managedPathFor("linux", id) != "" {
 			t.Fatalf("%s must not claim an invented managed path", id)
 		}
 	}
-	for _, id := range []string{"cline", "cline-ide", "kimi", "openclaw", "pi", "goose", "droid", "kiro", "openhands", "amp", "kilo", "crush", "auggie"} {
+	for _, id := range []string{"cline", "cline-ide", "kimi", "openclaw", "pi", "goose", "droid", "kiro", "openhands", "amp", "kilo", "crush", "auggie", "devin"} {
 		if got := adapterByID(t, id).Info().ID; got != id {
 			t.Fatalf("lookup failed for %s: %s", id, got)
 		}
@@ -191,6 +191,11 @@ func TestAllAdaptersTransactionalLifecycle(t *testing.T) {
 					t.Fatal(err)
 				}
 				if err := os.WriteFile(filepath.Join(settingsPath, "foreign.txt"), []byte("keep"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			case info.ID == "devin":
+				settingsPath = filepath.Join(root, "devin-config.json")
+				if err := os.WriteFile(settingsPath, []byte(`{"model":"keep","permissions":{"exec":"ask"},"hooks":{"PreToolUse":[{"matcher":"exec","hooks":[{"type":"command","command":"echo pre-keep"}]}],"PostToolUse":[{"matcher":".*","hooks":[{"type":"command","command":"echo post-keep"}]}]}}`), 0o600); err != nil {
 					t.Fatal(err)
 				}
 			case info.ID == "auggie":
@@ -365,6 +370,51 @@ func TestAllAdaptersTransactionalLifecycle(t *testing.T) {
 					if !strings.Contains(string(plugin), needle) {
 						t.Fatalf("amp plugin missing %q", needle)
 					}
+				}
+			case "devin":
+				config, _ := os.ReadFile(settingsPath)
+				if strings.Contains(string(config), "SECRET_HOOK_TOKEN") || !containsMarker(string(config)) {
+					t.Fatalf("devin config must reference token file, not raw token: %s", config)
+				}
+				var doc map[string]any
+				if json.Unmarshal(config, &doc) != nil {
+					t.Fatalf("devin config invalid: %s", config)
+				}
+				hooks, _ := doc["hooks"].(map[string]any)
+				entries, _ := hooks["PreToolUse"].([]any)
+				if len(entries) != 2 {
+					t.Fatalf("devin config expected 2 PreToolUse entries, got %s", config)
+				}
+				managed := false
+				for _, e := range entries {
+					if !containsMarkerValue(e) {
+						continue
+					}
+					managed = true
+					group, _ := e.(map[string]any)
+					if group["matcher"] != ".*" {
+						t.Fatalf("devin matcher wrong: %+v", group)
+					}
+					inner, _ := group["hooks"].([]any)
+					if len(inner) != 1 {
+						t.Fatalf("devin nested hooks wrong: %+v", group)
+					}
+					h, _ := inner[0].(map[string]any)
+					cmd, _ := h["command"].(string)
+					if h["type"] != "command" || h["timeout"] != float64(10) || !strings.Contains(decodeShellSafePython(t, cmd), "TOKEN_FILE="+pyEncodedString(tokenFile)) {
+						t.Fatalf("devin managed hook wrong: %+v", h)
+					}
+				}
+				if !managed {
+					t.Fatalf("devin managed entry missing: %s", config)
+				}
+				for _, keep := range []string{`"model": "keep"`, `"echo pre-keep"`, `"echo post-keep"`} {
+					if !strings.Contains(string(config), keep) {
+						t.Fatalf("devin install lost foreign content %q: %s", keep, config)
+					}
+				}
+				if _, err := os.Stat(settingsPath + ".aperture.bak"); err != nil {
+					t.Fatalf("devin backup missing: %v", err)
 				}
 			case "auggie":
 				config, _ := os.ReadFile(settingsPath)
@@ -552,6 +602,10 @@ func TestAllAdaptersTransactionalLifecycle(t *testing.T) {
 				} else if info.ID == "auggie" {
 					if !strings.Contains(string(config), `"echo pre-keep"`) || !strings.Contains(string(config), `"echo post-keep"`) || !strings.Contains(string(config), `"model": "keep"`) {
 						t.Fatalf("auggie uninstall lost foreign config: %s", config)
+					}
+				} else if info.ID == "devin" {
+					if !strings.Contains(string(config), `"echo pre-keep"`) || !strings.Contains(string(config), `"echo post-keep"`) || !strings.Contains(string(config), `"model": "keep"`) || !strings.Contains(string(config), `"exec": "ask"`) {
+						t.Fatalf("devin uninstall lost foreign config: %s", config)
 					}
 				} else if info.ID == "openhands" {
 					for _, keep := range []string{"echo pre-keep", "echo prompt-keep", "echo post-keep"} {

@@ -1887,3 +1887,79 @@ func auggieStatus(settingsPath string) (bool, []string, error) {
 		return nestedEventInstalled(doc, "PreToolUse")
 	})
 }
+
+// ── Devin CLI (~/.config/devin/config.json) ────────────────────────
+
+func buildDevinCommand(endpoint, tokenFile string) string {
+	source := `import base64,json,sys,urllib.request` + "\n" + pyAuthHeaders(tokenFile) + `try:
+    d=json.load(sys.stdin)
+    ti=d.get("tool_input") if isinstance(d.get("tool_input"),dict) else {}
+    cmd=ti.get("command","") if isinstance(ti,dict) else ""
+    if not isinstance(cmd,str): cmd=""
+    target=""
+    for key in ("path","file_path","filePath","target_file"):
+        v=ti.get(key) if isinstance(ti,dict) else None
+        if isinstance(v,str) and v:
+            target=v
+            break
+    tool=d.get("tool_name","")
+    if not isinstance(tool,str): tool=""
+    body=json.dumps({"agentId":"devin:default","toolName":tool,"toolClass":"","riskSignals":[],"command":cmd,"targetPath":target}).encode()
+    req=urllib.request.Request(` + pyEncodedString(endpoint+"/decide") + `,body,_headers())
+    r=json.load(_open(req))
+    dec=r.get("decision","hold")
+    if dec=="allow":
+        sys.exit(0)
+    reason="Aperture "+str(r.get("rule",""))
+    if dec=="hold":
+        reason+=": held for owner approval (STEP_UP) - approve in the Aperture dashboard, then retry"
+    print(json.dumps({"decision":"block","reason":reason}))
+    sys.exit(0)
+except SystemExit:
+    raise
+except Exception:
+    print(json.dumps({"decision":"block","reason":"Aperture endpoint unreachable - fail closed"}))
+    sys.exit(0)`
+	return shellSafePython(source)
+}
+
+func InstallDevin(configPath, endpoint, tokenFile string) error {
+	_, err := installDevinOpt(configPath, endpoint, tokenFile, false)
+	return err
+}
+
+func installDevinOpt(configPath, endpoint, tokenFile string, dryRun bool) (bool, error) {
+	doc, err := loadDoc(configPath)
+	if err != nil {
+		return false, err
+	}
+	// Devin accepts Claude-style nested matcher groups in user config under
+	// hooks.PreToolUse; timeout is in seconds.
+	upsertHook(doc, "PreToolUse", map[string]any{
+		"matcher": ".*",
+		"hooks": []any{map[string]any{
+			"type":    "command",
+			"command": buildDevinCommand(endpoint, tokenFile),
+			"timeout": 10,
+		}},
+	})
+	return writeDocOpt(configPath, doc, dryRun)
+}
+
+func UninstallDevin(configPath string) error {
+	if _, err := os.Stat(configPath); os.IsNotExist(err) {
+		return nil
+	}
+	doc, err := loadDoc(configPath)
+	if err != nil {
+		return err
+	}
+	removeHook(doc, "PreToolUse")
+	return writeDoc(configPath, doc)
+}
+
+func devinStatus(configPath string) (bool, []string, error) {
+	return fileAdapterStatus(configPath, func(doc map[string]any) bool {
+		return nestedEventInstalled(doc, "PreToolUse")
+	})
+}
