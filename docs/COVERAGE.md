@@ -7,7 +7,7 @@ checkin telemetry, server/dashboard coverage matrix, and this document are gener
 the same registry. Unverified, deferred, unsupported, and trust-gated capabilities are
 labeled explicitly rather than inferred from product names.
 
-**Summary:** 30 surfaces · 25 parser-backed forensic · 15 live-capable · 15 pre-action (trust-gated) · 8 managed · 5 verified / 25 unverified.
+**Summary:** 30 surfaces · 25 parser-backed forensic · 16 live-capable · 16 pre-action (trust-gated) · 8 managed · 5 verified / 25 unverified.
 
 ## Surface matrix
 
@@ -30,7 +30,7 @@ labeled explicitly rather than inferred from product names.
 | `goose` | yes | yes | yes (trust-gated) | no | verified / verified / unverified | unverified | parser-backed, live, enforceable, trust-gated, unverified, windows-unverified |
 | `zed` | yes | no | no (none) | no | verified / verified / unverified | unverified | parser-backed, unsupported, unverified, windows-unverified |
 | `qwen-code` | yes | yes | yes (trust-gated) | yes | verified / verified / unverified | unverified | parser-backed, live, enforceable, trust-gated, managed, unverified, windows-unverified |
-| `kiro` | yes | no | no (none) | no | verified / verified / unverified | unverified | parser-backed, deferred, unverified, windows-unverified |
+| `kiro` | yes | yes | yes (trust-gated) | no | verified / verified / unverified | unverified | parser-backed, live, enforceable, trust-gated, unverified, windows-unverified |
 | `openhands` | yes | no | no (none) | no | verified / verified / unverified | unverified | parser-backed, deferred, unverified, windows-unverified |
 | `continue` | yes | no | no (none) | no | verified / verified / unverified | unverified | parser-backed, unsupported, unverified, windows-unverified |
 | `amp` | yes | no | no (none) | no | verified / verified / unverified | unverified | parser-backed, deferred, unverified, windows-unverified |
@@ -78,7 +78,7 @@ labeled explicitly rather than inferred from product names.
 - **`goose`** — Live PreToolUse hook plugin under ~/.agents/plugins/aperture-policy; host UserPromptSubmit is observation-only so prompt-secret blocking is unavailable. Windows desktop paths unverified.
 - **`zed`** — unsupported: live; zstd-compressed SQLite thread JSON; Windows GUI paths unverified.
 - **`qwen-code`** — Live hooks and managed staging delivered; host fixture verification still pending.
-- **`kiro`** — deferred: live
+- **`kiro`** — Live PreToolUse + UserPromptSubmit hooks via ~/.kiro/hooks/aperture-policy.json; PreToolUse fails closed on errors and UserPromptSubmit prompt-secret prevention fails open on outage by design. Windows GUI paths unverified.
 - **`openhands`** — deferred: live
 - **`continue`** — unsupported: live
 - **`amp`** — deferred: live
