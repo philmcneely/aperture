@@ -262,6 +262,14 @@ each released version.
   outage, foreign plugin preservation/refusal, and lifecycle/runtime/encoding
   tests; Amp surface now live + pre-action (18 live-capable / 18 pre-action
   across 30 surfaces)
+- Tier 2 live hook adapter: Kilo Code TypeScript plugin at
+  `~/.config/kilo/plugin/aperture-policy.ts` auto-loaded by Kilo CLI and the
+  VS Code extension, with encoded endpoint/token-file literals and token-file
+  auth, fail-closed `tool.execute.before` blocking via thrown errors, command
+  and `filePath` extraction, foreign plugin preservation/refusal, and
+  lifecycle/runtime/encoding tests; Kilo surface now live + pre-action
+  (19 live-capable / 19 pre-action across 30 surfaces) with no prompt-secret
+  gate claimed because host `chat.message` cannot reliably block prompts
 
 ## v0.13.0
 

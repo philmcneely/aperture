@@ -7,7 +7,7 @@ checkin telemetry, server/dashboard coverage matrix, and this document are gener
 the same registry. Unverified, deferred, unsupported, and trust-gated capabilities are
 labeled explicitly rather than inferred from product names.
 
-**Summary:** 30 surfaces · 25 parser-backed forensic · 18 live-capable · 18 pre-action (trust-gated) · 8 managed · 5 verified / 25 unverified.
+**Summary:** 30 surfaces · 25 parser-backed forensic · 19 live-capable · 19 pre-action (trust-gated) · 8 managed · 5 verified / 25 unverified.
 
 ## Surface matrix
 
@@ -26,7 +26,7 @@ labeled explicitly rather than inferred from product names.
 | `cline` | yes | no | no (none) | no | verified / verified / unverified | unverified | parser-backed, deferred, unverified, windows-unverified |
 | `roo` | yes | no | no (none) | no | verified / verified / unverified | unverified | parser-backed, unsupported, unverified, windows-unverified |
 | `cline-standalone` | yes | yes | yes (trust-gated) | no | verified / verified / unverified | unverified | parser-backed, live, enforceable, trust-gated, unverified, windows-unverified |
-| `kilo` | yes | no | no (none) | no | verified / verified / unverified | unverified | parser-backed, deferred, unverified, windows-unverified |
+| `kilo` | yes | yes | yes (trust-gated) | no | verified / verified / unverified | unverified | parser-backed, live, enforceable, trust-gated, unverified, windows-unverified |
 | `goose` | yes | yes | yes (trust-gated) | no | verified / verified / unverified | unverified | parser-backed, live, enforceable, trust-gated, unverified, windows-unverified |
 | `zed` | yes | no | no (none) | no | verified / verified / unverified | unverified | parser-backed, unsupported, unverified, windows-unverified |
 | `qwen-code` | yes | yes | yes (trust-gated) | yes | verified / verified / unverified | unverified | parser-backed, live, enforceable, trust-gated, managed, unverified, windows-unverified |
@@ -74,7 +74,7 @@ labeled explicitly rather than inferred from product names.
 - **`cline`** — deferred: live; Live hook support is planned; task-store parser is available now.
 - **`roo`** — unsupported: live
 - **`cline-standalone`** — Standalone Cline CLI tasks and live PreToolUse + UserPromptSubmit hooks; global hook scripts at ~/.cline/hooks return cancel/errorMessage JSON.
-- **`kilo`** — deferred: live; Shares the Cline/Roo task-store parser; Windows editor paths unverified; live hooks deferred.
+- **`kilo`** — Shares the Cline/Roo task-store parser; live tool.execute.before plugin at ~/.config/kilo/plugin/aperture-policy.ts (auto-loaded by Kilo CLI and VS Code extension via Bun) fails closed on deny/hold/unreachable. Host chat.message cannot reliably block prompts, so prompt-secret prevention is not claimed. Windows paths unverified.
 - **`goose`** — Reads SQLite sessions.db (authoritative) and legacy per-session JSONL; live PreToolUse hook plugin under ~/.agents/plugins/aperture-policy; host UserPromptSubmit is observation-only so prompt-secret blocking is unavailable. Windows desktop paths unverified.
 - **`zed`** — unsupported: live; zstd-compressed SQLite thread JSON; Windows GUI paths unverified.
 - **`qwen-code`** — Live hooks and managed staging delivered; host fixture verification still pending.

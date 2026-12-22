@@ -46,12 +46,12 @@ export const COVERAGE_NOTES: string[] = [
 export const COVERAGE_SUMMARY: CoverageSummary = {
   "surfaces": 30,
   "forensic": 25,
-  "live": 18,
-  "preAction": 18,
+  "live": 19,
+  "preAction": 19,
   "managed": 8,
   "verified": 5,
   "unverified": 25,
-  "deferred": 2,
+  "deferred": 1,
   "unsupported": 15
 };
 
@@ -604,10 +604,10 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
   {
     "agent": "kilo",
     "forensic": true,
-    "liveCapture": false,
-    "preAction": false,
+    "liveCapture": true,
+    "preAction": true,
     "managed": false,
-    "enforcement": "none",
+    "enforcement": "trust-gated",
     "os": [
       "darwin",
       "linux",
@@ -621,21 +621,27 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
     "verification": "unverified",
     "labels": [
       "parser-backed",
-      "deferred",
+      "live",
+      "enforceable",
+      "trust-gated",
       "unverified",
       "windows-unverified"
     ],
+    "hookAdapter": "kilo",
     "adapters": [
       "roo-family"
     ],
     "pathBundles": [
       "kilo-ext.tasks"
     ],
-    "deferred": [
-      "live"
+    "trustGates": [
+      "explicit local hook install or MDM staging",
+      "0600 local token file (no bearer token in agent config)",
+      "loopback decision endpoint",
+      "ML-DSA-65 signed policy bundle"
     ],
     "notes": [
-      "Shares the Cline/Roo task-store parser; Windows editor paths unverified; live hooks deferred."
+      "Shares the Cline/Roo task-store parser; live tool.execute.before plugin at ~/.config/kilo/plugin/aperture-policy.ts (auto-loaded by Kilo CLI and VS Code extension via Bun) fails closed on deny/hold/unreachable. Host chat.message cannot reliably block prompts, so prompt-secret prevention is not claimed. Windows paths unverified."
     ]
   },
   {

@@ -18,8 +18,8 @@ import (
 
 func TestAdapterRegistryAndManagedPaths(t *testing.T) {
 	adapters := AllAdapters()
-	if len(adapters) != 17 {
-		t.Fatalf("expected 17 adapters, got %d", len(adapters))
+	if len(adapters) != 18 {
+		t.Fatalf("expected 18 adapters, got %d", len(adapters))
 	}
 	seen := map[string]bool{}
 	managed := 0
@@ -46,12 +46,12 @@ func TestAdapterRegistryAndManagedPaths(t *testing.T) {
 			}
 		}
 	}
-	for _, id := range []string{"opencode", "cline", "kimi", "openclaw", "pi", "goose", "droid", "kiro", "openhands", "amp"} {
+	for _, id := range []string{"opencode", "cline", "kimi", "openclaw", "pi", "goose", "droid", "kiro", "openhands", "amp", "kilo"} {
 		if managedPathFor("linux", id) != "" {
 			t.Fatalf("%s must not claim an invented managed path", id)
 		}
 	}
-	for _, id := range []string{"cline", "kimi", "openclaw", "pi", "goose", "droid", "kiro", "openhands", "amp"} {
+	for _, id := range []string{"cline", "kimi", "openclaw", "pi", "goose", "droid", "kiro", "openhands", "amp", "kilo"} {
 		if got := adapterByID(t, id).Info().ID; got != id {
 			t.Fatalf("lookup failed for %s: %s", id, got)
 		}
@@ -115,7 +115,7 @@ func adapterByID(t *testing.T, id string) Adapter {
 }
 
 func TestAllAdaptersTransactionalLifecycle(t *testing.T) {
-	directoryAdapters := map[string]bool{"opencode": true, "cline": true, "pi": true, "openclaw": true, "goose": true, "amp": true}
+	directoryAdapters := map[string]bool{"opencode": true, "cline": true, "pi": true, "openclaw": true, "goose": true, "amp": true, "kilo": true}
 	for _, a := range AllAdapters() {
 		info := a.Info()
 		t.Run(info.ID, func(t *testing.T) {
@@ -171,6 +171,14 @@ func TestAllAdaptersTransactionalLifecycle(t *testing.T) {
 				}
 			case info.ID == "amp":
 				settingsPath = filepath.Join(root, "amp-plugins")
+				if err := os.MkdirAll(settingsPath, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(settingsPath, "foreign.txt"), []byte("keep"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			case info.ID == "kilo":
+				settingsPath = filepath.Join(root, "kilo-plugin")
 				if err := os.MkdirAll(settingsPath, 0o700); err != nil {
 					t.Fatal(err)
 				}
@@ -305,6 +313,19 @@ func TestAllAdaptersTransactionalLifecycle(t *testing.T) {
 				if len(hooks) != 2 {
 					t.Fatalf("kiro hooks count=%d want 2", len(hooks))
 				}
+			case "kilo":
+				plugin, _ := os.ReadFile(filepath.Join(settingsPath, kiloPluginFile))
+				if strings.Contains(string(plugin), "SECRET_HOOK_TOKEN") || !strings.Contains(string(plugin), jsB64String(tokenFile)) || !containsMarker(string(plugin)) {
+					t.Fatal("kilo plugin must reference token file, not raw token")
+				}
+				for _, needle := range []string{`"tool.execute.before"`, `/decide`} {
+					if !strings.Contains(string(plugin), needle) {
+						t.Fatalf("kilo plugin missing %q", needle)
+					}
+				}
+				if strings.Contains(string(plugin), `"chat.message"`) {
+					t.Fatal("kilo plugin must not claim prompt blocking")
+				}
 			case "amp":
 				plugin, _ := os.ReadFile(filepath.Join(settingsPath, ampPluginFile))
 				if strings.Contains(string(plugin), "SECRET_HOOK_TOKEN") || !strings.Contains(string(plugin), jsB64String(tokenFile)) || !containsMarker(string(plugin)) {
@@ -393,7 +414,7 @@ func TestAllAdaptersTransactionalLifecycle(t *testing.T) {
 						t.Fatalf("%s uninstall left %s", info.ID, name)
 					}
 				}
-				if info.ID == "cline" || info.ID == "pi" || info.ID == "openclaw" || info.ID == "goose" || info.ID == "amp" {
+				if info.ID == "cline" || info.ID == "pi" || info.ID == "openclaw" || info.ID == "goose" || info.ID == "amp" || info.ID == "kilo" {
 					if _, err := os.Stat(filepath.Join(settingsPath, "foreign.txt")); info.ID != "pi" && err != nil {
 						t.Fatalf("%s uninstall removed foreign files", info.ID)
 					}

@@ -435,6 +435,20 @@ var allAdapters = []Adapter{
 	},
 	&adapterDef{
 		info: AdapterInfo{
+			ID: "kilo", Name: "Kilo Code", Agents: []string{"kilo"},
+			Events: []string{"tool.execute.before"}, Scopes: scopesFor("kilo"),
+			Notes: []string{"Writes ~/.config/kilo/plugin/aperture-policy.ts; Kilo CLI and VS Code extension auto-load plugin files from plugin/ via Bun. tool.execute.before throws on deny/hold/unreachable (fail closed). Host chat.message cannot reliably block prompts, so prompt-secret prevention is not claimed."},
+		},
+		userPath:     func(home string) string { return filepath.Join(home, ".config", "kilo", "plugin") },
+		managedPaths: map[string]string{},
+		install: func(path string, opts InstallOptions) (bool, error) {
+			return installKiloOpt(path, opts.Endpoint, opts.TokenFile, opts.DryRun)
+		},
+		uninstall: func(path string) error { return UninstallKilo(path) },
+		status:    func(path string) (bool, []string, error) { return kiloStatus(path) },
+	},
+	&adapterDef{
+		info: AdapterInfo{
 			ID: "amp", Name: "Amp", Agents: []string{"amp"},
 			Events: []string{"tool.call", "agent.start"}, Scopes: scopesFor("amp"),
 			Notes: []string{"Writes ~/.config/amp/plugins/aperture-policy.ts (executed by Bun); reload configuration (`thread: reload configuration`) after install or removal. Project .amp/plugins/ with the same filename takes precedence when present. tool.call rejects fail closed on deny/hold/unreachable; agent.start cancels the turn on credential-shaped prompts and fails open on endpoint outage by design."},
