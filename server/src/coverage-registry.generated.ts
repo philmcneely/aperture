@@ -46,12 +46,12 @@ export const COVERAGE_NOTES: string[] = [
 export const COVERAGE_SUMMARY: CoverageSummary = {
   "surfaces": 29,
   "forensic": 25,
-  "live": 13,
-  "preAction": 13,
+  "live": 14,
+  "preAction": 14,
   "managed": 8,
   "verified": 5,
   "unverified": 24,
-  "deferred": 6,
+  "deferred": 5,
   "unsupported": 14
 };
 
@@ -641,10 +641,10 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
   {
     "agent": "goose",
     "forensic": true,
-    "liveCapture": false,
-    "preAction": false,
+    "liveCapture": true,
+    "preAction": true,
     "managed": false,
-    "enforcement": "none",
+    "enforcement": "trust-gated",
     "os": [
       "darwin",
       "linux",
@@ -658,21 +658,27 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
     "verification": "unverified",
     "labels": [
       "parser-backed",
-      "deferred",
+      "live",
+      "enforceable",
+      "trust-gated",
       "unverified",
       "windows-unverified"
     ],
+    "hookAdapter": "goose",
     "adapters": [
       "goose"
     ],
     "pathBundles": [
       "goose.sessions"
     ],
-    "deferred": [
-      "live"
+    "trustGates": [
+      "explicit local hook install or MDM staging",
+      "0600 local token file (no bearer token in agent config)",
+      "loopback decision endpoint",
+      "ML-DSA-65 signed policy bundle"
     ],
     "notes": [
-      "Windows desktop paths unverified; live hooks are deferred."
+      "Live PreToolUse hook plugin under ~/.agents/plugins/aperture-policy; host UserPromptSubmit is observation-only so prompt-secret blocking is unavailable. Windows desktop paths unverified."
     ]
   },
   {

@@ -251,11 +251,11 @@ var surfaces = []Surface{
 		withPathBundles("kilo-ext.tasks").
 		withDeferred("live").
 		withNotes("Shares the Cline/Roo task-store parser; Windows editor paths unverified; live hooks deferred."),
-	surface("goose", true, false, false, false, Unverified).
+	surface("goose", true, true, true, false, Unverified).
+		withHookAdapter("goose").
 		withAdapters("goose").
 		withPathBundles("goose.sessions").
-		withDeferred("live").
-		withNotes("Windows desktop paths unverified; live hooks are deferred."),
+		withNotes("Live PreToolUse hook plugin under ~/.agents/plugins/aperture-policy; host UserPromptSubmit is observation-only so prompt-secret blocking is unavailable. Windows desktop paths unverified."),
 	surface("zed", true, false, false, false, Unverified).
 		withAdapters("zed").
 		withPathBundles("zed.threads").

@@ -420,6 +420,21 @@ var allAdapters = []Adapter{
 	},
 	&adapterDef{
 		info: AdapterInfo{
+			ID: "goose", Name: "Goose", Agents: []string{"goose"},
+			Events: []string{"PreToolUse"}, Scopes: scopesFor("goose"),
+			Notes: []string{"Hook plugin under ~/.agents/plugins/aperture-policy; PreToolUse blocks with exit 2 and on_failure:block. Host UserPromptSubmit is observation-only, so prompt-secret blocking is unavailable."},
+		},
+		userPath:     func(home string) string { return filepath.Join(home, ".agents", "plugins", "aperture-policy") },
+		managedPaths: map[string]string{},
+		needsPython:  true,
+		install: func(path string, opts InstallOptions) (bool, error) {
+			return installGooseOpt(path, opts.Endpoint, opts.TokenFile, opts.DryRun)
+		},
+		uninstall: func(path string) error { return UninstallGoose(path) },
+		status:    func(path string) (bool, []string, error) { return gooseHookStatus(path) },
+	},
+	&adapterDef{
+		info: AdapterInfo{
 			ID: "openclaw", Name: "OpenClaw", Agents: []string{"openclaw"},
 			Events: []string{"before_tool_call", "before_agent_run"}, Scopes: scopesFor("openclaw"),
 			Notes: []string{"Plugin package under ~/.openclaw/extensions; run `openclaw plugins enable aperture-policy` if an allowlist is configured, then reload. Prompt blocking requires conversation-access approval (manifest capability review or allowConversationAccess) and fails open on outage by design."},

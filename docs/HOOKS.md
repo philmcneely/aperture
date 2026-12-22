@@ -79,17 +79,19 @@ modification. The first install preserves the preexisting config as
 | `kimi` | `~/.kimi-code/config.toml` (`[[hooks]]`) | `PreToolUse`, `UserPromptSubmit` | no | exit 2 + stderr reason on deny/hold/unreachable; host timeout/crash is fail-open; UserPromptSubmit prompt-secret hook fails open on outage by design |
 | `openclaw` | `~/.openclaw/extensions/aperture-policy/` | `before_tool_call`, `before_agent_run` | no | tool hook `block`/`blockReason` fails closed; prompt hook `outcome: block` fails open on outage and requires conversation-access approval; enable/reload when an allowlist is configured |
 | `pi` | `~/.pi/agent/extensions/aperture-decision.js` | `tool_call`, `input` | no | extension `block`/`reason` on tool failures; `input` prompt-secret matches return `action: handled` with a warning and fail open on outage by design |
+| `goose` | `~/.agents/plugins/aperture-policy/` | `PreToolUse` | no | hook plugin; exit 2 + stderr reason on deny/hold/unreachable with `on_failure: block`; host `UserPromptSubmit` is observation-only so prompt-secret blocking is unavailable |
 
 Managed paths by OS are declared in the adapter registry and are reported by
 `hooks status --scope managed` (seven adapters, eight managed-capable surfaces
-because Copilot covers CLI and VS Code). OpenCode, Cline, Kimi, OpenClaw, and
-Pi intentionally do not invent a managed path; use their documented user
-configuration or staging mechanism.
+because Copilot covers CLI and VS Code). OpenCode, Cline, Kimi, OpenClaw, Pi,
+and Goose intentionally do not invent a managed path; use their documented
+user configuration or staging mechanism.
 
-Plugin/extension adapters (`openclaw`, `pi`) use their plugin directory as
-the `--settings` path and load the token file at execution time. The Kimi
-adapter owns only its marked `[[hooks]]` block in `config.toml`, preserving
-foreign TOML content; malformed or foreign managed artifacts are refused.
+Plugin/extension adapters (`openclaw`, `pi`, `goose`) use their plugin
+directory as the `--settings` path and load the token file at execution time.
+The Kimi adapter owns only its marked `[[hooks]]` block in `config.toml`,
+preserving foreign TOML content; the Goose adapter owns `plugin.json` and
+`hooks/hooks.json`; malformed or foreign managed artifacts are refused.
 
 ## Host trust and limits
 
@@ -111,6 +113,10 @@ foreign TOML content; malformed or foreign managed artifacts are refused.
   JSON. PreToolUse failures return a blocking error; UserPromptSubmit prompt
   checks fail open on outage by design. A foreign script at either path blocks
   install/uninstall rather than partially rewriting hooks.
+- Goose discovers hook plugins under `~/.agents/plugins/`; PreToolUse blocks
+  on exit 2 with stderr reason and `on_failure: block` covers hook failures.
+  Host `UserPromptSubmit` is observation-only, so Goose cannot block
+  credential-shaped prompts before submission.
 - OpenClaw plugins run in-process with the host; enable the discovered
   `aperture-policy` plugin if an allowlist is configured and reload after
   changes. The manifest requests `conversationAccess: ["read"]` for the
