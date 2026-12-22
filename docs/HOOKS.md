@@ -84,15 +84,16 @@ modification. The first install preserves the preexisting config as
 | `kiro` | `~/.kiro/hooks/aperture-policy.json` | `PreToolUse`, `UserPromptSubmit` | no | exit 2 + stderr reason; shell-safe inline Python works with POSIX sh and Windows `cmd.exe`; PreToolUse fails closed on errors, UserPromptSubmit prompt-secret hook fails open on outage by design |
 | `openhands` | `~/.openhands/hooks.json` | `PreToolUse`, `UserPromptSubmit` | no | exit 2 + stderr reason; shell-safe inline Python works with POSIX sh and Windows `cmd.exe`; preserves foreign hooks and snake_case/PascalCase/Claude-wrapper layout; PreToolUse fails closed on errors, UserPromptSubmit prompt-secret hook fails open on outage by design |
 | `amp` | `~/.config/amp/plugins/aperture-policy.ts` | `tool.call`, `agent.start` | no | TypeScript plugin executed by Bun; reload configuration after install/removal; `tool.call` returns `reject-and-continue` on deny/hold/unreachable (fail closed); `agent.start` scans prompts, cancels the turn with `ctx.thread.cancel()` on credential-shaped content, and fails open on outage by design |
+| `kilo` | `~/.config/kilo/plugin/aperture-policy.ts` | `tool.execute.before` | no | TypeScript plugin auto-loaded by Kilo CLI and VS Code extension via Bun; hook throws on deny/hold/unreachable (fail closed); host `chat.message` cannot reliably block prompts, so no prompt-secret gate is claimed |
 
 Managed paths by OS are declared in the adapter registry and are reported by
 `hooks status --scope managed` (seven adapters, eight managed-capable surfaces
 because Copilot covers CLI and VS Code). OpenCode, Cline, Kimi, OpenClaw, Pi,
-Goose, Droid, Kiro, OpenHands, and Amp intentionally do not invent a managed
-path; use their documented user configuration or staging mechanism.
+Goose, Droid, Kiro, OpenHands, Amp, and Kilo intentionally do not invent a
+managed path; use their documented user configuration or staging mechanism.
 
-Plugin/extension adapters (`amp`, `openclaw`, `pi`, `goose`) use their plugin
-directory as the `--settings` path and load the token file at execution time.
+Plugin/extension adapters (`amp`, `kilo`, `openclaw`, `pi`, `goose`) use their
+plugin directory as the `--settings` path and load the token file at execution time.
 The Kimi adapter owns only its marked `[[hooks]]` block in `config.toml`,
 preserving foreign TOML content; the Goose adapter owns `plugin.json` and
 `hooks/hooks.json`; malformed or foreign managed artifacts are refused.
@@ -117,6 +118,13 @@ preserving foreign TOML content; the Goose adapter owns `plugin.json` and
   JSON. PreToolUse failures return a blocking error; UserPromptSubmit prompt
   checks fail open on outage by design. A foreign script at either path blocks
   install/uninstall rather than partially rewriting hooks.
+- Kilo Code auto-loads every `.ts`/`.js` file in
+  `~/.config/kilo/plugin/` (global) in both the Kilo CLI and the VS Code
+  extension via Bun. The adapter writes `aperture-policy.ts` and preserves
+  other plugin files; `tool.execute.before` throws on deny/hold/unreachable
+  (fail closed), blocking the tool call. The host `chat.message` hook cannot
+  reliably block a prompt, so Kilo has no prompt-secret prevention gate.
+  Project `.kilo/plugin/` files run alongside global plugins.
 - Amp plugins are TypeScript files executed by Bun. The adapter writes
   `~/.config/amp/plugins/aperture-policy.ts` and preserves other plugin files;
   reload configuration (`thread: reload configuration`) after install or

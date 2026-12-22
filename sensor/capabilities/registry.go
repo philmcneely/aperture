@@ -246,11 +246,11 @@ var surfaces = []Surface{
 		withAdapters("roo-family").
 		withPathBundles("cline-standalone.tasks").
 		withNotes("Standalone Cline CLI tasks and live PreToolUse + UserPromptSubmit hooks; global hook scripts at ~/.cline/hooks return cancel/errorMessage JSON."),
-	surface("kilo", true, false, false, false, Unverified).
+	surface("kilo", true, true, true, false, Unverified).
+		withHookAdapter("kilo").
 		withAdapters("roo-family").
 		withPathBundles("kilo-ext.tasks").
-		withDeferred("live").
-		withNotes("Shares the Cline/Roo task-store parser; Windows editor paths unverified; live hooks deferred."),
+		withNotes("Shares the Cline/Roo task-store parser; live tool.execute.before plugin at ~/.config/kilo/plugin/aperture-policy.ts (auto-loaded by Kilo CLI and VS Code extension via Bun) fails closed on deny/hold/unreachable. Host chat.message cannot reliably block prompts, so prompt-secret prevention is not claimed. Windows paths unverified."),
 	surface("goose", true, true, true, false, Unverified).
 		withHookAdapter("goose").
 		withAdapters("goose").

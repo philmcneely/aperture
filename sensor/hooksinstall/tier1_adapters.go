@@ -1578,3 +1578,129 @@ func ampStatus(pluginsDir string) (bool, []string, error) {
 	}
 	return true, nil, nil
 }
+
+// ── Kilo Code (~/.config/kilo/plugin/aperture-policy.ts) ────────────
+
+func buildKiloPlugin(endpoint, tokenFile string) string {
+	return `// ` + marker + `
+import { readFileSync } from "node:fs";
+
+const ENDPOINT = ` + jsB64String(endpoint) + `;
+const TOKEN_FILE = ` + jsB64String(tokenFile) + `;
+
+function authHeaders() {
+  const headers = { "Content-Type": "application/json" };
+  let token = "";
+  try { token = readFileSync(TOKEN_FILE, "utf8").trim(); } catch {}
+  if (token) headers.Authorization = "Bearer " + token;
+  return headers;
+}
+
+async function post(path, payload) {
+  const options = { method: "POST", headers: authHeaders(), body: JSON.stringify(payload) };
+  if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
+    options.signal = AbortSignal.timeout(2000);
+  }
+  const res = await fetch(ENDPOINT + path, options);
+  if (!res.ok) throw new Error("Aperture endpoint " + res.status);
+  return await res.json();
+}
+
+function commandFrom(args) {
+  if (typeof args.command === "string") return args.command;
+  if (Array.isArray(args.command)) {
+    return args.command.map((part) => (typeof part === "string" ? part : "")).join(" ").trim();
+  }
+  if (typeof args.cmd === "string") return args.cmd;
+  return "";
+}
+
+async function checkTool(input, output) {
+  const args = output && output.args && typeof output.args === "object" ? output.args : {};
+  let targetPath = "";
+  for (const key of ["filePath", "path", "file_path", "target_file"]) {
+    if (typeof args[key] === "string" && args[key]) { targetPath = args[key]; break; }
+  }
+  const body = await post("/decide", {
+    agentId: "kilo:default",
+    toolName: String(input && input.tool ? input.tool : ""),
+    toolClass: "",
+    riskSignals: [],
+    command: commandFrom(args),
+    targetPath,
+  });
+  const dec = body && typeof body.decision === "string" ? body.decision : "hold";
+  if (dec === "allow") return "";
+  let reason = "Aperture " + (body && body.rule ? body.rule : "");
+  if (dec === "hold") reason += ": held for owner approval (STEP_UP) - approve in the Aperture dashboard, then retry";
+  return reason;
+}
+
+const server = async () => ({
+  "tool.execute.before": async (input, output) => {
+    let reason = "";
+    try {
+      reason = await checkTool(input, output);
+    } catch {
+      throw new Error("Aperture endpoint unreachable - fail closed");
+    }
+    if (reason) throw new Error(reason);
+  },
+});
+
+export default { id: "aperture-policy", server };
+`
+}
+
+const kiloPluginFile = "aperture-policy.ts"
+
+func InstallKilo(pluginsDir, endpoint, tokenFile string) error {
+	_, err := installKiloOpt(pluginsDir, endpoint, tokenFile, false)
+	return err
+}
+
+func installKiloOpt(pluginsDir, endpoint, tokenFile string, dryRun bool) (bool, error) {
+	pluginPath := filepath.Join(pluginsDir, kiloPluginFile)
+	existing, err := os.ReadFile(pluginPath)
+	if err == nil && !containsMarker(string(existing)) {
+		return false, fmt.Errorf("hooks: existing %s is not Aperture-managed, refusing to overwrite", pluginPath)
+	}
+	if err != nil && !os.IsNotExist(err) {
+		return false, err
+	}
+	return writeRawOpt(pluginPath, []byte(buildKiloPlugin(endpoint, tokenFile)), dryRun)
+}
+
+func UninstallKilo(pluginsDir string) error {
+	pluginPath := filepath.Join(pluginsDir, kiloPluginFile)
+	existing, err := os.ReadFile(pluginPath)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !containsMarker(string(existing)) {
+		return fmt.Errorf("hooks: %s is not Aperture-managed, refusing to remove", pluginPath)
+	}
+	if err := os.Remove(pluginPath); err != nil {
+		return err
+	}
+	_ = os.Remove(pluginsDir)
+	return nil
+}
+
+func kiloStatus(pluginsDir string) (bool, []string, error) {
+	pluginPath := filepath.Join(pluginsDir, kiloPluginFile)
+	data, err := os.ReadFile(pluginPath)
+	if os.IsNotExist(err) {
+		return false, []string{"plugin file does not exist"}, nil
+	}
+	if err != nil {
+		return false, nil, err
+	}
+	if !containsMarker(string(data)) {
+		return false, []string{"foreign plugin file present; refusing to modify"}, nil
+	}
+	return true, nil, nil
+}
