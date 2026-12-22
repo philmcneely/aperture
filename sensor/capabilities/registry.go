@@ -320,6 +320,11 @@ var surfaces = []Surface{
 		withHookAdapter("openclaw").
 		withUnsupported("forensic").
 		withNotes("Native before_tool_call + before_agent_run plugin under ~/.openclaw/extensions/aperture-policy; prompt blocking requires conversation-access approval and fails open on outage by design. Enable/reload when an allowlist is configured. No static forensic parser yet."),
+	surface("factory-droid", false, true, true, false, Unverified).
+		withOSVerification(map[string]string{"darwin": Unverified, "linux": Unverified, "windows": Unverified}).
+		withHookAdapter("droid").
+		withUnsupported("forensic").
+		withNotes("Live PreToolUse + UserPromptSubmit hooks via ~/.factory/hooks.json; PreToolUse uses onFailure:block and UserPromptSubmit prompt-secret prevention fails open on outage by design. No static forensic parser yet."),
 }
 
 func init() {

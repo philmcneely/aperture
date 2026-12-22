@@ -265,6 +265,21 @@ var allAdapters = []Adapter{
 	},
 	&adapterDef{
 		info: AdapterInfo{
+			ID: "droid", Name: "Factory Droid", Agents: []string{"factory-droid"},
+			Events: []string{"PreToolUse", "UserPromptSubmit"}, Scopes: scopesFor("droid"),
+			Notes: []string{"Writes ~/.factory/hooks.json; PreToolUse uses onFailure:block and UserPromptSubmit secret prevention fails open on outage by design. Hook commands use base64-wrapped inline Python safe for POSIX sh and Windows cmd.exe."},
+		},
+		userPath:     func(home string) string { return filepath.Join(home, ".factory", "hooks.json") },
+		managedPaths: map[string]string{},
+		needsPython:  true,
+		install: func(path string, opts InstallOptions) (bool, error) {
+			return installDroidOpt(path, opts.Endpoint, opts.TokenFile, opts.DryRun)
+		},
+		uninstall: func(path string) error { return UninstallDroid(path) },
+		status:    func(path string) (bool, []string, error) { return droidStatus(path) },
+	},
+	&adapterDef{
+		info: AdapterInfo{
 			ID: "gemini", Name: "Gemini CLI", Agents: []string{"gemini-cli"},
 			Events: []string{"BeforeTool", "BeforeAgent"}, Scopes: scopesFor("gemini"),
 			Notes: []string{"Gemini hook crash/timeout is upstream fail-open; generated script exits 2 on reachable errors. BeforeAgent secret prevention fails open on endpoint outage by design."},

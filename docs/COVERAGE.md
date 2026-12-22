@@ -7,7 +7,7 @@ checkin telemetry, server/dashboard coverage matrix, and this document are gener
 the same registry. Unverified, deferred, unsupported, and trust-gated capabilities are
 labeled explicitly rather than inferred from product names.
 
-**Summary:** 29 surfaces · 25 parser-backed forensic · 14 live-capable · 14 pre-action (trust-gated) · 8 managed · 5 verified / 24 unverified.
+**Summary:** 30 surfaces · 25 parser-backed forensic · 15 live-capable · 15 pre-action (trust-gated) · 8 managed · 5 verified / 25 unverified.
 
 ## Surface matrix
 
@@ -42,6 +42,7 @@ labeled explicitly rather than inferred from product names.
 | `kimi-code` | no | yes | yes (trust-gated) | no | unverified / unverified / unverified | unverified | live, enforceable, trust-gated, unsupported, unverified, windows-unverified |
 | `pi` | no | yes | yes (trust-gated) | no | unverified / unverified / unverified | unverified | live, enforceable, trust-gated, unsupported, unverified, windows-unverified |
 | `openclaw` | no | yes | yes (trust-gated) | no | unverified / unverified / unverified | unverified | live, enforceable, trust-gated, unsupported, unverified, windows-unverified |
+| `factory-droid` | no | yes | yes (trust-gated) | no | unverified / unverified / unverified | unverified | live, enforceable, trust-gated, unsupported, unverified, windows-unverified |
 
 ## Status vocabulary
 
@@ -89,6 +90,7 @@ labeled explicitly rather than inferred from product names.
 - **`kimi-code`** — unsupported: forensic; Live PreToolUse + UserPromptSubmit hooks via ~/.kimi-code/config.toml; host hook timeouts/crashes fail open by design (generated PreToolUse exits 2 on deny/hold/unreachable errors; prompt-secret hook fails open on outage). No static forensic parser yet.
 - **`pi`** — unsupported: forensic; Global extension under ~/.pi/agent/extensions gates tool_call and input prompts; tool handler failures fail closed while prompt-secret checks fail open on outage by design. No static forensic parser yet.
 - **`openclaw`** — unsupported: forensic; Native before_tool_call + before_agent_run plugin under ~/.openclaw/extensions/aperture-policy; prompt blocking requires conversation-access approval and fails open on outage by design. Enable/reload when an allowlist is configured. No static forensic parser yet.
+- **`factory-droid`** — unsupported: forensic; Live PreToolUse + UserPromptSubmit hooks via ~/.factory/hooks.json; PreToolUse uses onFailure:block and UserPromptSubmit prompt-secret prevention fails open on outage by design. No static forensic parser yet.
 
 ## CLI and telemetry
 

@@ -907,3 +907,150 @@ func gooseHookStatus(pluginDir string) (bool, []string, error) {
 	}
 	return true, nil, nil
 }
+
+// ── Factory Droid (~/.factory/hooks.json) ───────────────────────────
+
+// shellSafePython wraps an inline Python program in a base64 payload so the
+// same command runs under POSIX sh and Windows cmd.exe without quoting or
+// newline hazards. The marker remains visible for idempotent ownership.
+func shellSafePython(source string) string {
+	encoded := base64.StdEncoding.EncodeToString([]byte(source))
+	return `python3 -c "marker='aperture-decision-hook';exec(__import__('base64').b64decode('` + encoded + `'))"`
+}
+
+func buildDroidPreToolCommand(endpoint, tokenFile string) string {
+	source := `import base64,json,sys,urllib.request` + "\n" + pyAuthHeaders(tokenFile) + `try:
+    d=json.load(sys.stdin)
+    ti=d.get("tool_input") if isinstance(d.get("tool_input"),dict) else {}
+    cmd=ti.get("command","") if isinstance(ti,dict) else ""
+    if not isinstance(cmd,str): cmd=""
+    target=""
+    for key in ("file_path","path","target_file","filePath"):
+        v=ti.get(key) if isinstance(ti,dict) else None
+        if isinstance(v,str) and v:
+            target=v
+            break
+    tool=d.get("tool_name","")
+    if not isinstance(tool,str): tool=""
+    body=json.dumps({"agentId":"droid:default","toolName":tool,"toolClass":"","riskSignals":[],"command":cmd,"targetPath":target}).encode()
+    req=urllib.request.Request(` + pyEncodedString(endpoint+"/decide") + `,body,_headers())
+    r=json.load(_open(req))
+    dec=r.get("decision","hold")
+    if dec=="allow":
+        sys.exit(0)
+    reason="Aperture "+str(r.get("rule",""))
+    if dec=="hold":
+        reason+=": held for owner approval (STEP_UP) - approve in the Aperture dashboard, then retry"
+    sys.stderr.write(reason+"\n")
+    sys.exit(2)
+except SystemExit:
+    raise
+except Exception:
+    sys.stderr.write("Aperture endpoint unreachable - fail closed\n")
+    sys.exit(2)`
+	return shellSafePython(source)
+}
+
+func buildDroidPromptCommand(endpoint, tokenFile string) string {
+	source := `import base64,json,sys,urllib.request` + "\n" + pyAuthHeaders(tokenFile) + `try:
+    d=json.load(sys.stdin)
+    prompt=d.get("prompt","")
+    if not isinstance(prompt,str): prompt=""
+    body=json.dumps({"prompt":prompt}).encode()
+    req=urllib.request.Request(` + pyEncodedString(endpoint+"/scan-prompt") + `,body,_headers())
+    r=json.load(_open(req))
+    if r.get("decision")=="hold":
+        pats=",".join(r.get("patterns",[]))
+        reason="Aperture: credential-shaped content in prompt ("+pats+"). Remove the secret or vault it first: aperture-sensor secrets vault-push"
+        sys.stderr.write(reason+"\n")
+        sys.exit(2)
+except SystemExit:
+    raise
+except Exception:
+    pass`
+	return shellSafePython(source)
+}
+
+func upsertDroidHook(doc map[string]any, event string, entry map[string]any) {
+	entries, _ := doc[event].([]any)
+	kept := make([]any, 0, len(entries)+1)
+	for _, e := range entries {
+		if containsMarkerValue(e) {
+			continue
+		}
+		kept = append(kept, e)
+	}
+	doc[event] = append(kept, entry)
+}
+
+func removeDroidHook(doc map[string]any, event string) {
+	entries, _ := doc[event].([]any)
+	kept := make([]any, 0, len(entries))
+	for _, e := range entries {
+		if !containsMarkerValue(e) {
+			kept = append(kept, e)
+		}
+	}
+	doc[event] = kept
+}
+
+func droidEventInstalled(doc map[string]any, event string) bool {
+	entries, _ := doc[event].([]any)
+	for _, e := range entries {
+		if containsMarkerValue(e) {
+			return true
+		}
+	}
+	return false
+}
+
+func InstallDroid(hooksPath, endpoint, tokenFile string) error {
+	_, err := installDroidOpt(hooksPath, endpoint, tokenFile, false)
+	return err
+}
+
+func installDroidOpt(hooksPath, endpoint, tokenFile string, dryRun bool) (bool, error) {
+	doc, err := loadDoc(hooksPath)
+	if err != nil {
+		return false, err
+	}
+	upsertDroidHook(doc, "PreToolUse", map[string]any{
+		"matcher": "*",
+		"hooks": []any{map[string]any{
+			"type":      "command",
+			"command":   buildDroidPreToolCommand(endpoint, tokenFile),
+			"timeout":   10,
+			"onFailure": "block",
+		}},
+	})
+	// UserPromptSubmit secret prevention: fail open on outage by leaving
+	// onFailure at the host default ("continue"); the script itself catches
+	// errors and exits 0 silently.
+	upsertDroidHook(doc, "UserPromptSubmit", map[string]any{
+		"hooks": []any{map[string]any{
+			"type":    "command",
+			"command": buildDroidPromptCommand(endpoint, tokenFile),
+			"timeout": 10,
+		}},
+	})
+	return writeDocOpt(hooksPath, doc, dryRun)
+}
+
+func UninstallDroid(hooksPath string) error {
+	if _, err := os.Stat(hooksPath); os.IsNotExist(err) {
+		return nil
+	}
+	doc, err := loadDoc(hooksPath)
+	if err != nil {
+		return err
+	}
+	removeDroidHook(doc, "PreToolUse")
+	removeDroidHook(doc, "UserPromptSubmit")
+	return writeDoc(hooksPath, doc)
+}
+
+func droidStatus(hooksPath string) (bool, []string, error) {
+	return fileAdapterStatus(hooksPath, func(doc map[string]any) bool {
+		return droidEventInstalled(doc, "PreToolUse") && droidEventInstalled(doc, "UserPromptSubmit")
+	})
+}
