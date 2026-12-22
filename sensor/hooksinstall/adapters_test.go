@@ -18,8 +18,8 @@ import (
 
 func TestAdapterRegistryAndManagedPaths(t *testing.T) {
 	adapters := AllAdapters()
-	if len(adapters) != 14 {
-		t.Fatalf("expected 14 adapters, got %d", len(adapters))
+	if len(adapters) != 15 {
+		t.Fatalf("expected 15 adapters, got %d", len(adapters))
 	}
 	seen := map[string]bool{}
 	managed := 0
@@ -46,12 +46,12 @@ func TestAdapterRegistryAndManagedPaths(t *testing.T) {
 			}
 		}
 	}
-	for _, id := range []string{"opencode", "cline", "kimi", "openclaw", "pi", "goose", "droid"} {
+	for _, id := range []string{"opencode", "cline", "kimi", "openclaw", "pi", "goose", "droid", "kiro"} {
 		if managedPathFor("linux", id) != "" {
 			t.Fatalf("%s must not claim an invented managed path", id)
 		}
 	}
-	for _, id := range []string{"cline", "kimi", "openclaw", "pi", "goose", "droid"} {
+	for _, id := range []string{"cline", "kimi", "openclaw", "pi", "goose", "droid", "kiro"} {
 		if got := adapterByID(t, id).Info().ID; got != id {
 			t.Fatalf("lookup failed for %s: %s", id, got)
 		}
@@ -159,6 +159,8 @@ func TestAllAdaptersTransactionalLifecycle(t *testing.T) {
 				if err := os.WriteFile(filepath.Join(settingsPath, "foreign.txt"), []byte("keep"), 0o600); err != nil {
 					t.Fatal(err)
 				}
+			case info.ID == "kiro":
+				settingsPath = filepath.Join(root, "kiro-hooks", "aperture-policy.json")
 			case info.ID == "goose":
 				settingsPath = filepath.Join(root, "agents", "plugins", "aperture-policy")
 				if err := os.MkdirAll(settingsPath, 0o700); err != nil {
@@ -277,6 +279,19 @@ func TestAllAdaptersTransactionalLifecycle(t *testing.T) {
 				if _, err := os.Stat(settingsPath + ".aperture.bak"); err != nil {
 					t.Fatalf("droid backup missing: %v", err)
 				}
+			case "kiro":
+				config, _ := os.ReadFile(settingsPath)
+				if strings.Contains(string(config), "SECRET_HOOK_TOKEN") || !containsMarker(string(config)) {
+					t.Fatalf("kiro hooks file must reference token file, not raw token: %s", config)
+				}
+				var doc map[string]any
+				if json.Unmarshal(config, &doc) != nil || doc["version"] != "v1" {
+					t.Fatalf("kiro hooks file invalid: %s", config)
+				}
+				hooks, _ := doc["hooks"].([]any)
+				if len(hooks) != 2 {
+					t.Fatalf("kiro hooks count=%d want 2", len(hooks))
+				}
 			case "kimi":
 				config, _ := os.ReadFile(settingsPath)
 				encodedToken := base64.StdEncoding.EncodeToString([]byte(tokenFile))
@@ -351,6 +366,10 @@ func TestAllAdaptersTransactionalLifecycle(t *testing.T) {
 				if info.ID == "kimi" {
 					if !strings.Contains(string(config), `model = "keep"`) || !strings.Contains(string(config), `command = "echo keep"`) {
 						t.Fatalf("kimi uninstall lost foreign config: %s", config)
+					}
+				} else if info.ID == "kiro" {
+					if _, err := os.Stat(settingsPath); !os.IsNotExist(err) {
+						t.Fatal("kiro uninstall left hooks file behind")
 					}
 				} else if !strings.Contains(string(config), `"foreign": "keep"`) {
 					t.Fatalf("%s uninstall handling broken: %s", info.ID, config)

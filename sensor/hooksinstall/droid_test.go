@@ -14,7 +14,7 @@ import (
 	"testing"
 )
 
-func decodeDroidSource(t *testing.T, command string) string {
+func decodeShellSafePython(t *testing.T, command string) string {
 	t.Helper()
 	const prefix = `python3 -c "marker='aperture-decision-hook';exec(__import__('base64').b64decode('`
 	const suffix = `'))"`
@@ -258,7 +258,7 @@ func TestDroidCommandIsShellSafeAndEncoded(t *testing.T) {
 		if strings.ContainsAny(command, "\n\r%$`") {
 			t.Fatalf("%s contains shell-unsafe metacharacters for cmd.exe: %q", name, command)
 		}
-		source := decodeDroidSource(t, command)
+		source := decodeShellSafePython(t, command)
 		if !strings.Contains(source, "TOKEN_FILE="+pyEncodedString(winToken)) {
 			t.Fatalf("%s source does not encode token-file path", name)
 		}

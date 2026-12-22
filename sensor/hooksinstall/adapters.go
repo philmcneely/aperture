@@ -420,6 +420,21 @@ var allAdapters = []Adapter{
 	},
 	&adapterDef{
 		info: AdapterInfo{
+			ID: "kiro", Name: "Kiro", Agents: []string{"kiro"},
+			Events: []string{"PreToolUse", "UserPromptSubmit"}, Scopes: scopesFor("kiro"),
+			Notes: []string{"Writes ~/.kiro/hooks/aperture-policy.json; hook commands use base64-wrapped inline Python safe for POSIX sh and Windows cmd.exe. PreToolUse fails closed on errors; UserPromptSubmit secret prevention fails open on outage by design."},
+		},
+		userPath:     func(home string) string { return filepath.Join(home, ".kiro", "hooks", "aperture-policy.json") },
+		managedPaths: map[string]string{},
+		needsPython:  true,
+		install: func(path string, opts InstallOptions) (bool, error) {
+			return installKiroOpt(path, opts.Endpoint, opts.TokenFile, opts.DryRun)
+		},
+		uninstall: func(path string) error { return UninstallKiro(path) },
+		status:    func(path string) (bool, []string, error) { return kiroStatus(path) },
+	},
+	&adapterDef{
+		info: AdapterInfo{
 			ID: "kimi", Name: "Kimi Code CLI", Agents: []string{"kimi-code"},
 			Events: []string{"PreToolUse", "UserPromptSubmit"}, Scopes: scopesFor("kimi"),
 			Notes: []string{"Host hook timeouts/crashes fail open by design; PreToolUse exits 2 on deny/hold/unreachable errors; UserPromptSubmit secret prevention fails open on endpoint outage by design."},

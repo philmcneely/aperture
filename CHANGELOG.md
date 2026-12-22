@@ -231,6 +231,13 @@ each released version.
   install/status/uninstall, malformed-config refusal, and runtime/encoding
   tests; coverage registry/generated artifacts now report 30 surfaces with
   15 live-capable and 15 pre-action surfaces
+- Tier 2 live hook adapter: Kiro global hook file
+  `~/.kiro/hooks/aperture-policy.json` (v1 schema) with PreToolUse and
+  UserPromptSubmit/Prompt Submit shell commands, shell-safe inline Python for
+  POSIX sh and Windows cmd.exe, stdin or IDE `USER_PROMPT` prompt input,
+  fail-closed PreToolUse and fail-open prompt-secret outage behavior, foreign/
+  malformed-file refusal, and runtime/encoding tests; Kiro coverage surface now
+  live + pre-action (16 live-capable / 16 pre-action across 30 surfaces)
 
 ## v0.13.0
 

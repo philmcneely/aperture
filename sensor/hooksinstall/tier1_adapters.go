@@ -1054,3 +1054,156 @@ func droidStatus(hooksPath string) (bool, []string, error) {
 		return droidEventInstalled(doc, "PreToolUse") && droidEventInstalled(doc, "UserPromptSubmit")
 	})
 }
+
+// ── Kiro (~/.kiro/hooks/aperture-policy.json) ───────────────────────
+
+func buildKiroPreToolCommand(endpoint, tokenFile string) string {
+	source := `import base64,json,sys,urllib.request` + "\n" + pyAuthHeaders(tokenFile) + `try:
+    d=json.load(sys.stdin)
+    ti=d.get("tool_input") if isinstance(d.get("tool_input"),dict) else {}
+    cmd=ti.get("command","") if isinstance(ti,dict) else ""
+    if not isinstance(cmd,str): cmd=""
+    target=""
+    for key in ("path","file_path","filePath","target_file"):
+        v=ti.get(key) if isinstance(ti,dict) else None
+        if isinstance(v,str) and v:
+            target=v
+            break
+    tool=d.get("tool_name","")
+    if not isinstance(tool,str): tool=""
+    body=json.dumps({"agentId":"kiro:default","toolName":tool,"toolClass":"","riskSignals":[],"command":cmd,"targetPath":target}).encode()
+    req=urllib.request.Request(` + pyEncodedString(endpoint+"/decide") + `,body,_headers())
+    r=json.load(_open(req))
+    dec=r.get("decision","hold")
+    if dec=="allow":
+        sys.exit(0)
+    reason="Aperture "+str(r.get("rule",""))
+    if dec=="hold":
+        reason+=": held for owner approval (STEP_UP) - approve in the Aperture dashboard, then retry"
+    sys.stderr.write(reason+"\n")
+    sys.exit(2)
+except SystemExit:
+    raise
+except Exception:
+    sys.stderr.write("Aperture endpoint unreachable - fail closed\n")
+    sys.exit(2)`
+	return shellSafePython(source)
+}
+
+func buildKiroPromptCommand(endpoint, tokenFile string) string {
+	source := `import base64,json,os,sys,urllib.request` + "\n" + pyAuthHeaders(tokenFile) + `try:
+    raw=sys.stdin.read()
+    d=json.loads(raw) if raw.strip() else {}
+    if not isinstance(d,dict): d={}
+    prompt=os.environ.get("USER_PROMPT","")
+    if not isinstance(prompt,str) or not prompt:
+        prompt=d.get("prompt","") or d.get("message","")
+    if not isinstance(prompt,str): prompt=""
+    body=json.dumps({"prompt":prompt}).encode()
+    req=urllib.request.Request(` + pyEncodedString(endpoint+"/scan-prompt") + `,body,_headers())
+    r=json.load(_open(req))
+    if r.get("decision")=="hold":
+        pats=",".join(r.get("patterns",[]))
+        reason="Aperture: credential-shaped content in prompt ("+pats+"). Remove the secret or vault it first: aperture-sensor secrets vault-push"
+        sys.stderr.write(reason+"\n")
+        sys.exit(2)
+except SystemExit:
+    raise
+except Exception:
+    pass`
+	return shellSafePython(source)
+}
+
+func kiroHooksJSON(endpoint, tokenFile string) ([]byte, error) {
+	doc := map[string]any{
+		"version": "v1",
+		"hooks": []any{
+			map[string]any{
+				"name":        "aperture-pre-tool-use",
+				"description": "Gate tool calls through the local Aperture decision endpoint",
+				"trigger":     "PreToolUse",
+				"action": map[string]any{
+					"type":    "command",
+					"command": buildKiroPreToolCommand(endpoint, tokenFile),
+				},
+				"timeout": 10,
+			},
+			map[string]any{
+				"name":        "aperture-user-prompt-submit",
+				"description": "Scan prompts locally for credential-shaped content",
+				"trigger":     "UserPromptSubmit",
+				"action": map[string]any{
+					"type":    "command",
+					"command": buildKiroPromptCommand(endpoint, tokenFile),
+				},
+				"timeout": 10,
+			},
+		},
+	}
+	out, err := json.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	return append(out, '\n'), nil
+}
+
+func InstallKiro(hooksPath, endpoint, tokenFile string) error {
+	_, err := installKiroOpt(hooksPath, endpoint, tokenFile, false)
+	return err
+}
+
+func installKiroOpt(hooksPath, endpoint, tokenFile string, dryRun bool) (bool, error) {
+	data, err := kiroHooksJSON(endpoint, tokenFile)
+	if err != nil {
+		return false, err
+	}
+	if existing, err := os.ReadFile(hooksPath); err == nil {
+		if !containsMarker(string(existing)) {
+			return false, fmt.Errorf("hooks: existing %s is not Aperture-managed, refusing to overwrite", hooksPath)
+		}
+	} else if !os.IsNotExist(err) {
+		return false, err
+	}
+	return writeRawOpt(hooksPath, data, dryRun)
+}
+
+func UninstallKiro(hooksPath string) error {
+	existing, err := os.ReadFile(hooksPath)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !containsMarker(string(existing)) {
+		return fmt.Errorf("hooks: %s is not Aperture-managed, refusing to remove", hooksPath)
+	}
+	if err := os.Remove(hooksPath); err != nil {
+		return err
+	}
+	_ = os.Remove(filepath.Dir(hooksPath))
+	return nil
+}
+
+func kiroStatus(hooksPath string) (bool, []string, error) {
+	return fileAdapterStatus(hooksPath, func(doc map[string]any) bool {
+		if doc["version"] != "v1" {
+			return false
+		}
+		hooks, _ := doc["hooks"].([]any)
+		pre, prompt := false, false
+		for _, h := range hooks {
+			m, _ := h.(map[string]any)
+			if m == nil || !containsMarkerValue(m) {
+				continue
+			}
+			switch m["trigger"] {
+			case "PreToolUse":
+				pre = true
+			case "UserPromptSubmit":
+				prompt = true
+			}
+		}
+		return pre && prompt
+	})
+}

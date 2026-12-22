@@ -46,12 +46,12 @@ export const COVERAGE_NOTES: string[] = [
 export const COVERAGE_SUMMARY: CoverageSummary = {
   "surfaces": 30,
   "forensic": 25,
-  "live": 15,
-  "preAction": 15,
+  "live": 16,
+  "preAction": 16,
   "managed": 8,
   "verified": 5,
   "unverified": 25,
-  "deferred": 5,
+  "deferred": 4,
   "unsupported": 15
 };
 
@@ -766,10 +766,10 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
   {
     "agent": "kiro",
     "forensic": true,
-    "liveCapture": false,
-    "preAction": false,
+    "liveCapture": true,
+    "preAction": true,
     "managed": false,
-    "enforcement": "none",
+    "enforcement": "trust-gated",
     "os": [
       "darwin",
       "linux",
@@ -783,18 +783,27 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
     "verification": "unverified",
     "labels": [
       "parser-backed",
-      "deferred",
+      "live",
+      "enforceable",
+      "trust-gated",
       "unverified",
       "windows-unverified"
     ],
+    "hookAdapter": "kiro",
     "adapters": [
       "kiro"
     ],
     "pathBundles": [
       "kiro.sessions"
     ],
-    "deferred": [
-      "live"
+    "trustGates": [
+      "explicit local hook install or MDM staging",
+      "0600 local token file (no bearer token in agent config)",
+      "loopback decision endpoint",
+      "ML-DSA-65 signed policy bundle"
+    ],
+    "notes": [
+      "Live PreToolUse + UserPromptSubmit hooks via ~/.kiro/hooks/aperture-policy.json; PreToolUse fails closed on errors and UserPromptSubmit prompt-secret prevention fails open on outage by design. Windows GUI paths unverified."
     ]
   },
   {

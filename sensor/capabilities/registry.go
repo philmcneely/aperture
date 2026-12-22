@@ -266,10 +266,11 @@ var surfaces = []Surface{
 		withAdapters("qwen-code").
 		withPathBundles("qwen-code.chats").
 		withNotes("Live hooks and managed staging delivered; host fixture verification still pending."),
-	surface("kiro", true, false, false, false, Unverified).
+	surface("kiro", true, true, true, false, Unverified).
+		withHookAdapter("kiro").
 		withAdapters("kiro").
 		withPathBundles("kiro.sessions").
-		withDeferred("live"),
+		withNotes("Live PreToolUse + UserPromptSubmit hooks via ~/.kiro/hooks/aperture-policy.json; PreToolUse fails closed on errors and UserPromptSubmit prompt-secret prevention fails open on outage by design. Windows GUI paths unverified."),
 	surface("openhands", true, false, false, false, Unverified).
 		withAdapters("openhands").
 		withPathBundles("openhands.conversations").
