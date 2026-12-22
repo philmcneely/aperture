@@ -7,7 +7,7 @@ checkin telemetry, server/dashboard coverage matrix, and this document are gener
 the same registry. Unverified, deferred, unsupported, and trust-gated capabilities are
 labeled explicitly rather than inferred from product names.
 
-**Summary:** 33 surfaces · 25 parser-backed forensic · 23 live-capable · 23 pre-action (trust-gated) · 8 managed · 5 verified / 28 unverified.
+**Summary:** 34 surfaces · 25 parser-backed forensic · 24 live-capable · 24 pre-action (trust-gated) · 8 managed · 5 verified / 29 unverified.
 
 ## Surface matrix
 
@@ -46,6 +46,7 @@ labeled explicitly rather than inferred from product names.
 | `crush` | no | yes | yes (trust-gated) | no | unverified / unverified / unverified | unverified | live, enforceable, trust-gated, unsupported, unverified, windows-unverified |
 | `auggie` | no | yes | yes (trust-gated) | no | unverified / unverified / unverified | unverified | live, enforceable, trust-gated, unsupported, unverified, windows-unverified |
 | `devin-cli` | no | yes | yes (trust-gated) | no | unverified / unverified / unverified | unverified | live, enforceable, trust-gated, unsupported, unverified, windows-unverified |
+| `junie` | no | yes | yes (trust-gated) | no | unverified / unverified / unverified | unverified | live, enforceable, trust-gated, unsupported, unverified, windows-unverified |
 
 ## Status vocabulary
 
@@ -97,6 +98,7 @@ labeled explicitly rather than inferred from product names.
 - **`crush`** — unsupported: forensic; Live PreToolUse hooks via ~/.config/crush/crush.json flat hook entries with on_error:deny; generated command exits 2 on deny/hold/unreachable (fail closed). Crush has no synchronous prompt-submit hook, so prompt-secret prevention is not claimed. No static forensic parser yet; Windows paths unverified.
 - **`auggie`** — unsupported: forensic; Live PreToolUse hooks in user-level ~/.augment/settings.json (nested matcher groups; timeout in milliseconds; matcher .* also covers MCP tools; system/project settings can add more hooks); host hook timeout/crash is fail-open but the generated command exits 2 on deny/hold/unreachable. PromptSubmit runs in background and cannot block, so prompt-secret prevention is not claimed. No static forensic parser yet; Windows paths unverified.
 - **`devin-cli`** — unsupported: forensic; Live PreToolUse hooks under hooks in ~/.config/devin/config.json (nested matcher groups; timeout in seconds; project .devin/hooks.v1.json and .claude hooks can add more hooks); host hook timeout/crash is fail-open but generated command prints decision:block JSON on deny/hold/unreachable. UserPromptSubmit blocking behavior is not documented, so prompt-secret prevention is not claimed. No static forensic parser yet; Windows paths unverified.
+- **`junie`** — unsupported: forensic; Live PreToolUse + UserPromptSubmit hooks in ~/.junie/config.json (project-local hooks are ignored by Junie by default; extensions/explicit config files can add more). PreToolUse sets blockOnError:true + strictJsonOutput:true so host failures/invalid output fail closed; UserPromptSubmit scans prompts for credential shapes and fails open on endpoint outage by design. No static forensic parser yet; Windows paths unverified.
 
 ## CLI and telemetry
 
