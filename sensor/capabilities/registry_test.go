@@ -63,20 +63,20 @@ func TestRegistryIsConsistent(t *testing.T) {
 	}
 	for _, want := range []string{
 		"claude-code", "codex", "gemini-cli", "opencode", "cursor", "copilot-cli", "vscode",
-		"qwen-code", "windsurf", "cline", "cline-standalone", "kimi-code", "pi", "openclaw", "goose", "factory-droid", "kiro", "openhands", "amp", "kilo", "crush", "auggie", "devin-cli", "junie", "grok-build",
+		"qwen-code", "windsurf", "cline", "cline-standalone", "kimi-code", "pi", "openclaw", "goose", "factory-droid", "kiro", "openhands", "amp", "kilo", "crush", "auggie", "devin-cli", "junie", "grok-build", "antigravity",
 	} {
 		if !live[want] {
 			t.Fatalf("%s must declare live capture", want)
 		}
 	}
-	if len(live) != 25 {
-		t.Fatalf("expected twenty-five live-capable agents, got %d", len(live))
+	if len(live) != 26 {
+		t.Fatalf("expected twenty-six live-capable agents, got %d", len(live))
 	}
 	if managed != 8 {
 		t.Fatalf("expected eight managed-capable agents, got %d", managed)
 	}
-	if preAction != 25 {
-		t.Fatalf("expected twenty-five pre-action agents, got %d", preAction)
+	if preAction != 26 {
+		t.Fatalf("expected twenty-six pre-action agents, got %d", preAction)
 	}
 	if forensic < 24 {
 		t.Fatalf("expected at least 24 forensic surfaces, got %d", forensic)
@@ -102,7 +102,7 @@ func TestLookupReturnsDefensiveCopy(t *testing.T) {
 
 func TestSummaryAndLabels(t *testing.T) {
 	sum := Summarize()
-	if sum.Surfaces != len(All()) || sum.Live != 25 || sum.Managed != 8 || sum.PreAction != 25 {
+	if sum.Surfaces != len(All()) || sum.Live != 26 || sum.Managed != 8 || sum.PreAction != 26 {
 		t.Fatalf("summary mismatch: %+v", sum)
 	}
 	codex, _ := Lookup("codex")

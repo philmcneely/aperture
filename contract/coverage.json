@@ -1,15 +1,15 @@
 {
   "schemaVersion": 1,
   "summary": {
-    "surfaces": 35,
+    "surfaces": 36,
     "forensic": 25,
-    "live": 25,
-    "preAction": 25,
+    "live": 26,
+    "preAction": 26,
     "managed": 8,
     "verified": 5,
-    "unverified": 30,
+    "unverified": 31,
     "deferred": 0,
-    "unsupported": 20
+    "unsupported": 21
   },
   "notes": [
     "Labels distinguish parser-backed forensic sources, live hook/OTLP capture, pre-action enforcement (enforceable but trust-gated), deferred planned capabilities, unsupported modes, and unverified hosts/paths.",
@@ -1445,6 +1445,46 @@
       ],
       "notes": [
         "Live PreToolUse + UserPromptSubmit hooks via dedicated ~/.grok/hooks/aperture-policy.json (personal hook files are always trusted; project .grok/hooks hooks require folder trust). PreToolUse sets failClosed:true per host docs and prints allow/deny JSON; UserPromptSubmit scans prompts for credential shapes and fails open on outage by design. No static forensic parser yet; Windows paths unverified."
+      ]
+    },
+    {
+      "agent": "antigravity",
+      "forensic": false,
+      "liveCapture": true,
+      "preAction": true,
+      "managed": false,
+      "enforcement": "trust-gated",
+      "os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "osVerification": {
+        "darwin": "unverified",
+        "linux": "unverified",
+        "windows": "unverified"
+      },
+      "verification": "unverified",
+      "labels": [
+        "live",
+        "enforceable",
+        "trust-gated",
+        "unsupported",
+        "unverified",
+        "windows-unverified"
+      ],
+      "hookAdapter": "antigravity",
+      "unsupported": [
+        "forensic"
+      ],
+      "trustGates": [
+        "explicit local hook install or MDM staging",
+        "0600 local token file (no bearer token in agent config)",
+        "loopback decision endpoint",
+        "ML-DSA-65 signed policy bundle"
+      ],
+      "notes": [
+        "Live PreToolUse + PreInvocation hooks via named aperture-policy group in ~/.gemini/config/hooks.json (shared by Antigravity App/CLI/IDE; workspace .agents/hooks.json and plugin hooks can add more). PreToolUse prints allow/ask/deny JSON exit 0 and maps hold to ask; PreInvocation scans lastUserInput and terminates before the model call on credential-shaped prompts, failing open on outage by design. Host execution failures are fail-open; generated script prints deny JSON on reachable errors. No static forensic parser yet; Windows paths unverified."
       ]
     }
   ]

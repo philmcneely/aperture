@@ -322,6 +322,15 @@ each released version.
   refusal, dry-run lifecycle, and runtime/encoding tests; registry/docs/README
   updated to 35 surfaces with 25 live-capable and 25 pre-action (no static
   forensic parser yet)
+- New live-only Tier 2 surface: Antigravity named `aperture-policy` group in
+  `~/.gemini/config/hooks.json` with PreToolUse (allow/ask/deny JSON exit 0,
+  hold maps to ask, command/file-path extraction) and PreInvocation
+  prompt-secret gate (`lastUserInput` scan, termination with errorMessage step,
+  fail-open outage behavior), shell-safe inline Python with token-file auth,
+  foreign-group preservation/refusal, malformed-config refusal, dry-run
+  lifecycle, and runtime/encoding tests; registry/docs/README updated to 36
+  surfaces with 26 live-capable and 26 pre-action (host execution failures
+  remain fail-open; no static forensic parser yet)
 
 ## v0.13.0
 

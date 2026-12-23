@@ -2214,3 +2214,134 @@ func grokStatus(hooksPath string) (bool, []string, error) {
 	}
 	return true, nil, nil
 }
+
+// ── Antigravity (~/.gemini/config/hooks.json) ───────────────────────
+
+func buildAntigravityPreToolCommand(endpoint, tokenFile string) string {
+	source := `import base64,json,sys,urllib.request` + "\n" + pyAuthHeaders(tokenFile) + `try:
+    d=json.load(sys.stdin)
+    tc=d.get("toolCall") if isinstance(d.get("toolCall"),dict) else {}
+    args=tc.get("args") if isinstance(tc.get("args"),dict) else {}
+    cmd=""
+    for key in ("CommandLine","command","Command","cmd"):
+        v=args.get(key) if isinstance(args,dict) else None
+        if isinstance(v,str) and v:
+            cmd=v
+            break
+    target=""
+    for key in ("Path","path","file_path","filePath","TargetFile","target_file","AbsolutePath"):
+        v=args.get(key) if isinstance(args,dict) else None
+        if isinstance(v,str) and v:
+            target=v
+            break
+    tool=tc.get("name","") if isinstance(tc.get("name"),str) else ""
+    body=json.dumps({"agentId":"antigravity:default","toolName":tool,"toolClass":"","riskSignals":[],"command":cmd,"targetPath":target}).encode()
+    req=urllib.request.Request(` + pyEncodedString(endpoint+"/decide") + `,body,_headers())
+    r=json.load(_open(req))
+    dec=r.get("decision","hold")
+    if dec=="allow":
+        print(json.dumps({"decision":"allow"}))
+        sys.exit(0)
+    reason="Aperture "+str(r.get("rule",""))
+    if dec=="hold":
+        reason+=": held for owner approval (STEP_UP) - approve in the Aperture dashboard, then retry"
+        print(json.dumps({"decision":"ask","reason":reason}))
+        sys.exit(0)
+    print(json.dumps({"decision":"deny","reason":reason}))
+    sys.exit(0)
+except SystemExit:
+    raise
+except Exception:
+    print(json.dumps({"decision":"deny","reason":"Aperture endpoint unreachable - fail closed"}))
+    sys.exit(0)`
+	return shellSafePython(source)
+}
+
+func buildAntigravityPromptCommand(endpoint, tokenFile string) string {
+	source := `import base64,json,sys,urllib.request` + "\n" + pyAuthHeaders(tokenFile) + `try:
+    d=json.load(sys.stdin)
+    prompt=d.get("lastUserInput","")
+    if not isinstance(prompt,str): prompt=""
+    body=json.dumps({"prompt":prompt}).encode()
+    req=urllib.request.Request(` + pyEncodedString(endpoint+"/scan-prompt") + `,body,_headers())
+    r=json.load(_open(req))
+    if r.get("decision")=="hold":
+        pats=",".join(r.get("patterns",[]))
+        reason="Aperture: credential-shaped content in prompt ("+pats+"). Remove the secret or vault it first: aperture-sensor secrets vault-push"
+        print(json.dumps({"injectSteps":[{"errorMessage":{"userMessage":reason}}],"terminationBehavior":"terminate"}))
+    else:
+        print(json.dumps({}))
+except SystemExit:
+    raise
+except Exception:
+    pass`
+	return shellSafePython(source)
+}
+
+func antigravityGroup(endpoint, tokenFile string) map[string]any {
+	return map[string]any{
+		"PreToolUse": []any{
+			map[string]any{
+				"matcher": "*",
+				"hooks": []any{map[string]any{
+					"type":    "command",
+					"command": buildAntigravityPreToolCommand(endpoint, tokenFile),
+					"timeout": 10,
+				}},
+			},
+		},
+		"PreInvocation": []any{
+			map[string]any{
+				"type":    "command",
+				"command": buildAntigravityPromptCommand(endpoint, tokenFile),
+				"timeout": 10,
+			},
+		},
+	}
+}
+
+func InstallAntigravity(hooksPath, endpoint, tokenFile string) error {
+	_, err := installAntigravityOpt(hooksPath, endpoint, tokenFile, false)
+	return err
+}
+
+func installAntigravityOpt(hooksPath, endpoint, tokenFile string, dryRun bool) (bool, error) {
+	doc, err := loadDoc(hooksPath)
+	if err != nil {
+		return false, err
+	}
+	if existing, ok := doc["aperture-policy"]; ok && !containsMarkerValue(existing) {
+		return false, fmt.Errorf("hooks: existing aperture-policy group in %s is not Aperture-managed, refusing to overwrite", hooksPath)
+	}
+	doc["aperture-policy"] = antigravityGroup(endpoint, tokenFile)
+	return writeDocOpt(hooksPath, doc, dryRun)
+}
+
+func UninstallAntigravity(hooksPath string) error {
+	if _, err := os.Stat(hooksPath); os.IsNotExist(err) {
+		return nil
+	}
+	doc, err := loadDoc(hooksPath)
+	if err != nil {
+		return err
+	}
+	group, ok := doc["aperture-policy"]
+	if !ok {
+		return nil
+	}
+	if !containsMarkerValue(group) {
+		return fmt.Errorf("hooks: existing aperture-policy group in %s is not Aperture-managed, refusing to remove", hooksPath)
+	}
+	delete(doc, "aperture-policy")
+	return writeDoc(hooksPath, doc)
+}
+
+func antigravityStatus(hooksPath string) (bool, []string, error) {
+	return fileAdapterStatus(hooksPath, func(doc map[string]any) bool {
+		group, ok := doc["aperture-policy"].(map[string]any)
+		if !ok {
+			return false
+		}
+		return containsMarkerValue(group["PreToolUse"]) && containsMarkerValue(group["PreInvocation"])
+	})
+}
