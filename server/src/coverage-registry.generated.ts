@@ -45,14 +45,14 @@ export const COVERAGE_NOTES: string[] = [
 
 export const COVERAGE_SUMMARY: CoverageSummary = {
   "surfaces": 38,
-  "forensic": 28,
+  "forensic": 29,
   "live": 28,
   "preAction": 28,
   "managed": 8,
   "verified": 5,
   "unverified": 33,
   "deferred": 0,
-  "unsupported": 20
+  "unsupported": 19
 };
 
 export const COVERAGE_REGISTRY: CoverageSurface[] = [
@@ -1127,7 +1127,7 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
   },
   {
     "agent": "kimi-code",
-    "forensic": false,
+    "forensic": true,
     "liveCapture": true,
     "preAction": true,
     "managed": false,
@@ -1144,16 +1144,19 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
     },
     "verification": "unverified",
     "labels": [
+      "parser-backed",
       "live",
       "enforceable",
       "trust-gated",
-      "unsupported",
       "unverified",
       "windows-unverified"
     ],
     "hookAdapter": "kimi",
-    "unsupported": [
-      "forensic"
+    "adapters": [
+      "kimi-code"
+    ],
+    "pathBundles": [
+      "kimi-code.state"
     ],
     "trustGates": [
       "explicit local hook install or MDM staging",
@@ -1162,7 +1165,7 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
       "ML-DSA-65 signed policy bundle"
     ],
     "notes": [
-      "Live PreToolUse + UserPromptSubmit hooks via ~/.kimi-code/config.toml; host hook timeouts/crashes fail open by design (generated PreToolUse exits 2 on deny/hold/unreachable errors; prompt-secret hook fails open on outage). No static forensic parser yet."
+      "Reads ~/.kimi-code (or KIMI_CODE_HOME) sessions/\u003cworkspaceId\u003e/\u003csessionId\u003e/ state.json metadata and per-agent agents/\u003cagentId\u003e/wire.jsonl journals (plus legacy root wire.jsonl/subagents layout and imported_sessions): turn.prompt/context.append_message user prompts, context.append_loop_event tool.call/tool.result/step.end events, usage.record fallback tokens, assistant toolCalls (including v1.0 nested function toolCalls), step usage turns with provider/model and cache tokens, forkedFrom/custom parent_session_id lineage, subagent actions marked with SubAgentID, and content-free diagnostics. Prompt-secret scanning is limited to human-origin prompts from the main agent (injected/system/custom/subagent prompts, reasoning, tool results, and shell output excluded). Live PreToolUse + UserPromptSubmit hooks via ~/.kimi-code/config.toml; host hook timeouts/crashes fail open by design (generated PreToolUse exits 2 on deny/hold/unreachable errors; prompt-secret hook fails open on outage). Windows paths unverified."
     ]
   },
   {

@@ -171,6 +171,21 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   bashExecution records, provider usage turns, tool-call actions, parent
   session lineage, and prompt-secret scanning bounded to user text (tool
   results and assistant/thinking content are excluded).
+- Kimi Code CLI reads state under `~/.kimi-code` (or `KIMI_CODE_HOME`):
+  `sessions/<workspaceId>/<sessionId>/state.json` (or legacy
+  `session-meta/state.json`) plus per-agent `agents/<agentId>/wire.jsonl`
+  journals (and legacy root `wire.jsonl`/`subagents/` layout plus
+  `imported_sessions/`). It parses `turn.prompt`/`turn.steer`,
+  `context.append_message` (user prompts and assistant toolCalls, including
+  v1.0 nested `function` toolCalls), and `context.append_loop_event`
+  (`step.begin`, `content.part`, `tool.call`, `tool.result`, `step.end`)
+  with `step.end` usage turns (falling back to `usage.record`) and
+  provider/model/cache-token mapping, `forkedFrom`/`custom.parent_session_id`
+  lineage, and subagent actions tagged with `SubAgentId`. Prompt-secret
+  scanning is limited to human-origin prompts from the main agent; injected/
+  system/context messages, subagent prompts, reasoning, tool results, and
+  shell output are excluded. Malformed JSONL/state files produce content-free
+  diagnostics.
 - `.zst` compressed artifacts are supported where the source format is text:
   `.jsonl.zst` / `.json.zst` files are discovered by `WalkJSONL`, decompressed
   with explicit compressed and decompressed size bounds (32 MiB for JSONL,

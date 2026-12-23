@@ -201,6 +201,17 @@ var KnownPaths = []Bundle{
 		Kind: JSONLDir, Candidates: all("{home}/.pi/agent/sessions"),
 	},
 
+	// ── Kimi Code CLI ────────────────────────────────────────────────
+	{
+		Slug: "kimi-code.state", Description: "Kimi Code CLI state directory (session state.json metadata and per-agent wire.jsonl journals)",
+		Kind: ConfigDir,
+		Candidates: map[OS][]string{
+			Darwin: {"{env:KIMI_CODE_HOME|{home}/.kimi-code}"},
+			Linux:  {"{env:KIMI_CODE_HOME|{home}/.kimi-code}"},
+			Win32:  {"{env:KIMI_CODE_HOME|{home}/.kimi-code}"},
+		},
+	},
+
 	// ── OpenClaw ─────────────────────────────────────────────────────
 	{
 		Slug: "openclaw.state", Description: "OpenClaw state directory (per-agent SQLite transcripts, legacy sessions, and archived JSONL)",

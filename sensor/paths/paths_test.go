@@ -145,6 +145,34 @@ func TestCrushProjectsRegistryCandidates(t *testing.T) {
 	}
 }
 
+func TestKimiCodeStateRegistryCandidates(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("KIMI_CODE_HOME", "")
+	b := Find("kimi-code.state")
+	if b == nil {
+		t.Fatal("kimi-code.state bundle missing")
+	}
+	for _, o := range []OS{Darwin, Linux} {
+		got := ExpandFor(b.Candidates[o][0], o)
+		want := filepath.Join(home, ".kimi-code")
+		if filepath.ToSlash(got) != filepath.ToSlash(want) {
+			t.Fatalf("%s default kimi-code state=%q want %q", o, got, want)
+		}
+	}
+	win := ExpandFor(b.Candidates[Win32][0], Win32)
+	if strings.Contains(win, "/") || !strings.HasSuffix(win, `.kimi-code`) {
+		t.Fatalf("win32 kimi-code state path wrong: %q", win)
+	}
+	custom := t.TempDir()
+	t.Setenv("KIMI_CODE_HOME", custom)
+	got := ExpandFor(b.Candidates[Linux][0], Linux)
+	if filepath.ToSlash(got) != filepath.ToSlash(custom) {
+		t.Fatalf("kimi-code state override=%q want %q", got, custom)
+	}
+}
+
 func TestOpenClawStateRegistryCandidates(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)

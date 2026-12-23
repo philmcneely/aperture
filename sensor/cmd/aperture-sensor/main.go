@@ -49,6 +49,7 @@ import (
 	"github.com/aperture-security/aperture/sensor/sources/finaladapters"
 	"github.com/aperture-security/aperture/sensor/sources/geminicli"
 	"github.com/aperture-security/aperture/sensor/sources/goose"
+	"github.com/aperture-security/aperture/sensor/sources/kimicode"
 	"github.com/aperture-security/aperture/sensor/sources/openclaw"
 	"github.com/aperture-security/aperture/sensor/sources/opencode"
 	"github.com/aperture-security/aperture/sensor/sources/pi"
@@ -200,6 +201,7 @@ var adapters = []sources.Adapter{
 	pi.Adapter{},
 	crush.Adapter{},
 	openclaw.Adapter{},
+	kimicode.Adapter{},
 }
 
 func stateDir() string {
