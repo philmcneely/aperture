@@ -7,7 +7,7 @@ checkin telemetry, server/dashboard coverage matrix, and this document are gener
 the same registry. Unverified, deferred, unsupported, and trust-gated capabilities are
 labeled explicitly rather than inferred from product names.
 
-**Summary:** 37 surfaces · 25 parser-backed forensic · 27 live-capable · 27 pre-action (trust-gated) · 8 managed · 5 verified / 32 unverified.
+**Summary:** 38 surfaces · 25 parser-backed forensic · 28 live-capable · 28 pre-action (trust-gated) · 8 managed · 5 verified / 33 unverified.
 
 ## Surface matrix
 
@@ -50,6 +50,7 @@ labeled explicitly rather than inferred from product names.
 | `grok-build` | no | yes | yes (trust-gated) | no | unverified / unverified / unverified | unverified | live, enforceable, trust-gated, unsupported, unverified, windows-unverified |
 | `antigravity` | no | yes | yes (trust-gated) | no | unverified / unverified / unverified | unverified | live, enforceable, trust-gated, unsupported, unverified, windows-unverified |
 | `muse-code` | no | yes | yes (trust-gated) | no | unverified / unverified / unverified | unverified | live, enforceable, trust-gated, unsupported, unverified, windows-unverified |
+| `hermes` | no | yes | yes (trust-gated) | no | unverified / unverified / unverified | unverified | live, enforceable, trust-gated, unsupported, unverified, windows-unverified |
 
 ## Status vocabulary
 
@@ -105,6 +106,7 @@ labeled explicitly rather than inferred from product names.
 - **`grok-build`** — unsupported: forensic; Live PreToolUse + UserPromptSubmit hooks via dedicated ~/.grok/hooks/aperture-policy.json (personal hook files are always trusted; project .grok/hooks hooks require folder trust). PreToolUse sets failClosed:true per host docs and prints allow/deny JSON; UserPromptSubmit scans prompts for credential shapes and fails open on outage by design. No static forensic parser yet; Windows paths unverified.
 - **`antigravity`** — unsupported: forensic; Live PreToolUse + PreInvocation hooks via named aperture-policy group in ~/.gemini/config/hooks.json (shared by Antigravity App/CLI/IDE; workspace .agents/hooks.json and plugin hooks can add more). PreToolUse prints allow/ask/deny JSON exit 0 and maps hold to ask; PreInvocation scans lastUserInput and terminates before the model call on credential-shaped prompts, failing open on outage by design. Host execution failures are fail-open; generated script prints deny JSON on reachable errors. No static forensic parser yet; Windows paths unverified.
 - **`muse-code`** — unsupported: forensic; Live PreToolUse + UserPromptSubmit hooks under hooks in ~/.config/muse/settings.json (requires schema_version:1; project .muse/hooks.json and managed files can add more). PreToolUse prints decision:block JSON on deny/hold/unreachable; UserPromptSubmit scans prompts for credential shapes and fails open on outage by design. Host hook timeout/crash fails open; no static forensic parser yet; Windows paths unverified.
+- **`hermes`** — unsupported: forensic; Live pre_tool_call + pre_llm_call shell hooks in ~/.hermes/config.yaml (preserves foreign YAML; first use may require Hermes per-hook consent unless hooks_auto_accept is set). pre_tool_call sets fail_closed:true and prints action:block JSON on deny/hold/errors; pre_llm_call scans extra.user_message for credential shapes and fails open on outage by design. No static forensic parser yet; Windows paths unverified.
 
 ## CLI and telemetry
 

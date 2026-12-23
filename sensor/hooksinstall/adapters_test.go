@@ -14,12 +14,14 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"go.yaml.in/yaml/v3"
 )
 
 func TestAdapterRegistryAndManagedPaths(t *testing.T) {
 	adapters := AllAdapters()
-	if len(adapters) != 26 {
-		t.Fatalf("expected 26 adapters, got %d", len(adapters))
+	if len(adapters) != 27 {
+		t.Fatalf("expected 27 adapters, got %d", len(adapters))
 	}
 	seen := map[string]bool{}
 	managed := 0
@@ -46,12 +48,12 @@ func TestAdapterRegistryAndManagedPaths(t *testing.T) {
 			}
 		}
 	}
-	for _, id := range []string{"opencode", "cline", "cline-ide", "kimi", "openclaw", "pi", "goose", "droid", "kiro", "openhands", "amp", "kilo", "crush", "auggie", "devin", "junie", "grok", "antigravity", "muse"} {
+	for _, id := range []string{"opencode", "cline", "cline-ide", "kimi", "openclaw", "pi", "goose", "droid", "kiro", "openhands", "amp", "kilo", "crush", "auggie", "devin", "junie", "grok", "antigravity", "muse", "hermes"} {
 		if managedPathFor("linux", id) != "" {
 			t.Fatalf("%s must not claim an invented managed path", id)
 		}
 	}
-	for _, id := range []string{"cline", "cline-ide", "kimi", "openclaw", "pi", "goose", "droid", "kiro", "openhands", "amp", "kilo", "crush", "auggie", "devin", "junie", "grok", "antigravity", "muse"} {
+	for _, id := range []string{"cline", "cline-ide", "kimi", "openclaw", "pi", "goose", "droid", "kiro", "openhands", "amp", "kilo", "crush", "auggie", "devin", "junie", "grok", "antigravity", "muse", "hermes"} {
 		if got := adapterByID(t, id).Info().ID; got != id {
 			t.Fatalf("lookup failed for %s: %s", id, got)
 		}
@@ -199,6 +201,11 @@ func TestAllAdaptersTransactionalLifecycle(t *testing.T) {
 					t.Fatal(err)
 				}
 				if err := os.WriteFile(settingsPath, []byte(`{"foreign":{"PreToolUse":[{"matcher":"run_command","hooks":[{"type":"command","command":"echo keep"}]}]}}`), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			case info.ID == "hermes":
+				settingsPath = filepath.Join(root, "hermes-config.yaml")
+				if err := os.WriteFile(settingsPath, []byte("model: keep\nhooks:\n  post_tool_call:\n    - command: echo post-keep\n  pre_tool_call:\n    - command: echo pre-keep\n      matcher: terminal\n  pre_llm_call:\n    - command: echo prompt-keep\n"), 0o600); err != nil {
 					t.Fatal(err)
 				}
 			case info.ID == "muse":
@@ -426,6 +433,55 @@ func TestAllAdaptersTransactionalLifecycle(t *testing.T) {
 				}
 				if _, err := os.Stat(settingsPath + ".aperture.bak"); err != nil {
 					t.Fatalf("antigravity backup missing: %v", err)
+				}
+			case "hermes":
+				config, _ := os.ReadFile(settingsPath)
+				if strings.Contains(string(config), "SECRET_HOOK_TOKEN") || !containsMarker(string(config)) {
+					t.Fatalf("hermes config must reference token file, not raw token: %s", config)
+				}
+				var doc map[string]any
+				if err := yaml.Unmarshal(config, &doc); err != nil {
+					t.Fatalf("hermes config invalid YAML: %s", config)
+				}
+				if doc["model"] != "keep" {
+					t.Fatalf("hermes install lost foreign model: %s", config)
+				}
+				hooks, _ := doc["hooks"].(map[string]any)
+				for _, event := range []string{"pre_tool_call", "pre_llm_call"} {
+					entries, _ := hooks[event].([]any)
+					if len(entries) != 2 {
+						t.Fatalf("hermes %s expected 2 entries, got %s", event, config)
+					}
+					managed := false
+					for _, e := range entries {
+						if !containsMarkerValue(e) {
+							continue
+						}
+						managed = true
+						m, _ := e.(map[string]any)
+						cmd, _ := m["command"].(string)
+						if m["timeout"] != 10 || !strings.Contains(decodeShellSafePython(t, cmd), "TOKEN_FILE="+pyEncodedString(tokenFile)) {
+							t.Fatalf("hermes %s hook wrong: %+v", event, m)
+						}
+						if event == "pre_tool_call" && m["fail_closed"] != true {
+							t.Fatalf("hermes pre_tool_call must set fail_closed:true: %+v", m)
+						}
+					}
+					if !managed {
+						t.Fatalf("hermes %s managed entry missing: %s", event, config)
+					}
+				}
+				postEntries, _ := hooks["post_tool_call"].([]any)
+				if len(postEntries) != 1 {
+					t.Fatalf("hermes foreign post_tool_call lost: %s", config)
+				}
+				for _, keep := range []string{"echo pre-keep", "echo prompt-keep", "echo post-keep"} {
+					if !strings.Contains(string(config), keep) {
+						t.Fatalf("hermes install lost foreign hook %q: %s", keep, config)
+					}
+				}
+				if _, err := os.Stat(settingsPath + ".aperture.bak"); err != nil {
+					t.Fatalf("hermes backup missing: %v", err)
 				}
 			case "muse":
 				config, _ := os.ReadFile(settingsPath)
@@ -804,6 +860,19 @@ func TestAllAdaptersTransactionalLifecycle(t *testing.T) {
 				} else if info.ID == "muse" {
 					if !strings.Contains(string(config), `"echo pre-keep"`) || !strings.Contains(string(config), `"echo prompt-keep"`) || !strings.Contains(string(config), `"echo post-keep"`) || !strings.Contains(string(config), `"model": "keep"`) || !strings.Contains(string(config), `"schema_version": 1`) {
 						t.Fatalf("muse uninstall lost foreign config: %s", config)
+					}
+				} else if info.ID == "hermes" {
+					var doc map[string]any
+					if err := yaml.Unmarshal(config, &doc); err != nil {
+						t.Fatalf("hermes uninstall produced invalid YAML: %s", config)
+					}
+					if doc["model"] != "keep" {
+						t.Fatalf("hermes uninstall lost model: %s", config)
+					}
+					for _, keep := range []string{"echo pre-keep", "echo prompt-keep", "echo post-keep"} {
+						if !strings.Contains(string(config), keep) {
+							t.Fatalf("hermes uninstall lost foreign hook %q: %s", keep, config)
+						}
 					}
 				} else if info.ID == "crush" {
 					if !strings.Contains(string(config), `"echo pre-keep"`) || !strings.Contains(string(config), `"model": "keep"`) {

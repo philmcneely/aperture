@@ -342,6 +342,15 @@ each released version.
   lifecycle, and runtime/encoding tests; registry/docs/README updated to 37
   surfaces with 27 live-capable and 27 pre-action (host timeout/crash remains
   fail-open; no static forensic parser yet)
+- New live-only Tier 2 surface: Hermes YAML shell hooks in
+  `~/.hermes/config.yaml` with `pre_tool_call` (`fail_closed: true`,
+  `action: block` JSON on deny/hold/errors) and `pre_llm_call` prompt-secret
+  gate (`extra.user_message`, fail-open outage behavior), shlex-compatible
+  base64-wrapped inline Python with token-file auth, foreign YAML/hook
+  preservation, malformed YAML/structure refusal, dry-run lifecycle, and
+  runtime/encoding tests; registry/docs/README updated to 38 surfaces with 28
+  live-capable and 28 pre-action (per-hook first-use consent left unchanged;
+  no static forensic parser yet)
 
 ## v0.13.0
 
