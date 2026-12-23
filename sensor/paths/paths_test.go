@@ -107,6 +107,44 @@ func TestAllWindowsCandidatesExpandCleanly(t *testing.T) {
 	}
 }
 
+func TestCrushProjectsRegistryCandidates(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("CRUSH_GLOBAL_DATA", "")
+	t.Setenv("XDG_DATA_HOME", "")
+	b := Find("crush.projects")
+	if b == nil {
+		t.Fatal("crush.projects bundle missing")
+	}
+	for _, o := range []OS{Darwin, Linux} {
+		got := ExpandFor(b.Candidates[o][0], o)
+		want := filepath.Join(home, ".local", "share", "crush", "projects.json")
+		if filepath.ToSlash(got) != filepath.ToSlash(want) {
+			t.Fatalf("%s default crush projects path=%q want %q", o, got, want)
+		}
+	}
+	win := ExpandFor(b.Candidates[Win32][0], Win32)
+	if strings.Contains(win, "/") || !strings.HasSuffix(win, `crush\projects.json`) {
+		t.Fatalf("win32 crush projects path wrong: %q", win)
+	}
+	xdg := t.TempDir()
+	t.Setenv("XDG_DATA_HOME", xdg)
+	got := ExpandFor(b.Candidates[Linux][0], Linux)
+	want := filepath.Join(xdg, "crush", "projects.json")
+	if filepath.ToSlash(got) != filepath.ToSlash(want) {
+		t.Fatalf("xdg crush projects path=%q want %q", got, want)
+	}
+	t.Setenv("XDG_DATA_HOME", "")
+	cr := t.TempDir()
+	t.Setenv("CRUSH_GLOBAL_DATA", cr)
+	got = ExpandFor(b.Candidates[Linux][0], Linux)
+	want = filepath.Join(cr, "projects.json")
+	if filepath.ToSlash(got) != filepath.ToSlash(want) {
+		t.Fatalf("override crush projects path=%q want %q", got, want)
+	}
+}
+
 func TestVscodeFamilyMatrix(t *testing.T) {
 	m := vscodeFamilyExtTasks([]string{"ext.a", "ext.b"})
 	// 5 editors × 2 extensions; Windows has both AppData variants.

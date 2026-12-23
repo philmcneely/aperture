@@ -129,7 +129,8 @@ The sensor verifier also accepts server-signed case bundles (`tool:
 ## Deferred-store and compressed-artifact safety
 
 - SQLite-backed sources (Cursor IDE/CLI, OpenCode, Warp, Zed, Goose
-  `sessions.db`, browser history, OS assistant usage, and app identity) open stores through
+  `sessions.db`, Crush `crush.db`, browser history, OS assistant usage, and app
+  identity) open stores through
   `sensor/sqlitesafe`: symlinks/non-regular paths are refused, small/medium
   stores are read via SQLite's online backup API into a private `0700`/`0600`
   snapshot directory (consistent committed WAL view without mutating the app
@@ -139,6 +140,17 @@ The sensor verifier also accepts server-signed case bundles (`tool:
 - Goose reads `sessions.db` when present and skips legacy per-session JSONL
   files whose session id is already in SQLite to avoid double counting; older
   schemas use dynamic column discovery.
+- Crush discovers per-project `crush.db` stores from the global
+  `projects.json` registry (`~/.local/share/crush/projects.json`,
+  `$XDG_DATA_HOME/crush`, `$CRUSH_GLOBAL_DATA`, or
+  `%LOCALAPPDATA%\crush` on Windows), resolves each entry's `path` and
+  `data_dir` (default `<project>/.crush`), dedupes shared data directories and
+  duplicate session ids, and reads `sessions`/`messages` with dynamic columns
+  for schema drift. Message parts map tool calls, correlated tool results
+  (outcome/decision and duration), and bang-mode shell commands (exit code) to
+  actions; prompt-secret scanning is limited to visible user prompt text
+  (hidden/context text, summaries, reasoning, tool results, subagent reports,
+  and shell output are excluded), and diagnostics stay content-free.
 - Pi reads per-session JSONL transcripts from `~/.pi/agent/sessions/`:
   session headers, `model_change`, `message` user/assistant/toolResult/
   bashExecution records, provider usage turns, tool-call actions, parent

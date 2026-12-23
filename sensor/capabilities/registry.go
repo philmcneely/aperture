@@ -329,11 +329,12 @@ var surfaces = []Surface{
 		withHookAdapter("droid").
 		withUnsupported("forensic").
 		withNotes("Live PreToolUse + UserPromptSubmit hooks via ~/.factory/hooks.json; PreToolUse uses onFailure:block and UserPromptSubmit prompt-secret prevention fails open on outage by design. No static forensic parser yet."),
-	surface("crush", false, true, true, false, Unverified).
+	surface("crush", true, true, true, false, Unverified).
 		withOSVerification(map[string]string{"darwin": Unverified, "linux": Unverified, "windows": Unverified}).
 		withHookAdapter("crush").
-		withUnsupported("forensic").
-		withNotes("Live PreToolUse hooks via ~/.config/crush/crush.json flat hook entries with on_error:deny; generated command exits 2 on deny/hold/unreachable (fail closed). Crush has no synchronous prompt-submit hook, so prompt-secret prevention is not claimed. No static forensic parser yet; Windows paths unverified."),
+		withAdapters("crush").
+		withPathBundles("crush.projects").
+		withNotes("Reads per-project SQLite crush.db stores discovered through the global projects.json registry (XDG/CRUSH_GLOBAL_DATA data home, ~/.local/share/crush, %LOCALAPPDATA%/crush on Windows): session usage rollups, parent_session_id lineage, message parts text/reasoning/tool_call/tool_result/shell_command mapped to tool/shell actions with outcomes, exit codes, durations, and content-free diagnostics; schema drift handled by dynamic column discovery and live WAL stores via bounded snapshots. Prompt-secret scanning is limited to visible user prompt text (hidden/context/summary/subagent/tool/reasoning/shell output excluded). Live PreToolUse hooks via ~/.config/crush/crush.json flat hook entries with on_error:deny; generated command exits 2 on deny/hold/unreachable (fail closed). Crush has no synchronous prompt-submit hook, so prompt-secret prevention is not claimed. Windows paths unverified."),
 	surface("auggie", false, true, true, false, Unverified).
 		withOSVerification(map[string]string{"darwin": Unverified, "linux": Unverified, "windows": Unverified}).
 		withHookAdapter("auggie").

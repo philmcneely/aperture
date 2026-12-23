@@ -45,14 +45,14 @@ export const COVERAGE_NOTES: string[] = [
 
 export const COVERAGE_SUMMARY: CoverageSummary = {
   "surfaces": 38,
-  "forensic": 26,
+  "forensic": 27,
   "live": 28,
   "preAction": 28,
   "managed": 8,
   "verified": 5,
   "unverified": 33,
   "deferred": 0,
-  "unsupported": 22
+  "unsupported": 21
 };
 
 export const COVERAGE_REGISTRY: CoverageSurface[] = [
@@ -1290,7 +1290,7 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
   },
   {
     "agent": "crush",
-    "forensic": false,
+    "forensic": true,
     "liveCapture": true,
     "preAction": true,
     "managed": false,
@@ -1307,16 +1307,19 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
     },
     "verification": "unverified",
     "labels": [
+      "parser-backed",
       "live",
       "enforceable",
       "trust-gated",
-      "unsupported",
       "unverified",
       "windows-unverified"
     ],
     "hookAdapter": "crush",
-    "unsupported": [
-      "forensic"
+    "adapters": [
+      "crush"
+    ],
+    "pathBundles": [
+      "crush.projects"
     ],
     "trustGates": [
       "explicit local hook install or MDM staging",
@@ -1325,7 +1328,7 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
       "ML-DSA-65 signed policy bundle"
     ],
     "notes": [
-      "Live PreToolUse hooks via ~/.config/crush/crush.json flat hook entries with on_error:deny; generated command exits 2 on deny/hold/unreachable (fail closed). Crush has no synchronous prompt-submit hook, so prompt-secret prevention is not claimed. No static forensic parser yet; Windows paths unverified."
+      "Reads per-project SQLite crush.db stores discovered through the global projects.json registry (XDG/CRUSH_GLOBAL_DATA data home, ~/.local/share/crush, %LOCALAPPDATA%/crush on Windows): session usage rollups, parent_session_id lineage, message parts text/reasoning/tool_call/tool_result/shell_command mapped to tool/shell actions with outcomes, exit codes, durations, and content-free diagnostics; schema drift handled by dynamic column discovery and live WAL stores via bounded snapshots. Prompt-secret scanning is limited to visible user prompt text (hidden/context/summary/subagent/tool/reasoning/shell output excluded). Live PreToolUse hooks via ~/.config/crush/crush.json flat hook entries with on_error:deny; generated command exits 2 on deny/hold/unreachable (fail closed). Crush has no synchronous prompt-submit hook, so prompt-secret prevention is not claimed. Windows paths unverified."
     ]
   },
   {
