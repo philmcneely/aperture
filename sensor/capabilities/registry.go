@@ -326,11 +326,12 @@ var surfaces = []Surface{
 		withAdapters("openclaw").
 		withPathBundles("openclaw.state").
 		withNotes("Reads per-agent SQLite transcript stores (~/.openclaw/agents/<agentId>/agent/openclaw-agent.sqlite via OPENCLAW_STATE_DIR/OPENCLAW_HOME or legacy ~/.clawdbot) through bounded WAL-safe snapshots with dynamic columns, including event_zstd payloads, plus legacy/archived JSONL transcripts under agents/<agentId>/sessions (active .jsonl and .deleted/.reset/.bak archives, optionally .zst) and the older flat sessions directory: session headers/lineage, model_change events, usage turns, toolCall/toolResult/bashExecution actions with tool-call ids, exit codes and durations, and content-free diagnostics. Prompt-secret scanning is limited to visible human user prompt text (synthetic/internal/inter-session/runtime-context/custom messages, summaries, reasoning, tool results, and shell output excluded). Native before_tool_call + before_agent_run plugin under ~/.openclaw/extensions/aperture-policy; prompt blocking requires conversation-access approval and fails open on outage by design. Enable/reload when an allowlist is configured. Windows paths unverified."),
-	surface("factory-droid", false, true, true, false, Unverified).
+	surface("factory-droid", true, true, true, false, Unverified).
 		withOSVerification(map[string]string{"darwin": Unverified, "linux": Unverified, "windows": Unverified}).
 		withHookAdapter("droid").
-		withUnsupported("forensic").
-		withNotes("Live PreToolUse + UserPromptSubmit hooks via ~/.factory/hooks.json; PreToolUse uses onFailure:block and UserPromptSubmit prompt-secret prevention fails open on outage by design. No static forensic parser yet."),
+		withAdapters("factory-droid").
+		withPathBundles("factory-droid.sessions").
+		withNotes("Reads ~/.factory/sessions (FACTORY_HOME / FACTORY_HOME_OVERRIDE) per-project and legacy flat JSONL transcripts plus sibling <sessionId>.settings.json usage: session_start headers with parent/callingSessionId lineage, message records with text/thinking/tool_use/tool_result blocks, Execute/Script/Create/Read/Edit/LS tool classification, paired tool calls/results with call IDs and derived durations, cumulative tokenUsage rollups (input/output/cache read/cache write) with model/provider metadata, and content-free diagnostics for malformed JSONL/headers/settings. Prompt-secret scanning is limited to human user prompts (tool results, hidden user_only/llm_only messages, system reminders, and subagent task prompts excluded; assistant reasoning and tool output never emitted). Live PreToolUse + UserPromptSubmit hooks via ~/.factory/hooks.json; PreToolUse uses onFailure:block and UserPromptSubmit prompt-secret prevention fails open on outage by design. Windows paths unverified."),
 	surface("crush", true, true, true, false, Unverified).
 		withOSVerification(map[string]string{"darwin": Unverified, "linux": Unverified, "windows": Unverified}).
 		withHookAdapter("crush").

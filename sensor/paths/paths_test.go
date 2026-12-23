@@ -145,6 +145,44 @@ func TestCrushProjectsRegistryCandidates(t *testing.T) {
 	}
 }
 
+func TestFactoryDroidSessionsRegistryCandidates(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("FACTORY_HOME", "")
+	t.Setenv("FACTORY_HOME_OVERRIDE", "")
+	b := Find("factory-droid.sessions")
+	if b == nil {
+		t.Fatal("factory-droid.sessions bundle missing")
+	}
+	for _, o := range []OS{Darwin, Linux} {
+		got := ExpandFor(b.Candidates[o][0], o)
+		want := filepath.Join(home, ".factory", "sessions")
+		if filepath.ToSlash(got) != filepath.ToSlash(want) {
+			t.Fatalf("%s default factory-droid sessions=%q want %q", o, got, want)
+		}
+	}
+	win := ExpandFor(b.Candidates[Win32][0], Win32)
+	if strings.Contains(win, "/") || !strings.HasSuffix(win, `.factory\sessions`) {
+		t.Fatalf("win32 factory-droid sessions path wrong: %q", win)
+	}
+	override := t.TempDir()
+	t.Setenv("FACTORY_HOME_OVERRIDE", override)
+	got := ExpandFor(b.Candidates[Linux][0], Linux)
+	want := filepath.Join(override, ".factory", "sessions")
+	if filepath.ToSlash(got) != filepath.ToSlash(want) {
+		t.Fatalf("factory-droid override path=%q want %q", got, want)
+	}
+	t.Setenv("FACTORY_HOME_OVERRIDE", "")
+	factoryHome := t.TempDir()
+	t.Setenv("FACTORY_HOME", factoryHome)
+	got = ExpandFor(b.Candidates[Linux][0], Linux)
+	want = filepath.Join(factoryHome, "sessions")
+	if filepath.ToSlash(got) != filepath.ToSlash(want) {
+		t.Fatalf("factory-droid home path=%q want %q", got, want)
+	}
+}
+
 func TestKimiCodeStateRegistryCandidates(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
