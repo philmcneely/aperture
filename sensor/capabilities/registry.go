@@ -308,11 +308,12 @@ var surfaces = []Surface{
 		withHookAdapter("windsurf").
 		withUnsupported("forensic").
 		withNotes("Live Cascade hooks and managed staging available; no static forensic parser (live-only surface)."),
-	surface("kimi-code", false, true, true, false, Unverified).
+	surface("kimi-code", true, true, true, false, Unverified).
 		withOSVerification(map[string]string{"darwin": Unverified, "linux": Unverified, "windows": Unverified}).
 		withHookAdapter("kimi").
-		withUnsupported("forensic").
-		withNotes("Live PreToolUse + UserPromptSubmit hooks via ~/.kimi-code/config.toml; host hook timeouts/crashes fail open by design (generated PreToolUse exits 2 on deny/hold/unreachable errors; prompt-secret hook fails open on outage). No static forensic parser yet."),
+		withAdapters("kimi-code").
+		withPathBundles("kimi-code.state").
+		withNotes("Reads ~/.kimi-code (or KIMI_CODE_HOME) sessions/<workspaceId>/<sessionId>/ state.json metadata and per-agent agents/<agentId>/wire.jsonl journals (plus legacy root wire.jsonl/subagents layout and imported_sessions): turn.prompt/context.append_message user prompts, context.append_loop_event tool.call/tool.result/step.end events, usage.record fallback tokens, assistant toolCalls (including v1.0 nested function toolCalls), step usage turns with provider/model and cache tokens, forkedFrom/custom parent_session_id lineage, subagent actions marked with SubAgentID, and content-free diagnostics. Prompt-secret scanning is limited to human-origin prompts from the main agent (injected/system/custom/subagent prompts, reasoning, tool results, and shell output excluded). Live PreToolUse + UserPromptSubmit hooks via ~/.kimi-code/config.toml; host hook timeouts/crashes fail open by design (generated PreToolUse exits 2 on deny/hold/unreachable errors; prompt-secret hook fails open on outage). Windows paths unverified."),
 	surface("pi", true, true, true, false, Unverified).
 		withOSVerification(map[string]string{"darwin": Unverified, "linux": Unverified, "windows": Unverified}).
 		withHookAdapter("pi").

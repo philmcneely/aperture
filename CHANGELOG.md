@@ -386,6 +386,22 @@ each released version.
   custom/summary/reasoning/tool/shell content excluded); OpenClaw now
   declares parser-backed + live + pre-action coverage (38 surfaces, 28
   parser-backed forensic, 28 live-capable, 28 pre-action)
+- Kimi Code CLI forensic depth: added a session-state/wire-journal parser under
+  `~/.kimi-code` / `KIMI_CODE_HOME` via the new `kimi-code.state` path bundle.
+  Reads `sessions/<workspaceId>/<sessionId>/state.json` (or legacy
+  `session-meta/state.json`), per-agent `agents/<agentId>/wire.jsonl` journals
+  and legacy root `wire.jsonl`/`subagents/` plus `imported_sessions/`.
+  Parses `turn.prompt`/`turn.steer`, `context.append_message` (including v1.0
+  nested function toolCalls), `context.append_loop_event`
+  (`step.begin`/`content.part`/`tool.call`/`tool.result`/`step.end`) and
+  `usage.record` fallback; emits step usage turns with provider/model/cache
+  tokens, tool-call/result actions with call IDs, durations and optional exit
+  codes, subagent action tagging, `forkedFrom`/`parent_session_id` lineage, and
+  content-free diagnostics. Prompt-secret scanning is limited to human-origin
+  main-agent prompts (injected/system/context/subagent prompts, reasoning,
+  tool results, and shell output excluded); Kimi Code now declares
+  parser-backed + live + pre-action coverage (38 surfaces, 29 parser-backed
+  forensic, 28 live-capable, 28 pre-action)
 
 ## v0.13.0
 
