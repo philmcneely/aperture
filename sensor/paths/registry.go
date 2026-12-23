@@ -201,6 +201,18 @@ var KnownPaths = []Bundle{
 		Kind: JSONLDir, Candidates: all("{home}/.pi/agent/sessions"),
 	},
 
+	// ── Auggie (Augment Code CLI) ────────────────────────────────────
+	{
+		Slug: "auggie.sessions-v2", Description: "Auggie 1.x session transcripts (Pi-format JSONL tree per session)",
+		Kind:       JSONLDir,
+		Candidates: all("{env:AUGGIE_CODING_AGENT_DIR|{env:AUGMENT_HOME|{home}/.augment}}/sessions-v2"),
+	},
+	{
+		Slug: "auggie.sessions", Description: "Auggie 0.x legacy conversation sessions (JSON per session)",
+		Kind:       ConfigDir,
+		Candidates: all("{env:AUGMENT_HOME|{home}/.augment}/sessions"),
+	},
+
 	// ── Factory Droid ────────────────────────────────────────────────
 	{
 		Slug: "factory-droid.sessions", Description: "Factory Droid session transcripts (JSONL per session with sibling settings.json usage)",

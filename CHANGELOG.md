@@ -417,6 +417,19 @@ each released version.
   reminders, subagent task prompts, reasoning, and tool output excluded);
   Factory Droid now declares parser-backed + live + pre-action coverage
   (38 surfaces, 30 parser-backed forensic, 28 live-capable, 28 pre-action)
+- Auggie forensic depth: added an Auggie parser via new `auggie.sessions-v2`
+  and `auggie.sessions` path bundles. Current 1.x Pi-format session tree JSONL
+  files under `~/.augment/sessions-v2` (`AUGGIE_CODING_AGENT_DIR`/
+  `AUGMENT_HOME`) reuse the Pi session parser with the `auggie` slug; legacy
+  0.x `~/.augment/sessions/<id>.json` conversations parse metadata/lineage,
+  `chatHistory` exchanges, `response_nodes` `tool_use`/`token_usage`,
+  `request_nodes` `tool_result_node` pairing, old tool-name classification,
+  per-exchange usage turns with cache tokens, derived result durations, and
+  content-free malformed JSON/JSONL diagnostics. Prompt-secret scanning covers
+  1.x user text and legacy `request_message`; assistant/thinking text, tool
+  results, and shell output are excluded. Auggie now declares parser-backed +
+  live + pre-action coverage (38 surfaces, 31 parser-backed forensic, 28
+  live-capable, 28 pre-action)
 
 ## v0.13.0
 

@@ -46,7 +46,21 @@ func (Adapter) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
 	return out, nil
 }
 
+// ParseSessionFile parses one Pi-format session JSONL file using toolSlug for
+// derived session identifiers. Hosts embedding the Pi session format (for
+// example Auggie 1.x) can reuse this parser without duplicating its logic.
+func ParseSessionFile(fp, toolSlug string, attr contract.Attribution, diag *sources.Diagnostics) *contract.Session {
+	if strings.TrimSpace(toolSlug) == "" {
+		toolSlug = slug
+	}
+	return parseFileForSlug(fp, toolSlug, attr, diag)
+}
+
 func parseFile(fp string, attr contract.Attribution, diag *sources.Diagnostics) *contract.Session {
+	return parseFileForSlug(fp, slug, attr, diag)
+}
+
+func parseFileForSlug(fp, toolSlug string, attr contract.Attribution, diag *sources.Diagnostics) *contract.Session {
 	var header map[string]any
 	var headerTS string
 	var firstTS, lastTS string
@@ -71,7 +85,7 @@ func parseFile(fp string, attr contract.Attribution, diag *sources.Diagnostics) 
 					lastTS = headerTS
 				}
 				if id := strings.TrimSpace(sources.Str(m, "id")); id != "" {
-					sessionID = sources.SessionID(slug, id)
+					sessionID = sources.SessionID(toolSlug, id)
 				}
 			}
 			return true
@@ -160,6 +174,7 @@ func parseFile(fp string, attr contract.Attribution, diag *sources.Diagnostics) 
 							ToolClass:   class,
 							Input:       input,
 							RiskSignals: signals,
+							EventType:   contract.DefaultEventType(kind),
 						}
 						if id := sources.Str(block, "id"); id != "" {
 							a.ToolCallID = redact.Cap(id, 200)
@@ -216,6 +231,7 @@ func parseFile(fp string, attr contract.Attribution, diag *sources.Diagnostics) 
 					ToolClass:   class,
 					Input:       input,
 					RiskSignals: signals,
+					EventType:   contract.DefaultEventType(kind),
 				}
 				if entryID != "" {
 					a.ToolCallID = entryID
@@ -228,7 +244,7 @@ func parseFile(fp string, attr contract.Attribution, diag *sources.Diagnostics) 
 	})
 
 	if header == nil || sessionID == "" {
-		diag.AddCount("malformed-session-header", 1, "pi session header missing or invalid")
+		diag.AddCount("malformed-session-header", 1, toolSlug+" session header missing or invalid")
 		return nil
 	}
 	if !sawMessage {
@@ -266,7 +282,7 @@ func parseFile(fp string, attr contract.Attribution, diag *sources.Diagnostics) 
 		PromptSecrets:     prompts.Hits(),
 	}
 	if parent := parentExternalID(sources.Str(header, "parentSession")); parent != "" {
-		sess.ParentSessionID = sources.SessionID(slug, parent)
+		sess.ParentSessionID = sources.SessionID(toolSlug, parent)
 	}
 	return &sess
 }

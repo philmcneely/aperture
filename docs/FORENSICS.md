@@ -140,6 +140,20 @@ The sensor verifier also accepts server-signed case bundles (`tool:
 - Goose reads `sessions.db` when present and skips legacy per-session JSONL
   files whose session id is already in SQLite to avoid double counting; older
   schemas use dynamic column discovery.
+- Auggie (Augment Code CLI) reads current 1.x Pi-format session tree JSONL
+  files under `~/.augment/sessions-v2` (or `AUGGIE_CODING_AGENT_DIR` /
+  `AUGMENT_HOME`) by reusing the Pi session parser with the `auggie` slug
+  (headers, `parentSession`, model changes, user/assistant/toolResult/
+  bashExecution messages, usage turns, tool-call actions, user-text prompt
+  scanning), and legacy 0.x conversation JSON files under
+  `~/.augment/sessions/<id>.json`: session metadata/lineage, `chatHistory`
+  exchanges, `response_nodes` `tool_use`/`token_usage` and `request_nodes`
+  `tool_result_node` pairing, old tool-name classification
+  (`launch-process`/`view`/`str-replace-editor`/`save-file`/
+  `codebase-retrieval`), per-exchange usage turns with cache tokens, derived
+  result durations, and content-free malformed JSON/JSONL diagnostics.
+  Prompt-secret scanning covers 1.x user text and legacy `request_message`
+  only; assistant/thinking text, tool results, and shell output are excluded.
 - Factory Droid reads `~/.factory/sessions` (or `FACTORY_HOME` /
   `FACTORY_HOME_OVERRIDE`) per-project `<projectKey>/<sessionId>.jsonl`
   transcripts, legacy flat `sessions/<id>.jsonl` / `sessions/btw/` files, and

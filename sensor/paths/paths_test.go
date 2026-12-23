@@ -145,6 +145,55 @@ func TestCrushProjectsRegistryCandidates(t *testing.T) {
 	}
 }
 
+func TestAuggieRegistryCandidates(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("AUGMENT_HOME", "")
+	t.Setenv("AUGGIE_CODING_AGENT_DIR", "")
+	v2 := Find("auggie.sessions-v2")
+	legacy := Find("auggie.sessions")
+	if v2 == nil || legacy == nil {
+		t.Fatal("auggie path bundles missing")
+	}
+	for _, o := range []OS{Darwin, Linux} {
+		gotV2 := ExpandFor(v2.Candidates[o][0], o)
+		wantV2 := filepath.Join(home, ".augment", "sessions-v2")
+		if filepath.ToSlash(gotV2) != filepath.ToSlash(wantV2) {
+			t.Fatalf("%s default auggie v2 sessions=%q want %q", o, gotV2, wantV2)
+		}
+		gotLegacy := ExpandFor(legacy.Candidates[o][0], o)
+		wantLegacy := filepath.Join(home, ".augment", "sessions")
+		if filepath.ToSlash(gotLegacy) != filepath.ToSlash(wantLegacy) {
+			t.Fatalf("%s default auggie legacy sessions=%q want %q", o, gotLegacy, wantLegacy)
+		}
+	}
+	win := ExpandFor(v2.Candidates[Win32][0], Win32)
+	if strings.Contains(win, "/") || !strings.HasSuffix(win, `.augment\sessions-v2`) {
+		t.Fatalf("win32 auggie v2 sessions path wrong: %q", win)
+	}
+	winLegacy := ExpandFor(legacy.Candidates[Win32][0], Win32)
+	if strings.Contains(winLegacy, "/") || !strings.HasSuffix(winLegacy, `.augment\sessions`) {
+		t.Fatalf("win32 auggie legacy sessions path wrong: %q", winLegacy)
+	}
+	augHome := t.TempDir()
+	t.Setenv("AUGMENT_HOME", augHome)
+	got := ExpandFor(v2.Candidates[Linux][0], Linux)
+	if want := filepath.Join(augHome, "sessions-v2"); filepath.ToSlash(got) != filepath.ToSlash(want) {
+		t.Fatalf("auggie home v2 path=%q want %q", got, want)
+	}
+	got = ExpandFor(legacy.Candidates[Linux][0], Linux)
+	if want := filepath.Join(augHome, "sessions"); filepath.ToSlash(got) != filepath.ToSlash(want) {
+		t.Fatalf("auggie home legacy path=%q want %q", got, want)
+	}
+	agentDir := t.TempDir()
+	t.Setenv("AUGGIE_CODING_AGENT_DIR", agentDir)
+	got = ExpandFor(v2.Candidates[Linux][0], Linux)
+	if want := filepath.Join(agentDir, "sessions-v2"); filepath.ToSlash(got) != filepath.ToSlash(want) {
+		t.Fatalf("auggie coding agent v2 path=%q want %q", got, want)
+	}
+}
+
 func TestFactoryDroidSessionsRegistryCandidates(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
