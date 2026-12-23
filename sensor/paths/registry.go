@@ -201,6 +201,17 @@ var KnownPaths = []Bundle{
 		Kind: JSONLDir, Candidates: all("{home}/.pi/agent/sessions"),
 	},
 
+	// ── Factory Droid ────────────────────────────────────────────────
+	{
+		Slug: "factory-droid.sessions", Description: "Factory Droid session transcripts (JSONL per session with sibling settings.json usage)",
+		Kind: ConfigDir,
+		Candidates: map[OS][]string{
+			Darwin: {"{env:FACTORY_HOME|{env:FACTORY_HOME_OVERRIDE|{home}}/.factory}/sessions"},
+			Linux:  {"{env:FACTORY_HOME|{env:FACTORY_HOME_OVERRIDE|{home}}/.factory}/sessions"},
+			Win32:  {"{env:FACTORY_HOME|{env:FACTORY_HOME_OVERRIDE|{home}}/.factory}/sessions"},
+		},
+	},
+
 	// ── Kimi Code CLI ────────────────────────────────────────────────
 	{
 		Slug: "kimi-code.state", Description: "Kimi Code CLI state directory (session state.json metadata and per-agent wire.jsonl journals)",

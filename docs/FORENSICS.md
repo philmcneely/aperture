@@ -140,6 +140,20 @@ The sensor verifier also accepts server-signed case bundles (`tool:
 - Goose reads `sessions.db` when present and skips legacy per-session JSONL
   files whose session id is already in SQLite to avoid double counting; older
   schemas use dynamic column discovery.
+- Factory Droid reads `~/.factory/sessions` (or `FACTORY_HOME` /
+  `FACTORY_HOME_OVERRIDE`) per-project `<projectKey>/<sessionId>.jsonl`
+  transcripts, legacy flat `sessions/<id>.jsonl` / `sessions/btw/` files, and
+  sibling `<sessionId>.settings.json` usage sidecars. Transcripts parse
+  `session_start` headers (`parent`/`callingSessionId` lineage and subagent
+  identification), `message` records with `text`/`thinking`/`tool_use`/
+  `tool_result` blocks, Droid tool classification (`Execute`/`Script`, `Create`,
+  `Read`, `Edit`, `LS`, etc.), paired calls/results with call IDs and derived
+  durations, and cumulative `tokenUsage` settings (input/output/cache read/cache
+  write, model/provider metadata) as a session rollup turn. Prompt-secret
+  scanning is limited to human user prompts; tool results, hidden
+  `user_only`/`llm_only` messages, system reminders, subagent task prompts,
+  reasoning, and tool output are excluded. Malformed JSONL/headers/settings
+  produce content-free diagnostics.
 - OpenClaw discovers state under `~/.openclaw` (or `OPENCLAW_STATE_DIR` /
   `OPENCLAW_HOME`, with legacy `~/.clawdbot`), reading per-agent
   `agents/<agentId>/agent/openclaw-agent.sqlite` (`session_windows` metadata

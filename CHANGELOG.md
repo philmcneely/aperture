@@ -402,6 +402,21 @@ each released version.
   tool results, and shell output excluded); Kimi Code now declares
   parser-backed + live + pre-action coverage (38 surfaces, 29 parser-backed
   forensic, 28 live-capable, 28 pre-action)
+- Factory Droid forensic depth: added a JSONL transcript + settings-usage parser
+  under `~/.factory/sessions` (`FACTORY_HOME` / `FACTORY_HOME_OVERRIDE`) via the
+  new `factory-droid.sessions` path bundle. Reads per-project
+  `<projectKey>/<sessionId>.jsonl` and legacy flat/`btw/` files plus sibling
+  `<sessionId>.settings.json`: `session_start` header lineage/subagent
+  identification, `message` records with text/thinking/tool_use/tool_result
+  blocks, Droid tool classification (`Execute`/`Script`, `Create`, `Read`,
+  `Edit`, `LS`, etc.), paired call/result actions with call IDs and derived
+  durations, cumulative `tokenUsage` rollups (input/output/cache read/cache
+  write) with model/provider metadata, and content-free malformed
+  JSONL/header/settings diagnostics. Prompt-secret scanning is limited to human
+  user prompts (tool results, hidden `user_only`/`llm_only` messages, system
+  reminders, subagent task prompts, reasoning, and tool output excluded);
+  Factory Droid now declares parser-backed + live + pre-action coverage
+  (38 surfaces, 30 parser-backed forensic, 28 live-capable, 28 pre-action)
 
 ## v0.13.0
 

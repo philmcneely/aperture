@@ -45,14 +45,14 @@ export const COVERAGE_NOTES: string[] = [
 
 export const COVERAGE_SUMMARY: CoverageSummary = {
   "surfaces": 38,
-  "forensic": 29,
+  "forensic": 30,
   "live": 28,
   "preAction": 28,
   "managed": 8,
   "verified": 5,
   "unverified": 33,
   "deferred": 0,
-  "unsupported": 19
+  "unsupported": 18
 };
 
 export const COVERAGE_REGISTRY: CoverageSurface[] = [
@@ -1256,7 +1256,7 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
   },
   {
     "agent": "factory-droid",
-    "forensic": false,
+    "forensic": true,
     "liveCapture": true,
     "preAction": true,
     "managed": false,
@@ -1273,16 +1273,19 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
     },
     "verification": "unverified",
     "labels": [
+      "parser-backed",
       "live",
       "enforceable",
       "trust-gated",
-      "unsupported",
       "unverified",
       "windows-unverified"
     ],
     "hookAdapter": "droid",
-    "unsupported": [
-      "forensic"
+    "adapters": [
+      "factory-droid"
+    ],
+    "pathBundles": [
+      "factory-droid.sessions"
     ],
     "trustGates": [
       "explicit local hook install or MDM staging",
@@ -1291,7 +1294,7 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
       "ML-DSA-65 signed policy bundle"
     ],
     "notes": [
-      "Live PreToolUse + UserPromptSubmit hooks via ~/.factory/hooks.json; PreToolUse uses onFailure:block and UserPromptSubmit prompt-secret prevention fails open on outage by design. No static forensic parser yet."
+      "Reads ~/.factory/sessions (FACTORY_HOME / FACTORY_HOME_OVERRIDE) per-project and legacy flat JSONL transcripts plus sibling \u003csessionId\u003e.settings.json usage: session_start headers with parent/callingSessionId lineage, message records with text/thinking/tool_use/tool_result blocks, Execute/Script/Create/Read/Edit/LS tool classification, paired tool calls/results with call IDs and derived durations, cumulative tokenUsage rollups (input/output/cache read/cache write) with model/provider metadata, and content-free diagnostics for malformed JSONL/headers/settings. Prompt-secret scanning is limited to human user prompts (tool results, hidden user_only/llm_only messages, system reminders, and subagent task prompts excluded; assistant reasoning and tool output never emitted). Live PreToolUse + UserPromptSubmit hooks via ~/.factory/hooks.json; PreToolUse uses onFailure:block and UserPromptSubmit prompt-secret prevention fails open on outage by design. Windows paths unverified."
     ]
   },
   {
