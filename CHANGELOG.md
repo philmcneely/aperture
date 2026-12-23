@@ -359,6 +359,18 @@ each released version.
   limited to user text (excluding tool results/assistant thinking); Pi now
   declares parser-backed + live + pre-action coverage (38 surfaces, 26
   parser-backed forensic, 28 live-capable, 28 pre-action)
+- Crush forensic depth: added a per-project SQLite `crush.db` parser
+  discovered through the global `projects.json` registry
+  (`CRUSH_GLOBAL_DATA`/`XDG_DATA_HOME`/`~/.local/share/crush` and
+  `%LOCALAPPDATA%/crush` on Windows) via a new `crush.projects` path bundle,
+  with bounded WAL-safe snapshots, project/session dedupe, and dynamic
+  columns for schema drift. Emits session usage rollups, `parent_session_id`
+  lineage, tool_call / tool_result / shell_command actions with tool-call
+  ids, outcomes, exit codes and durations, content-free diagnostics, and
+  prompt-secret scanning limited to visible user prompt text (hidden,
+  context, summary, subagent, tool/result, reasoning and shell output
+  excluded); Crush now declares parser-backed + live + pre-action coverage
+  (38 surfaces, 27 parser-backed forensic, 28 live-capable, 28 pre-action)
 
 ## v0.13.0
 

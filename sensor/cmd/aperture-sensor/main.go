@@ -43,6 +43,7 @@ import (
 	"github.com/aperture-security/aperture/sensor/sources/claudedesktop"
 	"github.com/aperture-security/aperture/sensor/sources/codex"
 	"github.com/aperture-security/aperture/sensor/sources/copilotcli"
+	"github.com/aperture-security/aperture/sensor/sources/crush"
 	"github.com/aperture-security/aperture/sensor/sources/cursor"
 	"github.com/aperture-security/aperture/sensor/sources/cursorcli"
 	"github.com/aperture-security/aperture/sensor/sources/finaladapters"
@@ -196,6 +197,7 @@ var adapters = []sources.Adapter{
 	finaladapters.Kiro{},
 	finaladapters.OpenHands{},
 	pi.Adapter{},
+	crush.Adapter{},
 }
 
 func stateDir() string {

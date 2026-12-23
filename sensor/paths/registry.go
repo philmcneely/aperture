@@ -201,6 +201,17 @@ var KnownPaths = []Bundle{
 		Kind: JSONLDir, Candidates: all("{home}/.pi/agent/sessions"),
 	},
 
+	// ── Crush ────────────────────────────────────────────────────────
+	{
+		Slug: "crush.projects", Description: "Crush project registry (projects.json mapping projects to per-project crush.db stores)",
+		Kind: JSONFile,
+		Candidates: map[OS][]string{
+			Darwin: {"{env:CRUSH_GLOBAL_DATA|{env:XDG_DATA_HOME|{home}/.local/share}/crush}/projects.json"},
+			Linux:  {"{env:CRUSH_GLOBAL_DATA|{env:XDG_DATA_HOME|{home}/.local/share}/crush}/projects.json"},
+			Win32:  {"{env:CRUSH_GLOBAL_DATA|{localappdata}/crush}/projects.json"},
+		},
+	},
+
 	// ── Goose (Block) ────────────────────────────────────────────────
 	{
 		Slug: "goose.sessions", Description: "Goose session store (sessions.db + legacy per-session JSONL)",
