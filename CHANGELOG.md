@@ -331,6 +331,17 @@ each released version.
   lifecycle, and runtime/encoding tests; registry/docs/README updated to 36
   surfaces with 26 live-capable and 26 pre-action (host execution failures
   remain fail-open; no static forensic parser yet)
+- New live-only Tier 2 surface: Muse Code nested Claude-style PreToolUse +
+  UserPromptSubmit hooks in `~/.config/muse/settings.json` (requires and
+  preserves `schema_version: 1`, adds it when absent, refuses invalid values;
+  handler fields limited to the closed host schema), shell-safe inline Python
+  with token-file auth, fail-closed `decision: block` JSON on tool
+  deny/hold/unreachable, prompt-secret UserPromptSubmit gate with fail-open
+  outage behavior and no prompt echo, JSON-string tool_input fallback,
+  foreign settings/hooks preservation, malformed-config refusal, dry-run
+  lifecycle, and runtime/encoding tests; registry/docs/README updated to 37
+  surfaces with 27 live-capable and 27 pre-action (host timeout/crash remains
+  fail-open; no static forensic parser yet)
 
 ## v0.13.0
 

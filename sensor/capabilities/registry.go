@@ -358,6 +358,11 @@ var surfaces = []Surface{
 		withHookAdapter("antigravity").
 		withUnsupported("forensic").
 		withNotes("Live PreToolUse + PreInvocation hooks via named aperture-policy group in ~/.gemini/config/hooks.json (shared by Antigravity App/CLI/IDE; workspace .agents/hooks.json and plugin hooks can add more). PreToolUse prints allow/ask/deny JSON exit 0 and maps hold to ask; PreInvocation scans lastUserInput and terminates before the model call on credential-shaped prompts, failing open on outage by design. Host execution failures are fail-open; generated script prints deny JSON on reachable errors. No static forensic parser yet; Windows paths unverified."),
+	surface("muse-code", false, true, true, false, Unverified).
+		withOSVerification(map[string]string{"darwin": Unverified, "linux": Unverified, "windows": Unverified}).
+		withHookAdapter("muse").
+		withUnsupported("forensic").
+		withNotes("Live PreToolUse + UserPromptSubmit hooks under hooks in ~/.config/muse/settings.json (requires schema_version:1; project .muse/hooks.json and managed files can add more). PreToolUse prints decision:block JSON on deny/hold/unreachable; UserPromptSubmit scans prompts for credential shapes and fails open on outage by design. Host hook timeout/crash fails open; no static forensic parser yet; Windows paths unverified."),
 }
 
 func init() {

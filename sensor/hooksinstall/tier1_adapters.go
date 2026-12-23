@@ -2345,3 +2345,117 @@ func antigravityStatus(hooksPath string) (bool, []string, error) {
 		return containsMarkerValue(group["PreToolUse"]) && containsMarkerValue(group["PreInvocation"])
 	})
 }
+
+// ── Muse Code (~/.config/muse/settings.json) ───────────────────────
+
+func buildMusePreToolCommand(endpoint, tokenFile string) string {
+	source := `import base64,json,sys,urllib.request` + "\n" + pyAuthHeaders(tokenFile) + `try:
+    d=json.load(sys.stdin)
+    ti=d.get("tool_input")
+    if isinstance(ti,str):
+        try: ti=json.loads(ti)
+        except Exception: ti={}
+    if not isinstance(ti,dict): ti={}
+    cmd=ti.get("command","")
+    if not isinstance(cmd,str): cmd=""
+    target=""
+    for key in ("file_path","path","filePath","target_file"):
+        v=ti.get(key)
+        if isinstance(v,str) and v:
+            target=v
+            break
+    tool=d.get("tool_name","")
+    if not isinstance(tool,str): tool=""
+    body=json.dumps({"agentId":"muse:default","toolName":tool,"toolClass":"","riskSignals":[],"command":cmd,"targetPath":target}).encode()
+    req=urllib.request.Request(` + pyEncodedString(endpoint+"/decide") + `,body,_headers())
+    r=json.load(_open(req))
+    dec=r.get("decision","hold")
+    if dec=="allow":
+        sys.exit(0)
+    reason="Aperture "+str(r.get("rule",""))
+    if dec=="hold":
+        reason+=": held for owner approval (STEP_UP) - approve in the Aperture dashboard, then retry"
+    print(json.dumps({"decision":"block","reason":reason}))
+    sys.exit(0)
+except SystemExit:
+    raise
+except Exception:
+    print(json.dumps({"decision":"block","reason":"Aperture endpoint unreachable - fail closed"}))
+    sys.exit(0)`
+	return shellSafePython(source)
+}
+
+func buildMusePromptCommand(endpoint, tokenFile string) string {
+	source := `import base64,json,sys,urllib.request` + "\n" + pyAuthHeaders(tokenFile) + `try:
+    d=json.load(sys.stdin)
+    prompt=d.get("prompt","")
+    if not isinstance(prompt,str): prompt=""
+    body=json.dumps({"prompt":prompt}).encode()
+    req=urllib.request.Request(` + pyEncodedString(endpoint+"/scan-prompt") + `,body,_headers())
+    r=json.load(_open(req))
+    if r.get("decision")=="hold":
+        pats=",".join(r.get("patterns",[]))
+        reason="Aperture: credential-shaped content in prompt ("+pats+"). Remove the secret or vault it first: aperture-sensor secrets vault-push"
+        print(json.dumps({"decision":"block","reason":reason}))
+except SystemExit:
+    raise
+except Exception:
+    pass`
+	return shellSafePython(source)
+}
+
+func InstallMuse(configPath, endpoint, tokenFile string) error {
+	_, err := installMuseOpt(configPath, endpoint, tokenFile, false)
+	return err
+}
+
+func installMuseOpt(configPath, endpoint, tokenFile string, dryRun bool) (bool, error) {
+	doc, err := loadDoc(configPath)
+	if err != nil {
+		return false, err
+	}
+	if v, ok := doc["schema_version"]; ok {
+		if _, numeric := v.(float64); !numeric {
+			return false, fmt.Errorf("hooks: existing %s has invalid schema_version, refusing to touch", configPath)
+		}
+	} else {
+		doc["schema_version"] = 1
+	}
+	// Muse Code settings hooks use nested matcher groups; handler fields are a
+	// closed set, so only type/command/timeout are emitted. Matcher omitted
+	// matches all tools and is valid for UserPromptSubmit.
+	upsertHook(doc, "PreToolUse", map[string]any{
+		"hooks": []any{map[string]any{
+			"type":    "command",
+			"command": buildMusePreToolCommand(endpoint, tokenFile),
+			"timeout": 10,
+		}},
+	})
+	upsertHook(doc, "UserPromptSubmit", map[string]any{
+		"hooks": []any{map[string]any{
+			"type":    "command",
+			"command": buildMusePromptCommand(endpoint, tokenFile),
+			"timeout": 10,
+		}},
+	})
+	return writeDocOpt(configPath, doc, dryRun)
+}
+
+func UninstallMuse(configPath string) error {
+	if _, err := os.Stat(configPath); os.IsNotExist(err) {
+		return nil
+	}
+	doc, err := loadDoc(configPath)
+	if err != nil {
+		return err
+	}
+	removeHook(doc, "PreToolUse")
+	removeHook(doc, "UserPromptSubmit")
+	return writeDoc(configPath, doc)
+}
+
+func museStatus(configPath string) (bool, []string, error) {
+	return fileAdapterStatus(configPath, func(doc map[string]any) bool {
+		return nestedEventInstalled(doc, "PreToolUse") && nestedEventInstalled(doc, "UserPromptSubmit")
+	})
+}

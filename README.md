@@ -220,7 +220,7 @@ Common production additions:
 Supported hook targets: `claude`, `codex`, `gemini`, `opencode`, `cursor`,
 `copilot` (shared CLI/VS Code config), `windsurf`, `qwen`, `cline`, `cline-ide`,
 `kimi`, `openclaw`, `pi`, `goose`, `droid`, `kiro`, `openhands`, `amp`,
-`kilo`, `crush`, `auggie`, `devin`, `junie`, `grok`, and `antigravity` (25 adapters). Seven adapters support `--scope managed`
+`kilo`, `crush`, `auggie`, `devin`, `junie`, `grok`, `antigravity`, and `muse` (26 adapters). Seven adapters support `--scope managed`
 policy paths, covering eight managed-capable surfaces. Hooks read a per-user
 `0600` token file (`~/.aperture/enforce.token` by default) — raw tokens are
 never embedded in agent configuration. `--dry-run`, `--settings`,
@@ -234,13 +234,14 @@ Crush hooks use `on_error: deny` plus fail-closed exit codes, Auggie
 PreToolUse hooks exit 2 on reachable errors, Devin hooks print
 `decision: block` JSON on errors (host timeout/crash remains fail-open), and
 Junie PreToolUse sets `blockOnError`/`strictJsonOutput`, and Grok PreToolUse
-sets `failClosed: true`, and Antigravity PreToolUse hooks emit allow/ask/deny
-JSON on reachable errors (host execution failures remain fail-open).
+sets `failClosed: true`, Antigravity PreToolUse hooks emit allow/ask/deny JSON
+on reachable errors, and Muse Code hooks emit `decision: block` JSON on
+reachable errors (host execution failures/timeouts remain fail-open).
 Prompt-secret prevention hooks are installed for Claude Code, Codex, Gemini
 CLI, Cursor, Qwen Code, Windsurf, Kimi Code CLI, Cline CLI, Cline IDE
 extension, Pi, OpenClaw, Factory Droid, Kiro, OpenHands, Amp, Junie, Grok
-Build, and Antigravity (OpenClaw requires conversation access approval); they
-fail open on endpoint outage by design.
+Build, Antigravity, and Muse Code (OpenClaw requires conversation access
+approval); they fail open on endpoint outage by design.
 
 Policy bundles are ML-DSA-65 signed (server seed in vault; public key
 committed at `contract/policy-signing.pub`, embedded in the binary) —

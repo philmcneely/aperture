@@ -435,6 +435,21 @@ var allAdapters = []Adapter{
 	},
 	&adapterDef{
 		info: AdapterInfo{
+			ID: "muse", Name: "Muse Code", Agents: []string{"muse-code"},
+			Events: []string{"PreToolUse", "UserPromptSubmit"}, Scopes: scopesFor("muse"),
+			Notes: []string{"Writes nested Claude-style PreToolUse + UserPromptSubmit hooks under hooks in ~/.config/muse/settings.json (requires schema_version:1; project .muse/hooks.json and managed files can add more). PreToolUse prints decision:block JSON on deny/hold/unreachable; UserPromptSubmit scans prompts and fails open on outage by design. Host hook timeout/crash fails open; shell-safe inline Python works with sh and cmd.exe."},
+		},
+		userPath:     func(home string) string { return filepath.Join(home, ".config", "muse", "settings.json") },
+		managedPaths: map[string]string{},
+		needsPython:  true,
+		install: func(path string, opts InstallOptions) (bool, error) {
+			return installMuseOpt(path, opts.Endpoint, opts.TokenFile, opts.DryRun)
+		},
+		uninstall: func(path string) error { return UninstallMuse(path) },
+		status:    func(path string) (bool, []string, error) { return museStatus(path) },
+	},
+	&adapterDef{
+		info: AdapterInfo{
 			ID: "antigravity", Name: "Antigravity", Agents: []string{"antigravity"},
 			Events: []string{"PreToolUse", "PreInvocation"}, Scopes: scopesFor("antigravity"),
 			Notes: []string{"Writes the aperture-policy group in ~/.gemini/config/hooks.json (shared by Antigravity App/CLI/IDE; workspace .agents/hooks.json and plugins can add more hooks). PreToolUse prints allow/ask/deny JSON exit 0; PreInvocation scans lastUserInput and terminates the turn before model call on credential-shaped prompts, failing open on outage by design. Host execution failures are fail-open; generated script prints deny JSON on reachable errors."},
