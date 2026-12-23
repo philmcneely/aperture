@@ -18,8 +18,8 @@ import (
 
 func TestAdapterRegistryAndManagedPaths(t *testing.T) {
 	adapters := AllAdapters()
-	if len(adapters) != 24 {
-		t.Fatalf("expected 24 adapters, got %d", len(adapters))
+	if len(adapters) != 25 {
+		t.Fatalf("expected 25 adapters, got %d", len(adapters))
 	}
 	seen := map[string]bool{}
 	managed := 0
@@ -46,12 +46,12 @@ func TestAdapterRegistryAndManagedPaths(t *testing.T) {
 			}
 		}
 	}
-	for _, id := range []string{"opencode", "cline", "cline-ide", "kimi", "openclaw", "pi", "goose", "droid", "kiro", "openhands", "amp", "kilo", "crush", "auggie", "devin", "junie", "grok"} {
+	for _, id := range []string{"opencode", "cline", "cline-ide", "kimi", "openclaw", "pi", "goose", "droid", "kiro", "openhands", "amp", "kilo", "crush", "auggie", "devin", "junie", "grok", "antigravity"} {
 		if managedPathFor("linux", id) != "" {
 			t.Fatalf("%s must not claim an invented managed path", id)
 		}
 	}
-	for _, id := range []string{"cline", "cline-ide", "kimi", "openclaw", "pi", "goose", "droid", "kiro", "openhands", "amp", "kilo", "crush", "auggie", "devin", "junie", "grok"} {
+	for _, id := range []string{"cline", "cline-ide", "kimi", "openclaw", "pi", "goose", "droid", "kiro", "openhands", "amp", "kilo", "crush", "auggie", "devin", "junie", "grok", "antigravity"} {
 		if got := adapterByID(t, id).Info().ID; got != id {
 			t.Fatalf("lookup failed for %s: %s", id, got)
 		}
@@ -191,6 +191,14 @@ func TestAllAdaptersTransactionalLifecycle(t *testing.T) {
 					t.Fatal(err)
 				}
 				if err := os.WriteFile(filepath.Join(settingsPath, "foreign.txt"), []byte("keep"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			case info.ID == "antigravity":
+				settingsPath = filepath.Join(root, "gemini-config", "hooks.json")
+				if err := os.MkdirAll(filepath.Dir(settingsPath), 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(settingsPath, []byte(`{"foreign":{"PreToolUse":[{"matcher":"run_command","hooks":[{"type":"command","command":"echo keep"}]}]}}`), 0o600); err != nil {
 					t.Fatal(err)
 				}
 			case info.ID == "grok":
@@ -377,6 +385,42 @@ func TestAllAdaptersTransactionalLifecycle(t *testing.T) {
 					if !strings.Contains(string(plugin), needle) {
 						t.Fatalf("amp plugin missing %q", needle)
 					}
+				}
+			case "antigravity":
+				config, _ := os.ReadFile(settingsPath)
+				if strings.Contains(string(config), "SECRET_HOOK_TOKEN") || !containsMarker(string(config)) {
+					t.Fatalf("antigravity config must reference token file, not raw token: %s", config)
+				}
+				var doc map[string]any
+				if json.Unmarshal(config, &doc) != nil {
+					t.Fatalf("antigravity config invalid: %s", config)
+				}
+				if _, ok := doc["foreign"]; !ok {
+					t.Fatalf("antigravity install lost foreign group: %s", config)
+				}
+				group, _ := doc["aperture-policy"].(map[string]any)
+				pre, _ := group["PreToolUse"].([]any)
+				if len(pre) != 1 {
+					t.Fatalf("antigravity PreToolUse group wrong: %s", config)
+				}
+				matcherGroup, _ := pre[0].(map[string]any)
+				inner, _ := matcherGroup["hooks"].([]any)
+				h, _ := inner[0].(map[string]any)
+				cmd, _ := h["command"].(string)
+				if matcherGroup["matcher"] != "*" || h["type"] != "command" || h["timeout"] != float64(10) || !strings.Contains(decodeShellSafePython(t, cmd), "TOKEN_FILE="+pyEncodedString(tokenFile)) {
+					t.Fatalf("antigravity pre hook wrong: %+v", matcherGroup)
+				}
+				inv, _ := group["PreInvocation"].([]any)
+				if len(inv) != 1 {
+					t.Fatalf("antigravity PreInvocation group wrong: %s", config)
+				}
+				promptHandler, _ := inv[0].(map[string]any)
+				promptCmd, _ := promptHandler["command"].(string)
+				if promptHandler["type"] != "command" || promptHandler["timeout"] != float64(10) || !strings.Contains(decodeShellSafePython(t, promptCmd), pyEncodedString("http://127.0.0.1:8790/scan-prompt")) {
+					t.Fatalf("antigravity prompt hook wrong: %+v", promptHandler)
+				}
+				if _, err := os.Stat(settingsPath + ".aperture.bak"); err != nil {
+					t.Fatalf("antigravity backup missing: %v", err)
 				}
 			case "grok":
 				config, _ := os.ReadFile(settingsPath)
@@ -697,6 +741,10 @@ func TestAllAdaptersTransactionalLifecycle(t *testing.T) {
 				} else if info.ID == "grok" {
 					if _, err := os.Stat(settingsPath); !os.IsNotExist(err) {
 						t.Fatal("grok uninstall left hooks file behind")
+					}
+				} else if info.ID == "antigravity" {
+					if !strings.Contains(string(config), `"foreign"`) || !strings.Contains(string(config), `"echo keep"`) {
+						t.Fatalf("antigravity uninstall lost foreign group: %s", config)
 					}
 				} else if info.ID == "crush" {
 					if !strings.Contains(string(config), `"echo pre-keep"`) || !strings.Contains(string(config), `"model": "keep"`) {

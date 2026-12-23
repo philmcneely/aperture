@@ -435,6 +435,21 @@ var allAdapters = []Adapter{
 	},
 	&adapterDef{
 		info: AdapterInfo{
+			ID: "antigravity", Name: "Antigravity", Agents: []string{"antigravity"},
+			Events: []string{"PreToolUse", "PreInvocation"}, Scopes: scopesFor("antigravity"),
+			Notes: []string{"Writes the aperture-policy group in ~/.gemini/config/hooks.json (shared by Antigravity App/CLI/IDE; workspace .agents/hooks.json and plugins can add more hooks). PreToolUse prints allow/ask/deny JSON exit 0; PreInvocation scans lastUserInput and terminates the turn before model call on credential-shaped prompts, failing open on outage by design. Host execution failures are fail-open; generated script prints deny JSON on reachable errors."},
+		},
+		userPath:     func(home string) string { return filepath.Join(home, ".gemini", "config", "hooks.json") },
+		managedPaths: map[string]string{},
+		needsPython:  true,
+		install: func(path string, opts InstallOptions) (bool, error) {
+			return installAntigravityOpt(path, opts.Endpoint, opts.TokenFile, opts.DryRun)
+		},
+		uninstall: func(path string) error { return UninstallAntigravity(path) },
+		status:    func(path string) (bool, []string, error) { return antigravityStatus(path) },
+	},
+	&adapterDef{
+		info: AdapterInfo{
 			ID: "grok", Name: "Grok Build", Agents: []string{"grok-build"},
 			Events: []string{"PreToolUse", "UserPromptSubmit"}, Scopes: scopesFor("grok"),
 			Notes: []string{"Writes ~/.grok/hooks/aperture-policy.json (personal hooks are always trusted; project .grok/hooks/*.json hooks require folder trust). PreToolUse sets failClosed:true per Grok docs so host failures deny; shell-safe inline Python prints allow/deny JSON. UserPromptSubmit scans prompts and fails open on endpoint outage by design. Shell-safe inline Python works with sh and cmd.exe."},

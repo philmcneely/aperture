@@ -7,7 +7,7 @@ checkin telemetry, server/dashboard coverage matrix, and this document are gener
 the same registry. Unverified, deferred, unsupported, and trust-gated capabilities are
 labeled explicitly rather than inferred from product names.
 
-**Summary:** 35 surfaces · 25 parser-backed forensic · 25 live-capable · 25 pre-action (trust-gated) · 8 managed · 5 verified / 30 unverified.
+**Summary:** 36 surfaces · 25 parser-backed forensic · 26 live-capable · 26 pre-action (trust-gated) · 8 managed · 5 verified / 31 unverified.
 
 ## Surface matrix
 
@@ -48,6 +48,7 @@ labeled explicitly rather than inferred from product names.
 | `devin-cli` | no | yes | yes (trust-gated) | no | unverified / unverified / unverified | unverified | live, enforceable, trust-gated, unsupported, unverified, windows-unverified |
 | `junie` | no | yes | yes (trust-gated) | no | unverified / unverified / unverified | unverified | live, enforceable, trust-gated, unsupported, unverified, windows-unverified |
 | `grok-build` | no | yes | yes (trust-gated) | no | unverified / unverified / unverified | unverified | live, enforceable, trust-gated, unsupported, unverified, windows-unverified |
+| `antigravity` | no | yes | yes (trust-gated) | no | unverified / unverified / unverified | unverified | live, enforceable, trust-gated, unsupported, unverified, windows-unverified |
 
 ## Status vocabulary
 
@@ -101,6 +102,7 @@ labeled explicitly rather than inferred from product names.
 - **`devin-cli`** — unsupported: forensic; Live PreToolUse hooks under hooks in ~/.config/devin/config.json (nested matcher groups; timeout in seconds; project .devin/hooks.v1.json and .claude hooks can add more hooks); host hook timeout/crash is fail-open but generated command prints decision:block JSON on deny/hold/unreachable. UserPromptSubmit blocking behavior is not documented, so prompt-secret prevention is not claimed. No static forensic parser yet; Windows paths unverified.
 - **`junie`** — unsupported: forensic; Live PreToolUse + UserPromptSubmit hooks in ~/.junie/config.json (project-local hooks are ignored by Junie by default; extensions/explicit config files can add more). PreToolUse sets blockOnError:true + strictJsonOutput:true so host failures/invalid output fail closed; UserPromptSubmit scans prompts for credential shapes and fails open on endpoint outage by design. No static forensic parser yet; Windows paths unverified.
 - **`grok-build`** — unsupported: forensic; Live PreToolUse + UserPromptSubmit hooks via dedicated ~/.grok/hooks/aperture-policy.json (personal hook files are always trusted; project .grok/hooks hooks require folder trust). PreToolUse sets failClosed:true per host docs and prints allow/deny JSON; UserPromptSubmit scans prompts for credential shapes and fails open on outage by design. No static forensic parser yet; Windows paths unverified.
+- **`antigravity`** — unsupported: forensic; Live PreToolUse + PreInvocation hooks via named aperture-policy group in ~/.gemini/config/hooks.json (shared by Antigravity App/CLI/IDE; workspace .agents/hooks.json and plugin hooks can add more). PreToolUse prints allow/ask/deny JSON exit 0 and maps hold to ask; PreInvocation scans lastUserInput and terminates before the model call on credential-shaped prompts, failing open on outage by design. Host execution failures are fail-open; generated script prints deny JSON on reachable errors. No static forensic parser yet; Windows paths unverified.
 
 ## CLI and telemetry
 
