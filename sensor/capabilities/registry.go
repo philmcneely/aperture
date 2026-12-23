@@ -313,11 +313,12 @@ var surfaces = []Surface{
 		withHookAdapter("kimi").
 		withUnsupported("forensic").
 		withNotes("Live PreToolUse + UserPromptSubmit hooks via ~/.kimi-code/config.toml; host hook timeouts/crashes fail open by design (generated PreToolUse exits 2 on deny/hold/unreachable errors; prompt-secret hook fails open on outage). No static forensic parser yet."),
-	surface("pi", false, true, true, false, Unverified).
+	surface("pi", true, true, true, false, Unverified).
 		withOSVerification(map[string]string{"darwin": Unverified, "linux": Unverified, "windows": Unverified}).
 		withHookAdapter("pi").
-		withUnsupported("forensic").
-		withNotes("Global extension under ~/.pi/agent/extensions gates tool_call and input prompts; tool handler failures fail closed while prompt-secret checks fail open on outage by design. No static forensic parser yet."),
+		withAdapters("pi").
+		withPathBundles("pi.sessions").
+		withNotes("Reads per-session JSONL transcripts under ~/.pi/agent/sessions (session headers, model_change, message text/toolCall/usage, toolResult usage, bashExecution, parentSession lineage); global extension under ~/.pi/agent/extensions gates tool_call and input prompts; tool handler failures fail closed while prompt-secret checks fail open on outage by design. Windows paths unverified."),
 	surface("openclaw", false, true, true, false, Unverified).
 		withOSVerification(map[string]string{"darwin": Unverified, "linux": Unverified, "windows": Unverified}).
 		withHookAdapter("openclaw").

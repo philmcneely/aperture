@@ -351,6 +351,14 @@ each released version.
   runtime/encoding tests; registry/docs/README updated to 38 surfaces with 28
   live-capable and 28 pre-action (per-hook first-use consent left unchanged;
   no static forensic parser yet)
+- Pi forensic depth: added a per-session JSONL transcript parser under
+  `~/.pi/agent/sessions/` covering session headers, model changes, user/
+  assistant/toolResult/bashExecution messages, provider token usage turns,
+  tool-call actions with tool-call IDs and classification, parent-session
+  lineage, malformed-line/header diagnostics, and prompt-secret scanning
+  limited to user text (excluding tool results/assistant thinking); Pi now
+  declares parser-backed + live + pre-action coverage (38 surfaces, 26
+  parser-backed forensic, 28 live-capable, 28 pre-action)
 
 ## v0.13.0
 
