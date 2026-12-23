@@ -348,6 +348,11 @@ var surfaces = []Surface{
 		withHookAdapter("junie").
 		withUnsupported("forensic").
 		withNotes("Live PreToolUse + UserPromptSubmit hooks in ~/.junie/config.json (project-local hooks are ignored by Junie by default; extensions/explicit config files can add more). PreToolUse sets blockOnError:true + strictJsonOutput:true so host failures/invalid output fail closed; UserPromptSubmit scans prompts for credential shapes and fails open on endpoint outage by design. No static forensic parser yet; Windows paths unverified."),
+	surface("grok-build", false, true, true, false, Unverified).
+		withOSVerification(map[string]string{"darwin": Unverified, "linux": Unverified, "windows": Unverified}).
+		withHookAdapter("grok").
+		withUnsupported("forensic").
+		withNotes("Live PreToolUse + UserPromptSubmit hooks via dedicated ~/.grok/hooks/aperture-policy.json (personal hook files are always trusted; project .grok/hooks hooks require folder trust). PreToolUse sets failClosed:true per host docs and prints allow/deny JSON; UserPromptSubmit scans prompts for credential shapes and fails open on outage by design. No static forensic parser yet; Windows paths unverified."),
 }
 
 func init() {

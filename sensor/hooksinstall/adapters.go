@@ -435,6 +435,21 @@ var allAdapters = []Adapter{
 	},
 	&adapterDef{
 		info: AdapterInfo{
+			ID: "grok", Name: "Grok Build", Agents: []string{"grok-build"},
+			Events: []string{"PreToolUse", "UserPromptSubmit"}, Scopes: scopesFor("grok"),
+			Notes: []string{"Writes ~/.grok/hooks/aperture-policy.json (personal hooks are always trusted; project .grok/hooks/*.json hooks require folder trust). PreToolUse sets failClosed:true per Grok docs so host failures deny; shell-safe inline Python prints allow/deny JSON. UserPromptSubmit scans prompts and fails open on endpoint outage by design. Shell-safe inline Python works with sh and cmd.exe."},
+		},
+		userPath:     func(home string) string { return filepath.Join(home, ".grok", "hooks", "aperture-policy.json") },
+		managedPaths: map[string]string{},
+		needsPython:  true,
+		install: func(path string, opts InstallOptions) (bool, error) {
+			return installGrokOpt(path, opts.Endpoint, opts.TokenFile, opts.DryRun)
+		},
+		uninstall: func(path string) error { return UninstallGrok(path) },
+		status:    func(path string) (bool, []string, error) { return grokStatus(path) },
+	},
+	&adapterDef{
+		info: AdapterInfo{
 			ID: "junie", Name: "Junie CLI", Agents: []string{"junie"},
 			Events: []string{"PreToolUse", "UserPromptSubmit"}, Scopes: scopesFor("junie"),
 			Notes: []string{"Writes nested Claude-style PreToolUse + UserPromptSubmit hooks in ~/.junie/config.json (project-local hooks are ignored by Junie by default). PreToolUse sets blockOnError:true + strictJsonOutput:true (fail closed); UserPromptSubmit prompt-secret prevention fails open on outage by design. Shell-safe inline Python works with sh -c and cmd /c."},

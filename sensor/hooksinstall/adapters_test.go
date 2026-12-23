@@ -18,8 +18,8 @@ import (
 
 func TestAdapterRegistryAndManagedPaths(t *testing.T) {
 	adapters := AllAdapters()
-	if len(adapters) != 23 {
-		t.Fatalf("expected 23 adapters, got %d", len(adapters))
+	if len(adapters) != 24 {
+		t.Fatalf("expected 24 adapters, got %d", len(adapters))
 	}
 	seen := map[string]bool{}
 	managed := 0
@@ -46,12 +46,12 @@ func TestAdapterRegistryAndManagedPaths(t *testing.T) {
 			}
 		}
 	}
-	for _, id := range []string{"opencode", "cline", "cline-ide", "kimi", "openclaw", "pi", "goose", "droid", "kiro", "openhands", "amp", "kilo", "crush", "auggie", "devin", "junie"} {
+	for _, id := range []string{"opencode", "cline", "cline-ide", "kimi", "openclaw", "pi", "goose", "droid", "kiro", "openhands", "amp", "kilo", "crush", "auggie", "devin", "junie", "grok"} {
 		if managedPathFor("linux", id) != "" {
 			t.Fatalf("%s must not claim an invented managed path", id)
 		}
 	}
-	for _, id := range []string{"cline", "cline-ide", "kimi", "openclaw", "pi", "goose", "droid", "kiro", "openhands", "amp", "kilo", "crush", "auggie", "devin", "junie"} {
+	for _, id := range []string{"cline", "cline-ide", "kimi", "openclaw", "pi", "goose", "droid", "kiro", "openhands", "amp", "kilo", "crush", "auggie", "devin", "junie", "grok"} {
 		if got := adapterByID(t, id).Info().ID; got != id {
 			t.Fatalf("lookup failed for %s: %s", id, got)
 		}
@@ -193,6 +193,8 @@ func TestAllAdaptersTransactionalLifecycle(t *testing.T) {
 				if err := os.WriteFile(filepath.Join(settingsPath, "foreign.txt"), []byte("keep"), 0o600); err != nil {
 					t.Fatal(err)
 				}
+			case info.ID == "grok":
+				settingsPath = filepath.Join(root, "grok-hooks", "aperture-policy.json")
 			case info.ID == "junie":
 				settingsPath = filepath.Join(root, "junie-config.json")
 				if err := os.WriteFile(settingsPath, []byte(`{"model":"keep","hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"echo pre-keep"}]}],"UserPromptSubmit":[{"hooks":[{"type":"command","command":"echo prompt-keep"}]}],"PostToolUse":[{"hooks":[{"type":"command","command":"echo post-keep"}]}]}}`), 0o600); err != nil {
@@ -374,6 +376,35 @@ func TestAllAdaptersTransactionalLifecycle(t *testing.T) {
 				for _, needle := range []string{`amp.on("tool.call"`, `amp.on("agent.start"`, `/decide`, `/scan-prompt`} {
 					if !strings.Contains(string(plugin), needle) {
 						t.Fatalf("amp plugin missing %q", needle)
+					}
+				}
+			case "grok":
+				config, _ := os.ReadFile(settingsPath)
+				if strings.Contains(string(config), "SECRET_HOOK_TOKEN") || !containsMarker(string(config)) {
+					t.Fatalf("grok hooks file must reference token file, not raw token: %s", config)
+				}
+				var doc map[string]any
+				if json.Unmarshal(config, &doc) != nil {
+					t.Fatalf("grok hooks file invalid: %s", config)
+				}
+				hooks, _ := doc["hooks"].(map[string]any)
+				for _, event := range []string{"PreToolUse", "UserPromptSubmit"} {
+					entries, _ := hooks[event].([]any)
+					if len(entries) != 1 {
+						t.Fatalf("grok expected 1 %s entry, got %s", event, config)
+					}
+					group, _ := entries[0].(map[string]any)
+					inner, _ := group["hooks"].([]any)
+					if len(inner) != 1 {
+						t.Fatalf("grok nested %s hooks wrong: %s", event, config)
+					}
+					h, _ := inner[0].(map[string]any)
+					cmd, _ := h["command"].(string)
+					if h["type"] != "command" || h["timeout"] != float64(10) || !strings.Contains(decodeShellSafePython(t, cmd), "TOKEN_FILE="+pyEncodedString(tokenFile)) {
+						t.Fatalf("grok %s hook wrong: %+v", event, h)
+					}
+					if event == "PreToolUse" && h["failClosed"] != true {
+						t.Fatalf("grok PreToolUse must set failClosed: %+v", h)
 					}
 				}
 			case "junie":
@@ -662,6 +693,10 @@ func TestAllAdaptersTransactionalLifecycle(t *testing.T) {
 				} else if info.ID == "kiro" {
 					if _, err := os.Stat(settingsPath); !os.IsNotExist(err) {
 						t.Fatal("kiro uninstall left hooks file behind")
+					}
+				} else if info.ID == "grok" {
+					if _, err := os.Stat(settingsPath); !os.IsNotExist(err) {
+						t.Fatal("grok uninstall left hooks file behind")
 					}
 				} else if info.ID == "crush" {
 					if !strings.Contains(string(config), `"echo pre-keep"`) || !strings.Contains(string(config), `"model": "keep"`) {

@@ -314,6 +314,14 @@ each released version.
   lifecycle, and runtime/encoding tests; registry/docs/README updated to 34
   surfaces with 24 live-capable and 24 pre-action (no static forensic parser
   yet)
+- New live-only Tier 2 surface: Grok Build dedicated hooks file
+  `~/.grok/hooks/aperture-policy.json` with PreToolUse (`failClosed: true`,
+  timeout 10s, camelCase stdin fields + allow/deny JSON) and UserPromptSubmit
+  prompt-secret gate (decision:block without prompt echo, fail-open outage
+  behavior), shell-safe inline Python with token-file auth, foreign-file
+  refusal, dry-run lifecycle, and runtime/encoding tests; registry/docs/README
+  updated to 35 surfaces with 25 live-capable and 25 pre-action (no static
+  forensic parser yet)
 
 ## v0.13.0
 

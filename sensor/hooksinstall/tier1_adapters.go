@@ -2071,3 +2071,146 @@ func junieStatus(configPath string) (bool, []string, error) {
 		return nestedEventInstalled(doc, "PreToolUse") && nestedEventInstalled(doc, "UserPromptSubmit")
 	})
 }
+
+// ── Grok Build (~/.grok/hooks/aperture-policy.json) ─────────────────
+
+func buildGrokPreToolCommand(endpoint, tokenFile string) string {
+	source := `import base64,json,sys,urllib.request` + "\n" + pyAuthHeaders(tokenFile) + `try:
+    d=json.load(sys.stdin)
+    ti=d.get("toolInput") if isinstance(d.get("toolInput"),dict) else d.get("tool_input")
+    if not isinstance(ti,dict): ti={}
+    cmd=ti.get("command","") if isinstance(ti,dict) else ""
+    if not isinstance(cmd,str): cmd=""
+    target=""
+    for key in ("file_path","path","filePath","target_file"):
+        v=ti.get(key) if isinstance(ti,dict) else None
+        if isinstance(v,str) and v:
+            target=v
+            break
+    tool=d.get("toolName") or d.get("tool_name") or ""
+    if not isinstance(tool,str): tool=""
+    body=json.dumps({"agentId":"grok:default","toolName":tool,"toolClass":"","riskSignals":[],"command":cmd,"targetPath":target}).encode()
+    req=urllib.request.Request(` + pyEncodedString(endpoint+"/decide") + `,body,_headers())
+    r=json.load(_open(req))
+    dec=r.get("decision","hold")
+    if dec=="allow":
+        print(json.dumps({"decision":"allow"}))
+        sys.exit(0)
+    reason="Aperture "+str(r.get("rule",""))
+    if dec=="hold":
+        reason+=": held for owner approval (STEP_UP) - approve in the Aperture dashboard, then retry"
+    print(json.dumps({"decision":"deny","reason":reason}))
+    sys.exit(0)
+except SystemExit:
+    raise
+except Exception:
+    print(json.dumps({"decision":"deny","reason":"Aperture endpoint unreachable - fail closed"}))
+    sys.exit(0)`
+	return shellSafePython(source)
+}
+
+func buildGrokPromptCommand(endpoint, tokenFile string) string {
+	source := `import base64,json,sys,urllib.request` + "\n" + pyAuthHeaders(tokenFile) + `try:
+    d=json.load(sys.stdin)
+    prompt=d.get("prompt","")
+    if not isinstance(prompt,str): prompt=""
+    body=json.dumps({"prompt":prompt}).encode()
+    req=urllib.request.Request(` + pyEncodedString(endpoint+"/scan-prompt") + `,body,_headers())
+    r=json.load(_open(req))
+    if r.get("decision")=="hold":
+        pats=",".join(r.get("patterns",[]))
+        reason="Aperture: credential-shaped content in prompt ("+pats+"). Remove the secret or vault it first: aperture-sensor secrets vault-push"
+        print(json.dumps({"decision":"block","reason":reason}))
+except SystemExit:
+    raise
+except Exception:
+    pass`
+	return shellSafePython(source)
+}
+
+func grokHooksJSON(endpoint, tokenFile string) ([]byte, error) {
+	doc := map[string]any{
+		"hooks": map[string]any{
+			"PreToolUse": []any{
+				map[string]any{
+					"hooks": []any{map[string]any{
+						"type":       "command",
+						"command":    buildGrokPreToolCommand(endpoint, tokenFile),
+						"timeout":    10,
+						"failClosed": true,
+					}},
+				},
+			},
+			"UserPromptSubmit": []any{
+				map[string]any{
+					"hooks": []any{map[string]any{
+						"type":    "command",
+						"command": buildGrokPromptCommand(endpoint, tokenFile),
+						"timeout": 10,
+					}},
+				},
+			},
+		},
+	}
+	out, err := json.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	return append(out, '\n'), nil
+}
+
+func InstallGrok(hooksPath, endpoint, tokenFile string) error {
+	_, err := installGrokOpt(hooksPath, endpoint, tokenFile, false)
+	return err
+}
+
+func installGrokOpt(hooksPath, endpoint, tokenFile string, dryRun bool) (bool, error) {
+	data, err := grokHooksJSON(endpoint, tokenFile)
+	if err != nil {
+		return false, err
+	}
+	if existing, err := os.ReadFile(hooksPath); err == nil {
+		if !containsMarker(string(existing)) {
+			return false, fmt.Errorf("hooks: existing %s is not Aperture-managed, refusing to overwrite", hooksPath)
+		}
+	} else if !os.IsNotExist(err) {
+		return false, err
+	}
+	return writeRawOpt(hooksPath, data, dryRun)
+}
+
+func UninstallGrok(hooksPath string) error {
+	existing, err := os.ReadFile(hooksPath)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !containsMarker(string(existing)) {
+		return fmt.Errorf("hooks: %s is not Aperture-managed, refusing to remove", hooksPath)
+	}
+	if err := os.Remove(hooksPath); err != nil {
+		return err
+	}
+	_ = os.Remove(filepath.Dir(hooksPath))
+	return nil
+}
+
+func grokStatus(hooksPath string) (bool, []string, error) {
+	data, err := os.ReadFile(hooksPath)
+	if os.IsNotExist(err) {
+		return false, []string{"hooks file does not exist"}, nil
+	}
+	if err != nil {
+		return false, nil, err
+	}
+	text := string(data)
+	if !containsMarker(text) {
+		return false, []string{"foreign hooks file present; refusing to modify"}, nil
+	}
+	if !strings.Contains(text, `"PreToolUse"`) || !strings.Contains(text, `"UserPromptSubmit"`) {
+		return false, []string{"Aperture hooks file is incomplete"}, nil
+	}
+	return true, nil, nil
+}
