@@ -129,8 +129,8 @@ The sensor verifier also accepts server-signed case bundles (`tool:
 ## Deferred-store and compressed-artifact safety
 
 - SQLite-backed sources (Cursor IDE/CLI, OpenCode, Warp, Zed, Goose
-  `sessions.db`, Crush `crush.db`, browser history, OS assistant usage, and app
-  identity) open stores through
+  `sessions.db`, Crush `crush.db`, OpenClaw `openclaw-agent.sqlite`, browser
+  history, OS assistant usage, and app identity) open stores through
   `sensor/sqlitesafe`: symlinks/non-regular paths are refused, small/medium
   stores are read via SQLite's online backup API into a private `0700`/`0600`
   snapshot directory (consistent committed WAL view without mutating the app
@@ -140,6 +140,21 @@ The sensor verifier also accepts server-signed case bundles (`tool:
 - Goose reads `sessions.db` when present and skips legacy per-session JSONL
   files whose session id is already in SQLite to avoid double counting; older
   schemas use dynamic column discovery.
+- OpenClaw discovers state under `~/.openclaw` (or `OPENCLAW_STATE_DIR` /
+  `OPENCLAW_HOME`, with legacy `~/.clawdbot`), reading per-agent
+  `agents/<agentId>/agent/openclaw-agent.sqlite` (`session_windows` metadata
+  and `transcript_events`, including bounded zstd payloads) plus legacy and
+  archived JSONL transcripts under `agents/<agentId>/sessions/` (active
+  `.jsonl` and `.deleted`/`.reset`/`.bak` archives, optionally `.zst`) and the
+  older flat `sessions/` layout. Session headers, `parentSession` and
+  `parent_session_key`/`spawned_by` lineage, `model_change`, usage turns,
+  `toolCall`, correlated `toolResult` (duration/exit code/status from
+  `details`), and `bashExecution` actions are emitted with content-free
+  diagnostics. Prompt-secret scanning is limited to visible human user prompt
+  text; synthetic/internal/inter-session messages, runtime context, custom
+  messages, summaries, reasoning, tool results, and shell output are excluded.
+  SQLite sessions are scanned before JSONL files and duplicate session ids are
+  skipped.
 - Crush discovers per-project `crush.db` stores from the global
   `projects.json` registry (`~/.local/share/crush/projects.json`,
   `$XDG_DATA_HOME/crush`, `$CRUSH_GLOBAL_DATA`, or

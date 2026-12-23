@@ -49,6 +49,7 @@ import (
 	"github.com/aperture-security/aperture/sensor/sources/finaladapters"
 	"github.com/aperture-security/aperture/sensor/sources/geminicli"
 	"github.com/aperture-security/aperture/sensor/sources/goose"
+	"github.com/aperture-security/aperture/sensor/sources/openclaw"
 	"github.com/aperture-security/aperture/sensor/sources/opencode"
 	"github.com/aperture-security/aperture/sensor/sources/pi"
 	"github.com/aperture-security/aperture/sensor/sources/roofamily"
@@ -198,6 +199,7 @@ var adapters = []sources.Adapter{
 	finaladapters.OpenHands{},
 	pi.Adapter{},
 	crush.Adapter{},
+	openclaw.Adapter{},
 }
 
 func stateDir() string {

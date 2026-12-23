@@ -12,9 +12,9 @@ import (
 )
 
 var (
-	remotePipeRe   = regexp.MustCompile(`(?i)(curl|wget)\b[^|;&]*\|\s*(ba|z|da)?sh`)
-	pkgInstallRe   = regexp.MustCompile(`(?i)\b(npm|pnpm|yarn|bun|pip3?|uv|cargo|go|gem|brew|apt(-get)?|dnf|yum)\s+(install|add|get|i)\b`)
-	destructiveRe  = regexp.MustCompile(`(?i)\b(rm\s+-[rf][a-z]*|drop\s+(table|database)|truncate\s+table|mkfs|dd\s+if=|git\s+push\s+--force|chmod\s+-R\s+777)`)
+	remotePipeRe    = regexp.MustCompile(`(?i)(curl|wget)\b[^|;&]*\|\s*(ba|z|da)?sh`)
+	pkgInstallRe    = regexp.MustCompile(`(?i)\b(npm|pnpm|yarn|bun|pip3?|uv|cargo|go|gem|brew|apt(-get)?|dnf|yum)\s+(install|add|get|i)\b`)
+	destructiveRe   = regexp.MustCompile(`(?i)\b(rm\s+-[rf][a-z]*|drop\s+(table|database)|truncate\s+table|mkfs|dd\s+if=|git\s+push\s+--force|chmod\s+-R\s+777)`)
 	sensitivePathRe = regexp.MustCompile(`(?i)(/\.ssh/|/\.aws/|/\.env\b|id_rsa|id_ed25519|credentials\b|\.pem\b|\.kube/config|/etc/shadow)`)
 )
 
@@ -28,7 +28,7 @@ func Classify(toolName, rawInput string) (kind, class, input string, signals []s
 	case strings.HasPrefix(lower, "mcp__") || lower == "mcp":
 		kind = "mcp"
 	case strings.Contains(lower, "bash") || strings.Contains(lower, "shell") ||
-		strings.Contains(lower, "terminal") || lower == "execute" || lower == "run":
+		strings.Contains(lower, "terminal") || lower == "execute" || lower == "exec" || lower == "run":
 		kind = "bash"
 	case strings.Contains(lower, "edit") || strings.Contains(lower, "patch") ||
 		strings.Contains(lower, "replace"):

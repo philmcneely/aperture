@@ -371,6 +371,21 @@ each released version.
   context, summary, subagent, tool/result, reasoning and shell output
   excluded); Crush now declares parser-backed + live + pre-action coverage
   (38 surfaces, 27 parser-backed forensic, 28 live-capable, 28 pre-action)
+- OpenClaw forensic depth: added a scanner for per-agent SQLite transcript
+  stores (`openclaw-agent.sqlite`: `session_windows` metadata +
+  `transcript_events` with bounded zstd payload decoding, WAL-safe snapshots,
+  dynamic schema columns, `parent_session_key`/`spawned_by` lineage
+  resolution) and legacy/archived JSONL transcripts (`agents/<agentId>/sessions`
+  active `.jsonl` plus `.deleted`/`.reset`/`.bak` archives, optional `.zst`,
+  and the older flat `sessions/` directory) via the new `openclaw.state` path
+  bundle (`OPENCLAW_STATE_DIR`/`OPENCLAW_HOME`/`~/.openclaw` + legacy
+  `~/.clawdbot`). Emits usage turns, `toolCall`/`toolResult`/`bashExecution`
+  actions with tool-call ids, details duration/exit code/status mapping,
+  content-free diagnostics, and prompt-secret scanning limited to visible
+  human user prompt text (synthetic/internal/inter-session/runtime-context/
+  custom/summary/reasoning/tool/shell content excluded); OpenClaw now
+  declares parser-backed + live + pre-action coverage (38 surfaces, 28
+  parser-backed forensic, 28 live-capable, 28 pre-action)
 
 ## v0.13.0
 
