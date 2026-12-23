@@ -201,6 +201,17 @@ var KnownPaths = []Bundle{
 		Kind: JSONLDir, Candidates: all("{home}/.pi/agent/sessions"),
 	},
 
+	// ── OpenClaw ─────────────────────────────────────────────────────
+	{
+		Slug: "openclaw.state", Description: "OpenClaw state directory (per-agent SQLite transcripts, legacy sessions, and archived JSONL)",
+		Kind: ConfigDir,
+		Candidates: map[OS][]string{
+			Darwin: {"{env:OPENCLAW_STATE_DIR|{env:OPENCLAW_HOME|{home}}/.openclaw}", "{home}/.clawdbot"},
+			Linux:  {"{env:OPENCLAW_STATE_DIR|{env:OPENCLAW_HOME|{home}}/.openclaw}", "{home}/.clawdbot"},
+			Win32:  {"{env:OPENCLAW_STATE_DIR|{env:OPENCLAW_HOME|{home}}/.openclaw}", "{home}/.clawdbot"},
+		},
+	},
+
 	// ── Crush ────────────────────────────────────────────────────────
 	{
 		Slug: "crush.projects", Description: "Crush project registry (projects.json mapping projects to per-project crush.db stores)",

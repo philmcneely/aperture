@@ -45,14 +45,14 @@ export const COVERAGE_NOTES: string[] = [
 
 export const COVERAGE_SUMMARY: CoverageSummary = {
   "surfaces": 38,
-  "forensic": 27,
+  "forensic": 28,
   "live": 28,
   "preAction": 28,
   "managed": 8,
   "verified": 5,
   "unverified": 33,
   "deferred": 0,
-  "unsupported": 21
+  "unsupported": 20
 };
 
 export const COVERAGE_REGISTRY: CoverageSurface[] = [
@@ -1210,7 +1210,7 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
   },
   {
     "agent": "openclaw",
-    "forensic": false,
+    "forensic": true,
     "liveCapture": true,
     "preAction": true,
     "managed": false,
@@ -1227,16 +1227,19 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
     },
     "verification": "unverified",
     "labels": [
+      "parser-backed",
       "live",
       "enforceable",
       "trust-gated",
-      "unsupported",
       "unverified",
       "windows-unverified"
     ],
     "hookAdapter": "openclaw",
-    "unsupported": [
-      "forensic"
+    "adapters": [
+      "openclaw"
+    ],
+    "pathBundles": [
+      "openclaw.state"
     ],
     "trustGates": [
       "explicit local hook install or MDM staging",
@@ -1245,7 +1248,7 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
       "ML-DSA-65 signed policy bundle"
     ],
     "notes": [
-      "Native before_tool_call + before_agent_run plugin under ~/.openclaw/extensions/aperture-policy; prompt blocking requires conversation-access approval and fails open on outage by design. Enable/reload when an allowlist is configured. No static forensic parser yet."
+      "Reads per-agent SQLite transcript stores (~/.openclaw/agents/\u003cagentId\u003e/agent/openclaw-agent.sqlite via OPENCLAW_STATE_DIR/OPENCLAW_HOME or legacy ~/.clawdbot) through bounded WAL-safe snapshots with dynamic columns, including event_zstd payloads, plus legacy/archived JSONL transcripts under agents/\u003cagentId\u003e/sessions (active .jsonl and .deleted/.reset/.bak archives, optionally .zst) and the older flat sessions directory: session headers/lineage, model_change events, usage turns, toolCall/toolResult/bashExecution actions with tool-call ids, exit codes and durations, and content-free diagnostics. Prompt-secret scanning is limited to visible human user prompt text (synthetic/internal/inter-session/runtime-context/custom messages, summaries, reasoning, tool results, and shell output excluded). Native before_tool_call + before_agent_run plugin under ~/.openclaw/extensions/aperture-policy; prompt blocking requires conversation-access approval and fails open on outage by design. Enable/reload when an allowlist is configured. Windows paths unverified."
     ]
   },
   {

@@ -319,11 +319,12 @@ var surfaces = []Surface{
 		withAdapters("pi").
 		withPathBundles("pi.sessions").
 		withNotes("Reads per-session JSONL transcripts under ~/.pi/agent/sessions (session headers, model_change, message text/toolCall/usage, toolResult usage, bashExecution, parentSession lineage); global extension under ~/.pi/agent/extensions gates tool_call and input prompts; tool handler failures fail closed while prompt-secret checks fail open on outage by design. Windows paths unverified."),
-	surface("openclaw", false, true, true, false, Unverified).
+	surface("openclaw", true, true, true, false, Unverified).
 		withOSVerification(map[string]string{"darwin": Unverified, "linux": Unverified, "windows": Unverified}).
 		withHookAdapter("openclaw").
-		withUnsupported("forensic").
-		withNotes("Native before_tool_call + before_agent_run plugin under ~/.openclaw/extensions/aperture-policy; prompt blocking requires conversation-access approval and fails open on outage by design. Enable/reload when an allowlist is configured. No static forensic parser yet."),
+		withAdapters("openclaw").
+		withPathBundles("openclaw.state").
+		withNotes("Reads per-agent SQLite transcript stores (~/.openclaw/agents/<agentId>/agent/openclaw-agent.sqlite via OPENCLAW_STATE_DIR/OPENCLAW_HOME or legacy ~/.clawdbot) through bounded WAL-safe snapshots with dynamic columns, including event_zstd payloads, plus legacy/archived JSONL transcripts under agents/<agentId>/sessions (active .jsonl and .deleted/.reset/.bak archives, optionally .zst) and the older flat sessions directory: session headers/lineage, model_change events, usage turns, toolCall/toolResult/bashExecution actions with tool-call ids, exit codes and durations, and content-free diagnostics. Prompt-secret scanning is limited to visible human user prompt text (synthetic/internal/inter-session/runtime-context/custom messages, summaries, reasoning, tool results, and shell output excluded). Native before_tool_call + before_agent_run plugin under ~/.openclaw/extensions/aperture-policy; prompt blocking requires conversation-access approval and fails open on outage by design. Enable/reload when an allowlist is configured. Windows paths unverified."),
 	surface("factory-droid", false, true, true, false, Unverified).
 		withOSVerification(map[string]string{"darwin": Unverified, "linux": Unverified, "windows": Unverified}).
 		withHookAdapter("droid").

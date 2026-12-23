@@ -145,6 +145,47 @@ func TestCrushProjectsRegistryCandidates(t *testing.T) {
 	}
 }
 
+func TestOpenClawStateRegistryCandidates(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("OPENCLAW_STATE_DIR", "")
+	t.Setenv("OPENCLAW_HOME", "")
+	b := Find("openclaw.state")
+	if b == nil {
+		t.Fatal("openclaw.state bundle missing")
+	}
+	for _, o := range []OS{Darwin, Linux} {
+		got := ExpandFor(b.Candidates[o][0], o)
+		want := filepath.Join(home, ".openclaw")
+		if filepath.ToSlash(got) != filepath.ToSlash(want) {
+			t.Fatalf("%s default openclaw state=%q want %q", o, got, want)
+		}
+		legacy := ExpandFor(b.Candidates[o][1], o)
+		wantLegacy := filepath.Join(home, ".clawdbot")
+		if filepath.ToSlash(legacy) != filepath.ToSlash(wantLegacy) {
+			t.Fatalf("%s legacy openclaw state=%q want %q", o, legacy, wantLegacy)
+		}
+	}
+	win := ExpandFor(b.Candidates[Win32][0], Win32)
+	if strings.Contains(win, "/") || !strings.HasSuffix(win, `.openclaw`) {
+		t.Fatalf("win32 openclaw state path wrong: %q", win)
+	}
+	ocHome := t.TempDir()
+	t.Setenv("OPENCLAW_HOME", ocHome)
+	got := ExpandFor(b.Candidates[Linux][0], Linux)
+	want := filepath.Join(ocHome, ".openclaw")
+	if filepath.ToSlash(got) != filepath.ToSlash(want) {
+		t.Fatalf("openclaw home path=%q want %q", got, want)
+	}
+	state := t.TempDir()
+	t.Setenv("OPENCLAW_STATE_DIR", state)
+	got = ExpandFor(b.Candidates[Linux][0], Linux)
+	if filepath.ToSlash(got) != filepath.ToSlash(state) {
+		t.Fatalf("openclaw state override=%q want %q", got, state)
+	}
+}
+
 func TestVscodeFamilyMatrix(t *testing.T) {
 	m := vscodeFamilyExtTasks([]string{"ext.a", "ext.b"})
 	// 5 editors × 2 extensions; Windows has both AppData variants.
