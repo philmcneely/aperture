@@ -139,6 +139,11 @@ The sensor verifier also accepts server-signed case bundles (`tool:
 - Goose reads `sessions.db` when present and skips legacy per-session JSONL
   files whose session id is already in SQLite to avoid double counting; older
   schemas use dynamic column discovery.
+- Pi reads per-session JSONL transcripts from `~/.pi/agent/sessions/`:
+  session headers, `model_change`, `message` user/assistant/toolResult/
+  bashExecution records, provider usage turns, tool-call actions, parent
+  session lineage, and prompt-secret scanning bounded to user text (tool
+  results and assistant/thinking content are excluded).
 - `.zst` compressed artifacts are supported where the source format is text:
   `.jsonl.zst` / `.json.zst` files are discovered by `WalkJSONL`, decompressed
   with explicit compressed and decompressed size bounds (32 MiB for JSONL,
@@ -147,5 +152,5 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   session stores are handled by the adapters as well.
 - The Kilo task-store surface reuses the shared Cline/Roo family parser
   (`ui_messages.json` or `ui_messages.json.zst`) with its own `kilo` tool slug
-  and path bundle; live hooks for that surface remain explicitly deferred in
-  the coverage registry.
+  and path bundle; the Kilo surface also has a live `tool.execute.before` hook
+  adapter documented in `docs/HOOKS.md`.

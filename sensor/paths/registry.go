@@ -195,6 +195,12 @@ var KnownPaths = []Bundle{
 		Candidates: vscodeFamilyExtTasks([]string{"kilocode.kilo-code"}),
 	},
 
+	// ── Pi coding agent ──────────────────────────────────────────────
+	{
+		Slug: "pi.sessions", Description: "Pi coding-agent session transcripts (JSONL per session)",
+		Kind: JSONLDir, Candidates: all("{home}/.pi/agent/sessions"),
+	},
+
 	// ── Goose (Block) ────────────────────────────────────────────────
 	{
 		Slug: "goose.sessions", Description: "Goose session store (sessions.db + legacy per-session JSONL)",

@@ -45,14 +45,14 @@ export const COVERAGE_NOTES: string[] = [
 
 export const COVERAGE_SUMMARY: CoverageSummary = {
   "surfaces": 38,
-  "forensic": 25,
+  "forensic": 26,
   "live": 28,
   "preAction": 28,
   "managed": 8,
   "verified": 5,
   "unverified": 33,
   "deferred": 0,
-  "unsupported": 23
+  "unsupported": 22
 };
 
 export const COVERAGE_REGISTRY: CoverageSurface[] = [
@@ -1167,7 +1167,7 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
   },
   {
     "agent": "pi",
-    "forensic": false,
+    "forensic": true,
     "liveCapture": true,
     "preAction": true,
     "managed": false,
@@ -1184,16 +1184,19 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
     },
     "verification": "unverified",
     "labels": [
+      "parser-backed",
       "live",
       "enforceable",
       "trust-gated",
-      "unsupported",
       "unverified",
       "windows-unverified"
     ],
     "hookAdapter": "pi",
-    "unsupported": [
-      "forensic"
+    "adapters": [
+      "pi"
+    ],
+    "pathBundles": [
+      "pi.sessions"
     ],
     "trustGates": [
       "explicit local hook install or MDM staging",
@@ -1202,7 +1205,7 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
       "ML-DSA-65 signed policy bundle"
     ],
     "notes": [
-      "Global extension under ~/.pi/agent/extensions gates tool_call and input prompts; tool handler failures fail closed while prompt-secret checks fail open on outage by design. No static forensic parser yet."
+      "Reads per-session JSONL transcripts under ~/.pi/agent/sessions (session headers, model_change, message text/toolCall/usage, toolResult usage, bashExecution, parentSession lineage); global extension under ~/.pi/agent/extensions gates tool_call and input prompts; tool handler failures fail closed while prompt-secret checks fail open on outage by design. Windows paths unverified."
     ]
   },
   {

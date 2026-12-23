@@ -7,7 +7,7 @@ checkin telemetry, server/dashboard coverage matrix, and this document are gener
 the same registry. Unverified, deferred, unsupported, and trust-gated capabilities are
 labeled explicitly rather than inferred from product names.
 
-**Summary:** 38 surfaces · 25 parser-backed forensic · 28 live-capable · 28 pre-action (trust-gated) · 8 managed · 5 verified / 33 unverified.
+**Summary:** 38 surfaces · 26 parser-backed forensic · 28 live-capable · 28 pre-action (trust-gated) · 8 managed · 5 verified / 33 unverified.
 
 ## Surface matrix
 
@@ -40,7 +40,7 @@ labeled explicitly rather than inferred from product names.
 | `chatgpt-desktop` | yes | no | no (none) | no | verified / verified / unverified | unverified | parser-backed, unsupported, unverified, windows-unverified |
 | `windsurf` | no | yes | yes (trust-gated) | yes | verified / verified / unverified | unverified | live, enforceable, trust-gated, managed, unsupported, unverified, windows-unverified |
 | `kimi-code` | no | yes | yes (trust-gated) | no | unverified / unverified / unverified | unverified | live, enforceable, trust-gated, unsupported, unverified, windows-unverified |
-| `pi` | no | yes | yes (trust-gated) | no | unverified / unverified / unverified | unverified | live, enforceable, trust-gated, unsupported, unverified, windows-unverified |
+| `pi` | yes | yes | yes (trust-gated) | no | unverified / unverified / unverified | unverified | parser-backed, live, enforceable, trust-gated, unverified, windows-unverified |
 | `openclaw` | no | yes | yes (trust-gated) | no | unverified / unverified / unverified | unverified | live, enforceable, trust-gated, unsupported, unverified, windows-unverified |
 | `factory-droid` | no | yes | yes (trust-gated) | no | unverified / unverified / unverified | unverified | live, enforceable, trust-gated, unsupported, unverified, windows-unverified |
 | `crush` | no | yes | yes (trust-gated) | no | unverified / unverified / unverified | unverified | live, enforceable, trust-gated, unsupported, unverified, windows-unverified |
@@ -96,7 +96,7 @@ labeled explicitly rather than inferred from product names.
 - **`chatgpt-desktop`** — unsupported: live; Windows GUI paths unverified; Linux build path unverified.
 - **`windsurf`** — unsupported: forensic; Live Cascade hooks and managed staging available; no static forensic parser (live-only surface).
 - **`kimi-code`** — unsupported: forensic; Live PreToolUse + UserPromptSubmit hooks via ~/.kimi-code/config.toml; host hook timeouts/crashes fail open by design (generated PreToolUse exits 2 on deny/hold/unreachable errors; prompt-secret hook fails open on outage). No static forensic parser yet.
-- **`pi`** — unsupported: forensic; Global extension under ~/.pi/agent/extensions gates tool_call and input prompts; tool handler failures fail closed while prompt-secret checks fail open on outage by design. No static forensic parser yet.
+- **`pi`** — Reads per-session JSONL transcripts under ~/.pi/agent/sessions (session headers, model_change, message text/toolCall/usage, toolResult usage, bashExecution, parentSession lineage); global extension under ~/.pi/agent/extensions gates tool_call and input prompts; tool handler failures fail closed while prompt-secret checks fail open on outage by design. Windows paths unverified.
 - **`openclaw`** — unsupported: forensic; Native before_tool_call + before_agent_run plugin under ~/.openclaw/extensions/aperture-policy; prompt blocking requires conversation-access approval and fails open on outage by design. Enable/reload when an allowlist is configured. No static forensic parser yet.
 - **`factory-droid`** — unsupported: forensic; Live PreToolUse + UserPromptSubmit hooks via ~/.factory/hooks.json; PreToolUse uses onFailure:block and UserPromptSubmit prompt-secret prevention fails open on outage by design. No static forensic parser yet.
 - **`crush`** — unsupported: forensic; Live PreToolUse hooks via ~/.config/crush/crush.json flat hook entries with on_error:deny; generated command exits 2 on deny/hold/unreachable (fail closed). Crush has no synchronous prompt-submit hook, so prompt-secret prevention is not claimed. No static forensic parser yet; Windows paths unverified.
