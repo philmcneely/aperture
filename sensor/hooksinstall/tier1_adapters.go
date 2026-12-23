@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"go.yaml.in/yaml/v3"
 )
 
 // jsB64String renders a JS expression that decodes s from base64. Keeping
@@ -2458,4 +2460,234 @@ func museStatus(configPath string) (bool, []string, error) {
 	return fileAdapterStatus(configPath, func(doc map[string]any) bool {
 		return nestedEventInstalled(doc, "PreToolUse") && nestedEventInstalled(doc, "UserPromptSubmit")
 	})
+}
+
+// ── Hermes (~/.hermes/config.yaml) ─────────────────────────────────
+
+func buildHermesPreToolCommand(endpoint, tokenFile string) string {
+	source := `import base64,json,sys,urllib.request` + "\n" + pyAuthHeaders(tokenFile) + `try:
+    d=json.load(sys.stdin)
+    ti=d.get("tool_input") if isinstance(d.get("tool_input"),dict) else {}
+    cmd=ti.get("command","") if isinstance(ti,dict) else ""
+    if not isinstance(cmd,str): cmd=""
+    target=""
+    for key in ("path","file_path","filePath","target_file"):
+        v=ti.get(key) if isinstance(ti,dict) else None
+        if isinstance(v,str) and v:
+            target=v
+            break
+    tool=d.get("tool_name","")
+    if not isinstance(tool,str) or not tool: tool=""
+    body=json.dumps({"agentId":"hermes:default","toolName":tool,"toolClass":"","riskSignals":[],"command":cmd,"targetPath":target}).encode()
+    req=urllib.request.Request(` + pyEncodedString(endpoint+"/decide") + `,body,_headers())
+    r=json.load(_open(req))
+    dec=r.get("decision","hold")
+    if dec=="allow":
+        sys.exit(0)
+    reason="Aperture "+str(r.get("rule",""))
+    if dec=="hold":
+        reason+=": held for owner approval (STEP_UP) - approve in the Aperture dashboard, then retry"
+    print(json.dumps({"action":"block","message":reason}))
+    sys.exit(0)
+except SystemExit:
+    raise
+except Exception:
+    print(json.dumps({"action":"block","message":"Aperture endpoint unreachable - fail closed"}))
+    sys.exit(0)`
+	return shellSafePython(source)
+}
+
+func buildHermesPromptCommand(endpoint, tokenFile string) string {
+	source := `import base64,json,sys,urllib.request` + "\n" + pyAuthHeaders(tokenFile) + `try:
+    d=json.load(sys.stdin)
+    extra=d.get("extra") if isinstance(d.get("extra"),dict) else {}
+    prompt=extra.get("user_message","")
+    if not isinstance(prompt,str): prompt=""
+    if not prompt: sys.exit(0)
+    body=json.dumps({"prompt":prompt}).encode()
+    req=urllib.request.Request(` + pyEncodedString(endpoint+"/scan-prompt") + `,body,_headers())
+    r=json.load(_open(req))
+    if r.get("decision")=="hold":
+        pats=",".join(r.get("patterns",[]))
+        reason="Aperture: credential-shaped content in prompt ("+pats+"). Remove the secret or vault it first: aperture-sensor secrets vault-push"
+        print(json.dumps({"action":"block","message":reason}))
+except SystemExit:
+    raise
+except Exception:
+    pass`
+	return shellSafePython(source)
+}
+
+func loadYAMLDoc(path string) (map[string]any, error) {
+	data, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return map[string]any{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var doc map[string]any
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		return nil, fmt.Errorf("hooks: existing config malformed, refusing to touch: %w", err)
+	}
+	if doc == nil {
+		doc = map[string]any{}
+	}
+	return doc, nil
+}
+
+func writeYAMLDoc(path string, doc map[string]any) error {
+	_, err := writeYAMLDocOpt(path, doc, false)
+	return err
+}
+
+func writeYAMLDocOpt(path string, doc map[string]any, dryRun bool) (bool, error) {
+	out, err := yaml.Marshal(doc)
+	if err != nil {
+		return false, err
+	}
+	return writeRawOpt(path, out, dryRun)
+}
+
+func hermesHooksRead(doc map[string]any) (map[string]any, bool, error) {
+	raw, ok := doc["hooks"]
+	if !ok || raw == nil {
+		return nil, false, nil
+	}
+	hooks, ok := raw.(map[string]any)
+	if !ok {
+		return nil, false, fmt.Errorf("hooks: existing hooks block malformed, refusing to touch")
+	}
+	return hooks, true, nil
+}
+
+func hermesEntries(hooks map[string]any, event string) ([]any, error) {
+	raw, ok := hooks[event]
+	if !ok || raw == nil {
+		return nil, nil
+	}
+	entries, ok := raw.([]any)
+	if !ok {
+		return nil, fmt.Errorf("hooks: existing hooks.%s is not a list, refusing to touch", event)
+	}
+	return entries, nil
+}
+
+func upsertHermesHook(hooks map[string]any, event string, entry map[string]any) error {
+	entries, err := hermesEntries(hooks, event)
+	if err != nil {
+		return err
+	}
+	kept := make([]any, 0, len(entries)+1)
+	for _, e := range entries {
+		if !containsMarkerValue(e) {
+			kept = append(kept, e)
+		}
+	}
+	hooks[event] = append(kept, entry)
+	return nil
+}
+
+func removeHermesHook(hooks map[string]any, event string) error {
+	entries, err := hermesEntries(hooks, event)
+	if err != nil {
+		return err
+	}
+	kept := make([]any, 0, len(entries))
+	for _, e := range entries {
+		if !containsMarkerValue(e) {
+			kept = append(kept, e)
+		}
+	}
+	hooks[event] = kept
+	return nil
+}
+
+func hermesEventInstalled(doc map[string]any, event string) bool {
+	hooks, ok, _ := hermesHooksRead(doc)
+	if !ok {
+		return false
+	}
+	entries, err := hermesEntries(hooks, event)
+	if err != nil {
+		return false
+	}
+	for _, e := range entries {
+		if containsMarkerValue(e) {
+			return true
+		}
+	}
+	return false
+}
+
+func InstallHermes(configPath, endpoint, tokenFile string) error {
+	_, err := installHermesOpt(configPath, endpoint, tokenFile, false)
+	return err
+}
+
+func installHermesOpt(configPath, endpoint, tokenFile string, dryRun bool) (bool, error) {
+	doc, err := loadYAMLDoc(configPath)
+	if err != nil {
+		return false, err
+	}
+	hooks, ok, err := hermesHooksRead(doc)
+	if err != nil {
+		return false, err
+	}
+	if !ok {
+		hooks = map[string]any{}
+		doc["hooks"] = hooks
+	}
+	// Shell hooks run via shlex.split(shell=False), which parses the quoted
+	// single-line base64-wrapped Python command correctly. fail_closed:true
+	// blocks on spawn error/timeout/non-JSON as well as explicit block JSON.
+	if err := upsertHermesHook(hooks, "pre_tool_call", map[string]any{
+		"command":     buildHermesPreToolCommand(endpoint, tokenFile),
+		"timeout":     10,
+		"fail_closed": true,
+	}); err != nil {
+		return false, err
+	}
+	if err := upsertHermesHook(hooks, "pre_llm_call", map[string]any{
+		"command": buildHermesPromptCommand(endpoint, tokenFile),
+		"timeout": 10,
+	}); err != nil {
+		return false, err
+	}
+	return writeYAMLDocOpt(configPath, doc, dryRun)
+}
+
+func UninstallHermes(configPath string) error {
+	if _, err := os.Stat(configPath); os.IsNotExist(err) {
+		return nil
+	}
+	doc, err := loadYAMLDoc(configPath)
+	if err != nil {
+		return err
+	}
+	hooks, ok, err := hermesHooksRead(doc)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return nil
+	}
+	if err := removeHermesHook(hooks, "pre_tool_call"); err != nil {
+		return err
+	}
+	if err := removeHermesHook(hooks, "pre_llm_call"); err != nil {
+		return err
+	}
+	return writeYAMLDoc(configPath, doc)
+}
+
+func hermesStatus(configPath string) (bool, []string, error) {
+	if _, err := os.Stat(configPath); os.IsNotExist(err) {
+		return false, []string{"config file does not exist"}, nil
+	}
+	doc, err := loadYAMLDoc(configPath)
+	if err != nil {
+		return false, nil, err
+	}
+	return hermesEventInstalled(doc, "pre_tool_call") && hermesEventInstalled(doc, "pre_llm_call"), nil, nil
 }
