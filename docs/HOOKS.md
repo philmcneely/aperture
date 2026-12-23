@@ -83,6 +83,7 @@ modification. The first install preserves the preexisting config as
 | `junie` | `~/.junie/config.json` | `PreToolUse`, `UserPromptSubmit` | no | nested matcher groups under `hooks`; timeout in seconds; PreToolUse sets `blockOnError` + `strictJsonOutput` (host failures/invalid output fail closed); UserPromptSubmit scans prompts and fails open on outage by design; project-local hooks are ignored by Junie by default |
 | `grok` | `~/.grok/hooks/aperture-policy.json` | `PreToolUse`, `UserPromptSubmit` | no | dedicated hooks file; PreToolUse sets `failClosed: true` per host docs and prints allow/deny JSON; UserPromptSubmit blocks via `decision: block` and fails open on outage by design; project hooks require folder trust |
 | `antigravity` | `~/.gemini/config/hooks.json` (named `aperture-policy` group) | `PreToolUse`, `PreInvocation` | no | shared by Antigravity App/CLI/IDE; PreToolUse prints allow/ask/deny JSON exit 0 (hold maps to `ask`); PreInvocation scans `lastUserInput` and terminates before model call on secret-shaped prompts, failing open on outage by design; workspace `.agents/hooks.json` hooks can add more |
+| `muse` | `~/.config/muse/settings.json` | `PreToolUse`, `UserPromptSubmit` | no | nested matcher groups under `hooks`; settings requires `schema_version: 1`; timeout in seconds; PreToolUse prints `decision: block` JSON on deny/hold/unreachable; UserPromptSubmit scans prompts and fails open on outage by design; host hook timeout/crash fails open |
 | `kimi` | `~/.kimi-code/config.toml` (`[[hooks]]`) | `PreToolUse`, `UserPromptSubmit` | no | exit 2 + stderr reason on deny/hold/unreachable; host timeout/crash is fail-open; UserPromptSubmit prompt-secret hook fails open on outage by design |
 | `openclaw` | `~/.openclaw/extensions/aperture-policy/` | `before_tool_call`, `before_agent_run` | no | tool hook `block`/`blockReason` fails closed; prompt hook `outcome: block` fails open on outage and requires conversation-access approval; enable/reload when an allowlist is configured |
 | `pi` | `~/.pi/agent/extensions/aperture-decision.js` | `tool_call`, `input` | no | extension `block`/`reason` on tool failures; `input` prompt-secret matches return `action: handled` with a warning and fail open on outage by design |
@@ -97,8 +98,8 @@ Managed paths by OS are declared in the adapter registry and are reported by
 `hooks status --scope managed` (seven adapters, eight managed-capable surfaces
 because Copilot covers CLI and VS Code). OpenCode, Cline, Kimi, OpenClaw, Pi,
 Goose, Droid, Kiro, OpenHands, Amp, Kilo, Cline IDE, Crush, Auggie, Devin,
-Junie, Grok Build, and Antigravity intentionally do not invent a managed path;
-use their documented user configuration or staging mechanism.
+Junie, Grok Build, Antigravity, and Muse Code intentionally do not invent a
+managed path; use their documented user configuration or staging mechanism.
 
 Plugin/extension adapters (`amp`, `kilo`, `openclaw`, `pi`, `goose`) use their
 plugin directory as the `--settings` path and load the token file at execution time.
@@ -130,6 +131,17 @@ preserving foreign TOML content; the Goose adapter owns `plugin.json` and
   by design. A foreign script at either path blocks install/uninstall rather
   than partially rewriting hooks. Cline reports IDE extension hooks as
   Unix/macOS only; Windows hooks are unsupported by the host.
+- Muse Code reads nested Claude-style hooks from user settings
+  `~/.config/muse/settings.json` under `hooks.PreToolUse` and
+  `hooks.UserPromptSubmit` (the settings file requires `schema_version: 1`;
+  the adapter preserves existing settings and adds `schema_version: 1` when
+  absent, refusing non-numeric values). Project `.muse/hooks.json` and managed
+  files can add more. PreToolUse prints `decision: block` JSON on
+  deny/hold/unreachable (and on reachable script errors) while staying silent
+  on allow; UserPromptSubmit scans `prompt`, blocks credential-shaped content
+  without echoing it, and intentionally fails open on outage. Host hook
+  timeout/crash remains a documented fail-open limit. Foreign settings/hooks
+  are preserved; malformed JSON is refused.
 - Antigravity App/CLI/IDE share global hooks in
   `~/.gemini/config/hooks.json` (workspace `.agents/hooks.json` and plugin hooks
   can add more). The adapter owns only the named `aperture-policy` group and
@@ -235,8 +247,8 @@ preserving foreign TOML content; the Goose adapter owns `plugin.json` and
 - Prompt-secret prevention hooks are installed for Claude Code, Codex, Gemini
   CLI, Cursor, Qwen Code, Windsurf, Kimi Code CLI, Cline CLI, Cline IDE
   extension, Pi, OpenClaw, Factory Droid, Kiro, OpenHands, Amp, Junie, Grok
-  Build, and Antigravity (all live adapters that expose a synchronous prompt
-  gate). They scan prompts
+  Build, Antigravity, and Muse Code (all live adapters that expose a
+  synchronous prompt gate). They scan prompts
   locally through the loopback `/scan-prompt` endpoint and block
   credential-shaped submissions without echoing the prompt; all of them
   deliberately fail open when the local endpoint is unreachable so a dead

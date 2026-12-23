@@ -18,8 +18,8 @@ import (
 
 func TestAdapterRegistryAndManagedPaths(t *testing.T) {
 	adapters := AllAdapters()
-	if len(adapters) != 25 {
-		t.Fatalf("expected 25 adapters, got %d", len(adapters))
+	if len(adapters) != 26 {
+		t.Fatalf("expected 26 adapters, got %d", len(adapters))
 	}
 	seen := map[string]bool{}
 	managed := 0
@@ -46,12 +46,12 @@ func TestAdapterRegistryAndManagedPaths(t *testing.T) {
 			}
 		}
 	}
-	for _, id := range []string{"opencode", "cline", "cline-ide", "kimi", "openclaw", "pi", "goose", "droid", "kiro", "openhands", "amp", "kilo", "crush", "auggie", "devin", "junie", "grok", "antigravity"} {
+	for _, id := range []string{"opencode", "cline", "cline-ide", "kimi", "openclaw", "pi", "goose", "droid", "kiro", "openhands", "amp", "kilo", "crush", "auggie", "devin", "junie", "grok", "antigravity", "muse"} {
 		if managedPathFor("linux", id) != "" {
 			t.Fatalf("%s must not claim an invented managed path", id)
 		}
 	}
-	for _, id := range []string{"cline", "cline-ide", "kimi", "openclaw", "pi", "goose", "droid", "kiro", "openhands", "amp", "kilo", "crush", "auggie", "devin", "junie", "grok", "antigravity"} {
+	for _, id := range []string{"cline", "cline-ide", "kimi", "openclaw", "pi", "goose", "droid", "kiro", "openhands", "amp", "kilo", "crush", "auggie", "devin", "junie", "grok", "antigravity", "muse"} {
 		if got := adapterByID(t, id).Info().ID; got != id {
 			t.Fatalf("lookup failed for %s: %s", id, got)
 		}
@@ -199,6 +199,11 @@ func TestAllAdaptersTransactionalLifecycle(t *testing.T) {
 					t.Fatal(err)
 				}
 				if err := os.WriteFile(settingsPath, []byte(`{"foreign":{"PreToolUse":[{"matcher":"run_command","hooks":[{"type":"command","command":"echo keep"}]}]}}`), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			case info.ID == "muse":
+				settingsPath = filepath.Join(root, "muse-settings.json")
+				if err := os.WriteFile(settingsPath, []byte(`{"schema_version":1,"model":"keep","hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"echo pre-keep"}]}],"UserPromptSubmit":[{"hooks":[{"type":"command","command":"echo prompt-keep"}]}],"PostToolUse":[{"hooks":[{"type":"command","command":"echo post-keep"}]}]}}`), 0o600); err != nil {
 					t.Fatal(err)
 				}
 			case info.ID == "grok":
@@ -421,6 +426,56 @@ func TestAllAdaptersTransactionalLifecycle(t *testing.T) {
 				}
 				if _, err := os.Stat(settingsPath + ".aperture.bak"); err != nil {
 					t.Fatalf("antigravity backup missing: %v", err)
+				}
+			case "muse":
+				config, _ := os.ReadFile(settingsPath)
+				if strings.Contains(string(config), "SECRET_HOOK_TOKEN") || !containsMarker(string(config)) {
+					t.Fatalf("muse config must reference token file, not raw token: %s", config)
+				}
+				var doc map[string]any
+				if json.Unmarshal(config, &doc) != nil {
+					t.Fatalf("muse config invalid: %s", config)
+				}
+				if doc["schema_version"] != float64(1) {
+					t.Fatalf("muse schema_version wrong: %s", config)
+				}
+				hooks, _ := doc["hooks"].(map[string]any)
+				for _, event := range []string{"PreToolUse", "UserPromptSubmit"} {
+					entries, _ := hooks[event].([]any)
+					if len(entries) != 2 {
+						t.Fatalf("muse %s expected 2 entries, got %s", event, config)
+					}
+				}
+				for _, event := range []string{"PreToolUse", "UserPromptSubmit"} {
+					entries, _ := hooks[event].([]any)
+					managed := false
+					for _, e := range entries {
+						if !containsMarkerValue(e) {
+							continue
+						}
+						managed = true
+						group, _ := e.(map[string]any)
+						inner, _ := group["hooks"].([]any)
+						if len(inner) != 1 {
+							t.Fatalf("muse nested %s hooks wrong: %+v", event, group)
+						}
+						h, _ := inner[0].(map[string]any)
+						cmd, _ := h["command"].(string)
+						if len(h) != 3 || h["type"] != "command" || h["timeout"] != float64(10) || !strings.Contains(decodeShellSafePython(t, cmd), "TOKEN_FILE="+pyEncodedString(tokenFile)) {
+							t.Fatalf("muse %s hook wrong: %+v", event, h)
+						}
+					}
+					if !managed {
+						t.Fatalf("muse %s managed entry missing: %s", event, config)
+					}
+				}
+				for _, keep := range []string{`"model": "keep"`, `"echo pre-keep"`, `"echo prompt-keep"`, `"echo post-keep"`} {
+					if !strings.Contains(string(config), keep) {
+						t.Fatalf("muse install lost foreign content %q: %s", keep, config)
+					}
+				}
+				if _, err := os.Stat(settingsPath + ".aperture.bak"); err != nil {
+					t.Fatalf("muse backup missing: %v", err)
 				}
 			case "grok":
 				config, _ := os.ReadFile(settingsPath)
@@ -745,6 +800,10 @@ func TestAllAdaptersTransactionalLifecycle(t *testing.T) {
 				} else if info.ID == "antigravity" {
 					if !strings.Contains(string(config), `"foreign"`) || !strings.Contains(string(config), `"echo keep"`) {
 						t.Fatalf("antigravity uninstall lost foreign group: %s", config)
+					}
+				} else if info.ID == "muse" {
+					if !strings.Contains(string(config), `"echo pre-keep"`) || !strings.Contains(string(config), `"echo prompt-keep"`) || !strings.Contains(string(config), `"echo post-keep"`) || !strings.Contains(string(config), `"model": "keep"`) || !strings.Contains(string(config), `"schema_version": 1`) {
+						t.Fatalf("muse uninstall lost foreign config: %s", config)
 					}
 				} else if info.ID == "crush" {
 					if !strings.Contains(string(config), `"echo pre-keep"`) || !strings.Contains(string(config), `"model": "keep"`) {

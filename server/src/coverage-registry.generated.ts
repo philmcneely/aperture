@@ -44,15 +44,15 @@ export const COVERAGE_NOTES: string[] = [
 ];
 
 export const COVERAGE_SUMMARY: CoverageSummary = {
-  "surfaces": 36,
+  "surfaces": 37,
   "forensic": 25,
-  "live": 26,
-  "preAction": 26,
+  "live": 27,
+  "preAction": 27,
   "managed": 8,
   "verified": 5,
-  "unverified": 31,
+  "unverified": 32,
   "deferred": 0,
-  "unsupported": 21
+  "unsupported": 22
 };
 
 export const COVERAGE_REGISTRY: CoverageSurface[] = [
@@ -1523,6 +1523,46 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
     ],
     "notes": [
       "Live PreToolUse + PreInvocation hooks via named aperture-policy group in ~/.gemini/config/hooks.json (shared by Antigravity App/CLI/IDE; workspace .agents/hooks.json and plugin hooks can add more). PreToolUse prints allow/ask/deny JSON exit 0 and maps hold to ask; PreInvocation scans lastUserInput and terminates before the model call on credential-shaped prompts, failing open on outage by design. Host execution failures are fail-open; generated script prints deny JSON on reachable errors. No static forensic parser yet; Windows paths unverified."
+    ]
+  },
+  {
+    "agent": "muse-code",
+    "forensic": false,
+    "liveCapture": true,
+    "preAction": true,
+    "managed": false,
+    "enforcement": "trust-gated",
+    "os": [
+      "darwin",
+      "linux",
+      "windows"
+    ],
+    "osVerification": {
+      "darwin": "unverified",
+      "linux": "unverified",
+      "windows": "unverified"
+    },
+    "verification": "unverified",
+    "labels": [
+      "live",
+      "enforceable",
+      "trust-gated",
+      "unsupported",
+      "unverified",
+      "windows-unverified"
+    ],
+    "hookAdapter": "muse",
+    "unsupported": [
+      "forensic"
+    ],
+    "trustGates": [
+      "explicit local hook install or MDM staging",
+      "0600 local token file (no bearer token in agent config)",
+      "loopback decision endpoint",
+      "ML-DSA-65 signed policy bundle"
+    ],
+    "notes": [
+      "Live PreToolUse + UserPromptSubmit hooks under hooks in ~/.config/muse/settings.json (requires schema_version:1; project .muse/hooks.json and managed files can add more). PreToolUse prints decision:block JSON on deny/hold/unreachable; UserPromptSubmit scans prompts for credential shapes and fails open on outage by design. Host hook timeout/crash fails open; no static forensic parser yet; Windows paths unverified."
     ]
   }
 ] as CoverageSurface[];
