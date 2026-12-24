@@ -140,6 +140,20 @@ The sensor verifier also accepts server-signed case bundles (`tool:
 - Goose reads `sessions.db` when present and skips legacy per-session JSONL
   files whose session id is already in SQLite to avoid double counting; older
   schemas use dynamic column discovery.
+- Junie reads `${JUNIE_HOME:-~/.junie}/sessions/<session-id>/events.jsonl`
+  plus `sessions/index.jsonl` metadata (created/updated timestamps and
+  optional parent lineage, with session-ID timestamp fallback). It parses
+  top-level `UserPromptEvent` prompts for prompt-secret scanning
+  (`presentablePrompt` preferred), nested `SessionA2uxEvent` `agentEvent`
+  payloads including `LlmResponseMetadataEvent` `modelUsage` turns
+  (provider/model/input/output/cache read/cache write with replay
+  deduplication), and coalesces block updates by `stepId` (last write wins)
+  into actions: `TerminalBlockUpdatedEvent` commands with exit codes,
+  `ViewFilesBlockUpdatedEvent` per-file read actions,
+  `FileChangesBlockUpdatedEvent` write/edit actions, and
+  `ToolBlockUpdatedEvent` toolType classification. Assistant markdown/result
+  blocks, tool output, and changed file contents are never prompt-scanned or
+  emitted; malformed JSONL/index lines produce content-free diagnostics.
 - Auggie (Augment Code CLI) reads current 1.x Pi-format session tree JSONL
   files under `~/.augment/sessions-v2` (or `AUGGIE_CODING_AGENT_DIR` /
   `AUGMENT_HOME`) by reusing the Pi session parser with the `auggie` slug

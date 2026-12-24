@@ -51,6 +51,7 @@ import (
 	"github.com/aperture-security/aperture/sensor/sources/finaladapters"
 	"github.com/aperture-security/aperture/sensor/sources/geminicli"
 	"github.com/aperture-security/aperture/sensor/sources/goose"
+	"github.com/aperture-security/aperture/sensor/sources/junie"
 	"github.com/aperture-security/aperture/sensor/sources/kimicode"
 	"github.com/aperture-security/aperture/sensor/sources/openclaw"
 	"github.com/aperture-security/aperture/sensor/sources/opencode"
@@ -206,6 +207,7 @@ var adapters = []sources.Adapter{
 	kimicode.Adapter{},
 	factorydroid.Adapter{},
 	auggie.Adapter{},
+	junie.Adapter{},
 }
 
 func stateDir() string {

@@ -349,11 +349,12 @@ var surfaces = []Surface{
 		withHookAdapter("devin").
 		withUnsupported("forensic").
 		withNotes("Live PreToolUse hooks under hooks in ~/.config/devin/config.json (nested matcher groups; timeout in seconds; project .devin/hooks.v1.json and .claude hooks can add more hooks); host hook timeout/crash is fail-open but generated command prints decision:block JSON on deny/hold/unreachable. UserPromptSubmit blocking behavior is not documented, so prompt-secret prevention is not claimed. No static forensic parser yet; Windows paths unverified."),
-	surface("junie", false, true, true, false, Unverified).
+	surface("junie", true, true, true, false, Unverified).
 		withOSVerification(map[string]string{"darwin": Unverified, "linux": Unverified, "windows": Unverified}).
 		withHookAdapter("junie").
-		withUnsupported("forensic").
-		withNotes("Live PreToolUse + UserPromptSubmit hooks in ~/.junie/config.json (project-local hooks are ignored by Junie by default; extensions/explicit config files can add more). PreToolUse sets blockOnError:true + strictJsonOutput:true so host failures/invalid output fail closed; UserPromptSubmit scans prompts for credential shapes and fails open on endpoint outage by design. No static forensic parser yet; Windows paths unverified."),
+		withAdapters("junie").
+		withPathBundles("junie.sessions").
+		withNotes("Reads ~/.junie/sessions (or JUNIE_HOME) events.jsonl transcripts and sessions/index.jsonl metadata: UserPromptEvent prompt-secret scanning (presentablePrompt preferred), SessionA2uxEvent nested agentEvent parsing including LlmResponseMetadataEvent modelUsage turns (provider/model/input/output/cache read/cache write, replay dedupe), coalesced block step events by stepId for TerminalBlockUpdatedEvent (command + exit code), ViewFilesBlockUpdatedEvent (per-file read actions), FileChangesBlockUpdatedEvent (write/edit actions), and ToolBlockUpdatedEvent (toolType classification), index metadata timestamps/parent lineage with session-ID timestamp fallback, and content-free malformed JSONL/index diagnostics. Prompt-secret scanning is limited to human prompts; assistant blocks, tool output, changed file contents, and result text are never scanned or emitted. Live PreToolUse + UserPromptSubmit hooks in ~/.junie/config.json (project-local hooks are ignored by Junie by default; extensions/explicit config files can add more). PreToolUse sets blockOnError:true + strictJsonOutput:true so host failures/invalid output fail closed; UserPromptSubmit scans prompts for credential shapes and fails open on endpoint outage by design. Windows paths unverified."),
 	surface("grok-build", false, true, true, false, Unverified).
 		withOSVerification(map[string]string{"darwin": Unverified, "linux": Unverified, "windows": Unverified}).
 		withHookAdapter("grok").

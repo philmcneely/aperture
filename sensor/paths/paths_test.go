@@ -145,6 +145,34 @@ func TestCrushProjectsRegistryCandidates(t *testing.T) {
 	}
 }
 
+func TestJunieSessionsRegistryCandidates(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("JUNIE_HOME", "")
+	b := Find("junie.sessions")
+	if b == nil {
+		t.Fatal("junie.sessions bundle missing")
+	}
+	for _, o := range []OS{Darwin, Linux} {
+		got := ExpandFor(b.Candidates[o][0], o)
+		want := filepath.Join(home, ".junie", "sessions")
+		if filepath.ToSlash(got) != filepath.ToSlash(want) {
+			t.Fatalf("%s default junie sessions=%q want %q", o, got, want)
+		}
+	}
+	win := ExpandFor(b.Candidates[Win32][0], Win32)
+	if strings.Contains(win, "/") || !strings.HasSuffix(win, `.junie\sessions`) {
+		t.Fatalf("win32 junie sessions path wrong: %q", win)
+	}
+	custom := t.TempDir()
+	t.Setenv("JUNIE_HOME", custom)
+	got := ExpandFor(b.Candidates[Linux][0], Linux)
+	if want := filepath.Join(custom, "sessions"); filepath.ToSlash(got) != filepath.ToSlash(want) {
+		t.Fatalf("junie home sessions=%q want %q", got, want)
+	}
+}
+
 func TestAuggieRegistryCandidates(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
