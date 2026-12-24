@@ -459,6 +459,24 @@ each released version.
   tool output excluded). Devin CLI now declares parser-backed + live +
   pre-action coverage (38 surfaces, 33 parser-backed forensic, 28 live-capable,
   28 pre-action)
+- Antigravity forensic depth: added brain transcript parsing under
+  `~/.gemini/{antigravity-cli,antigravity,antigravity-ide,antigravity-backup}/brain`
+  via the new `antigravity.brain` path bundle. Prefers
+  `transcript_full.jsonl`, then concatenated `chunks/transcript_full/*.jsonl`
+  (re-joining lines cut across chunks), then `transcript.jsonl`, then
+  `chunks/transcript/*.jsonl`, refusing symlinks/non-regular artifacts.
+  Parses step-indexed `USER_INPUT` (visible `<USER_REQUEST>` extraction,
+  `USER_EXPLICIT`-only prompt-secret scanning, last `<USER_SETTINGS_CHANGE>`
+  model selection plus planner `model` overrides), `PLANNER_RESPONSE` usage
+  turns (`input_tokens`/`cache_read_tokens`/`output_tokens`, inferred
+  provider, tool-call counts), classified `tool_calls` with native or
+  synthesized call IDs, sequential tool-result pairing with derived durations
+  and exit codes (named result types and unknown `MODEL` results), timestamp
+  range with mtime fallback, and content-free malformed JSONL/tool_calls/usage/
+  step-header/truncated-field diagnostics. Assistant content/thinking, system
+  metadata, tool output, and `USER_IMPLICIT` prompts are excluded. Antigravity
+  now declares parser-backed + live + pre-action coverage (38 surfaces,
+  34 parser-backed forensic, 28 live-capable, 28 pre-action)
 
 ## v0.13.0
 

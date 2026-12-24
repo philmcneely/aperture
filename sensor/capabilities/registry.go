@@ -361,11 +361,12 @@ var surfaces = []Surface{
 		withHookAdapter("grok").
 		withUnsupported("forensic").
 		withNotes("Live PreToolUse + UserPromptSubmit hooks via dedicated ~/.grok/hooks/aperture-policy.json (personal hook files are always trusted; project .grok/hooks hooks require folder trust). PreToolUse sets failClosed:true per host docs and prints allow/deny JSON; UserPromptSubmit scans prompts for credential shapes and fails open on outage by design. No static forensic parser yet; Windows paths unverified."),
-	surface("antigravity", false, true, true, false, Unverified).
+	surface("antigravity", true, true, true, false, Unverified).
 		withOSVerification(map[string]string{"darwin": Unverified, "linux": Unverified, "windows": Unverified}).
 		withHookAdapter("antigravity").
-		withUnsupported("forensic").
-		withNotes("Live PreToolUse + PreInvocation hooks via named aperture-policy group in ~/.gemini/config/hooks.json (shared by Antigravity App/CLI/IDE; workspace .agents/hooks.json and plugin hooks can add more). PreToolUse prints allow/ask/deny JSON exit 0 and maps hold to ask; PreInvocation scans lastUserInput and terminates before the model call on credential-shaped prompts, failing open on outage by design. Host execution failures are fail-open; generated script prints deny JSON on reachable errors. No static forensic parser yet; Windows paths unverified."),
+		withAdapters("antigravity").
+		withPathBundles("antigravity.brain").
+		withNotes("Reads CLI/desktop/IDE/backup brain transcripts under ~/.gemini/{antigravity-cli,antigravity,antigravity-ide,antigravity-backup}/brain/<conversation-id>/.system_generated/logs (prefers transcript_full.jsonl, then concatenated chunks/transcript_full/*.jsonl, then transcript.jsonl, then chunks/transcript/*.jsonl; symlinks/non-regular files refused). Parses step-indexed USER_INPUT/PLANNER_RESPONSE/tool-result records: unwraps <USER_REQUEST> and scans only visible USER_EXPLICIT prompts (USER_IMPLICIT, metadata/settings blocks, system/thinking/tool content, and results excluded); extracts model selection changes from the last <USER_SETTINGS_CHANGE> plus planner model overrides; maps input/cache_read/output tokens to usage turns with tool-call counts; classifies tool_calls (args objects or JSON strings) and pairs sequential tool-result records with derived durations/exit codes; content-free malformed JSONL/tool_calls/token/truncation diagnostics. Live PreToolUse + PreInvocation hooks via named aperture-policy group in ~/.gemini/config/hooks.json (shared by Antigravity App/CLI/IDE; workspace .agents/hooks.json and plugin hooks can add more). PreToolUse prints allow/ask/deny JSON exit 0 and maps hold to ask; PreInvocation scans lastUserInput and terminates before the model call on credential-shaped prompts, failing open on outage by design. Host execution failures are fail-open; generated script prints deny JSON on reachable errors. Windows paths unverified."),
 	surface("muse-code", false, true, true, false, Unverified).
 		withOSVerification(map[string]string{"darwin": Unverified, "linux": Unverified, "windows": Unverified}).
 		withHookAdapter("muse").

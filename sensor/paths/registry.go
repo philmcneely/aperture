@@ -155,6 +155,17 @@ var KnownPaths = []Bundle{
 		Slug: "gemini-cli.chats", Description: "Gemini CLI per-project chat sessions (JSON/JSONL)",
 		Kind: ConfigDir, Candidates: all("{home}/.gemini/tmp"),
 	},
+	// ── Antigravity (CLI / desktop app / IDE) ────────────────────────
+	{
+		Slug: "antigravity.brain", Description: "Antigravity conversation brain transcripts (CLI, desktop app, IDE, backup)",
+		Kind: ConfigDir,
+		Candidates: all(
+			"{home}/.gemini/antigravity-cli/brain",
+			"{home}/.gemini/antigravity/brain",
+			"{home}/.gemini/antigravity-ide/brain",
+			"{home}/.gemini/antigravity-backup/brain",
+		),
+	},
 	{
 		Slug: "gemini-cli.settings", Description: "Gemini CLI settings (MCP servers, hooks)",
 		Kind: JSONFile, Candidates: all("{home}/.gemini/settings.json"),
