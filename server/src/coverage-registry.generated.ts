@@ -45,14 +45,14 @@ export const COVERAGE_NOTES: string[] = [
 
 export const COVERAGE_SUMMARY: CoverageSummary = {
   "surfaces": 38,
-  "forensic": 34,
+  "forensic": 35,
   "live": 28,
   "preAction": 28,
   "managed": 8,
   "verified": 5,
   "unverified": 33,
   "deferred": 0,
-  "unsupported": 14
+  "unsupported": 13
 };
 
 export const COVERAGE_REGISTRY: CoverageSurface[] = [
@@ -1472,7 +1472,7 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
   },
   {
     "agent": "grok-build",
-    "forensic": false,
+    "forensic": true,
     "liveCapture": true,
     "preAction": true,
     "managed": false,
@@ -1489,16 +1489,20 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
     },
     "verification": "unverified",
     "labels": [
+      "parser-backed",
       "live",
       "enforceable",
       "trust-gated",
-      "unsupported",
       "unverified",
       "windows-unverified"
     ],
     "hookAdapter": "grok",
-    "unsupported": [
-      "forensic"
+    "adapters": [
+      "grok"
+    ],
+    "pathBundles": [
+      "grok.sessions",
+      "grok.agent-host"
     ],
     "trustGates": [
       "explicit local hook install or MDM staging",
@@ -1507,7 +1511,7 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
       "ML-DSA-65 signed policy bundle"
     ],
     "notes": [
-      "Live PreToolUse + UserPromptSubmit hooks via dedicated ~/.grok/hooks/aperture-policy.json (personal hook files are always trusted; project .grok/hooks hooks require folder trust). PreToolUse sets failClosed:true per host docs and prints allow/deny JSON; UserPromptSubmit scans prompts for credential shapes and fails open on outage by design. No static forensic parser yet; Windows paths unverified."
+      "Reads ~/.grok (or GROK_HOME) native sessions/\u003cencoded-cwd\u003e/\u003csession-id\u003e/ sidecars (summary.json), compact chat_history.jsonl transcripts, usage.json per-turn token counters, and parent-owned subagents/\u003cchild-id\u003e/meta.json lineage, plus unified agent-host/sessions/\u003cuuid\u003e/ session.sqlite stores through bounded WAL-safe snapshots (ItemTable manifest/listing/turnModel, cursorDiskKV JSON message blobs ordered by a minimal protobuf root). Parses user prompts (genuine prompt_index/legacy \u003cuser_query\u003e records only; synthetic/injected and subagent prompts excluded), assistant tool_calls (JSON-string or object arguments), paired tool_result actions by call id, backend_tool_call server-side tools, GitBranch/RepoRemote metadata, per-turn input/output/cache read/cache write usage with cached components split out of full prompt tokens, provider inference, parent/subagent lineage, and content-free malformed JSONL/usage/meta/store diagnostics. Reasoning, system prompts, assistant text, and tool output are never scanned or emitted. Live PreToolUse + UserPromptSubmit hooks via dedicated ~/.grok/hooks/aperture-policy.json (personal hook files are always trusted; project .grok/hooks hooks require folder trust). PreToolUse sets failClosed:true per host docs and prints allow/deny JSON; UserPromptSubmit scans prompts for credential shapes and fails open on outage by design. Windows paths unverified."
     ]
   },
   {

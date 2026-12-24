@@ -477,6 +477,25 @@ each released version.
   metadata, tool output, and `USER_IMPLICIT` prompts are excluded. Antigravity
   now declares parser-backed + live + pre-action coverage (38 surfaces,
   34 parser-backed forensic, 28 live-capable, 28 pre-action)
+- Grok Build forensic depth: added native `~/.grok` (or `GROK_HOME`)
+  `sessions/<encoded-cwd>/<session-id>/` parsing via the new `grok.sessions`
+  path bundle and unified `agent-host/sessions/<uuid>/` SQLite parsing via
+  `grok.agent-host`. Native parsing reads `summary.json` (timestamps, model,
+  git branch/remotes, parent lineage), compact `chat_history.jsonl`
+  transcripts, `usage.json` per-turn token counters (cached read/write split
+  from full prompt tokens), and parent-owned `subagents/<child-id>/meta.json`
+  links for child `ParentSessionId`/`SubAgentId` lineage. Transcript records
+  map genuine user prompts (prompt-indexed or legacy `<user_query>`; synthetic
+  and subagent prompts excluded), assistant `tool_calls` (JSON-string/object
+  args), correlated `tool_result` actions, and server-side
+  `backend_tool_call` records, while system/reasoning/assistant/tool output
+  stays unemitted. Unified SQLite stores use bounded WAL-safe snapshots with
+  ItemTable manifest/listing/turnModel and cursorDiskKV message blobs ordered
+  by a bounded protobuf root, skipping injected/system messages and taking
+  precedence over duplicate native IDs. Malformed JSONL/meta/usage/root/message
+  data produces content-free diagnostics. Grok Build now declares
+  parser-backed + live + pre-action coverage (38 surfaces, 35 parser-backed
+  forensic, 28 live-capable, 28 pre-action)
 
 ## v0.13.0
 

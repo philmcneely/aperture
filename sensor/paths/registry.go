@@ -268,6 +268,18 @@ var KnownPaths = []Bundle{
 		},
 	},
 
+	// ── Grok Build ───────────────────────────────────────────────────
+	{
+		Slug: "grok.sessions", Description: "Grok Build native sessions (summary.json, chat_history.jsonl, usage.json, subagent metadata)",
+		Kind:       ConfigDir,
+		Candidates: all("{env:GROK_HOME|{home}/.grok}/sessions"),
+	},
+	{
+		Slug: "grok.agent-host", Description: "Grok Build unified agent-host session SQLite stores",
+		Kind:       ConfigDir,
+		Candidates: all("{env:GROK_HOME|{home}/.grok}/agent-host/sessions"),
+	},
+
 	// ── OpenClaw ─────────────────────────────────────────────────────
 	{
 		Slug: "openclaw.state", Description: "OpenClaw state directory (per-agent SQLite transcripts, legacy sessions, and archived JSONL)",
