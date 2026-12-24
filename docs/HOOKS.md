@@ -85,6 +85,7 @@ modification. The first install preserves the preexisting config as
 | `antigravity` | `~/.gemini/config/hooks.json` (named `aperture-policy` group) | `PreToolUse`, `PreInvocation` | no | shared by Antigravity App/CLI/IDE; PreToolUse prints allow/ask/deny JSON exit 0 (hold maps to `ask`); PreInvocation scans `lastUserInput` and terminates before model call on secret-shaped prompts, failing open on outage by design; workspace `.agents/hooks.json` hooks can add more |
 | `muse` | `~/.config/muse/settings.json` | `PreToolUse`, `UserPromptSubmit` | no | nested matcher groups under `hooks`; settings requires `schema_version: 1`; timeout in seconds; PreToolUse prints `decision: block` JSON on deny/hold/unreachable; UserPromptSubmit scans prompts and fails open on outage by design; host hook timeout/crash fails open |
 | `hermes` | `~/.hermes/config.yaml` | `pre_tool_call`, `pre_llm_call` | no | YAML `hooks` entries; `pre_tool_call` sets `fail_closed: true` and prints `action: block` JSON on deny/hold/errors; `pre_llm_call` scans `extra.user_message` and fails open on outage by design; first use may prompt for per-hook consent unless `hooks_auto_accept` is set (not modified) |
+| `zcode` | `~/.zcode/cli/config.json` | `PreToolUse`, `UserPromptSubmit` | no | process hooks under `hooks.events` (`python3 -c <script>` with no shell); `hooks.enabled` set true while preserving foreign config; PreToolUse sets `onError: deny` and prints nested `permissionDecision: deny` JSON on deny/hold/unreachable errors; UserPromptSubmit blocks secret-shaped prompts with `decision: block` and fails open on outage by design; project `zcode.json`/`.zcode/config.json` hooks require separate workspace trust |
 | `kimi` | `~/.kimi-code/config.toml` (`[[hooks]]`) | `PreToolUse`, `UserPromptSubmit` | no | exit 2 + stderr reason on deny/hold/unreachable; host timeout/crash is fail-open; UserPromptSubmit prompt-secret hook fails open on outage by design |
 | `openclaw` | `~/.openclaw/extensions/aperture-policy/` | `before_tool_call`, `before_agent_run` | no | tool hook `block`/`blockReason` fails closed; prompt hook `outcome: block` fails open on outage and requires conversation-access approval; enable/reload when an allowlist is configured |
 | `pi` | `~/.pi/agent/extensions/aperture-decision.js` | `tool_call`, `input` | no | extension `block`/`reason` on tool failures; `input` prompt-secret matches return `action: handled` with a warning and fail open on outage by design |
@@ -99,8 +100,8 @@ Managed paths by OS are declared in the adapter registry and are reported by
 `hooks status --scope managed` (seven adapters, eight managed-capable surfaces
 because Copilot covers CLI and VS Code). OpenCode, Cline, Kimi, OpenClaw, Pi,
 Goose, Droid, Kiro, OpenHands, Amp, Kilo, Cline IDE, Crush, Auggie, Devin,
-Junie, Grok Build, Antigravity, Muse Code, and Hermes intentionally do not
-invent a managed path; use their documented user configuration or staging
+Junie, Grok Build, Antigravity, Muse Code, Hermes, and ZCode intentionally do
+not invent a managed path; use their documented user configuration or staging
 mechanism.
 
 Plugin/extension adapters (`amp`, `kilo`, `openclaw`, `pi`, `goose`) use their
@@ -138,6 +139,20 @@ preserving foreign TOML content; the Goose adapter owns `plugin.json` and
   by design. A foreign script at either path blocks install/uninstall rather
   than partially rewriting hooks. Cline reports IDE extension hooks as
   Unix/macOS only; Windows hooks are unsupported by the host.
+- ZCode reads user hooks from `hooks.events` in `~/.zcode/cli/config.json`
+  (the adapter sets `hooks.enabled: true` and preserves foreign settings,
+  matcher groups, events, and entries; malformed JSON or malformed
+  `hooks`/`events` shapes are refused). Generated hooks use `type: "process"`
+  with `command: "python3"` and `args: ["-c", script]`, avoiding shell quoting
+  and Windows shell differences. PreToolUse sets `onError: "deny"`, accepts
+  camelCase and snake_case stdin aliases (`tool_name`/`toolName`,
+  `tool_input`/`toolInput`), and prints nested
+  `hookSpecificOutput.permissionDecision: "deny"` JSON on deny/hold or
+  endpoint failure. UserPromptSubmit scans `prompt`, blocks with
+  `decision: "block"` without echoing secrets, and intentionally fails open on
+  endpoint outage. Project hooks declared in `zcode.json` or
+  `.zcode/config.json` are untrusted until reviewed with `zcode hooks trust`;
+  the adapter only manages the user config.
 - Hermes reads shell hooks from the `hooks` block in
   `~/.hermes/config.yaml` (CLI, Gateway, Desktop/TUI/dashboard chat). The
   adapter preserves foreign YAML keys, hook events, and entries; malformed YAML

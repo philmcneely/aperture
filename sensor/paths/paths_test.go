@@ -145,6 +145,46 @@ func TestCrushProjectsRegistryCandidates(t *testing.T) {
 	}
 }
 
+func TestZCodeDBRegistryCandidates(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("ZCODE_SESSION_DB_PATH", "")
+	t.Setenv("ZCODE_SESSION_DB", "")
+	t.Setenv("ZCODE_STORAGE_DIR", "")
+	b := Find("zcode.db")
+	if b == nil {
+		t.Fatal("zcode.db bundle missing")
+	}
+	normalize := func(got string, o OS) string {
+		if o == Win32 {
+			if strings.Contains(got, "/") {
+				t.Fatalf("win32 zcode path has forward slash: %q", got)
+			}
+			return strings.ReplaceAll(got, `\`, "/")
+		}
+		return filepath.ToSlash(got)
+	}
+	want := filepath.Join(home, ".zcode", "cli", "db", "db.sqlite")
+	for _, o := range []OS{Darwin, Linux, Win32} {
+		got := ExpandFor(b.Candidates[o][0], o)
+		if normalize(got, o) != filepath.ToSlash(want) {
+			t.Fatalf("%s default zcode db=%q want %q", o, got, want)
+		}
+	}
+	storage := t.TempDir()
+	custom := filepath.Join(storage, "custom.sqlite")
+	t.Setenv("ZCODE_SESSION_DB_PATH", custom)
+	if got := ExpandFor(b.Candidates[Linux][0], Linux); normalize(got, Linux) != filepath.ToSlash(custom) {
+		t.Fatalf("ZCODE_SESSION_DB_PATH zcode db=%q want %q", got, custom)
+	}
+	t.Setenv("ZCODE_SESSION_DB_PATH", "")
+	t.Setenv("ZCODE_SESSION_DB", custom)
+	if got := ExpandFor(b.Candidates[Win32][0], Win32); normalize(got, Win32) != filepath.ToSlash(custom) {
+		t.Fatalf("ZCODE_SESSION_DB zcode db=%q want %q", got, custom)
+	}
+}
+
 func TestHermesHomeRegistryCandidates(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)

@@ -23,6 +23,7 @@ var knownBinaries = map[string]string{
 	"aider":       "aider",
 	"qwen-code":   "qwen",
 	"cursor-cli":  "cursor-agent",
+	"zcode":       "zcode",
 }
 
 // knownBundles maps tool slugs to macOS .app bundle paths.

@@ -268,6 +268,13 @@ var KnownPaths = []Bundle{
 		},
 	},
 
+	// ── ZCode ─────────────────────────────────────────────────────────
+	{
+		Slug: "zcode.db", Description: "ZCode CLI session SQLite (session/message/part/tool_usage/model_usage)",
+		Kind:       SQLiteDB,
+		Candidates: all("{env:ZCODE_SESSION_DB_PATH|{env:ZCODE_SESSION_DB|{home}/.zcode/cli/db/db.sqlite}}"),
+	},
+
 	// ── Hermes Agent ─────────────────────────────────────────────────
 	{
 		Slug: "hermes.home", Description: "Hermes Agent home (state.db, sessions/diverts/legacy JSON, profiles)",
