@@ -435,6 +435,20 @@ var allAdapters = []Adapter{
 	},
 	&adapterDef{
 		info: AdapterInfo{
+			ID: "zcode", Name: "ZCode", Agents: []string{"zcode"},
+			Events: []string{"PreToolUse", "UserPromptSubmit"}, Scopes: scopesFor("zcode"),
+			Notes: []string{"Process hooks in ~/.zcode/cli/config.json under hooks.events; preserves foreign config and enables hooks.enabled. PreToolUse sets onError:deny and prints nested permissionDecision:deny JSON on deny/hold/unreachable errors (fail closed). UserPromptSubmit scans prompts for credential shapes and fails open on endpoint outage by design. Project zcode.json/.zcode/config.json hooks require separate workspace trust."},
+		},
+		userPath:    func(home string) string { return filepath.Join(home, ".zcode", "cli", "config.json") },
+		needsPython: true,
+		install: func(path string, opts InstallOptions) (bool, error) {
+			return installZCodeOpt(path, opts.Endpoint, opts.TokenFile, opts.DryRun)
+		},
+		uninstall: func(path string) error { return UninstallZCode(path) },
+		status:    func(path string) (bool, []string, error) { return zcodeStatus(path) },
+	},
+	&adapterDef{
+		info: AdapterInfo{
 			ID: "hermes", Name: "Hermes", Agents: []string{"hermes"},
 			Events: []string{"pre_tool_call", "pre_llm_call"}, Scopes: scopesFor("hermes"),
 			Notes: []string{"Writes hooks.pre_tool_call and hooks.pre_llm_call entries in ~/.hermes/config.yaml (preserves foreign YAML settings/hooks). pre_tool_call sets fail_closed:true so host failures/timeouts block; generated command prints action:block JSON on deny/hold/errors. pre_llm_call scans extra.user_message and fails open on outage by design. First use may require Hermes per-hook consent unless hooks_auto_accept is set (not modified by this adapter)."},

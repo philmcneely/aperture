@@ -196,6 +196,21 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   Timestamp ranges use `created_at` with transcript mtime fallback;
   malformed JSONL, `tool_calls`, usage token counts, missing step records,
   and truncated-field markers produce content-free diagnostics.
+- ZCode reads its session SQLite store (`~/.zcode/cli/db/db.sqlite`;
+  `ZCODE_SESSION_DB_PATH`/`ZCODE_SESSION_DB` override, or an absolute
+  `storage.sessionDbPath` in `~/.zcode/cli/config.json`) through
+  `sensor/sqlitesafe` bounded WAL-safe
+  snapshots with dynamic `session`/`message`/`part`/`tool_usage`/
+  `turn_usage`/`model_usage` columns. Parses session lineage/child task
+  types, message roles and synthetic/visibility/semantics flags, visible
+  human user text prompts for prompt-secret scanning (synthetic, hidden,
+  reminder, subagent, reasoning, assistant text, and tool output excluded),
+  assistant tool parts into classified call/result actions with call IDs,
+  state/usage durations, exit codes, and allow/deny/ask approval decisions,
+  and usage turns from `model_usage` (fallback `turn_usage` or assistant
+  message tokens) mapping input/output/cache write/cache read counters.
+  Malformed rows/JSON/usage data produce content-free diagnostics; soft-deleted
+  sessions (`time_deleted`) are skipped.
 - Hermes Agent reads Hermes homes (`~/.hermes`, `%LOCALAPPDATA%/hermes`,
   `HERMES_HOME`; `HERMES_DATA_DIR_SUFFIX` candidates and `profiles/*/`)
   through the `hermes.home` path bundle. `state.db` SQLite is read through

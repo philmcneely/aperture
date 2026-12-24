@@ -554,6 +554,23 @@ each released version.
   declares live + pre-action coverage (38 surfaces, 38 parser-backed forensic,
   29 live-capable, 29 pre-action); headless `-p` runs skip
   `beforeSubmitPrompt`, so prompt-secret prevention is not claimed there
+- ZCode endpoint depth: added ZCode forensic parser and live hook adapter.
+  Reads `~/.zcode/cli/db/db.sqlite` (`ZCODE_SESSION_DB_PATH`/
+  `ZCODE_SESSION_DB` override or absolute `storage.sessionDbPath` in
+  `~/.zcode/cli/config.json`) through bounded WAL-safe snapshots with
+  dynamic `session`/`message`/`part`/`tool_usage`/`turn_usage`/`model_usage`
+  columns: session lineage/child task types, visible human user text prompts
+  for prompt-secret scanning (synthetic/hidden/reminder/subagent/reasoning/
+  assistant/tool output excluded), assistant tool parts into classified
+  call/result actions with call IDs, state/usage durations, exit codes and
+  allow/deny/ask approval decisions, and usage turns from `model_usage`
+  (fallback `turn_usage` or assistant message tokens). Live `PreToolUse` +
+  `UserPromptSubmit` process hooks in `~/.zcode/cli/config.json`
+  `hooks.events` (preserves foreign config, enables `hooks.enabled`,
+  `PreToolUse` sets `onError: deny` and nested deny JSON; prompt hook fails
+  open on outage by design). ZCode now declares parser-backed + live +
+  pre-action coverage (39 surfaces, 39 parser-backed forensic, 30
+  live-capable, 30 pre-action)
 
 ## v0.13.0
 
