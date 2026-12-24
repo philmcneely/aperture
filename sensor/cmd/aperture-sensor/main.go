@@ -43,6 +43,7 @@ import (
 	"github.com/aperture-security/aperture/sensor/sources/chatgptdesktop"
 	"github.com/aperture-security/aperture/sensor/sources/claudecode"
 	"github.com/aperture-security/aperture/sensor/sources/claudedesktop"
+	"github.com/aperture-security/aperture/sensor/sources/codebuddy"
 	"github.com/aperture-security/aperture/sensor/sources/codex"
 	"github.com/aperture-security/aperture/sensor/sources/copilotcli"
 	"github.com/aperture-security/aperture/sensor/sources/crush"
@@ -224,6 +225,7 @@ var adapters = []sources.Adapter{
 	hermes.Adapter{},
 	zcode.Adapter{},
 	vibe.Adapter{},
+	codebuddy.Adapter{},
 }
 
 func stateDir() string {

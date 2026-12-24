@@ -435,6 +435,20 @@ var allAdapters = []Adapter{
 	},
 	&adapterDef{
 		info: AdapterInfo{
+			ID: "codebuddy", Name: "CodeBuddy Code", Agents: []string{"codebuddy"},
+			Events: []string{"PreToolUse", "UserPromptSubmit"}, Scopes: scopesFor("codebuddy"),
+			Notes: []string{"Claude-Code-shaped nested hooks in ~/.codebuddy/settings.json (CODEBUDDY_CONFIG_DIR respected); preserves foreign settings/hooks and refuses malformed JSON. PreToolUse prints nested hookSpecificOutput.permissionDecision:deny JSON on deny/hold/unreachable errors and stays silent on allow (never prints allow, which would bypass permissions); timeout in seconds. UserPromptSubmit blocks credential-shaped prompts with continue:false without echoing secrets and fails open on endpoint outage by design. Host script crashes/timeouts fail open; project .codebuddy settings and hooks require folder trust."},
+		},
+		userPath:    func(home string) string { return filepath.Join(codebuddyConfigDir(home), "settings.json") },
+		needsPython: true,
+		install: func(path string, opts InstallOptions) (bool, error) {
+			return installCodeBuddyOpt(path, opts.Endpoint, opts.TokenFile, opts.DryRun)
+		},
+		uninstall: func(path string) error { return UninstallCodeBuddy(path) },
+		status:    func(path string) (bool, []string, error) { return codebuddyStatus(path) },
+	},
+	&adapterDef{
+		info: AdapterInfo{
 			ID: "vibe", Name: "Mistral Vibe", Agents: []string{"vibe"},
 			Events: []string{"pre_tool", "pre_agent"}, Scopes: scopesFor("vibe"),
 			Notes: []string{"Managed marker block in ~/.vibe/hooks.toml (VIBE_HOME respected); preserves foreign TOML and refuses malformed marker blocks. pre_tool uses strict=true and returns flat decision:deny JSON on deny/hold/unreachable errors (native strict failure blocks too). pre_agent matches main, scans prompt for credential shapes, returns decision:deny without echoing secrets, and fails open on endpoint outage by design. Project .vibe/hooks.toml requires folder trust."},

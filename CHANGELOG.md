@@ -588,6 +588,24 @@ each released version.
   prompts with flat deny JSON, and fails open on outage by design. Vibe now
   declares parser-backed + live + pre-action coverage (40 surfaces, 40
   parser-backed forensic, 31 live-capable, 31 pre-action)
+- CodeBuddy Code endpoint depth: added CodeBuddy forensic parser and live hook
+  adapter. Reads OpenAI Responses-style JSONL transcripts under
+  `${CODEBUDDY_CONFIG_DIR:-~/.codebuddy}/projects/<mangled-cwd>/<session-id>.jsonl`
+  plus nested `subagents/agent-*.jsonl` files: user/assistant message content,
+  `function_call` actions with call IDs, `function_call_result` exit codes from
+  structured output or `Exit Code:` text plus optional durationMs, subagent
+  lineage, ignored reasoning/summary/title records, prompt-secret scanning
+  limited to real human user messages (skipRun/compact/meta/compaction/summary/
+  teammate/sidechain flags and injected prefixes excluded), content-free
+  malformed JSONL diagnostics, symlink refusal, and a zero-token rollup turn
+  with model/tool-call metadata. Live `PreToolUse` + `UserPromptSubmit` nested
+  hooks in `~/.codebuddy/settings.json` (`CODEBUDDY_CONFIG_DIR` respected;
+  preserves foreign config; malformed JSON refused): PreToolUse emits nested
+  deny JSON on deny/hold/unreachable errors and stays silent on allow;
+  UserPromptSubmit blocks credential-shaped prompts with continue:false without
+  echoing and fails open on outage by design. CodeBuddy now declares
+  parser-backed + live + pre-action coverage (41 surfaces, 41 parser-backed
+  forensic, 32 live-capable, 32 pre-action)
 
 ## v0.13.0
 

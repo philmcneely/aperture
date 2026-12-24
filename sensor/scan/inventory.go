@@ -25,6 +25,7 @@ var knownBinaries = map[string]string{
 	"cursor-cli":  "cursor-agent",
 	"zcode":       "zcode",
 	"vibe":        "vibe",
+	"codebuddy":   "codebuddy",
 }
 
 // knownBundles maps tool slugs to macOS .app bundle paths.

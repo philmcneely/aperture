@@ -145,6 +145,40 @@ func TestCrushProjectsRegistryCandidates(t *testing.T) {
 	}
 }
 
+func TestCodeBuddyProjectsRegistryCandidates(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("CODEBUDDY_CONFIG_DIR", "")
+	b := Find("codebuddy.projects")
+	if b == nil {
+		t.Fatal("codebuddy.projects bundle missing")
+	}
+	normalize := func(got string, o OS) string {
+		if o == Win32 {
+			if strings.Contains(got, "/") {
+				t.Fatalf("win32 codebuddy path has forward slash: %q", got)
+			}
+			return strings.ReplaceAll(got, `\`, "/")
+		}
+		return filepath.ToSlash(got)
+	}
+	want := filepath.Join(home, ".codebuddy", "projects")
+	for _, o := range []OS{Darwin, Linux, Win32} {
+		if got := ExpandFor(b.Candidates[o][0], o); normalize(got, o) != filepath.ToSlash(want) {
+			t.Fatalf("%s default codebuddy projects=%q want %q", o, got, want)
+		}
+	}
+	custom := filepath.Join(home, "custom-codebuddy")
+	t.Setenv("CODEBUDDY_CONFIG_DIR", custom)
+	wantCustom := filepath.Join(custom, "projects")
+	for _, o := range []OS{Darwin, Linux, Win32} {
+		if got := ExpandFor(b.Candidates[o][0], o); normalize(got, o) != filepath.ToSlash(wantCustom) {
+			t.Fatalf("%s CODEBUDDY_CONFIG_DIR projects=%q want %q", o, got, wantCustom)
+		}
+	}
+}
+
 func TestVibeSessionsRegistryCandidates(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
