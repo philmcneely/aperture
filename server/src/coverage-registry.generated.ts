@@ -45,14 +45,14 @@ export const COVERAGE_NOTES: string[] = [
 
 export const COVERAGE_SUMMARY: CoverageSummary = {
   "surfaces": 38,
-  "forensic": 36,
+  "forensic": 37,
   "live": 28,
   "preAction": 28,
   "managed": 8,
   "verified": 5,
   "unverified": 33,
   "deferred": 0,
-  "unsupported": 12
+  "unsupported": 11
 };
 
 export const COVERAGE_REGISTRY: CoverageSurface[] = [
@@ -1085,7 +1085,7 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
   },
   {
     "agent": "windsurf",
-    "forensic": false,
+    "forensic": true,
     "liveCapture": true,
     "preAction": true,
     "managed": true,
@@ -1096,23 +1096,26 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
       "windows"
     ],
     "osVerification": {
-      "darwin": "verified",
-      "linux": "verified",
+      "darwin": "unverified",
+      "linux": "unverified",
       "windows": "unverified"
     },
     "verification": "unverified",
     "labels": [
+      "parser-backed",
       "live",
       "enforceable",
       "trust-gated",
       "managed",
-      "unsupported",
       "unverified",
       "windows-unverified"
     ],
     "hookAdapter": "windsurf",
-    "unsupported": [
-      "forensic"
+    "adapters": [
+      "windsurf"
+    ],
+    "pathBundles": [
+      "windsurf.transcripts"
     ],
     "trustGates": [
       "explicit local hook install or MDM staging",
@@ -1122,7 +1125,7 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
       "MDM staging only (no automatic deployment)"
     ],
     "notes": [
-      "Live Cascade hooks and managed staging available; no static forensic parser (live-only surface)."
+      "Reads ~/.windsurf/transcripts/\u003ctrajectory-id\u003e.jsonl (and ~/.codeium/windsurf/transcripts fallback) JSONL written by the post_cascade_response_with_transcript hook, parsing user_input prompts for prompt-secret scanning, code_action path writes, planner_response tool_calls arrays, and generic command/file/search/web/MCP/tool step records into classified actions with call IDs, exit codes, derived durations, optional step timestamps, and model metadata. Planner responses, file contents, command output, search results, and rules are never emitted; per-session rollup turn (transcript carries no verified token counters). Encrypted ~/.codeium/windsurf/cascade/*.pb trajectories and state.vscdb are not decoded; transcript output requires the transcript hook to be configured. Live Cascade hooks (PreToolUse + pre_user_prompt continue/deny via exit code 2; endpoint failures exit 2) and managed staging available; pre_user_prompt secret prevention fails open on endpoint outage by design. Windows paths unverified."
     ]
   },
   {

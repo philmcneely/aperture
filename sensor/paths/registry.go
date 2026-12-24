@@ -268,6 +268,16 @@ var KnownPaths = []Bundle{
 		},
 	},
 
+	// ── Windsurf / Cascade ───────────────────────────────────────────
+	{
+		Slug: "windsurf.transcripts", Description: "Windsurf Cascade JSONL transcripts (post_cascade_response_with_transcript hook)",
+		Kind: ConfigDir,
+		Candidates: all(
+			"{home}/.windsurf/transcripts",
+			"{home}/.codeium/windsurf/transcripts",
+		),
+	},
+
 	// ── Muse Code ────────────────────────────────────────────────────
 	{
 		Slug: "muse.sessions", Description: "Muse Code session event logs (YYYY/MM/DD/<session-id>/session.jsonl plus subagent logs)",

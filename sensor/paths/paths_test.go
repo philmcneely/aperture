@@ -145,6 +145,49 @@ func TestCrushProjectsRegistryCandidates(t *testing.T) {
 	}
 }
 
+func TestWindsurfTranscriptsRegistryCandidates(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	b := Find("windsurf.transcripts")
+	if b == nil {
+		t.Fatal("windsurf.transcripts bundle missing")
+	}
+	wants := []string{
+		filepath.Join(home, ".windsurf", "transcripts"),
+		filepath.Join(home, ".codeium", "windsurf", "transcripts"),
+	}
+	for _, o := range []OS{Darwin, Linux, Win32} {
+		if len(b.Candidates[o]) != len(wants) {
+			t.Fatalf("%s candidate count=%d want %d", o, len(b.Candidates[o]), len(wants))
+		}
+		for i, want := range wants {
+			got := ExpandFor(b.Candidates[o][i], o)
+			gotSlash := filepath.ToSlash(got)
+			if o == Win32 {
+				if strings.Contains(got, "/") {
+					t.Fatalf("win32 windsurf transcripts path has forward slash: %q", got)
+				}
+				gotSlash = strings.ReplaceAll(got, `\`, "/")
+			}
+			if gotSlash != filepath.ToSlash(want) {
+				t.Fatalf("%s candidate %d=%q want %q", o, i, got, want)
+			}
+		}
+	}
+	primary := filepath.Join(home, ".windsurf", "transcripts")
+	legacy := filepath.Join(home, ".codeium", "windsurf", "transcripts")
+	for _, dir := range []string{primary, legacy} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	resolved := ResolveAll("windsurf.transcripts")
+	if len(resolved) != 2 || resolved[0] != primary || resolved[1] != legacy {
+		t.Fatalf("windsurf transcripts resolve all=%v want [%s %s]", resolved, primary, legacy)
+	}
+}
+
 func TestMuseSessionsRegistryCandidates(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)

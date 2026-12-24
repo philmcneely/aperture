@@ -304,10 +304,12 @@ var surfaces = []Surface{
 		withPathBundles("chatgpt-desktop.conversations").
 		withUnsupported("live").
 		withNotes("Windows GUI paths unverified; Linux build path unverified."),
-	surface("windsurf", false, true, true, true, Unverified).
+	surface("windsurf", true, true, true, true, Unverified).
+		withOSVerification(map[string]string{"darwin": Unverified, "linux": Unverified, "windows": Unverified}).
 		withHookAdapter("windsurf").
-		withUnsupported("forensic").
-		withNotes("Live Cascade hooks and managed staging available; no static forensic parser (live-only surface)."),
+		withAdapters("windsurf").
+		withPathBundles("windsurf.transcripts").
+		withNotes("Reads ~/.windsurf/transcripts/<trajectory-id>.jsonl (and ~/.codeium/windsurf/transcripts fallback) JSONL written by the post_cascade_response_with_transcript hook, parsing user_input prompts for prompt-secret scanning, code_action path writes, planner_response tool_calls arrays, and generic command/file/search/web/MCP/tool step records into classified actions with call IDs, exit codes, derived durations, optional step timestamps, and model metadata. Planner responses, file contents, command output, search results, and rules are never emitted; per-session rollup turn (transcript carries no verified token counters). Encrypted ~/.codeium/windsurf/cascade/*.pb trajectories and state.vscdb are not decoded; transcript output requires the transcript hook to be configured. Live Cascade hooks (PreToolUse + pre_user_prompt continue/deny via exit code 2; endpoint failures exit 2) and managed staging available; pre_user_prompt secret prevention fails open on endpoint outage by design. Windows paths unverified."),
 	surface("kimi-code", true, true, true, false, Unverified).
 		withOSVerification(map[string]string{"darwin": Unverified, "linux": Unverified, "windows": Unverified}).
 		withHookAdapter("kimi").

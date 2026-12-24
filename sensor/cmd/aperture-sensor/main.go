@@ -64,6 +64,7 @@ import (
 	"github.com/aperture-security/aperture/sensor/sources/smalladapters"
 	"github.com/aperture-security/aperture/sensor/sources/vscode"
 	"github.com/aperture-security/aperture/sensor/sources/warp"
+	"github.com/aperture-security/aperture/sensor/sources/windsurf"
 	"github.com/aperture-security/aperture/sensor/sources/zed"
 	"github.com/aperture-security/aperture/sensor/state"
 	"github.com/aperture-security/aperture/sensor/vault"
@@ -216,6 +217,7 @@ var adapters = []sources.Adapter{
 	antigravity.Adapter{},
 	grok.Adapter{},
 	musecode.Adapter{},
+	windsurf.Adapter{},
 }
 
 func stateDir() string {

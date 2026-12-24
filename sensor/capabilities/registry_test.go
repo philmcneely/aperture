@@ -78,8 +78,8 @@ func TestRegistryIsConsistent(t *testing.T) {
 	if preAction != 28 {
 		t.Fatalf("expected twenty-eight pre-action agents, got %d", preAction)
 	}
-	if forensic < 36 {
-		t.Fatalf("expected at least 36 forensic surfaces, got %d", forensic)
+	if forensic < 37 {
+		t.Fatalf("expected at least 37 forensic surfaces, got %d", forensic)
 	}
 }
 
@@ -124,14 +124,20 @@ func TestSummaryAndLabels(t *testing.T) {
 		t.Fatalf("claude-code labels incomplete: %v", claude.Labels)
 	}
 	windsurf, _ := Lookup("windsurf")
-	hasUnsupported := false
 	for _, l := range windsurf.Labels {
+		if l == "unsupported" {
+			t.Fatalf("windsurf now has parser-backed coverage: %v", windsurf.Labels)
+		}
+	}
+	hermes, _ := Lookup("hermes")
+	hasUnsupported := false
+	for _, l := range hermes.Labels {
 		if l == "unsupported" {
 			hasUnsupported = true
 		}
 	}
 	if !hasUnsupported {
-		t.Fatalf("live-only windsurf must carry unsupported label: %v", windsurf.Labels)
+		t.Fatalf("live-only hermes must carry unsupported label: %v", hermes.Labels)
 	}
 	cline, _ := Lookup("cline")
 	if !cline.LiveCapture || !cline.PreAction {

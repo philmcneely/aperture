@@ -196,6 +196,23 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   Timestamp ranges use `created_at` with transcript mtime fallback;
   malformed JSONL, `tool_calls`, usage token counts, missing step records,
   and truncated-field markers produce content-free diagnostics.
+- Windsurf reads JSONL transcripts under `~/.windsurf/transcripts`
+  (`~/.codeium/windsurf/transcripts` fallback) written by the
+  `post_cascade_response_with_transcript` Cascade hook through the
+  `windsurf.transcripts` path bundle. Each typed JSONL step is parsed:
+  `user_input` prompts are unwrapped and prompt-secret scanned (rules,
+  planner responses, code/file contents, command output, search results, and
+  other step payloads are never scanned or emitted); `code_action` records
+  become path-targeted write actions; `planner_response` `tool_calls` arrays
+  (and generic command/file/search/web/MCP/tool step variants) become
+  classified actions with native or synthesized call IDs; `tool_result`
+  variants pair by call ID with exit codes and derived durations; optional
+  step timestamps bound sessions and actions with file-mtime fallback. The
+  transcript carries no verified token counters, so each session emits a
+  rollup turn with optional model metadata and tool-call count. Malformed
+  JSONL and untyped files produce content-free diagnostics. Encrypted
+  `~/.codeium/windsurf/cascade/*.pb` trajectories and `state.vscdb` are
+  intentionally not decoded.
 - Muse Code reads `~/.local/share/muse/sessions` (or `XDG_DATA_HOME` /
   `MUSE_SESSIONS_DIR`) five-level date tree
   `YYYY/MM/DD/<session-id>/session.jsonl` plus nested

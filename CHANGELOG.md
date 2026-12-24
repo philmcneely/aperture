@@ -513,6 +513,22 @@ each released version.
   prompts, reasoning, assistant text, and tool output are never scanned or
   emitted. Muse Code now declares parser-backed + live + pre-action coverage
   (38 surfaces, 36 parser-backed forensic, 28 live-capable, 28 pre-action)
+- Windsurf forensic depth: added JSONL transcript parsing under
+  `~/.windsurf/transcripts` (`~/.codeium/windsurf/transcripts` fallback) via
+  the new `windsurf.transcripts` path bundle for transcripts written by the
+  `post_cascade_response_with_transcript` Cascade hook. Parses typed steps:
+  `user_input` prompts for prompt-secret scanning (rules/planner/code/tool
+  payloads excluded and never emitted), `code_action` path writes,
+  `planner_response` `tool_calls` arrays, generic command/file/search/web/MCP/
+  tool step variants into classified actions with call IDs, paired
+  `tool_result` actions with exit codes and derived durations, optional step
+  timestamps with mtime fallback, model metadata + rollup turn with
+  tool-call count, and content-free malformed JSONL/untyped diagnostics.
+  Encrypted `~/.codeium/windsurf/cascade/*.pb` trajectories and `state.vscdb`
+  are intentionally not decoded; transcript output requires the transcript
+  hook. Windsurf now declares parser-backed + live + pre-action + managed
+  coverage (38 surfaces, 37 parser-backed forensic, 28 live-capable, 28
+  pre-action)
 
 ## v0.13.0
 
