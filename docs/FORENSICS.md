@@ -196,6 +196,23 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   Timestamp ranges use `created_at` with transcript mtime fallback;
   malformed JSONL, `tool_calls`, usage token counts, missing step records,
   and truncated-field markers produce content-free diagnostics.
+- CodeBuddy Code reads OpenAI Responses-style JSONL transcripts under
+  `${CODEBUDDY_CONFIG_DIR:-~/.codebuddy}/projects/<mangled-cwd>/<session-id>.jsonl`
+  plus subagent files at
+  `<mangled-cwd>/<session-id>/subagents/agent-*.jsonl` (parent lineage and
+  `SubAgentId` from the directory layout). Parses `message` user/assistant
+  records (`input_text`/`output_text` content), `function_call`
+  (`callId`/`name`/`arguments`) into classified actions with call IDs,
+  `function_call_result` paired by `callId` with structured or `Exit Code:`
+  text-derived shell exit codes and optional `durationMs`, and a zero-token
+  `session_rollup` turn with model/tool-call metadata. Prompt-secret scanning
+  is limited to real human user message text: `providerData.skipRun`/compact
+  agent, `isMeta`/`isCompactInternal`/`isCompacted`/`isSummary`/`compactType`/
+  `teammateMessage`/`isSidechain` records, command/reminder/teammate/task
+  notification prefixes, reasoning, summary, assistant text, and tool output
+  are excluded. Malformed JSONL yields content-free diagnostics; symlinks are
+  skipped; the legacy JSONL store is parsed (IDE 4.x separate history store is
+  not decoded).
 - Mistral Vibe reads session directories under `~/.vibe/logs/session`
   (`VIBE_HOME`, `VIBE_SESSION_LOGGING__SAVE_DIR`, or an absolute
   `session_logging.save_dir` in `config.toml` override) containing `meta.json`

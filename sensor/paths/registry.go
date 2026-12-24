@@ -268,6 +268,13 @@ var KnownPaths = []Bundle{
 		},
 	},
 
+	// ── CodeBuddy Code ───────────────────────────────────────────────
+	{
+		Slug: "codebuddy.projects", Description: "CodeBuddy Code per-project session JSONL transcripts (including subagents)",
+		Kind:       JSONLDir,
+		Candidates: all("{env:CODEBUDDY_CONFIG_DIR|{home}/.codebuddy}/projects"),
+	},
+
 	// ── Mistral Vibe ─────────────────────────────────────────────────
 	{
 		Slug: "vibe.sessions", Description: "Mistral Vibe session logs (meta.json + messages.jsonl per session)",

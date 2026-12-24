@@ -87,6 +87,7 @@ modification. The first install preserves the preexisting config as
 | `hermes` | `~/.hermes/config.yaml` | `pre_tool_call`, `pre_llm_call` | no | YAML `hooks` entries; `pre_tool_call` sets `fail_closed: true` and prints `action: block` JSON on deny/hold/errors; `pre_llm_call` scans `extra.user_message` and fails open on outage by design; first use may prompt for per-hook consent unless `hooks_auto_accept` is set (not modified) |
 | `zcode` | `~/.zcode/cli/config.json` | `PreToolUse`, `UserPromptSubmit` | no | process hooks under `hooks.events` (`python3 -c <script>` with no shell); `hooks.enabled` set true while preserving foreign config; PreToolUse sets `onError: deny` and prints nested `permissionDecision: deny` JSON on deny/hold/unreachable errors; UserPromptSubmit blocks secret-shaped prompts with `decision: block` and fails open on outage by design; project `zcode.json`/`.zcode/config.json` hooks require separate workspace trust |
 | `vibe` | `~/.vibe/hooks.toml` (`VIBE_HOME` respected) | `pre_tool`, `pre_agent` | no | managed marker block preserving foreign TOML; `pre_tool` sets `strict = true` and prints flat `decision: deny` JSON on deny/hold/unreachable errors (host strict failure also blocks); `pre_agent` matches `main`, scans prompts for credential shapes, blocks with flat deny JSON without echoing secrets, and fails open on outage by design; project `.vibe/hooks.toml` requires folder trust |
+| `codebuddy` | `~/.codebuddy/settings.json` (`CODEBUDDY_CONFIG_DIR` respected) | `PreToolUse`, `UserPromptSubmit` | no | Claude-Code-shaped nested hook groups; PreToolUse prints nested `hookSpecificOutput.permissionDecision: deny` JSON on deny/hold/unreachable errors and stays silent on allow (never prints allow); UserPromptSubmit blocks credential-shaped prompts with `continue: false` without echoing secrets and fails open on outage by design; host script crashes/timeouts fail open; project settings require folder trust |
 | `kimi` | `~/.kimi-code/config.toml` (`[[hooks]]`) | `PreToolUse`, `UserPromptSubmit` | no | exit 2 + stderr reason on deny/hold/unreachable; host timeout/crash is fail-open; UserPromptSubmit prompt-secret hook fails open on outage by design |
 | `openclaw` | `~/.openclaw/extensions/aperture-policy/` | `before_tool_call`, `before_agent_run` | no | tool hook `block`/`blockReason` fails closed; prompt hook `outcome: block` fails open on outage and requires conversation-access approval; enable/reload when an allowlist is configured |
 | `pi` | `~/.pi/agent/extensions/aperture-decision.js` | `tool_call`, `input` | no | extension `block`/`reason` on tool failures; `input` prompt-secret matches return `action: handled` with a warning and fail open on outage by design |
@@ -101,9 +102,9 @@ Managed paths by OS are declared in the adapter registry and are reported by
 `hooks status --scope managed` (seven adapters, eight managed-capable surfaces
 because Copilot covers CLI and VS Code). OpenCode, Cline, Kimi, OpenClaw, Pi,
 Goose, Droid, Kiro, OpenHands, Amp, Kilo, Cline IDE, Crush, Auggie, Devin,
-Junie, Grok Build, Antigravity, Muse Code, Hermes, ZCode, and Vibe intentionally
-do not invent a managed path; use their documented user configuration or
-staging mechanism.
+Junie, Grok Build, Antigravity, Muse Code, Hermes, ZCode, Vibe, and CodeBuddy
+intentionally do not invent a managed path; use their documented user
+configuration or staging mechanism.
 
 Plugin/extension adapters (`amp`, `kilo`, `openclaw`, `pi`, `goose`) use their
 plugin directory as the `--settings` path and load the token file at execution time.
@@ -140,6 +141,18 @@ preserving foreign TOML content; the Goose adapter owns `plugin.json` and
   by design. A foreign script at either path blocks install/uninstall rather
   than partially rewriting hooks. Cline reports IDE extension hooks as
   Unix/macOS only; Windows hooks are unsupported by the host.
+- CodeBuddy Code reads hooks from the `hooks` key in
+  `~/.codebuddy/settings.json` (`CODEBUDDY_CONFIG_DIR` relocates the config
+  directory) in the Claude-Code-shaped nested `matcher` + `hooks[]` format.
+  The adapter preserves foreign settings/hooks and refuses malformed JSON.
+  `PreToolUse` prints nested `hookSpecificOutput.permissionDecision: "deny"`
+  JSON on deny/hold or endpoint failure and stays silent on allow (printing
+  `allow` would bypass CodeBuddy's permission prompt); `timeout` is seconds.
+  `UserPromptSubmit` blocks credential-shaped prompts with
+  `continue: false`/`stopReason` without echoing them and intentionally fails
+  open on endpoint outage. Host script crashes/timeouts fail open (no native
+  fail-closed switch); project/local `.codebuddy` settings and hooks require
+  folder trust and are not modified by the adapter.
 - Mistral Vibe reads user hooks from `~/.vibe/hooks.toml` (`VIBE_HOME`
   relocates the file). The adapter owns a marked `[[hooks]]` block and
   preserves foreign TOML/comments; malformed marker blocks are refused. Vibe
