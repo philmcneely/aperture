@@ -81,6 +81,35 @@ func TestBuildCoverageTelemetryReportsDegradedInstalledHook(t *testing.T) {
 	}
 }
 
+func TestBuildCoverageTelemetrySharesCursorHookAcrossIDEAndCLI(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	hooksPath := filepath.Join(home, ".cursor", "hooks.json")
+	tokenDir := filepath.Join(home, ".aperture")
+	if err := os.MkdirAll(tokenDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	tokenFile := filepath.Join(tokenDir, "enforce.token")
+	if err := os.WriteFile(tokenFile, []byte("coverage-cursor-token\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := hooksinstall.InstallCursor(hooksPath, "http://127.0.0.1:8790", tokenFile); err != nil {
+		t.Fatal(err)
+	}
+	rows := buildCoverageTelemetry(&contract.IngestBatch{}, nil)
+	byAgent := map[string]push.CoverageIntegration{}
+	for _, row := range rows {
+		byAgent[row.Agent] = row
+	}
+	for _, agent := range []string{"cursor", "cursor-cli"} {
+		row, ok := byAgent[agent]
+		if !ok || !row.HookInstalled {
+			t.Fatalf("%s should reflect the shared installed Cursor hook: %+v", agent, row)
+		}
+	}
+}
+
 func TestSourceMalformedJSONLDiagnostics(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "fixture.jsonl")

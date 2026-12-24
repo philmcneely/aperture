@@ -58,8 +58,16 @@ func TestAdapterRegistryAndManagedPaths(t *testing.T) {
 			t.Fatalf("lookup failed for %s: %s", id, got)
 		}
 	}
-	if got := adapterByID(t, "cursor").Info().ID; got != "cursor" {
-		t.Fatalf("lookup failed: %s", got)
+	cursorInfo := adapterByID(t, "cursor").Info()
+	if cursorInfo.ID != "cursor" {
+		t.Fatalf("lookup failed: %s", cursorInfo.ID)
+	}
+	cursorAgents := map[string]bool{}
+	for _, agent := range cursorInfo.Agents {
+		cursorAgents[agent] = true
+	}
+	if !cursorAgents["cursor"] || !cursorAgents["cursor-cli"] {
+		t.Fatalf("cursor adapter must cover Cursor IDE and Cursor CLI: %v", cursorInfo.Agents)
 	}
 	if _, ok := LookupAdapter("not-an-agent"); ok {
 		t.Fatal("unknown adapter must not resolve")

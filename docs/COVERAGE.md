@@ -7,7 +7,7 @@ checkin telemetry, server/dashboard coverage matrix, and this document are gener
 the same registry. Unverified, deferred, unsupported, and trust-gated capabilities are
 labeled explicitly rather than inferred from product names.
 
-**Summary:** 38 surfaces · 38 parser-backed forensic · 28 live-capable · 28 pre-action (trust-gated) · 8 managed · 5 verified / 33 unverified.
+**Summary:** 38 surfaces · 38 parser-backed forensic · 29 live-capable · 29 pre-action (trust-gated) · 8 managed · 5 verified / 33 unverified.
 
 ## Surface matrix
 
@@ -18,7 +18,7 @@ labeled explicitly rather than inferred from product names.
 | `claude-cowork` | yes | no | no (none) | no | verified / verified / unverified | unverified | parser-backed, unsupported, unverified, windows-unverified |
 | `codex` | yes | yes | yes (trust-gated) | yes | verified / verified / partial | verified | parser-backed, live, enforceable, trust-gated, managed, windows-partial |
 | `cursor` | yes | yes | yes (trust-gated) | yes | verified / verified / unverified | unverified | parser-backed, live, enforceable, trust-gated, managed, unverified, windows-unverified |
-| `cursor-cli` | yes | no | no (none) | no | verified / verified / unverified | unverified | parser-backed, unsupported, unverified, windows-unverified |
+| `cursor-cli` | yes | yes | yes (trust-gated) | no | verified / verified / unverified | unverified | parser-backed, live, enforceable, trust-gated, unverified, windows-unverified |
 | `opencode` | yes | yes | yes (trust-gated) | no | verified / verified / partial | verified | parser-backed, live, enforceable, trust-gated, windows-partial |
 | `gemini-cli` | yes | yes | yes (trust-gated) | yes | verified / verified / partial | verified | parser-backed, live, enforceable, trust-gated, managed, windows-partial |
 | `copilot-cli` | yes | yes | yes (trust-gated) | yes | verified / verified / partial | verified | parser-backed, live, enforceable, trust-gated, managed, windows-partial |
@@ -74,7 +74,7 @@ labeled explicitly rather than inferred from product names.
 - **`claude-cowork`** — unsupported: live; Windows GUI/VM store paths unverified.
 - **`codex`** — Windows home dotdir verified; session/config files require an authenticated run. User hooks require host trust review; managed system hooks.json is trusted by policy and uses onFailure:block.
 - **`cursor`** — Windows IDE globalStorage path unverified; SQLite/WAL reads use bounded online-backup snapshots.
-- **`cursor-cli`** — unsupported: live; SQLite chat store; shares the Cursor hook adapter only for the IDE target.
+- **`cursor-cli`** — Reads the SQLite chat store; shares the Cursor hook adapter (~/.cursor/hooks.json, also honoring project .cursor/hooks.json) with the IDE. Cursor CLI honors preToolUse tool gating and native permission deny responses; headless -p runs currently skip beforeSubmitPrompt, so prompt-secret prevention is not claimed in headless mode. Windows paths unverified.
 - **`opencode`** — Windows XDG-style directories verified; SQLite session files not probed.
 - **`gemini-cli`** — Windows home dotdir verified. Host hook crash/timeout is upstream fail-open; generated hook exits 2 on errors.
 - **`copilot-cli`** — Windows home + runtime cache dirs verified; session files not probed.

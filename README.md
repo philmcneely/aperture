@@ -217,8 +217,8 @@ Common production additions:
 ./aperture-sensor mcp-proxy -- <mcp-server>  # gate tools/call before forwarding
 ```
 
-Supported hook targets: `claude`, `codex`, `gemini`, `opencode`, `cursor`,
-`copilot` (shared CLI/VS Code config), `windsurf`, `qwen`, `cline`, `cline-ide`,
+Supported hook targets: `claude`, `codex`, `gemini`, `opencode`, `cursor`
+(shared IDE/Cursor CLI config), `copilot` (shared CLI/VS Code config), `windsurf`, `qwen`, `cline`, `cline-ide`,
 `kimi`, `openclaw`, `pi`, `goose`, `droid`, `kiro`, `openhands`, `amp`,
 `kilo`, `crush`, `auggie`, `devin`, `junie`, `grok`, `antigravity`, `muse`, and `hermes` (27 adapters). Seven adapters support `--scope managed`
 policy paths, covering eight managed-capable surfaces. Hooks read a per-user

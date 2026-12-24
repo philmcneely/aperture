@@ -46,13 +46,13 @@ export const COVERAGE_NOTES: string[] = [
 export const COVERAGE_SUMMARY: CoverageSummary = {
   "surfaces": 38,
   "forensic": 38,
-  "live": 28,
-  "preAction": 28,
+  "live": 29,
+  "preAction": 29,
   "managed": 8,
   "verified": 5,
   "unverified": 33,
   "deferred": 0,
-  "unsupported": 10
+  "unsupported": 9
 };
 
 export const COVERAGE_REGISTRY: CoverageSurface[] = [
@@ -274,10 +274,10 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
   {
     "agent": "cursor-cli",
     "forensic": true,
-    "liveCapture": false,
-    "preAction": false,
+    "liveCapture": true,
+    "preAction": true,
     "managed": false,
-    "enforcement": "none",
+    "enforcement": "trust-gated",
     "os": [
       "darwin",
       "linux",
@@ -291,21 +291,27 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
     "verification": "unverified",
     "labels": [
       "parser-backed",
-      "unsupported",
+      "live",
+      "enforceable",
+      "trust-gated",
       "unverified",
       "windows-unverified"
     ],
+    "hookAdapter": "cursor",
     "adapters": [
       "cursor-cli"
     ],
     "pathBundles": [
       "cursor.chats"
     ],
-    "unsupported": [
-      "live"
+    "trustGates": [
+      "explicit local hook install or MDM staging",
+      "0600 local token file (no bearer token in agent config)",
+      "loopback decision endpoint",
+      "ML-DSA-65 signed policy bundle"
     ],
     "notes": [
-      "SQLite chat store; shares the Cursor hook adapter only for the IDE target."
+      "Reads the SQLite chat store; shares the Cursor hook adapter (~/.cursor/hooks.json, also honoring project .cursor/hooks.json) with the IDE. Cursor CLI honors preToolUse tool gating and native permission deny responses; headless -p runs currently skip beforeSubmitPrompt, so prompt-secret prevention is not claimed in headless mode. Windows paths unverified."
     ]
   },
   {

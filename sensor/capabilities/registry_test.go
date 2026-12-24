@@ -62,21 +62,21 @@ func TestRegistryIsConsistent(t *testing.T) {
 		}
 	}
 	for _, want := range []string{
-		"claude-code", "codex", "gemini-cli", "opencode", "cursor", "copilot-cli", "vscode",
+		"claude-code", "codex", "gemini-cli", "opencode", "cursor", "cursor-cli", "copilot-cli", "vscode",
 		"qwen-code", "windsurf", "cline", "cline-standalone", "kimi-code", "pi", "openclaw", "goose", "factory-droid", "kiro", "openhands", "amp", "kilo", "crush", "auggie", "devin-cli", "junie", "grok-build", "antigravity", "muse-code", "hermes",
 	} {
 		if !live[want] {
 			t.Fatalf("%s must declare live capture", want)
 		}
 	}
-	if len(live) != 28 {
-		t.Fatalf("expected twenty-eight live-capable agents, got %d", len(live))
+	if len(live) != 29 {
+		t.Fatalf("expected twenty-nine live-capable agents, got %d", len(live))
 	}
 	if managed != 8 {
 		t.Fatalf("expected eight managed-capable agents, got %d", managed)
 	}
-	if preAction != 28 {
-		t.Fatalf("expected twenty-eight pre-action agents, got %d", preAction)
+	if preAction != 29 {
+		t.Fatalf("expected twenty-nine pre-action agents, got %d", preAction)
 	}
 	if forensic < 38 {
 		t.Fatalf("expected at least 38 forensic surfaces, got %d", forensic)
@@ -102,7 +102,7 @@ func TestLookupReturnsDefensiveCopy(t *testing.T) {
 
 func TestSummaryAndLabels(t *testing.T) {
 	sum := Summarize()
-	if sum.Surfaces != len(All()) || sum.Live != 28 || sum.Managed != 8 || sum.PreAction != 28 {
+	if sum.Surfaces != len(All()) || sum.Live != 29 || sum.Managed != 8 || sum.PreAction != 29 {
 		t.Fatalf("summary mismatch: %+v", sum)
 	}
 	codex, _ := Lookup("codex")
@@ -132,6 +132,11 @@ func TestSummaryAndLabels(t *testing.T) {
 	hermes, _ := Lookup("hermes")
 	if !hermes.Forensic || len(hermes.Unsupported) != 0 {
 		t.Fatalf("hermes now declares parser-backed coverage: %+v", hermes)
+	}
+	cursorCLI, _ := Lookup("cursor-cli")
+	if !cursorCLI.LiveCapture || !cursorCLI.PreAction || cursorCLI.HookAdapter != "cursor" ||
+		len(cursorCLI.Unsupported) != 0 || cursorCLI.Managed {
+		t.Fatalf("cursor-cli should share the Cursor hook adapter as a live/pre-action, non-managed surface: %+v", cursorCLI)
 	}
 	cline, _ := Lookup("cline")
 	if !cline.LiveCapture || !cline.PreAction {
