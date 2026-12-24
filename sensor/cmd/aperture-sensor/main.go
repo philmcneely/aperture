@@ -63,6 +63,7 @@ import (
 	"github.com/aperture-security/aperture/sensor/sources/pi"
 	"github.com/aperture-security/aperture/sensor/sources/roofamily"
 	"github.com/aperture-security/aperture/sensor/sources/smalladapters"
+	"github.com/aperture-security/aperture/sensor/sources/vibe"
 	"github.com/aperture-security/aperture/sensor/sources/vscode"
 	"github.com/aperture-security/aperture/sensor/sources/warp"
 	"github.com/aperture-security/aperture/sensor/sources/windsurf"
@@ -222,6 +223,7 @@ var adapters = []sources.Adapter{
 	windsurf.Adapter{},
 	hermes.Adapter{},
 	zcode.Adapter{},
+	vibe.Adapter{},
 }
 
 func stateDir() string {

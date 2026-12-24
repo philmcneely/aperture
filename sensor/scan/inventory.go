@@ -24,6 +24,7 @@ var knownBinaries = map[string]string{
 	"qwen-code":   "qwen",
 	"cursor-cli":  "cursor-agent",
 	"zcode":       "zcode",
+	"vibe":        "vibe",
 }
 
 // knownBundles maps tool slugs to macOS .app bundle paths.

@@ -196,6 +196,23 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   Timestamp ranges use `created_at` with transcript mtime fallback;
   malformed JSONL, `tool_calls`, usage token counts, missing step records,
   and truncated-field markers produce content-free diagnostics.
+- Mistral Vibe reads session directories under `~/.vibe/logs/session`
+  (`VIBE_HOME`, `VIBE_SESSION_LOGGING__SAVE_DIR`, or an absolute
+  `session_logging.save_dir` in `config.toml` override) containing `meta.json`
+  and `messages.jsonl`: session id, parent/`child_sessions` subagent lineage,
+  git branch, start/end bounds, system/user/assistant/tool LLMMessage rows
+  (content strings or text-part lists), assistant `tool_calls` JSON into
+  classified call/result actions with call IDs, `tool_result.duration` seconds
+  converted to milliseconds and structured `exit_code`/`returncode`, MCP tool
+  name normalization, and a `session_rollup` usage turn from `meta.json`
+  `token_usage` (`cached_input_tokens` split out of `input_tokens`) or legacy
+  `stats`. Prompt-secret scanning is limited to visible human user prompts;
+  injected/reminder messages, `manual_shell` context, system prompts, subagent
+  prompts, reasoning, assistant text, and tool output are excluded. Transcript
+  rows carry no per-message timestamps or token counters. The legacy JSONL
+  store is parsed; the newer append-only unified layout is not decoded.
+  Malformed JSON/JSONL/metadata produces content-free diagnostics; symlinks are
+  skipped.
 - ZCode reads its session SQLite store (`~/.zcode/cli/db/db.sqlite`;
   `ZCODE_SESSION_DB_PATH`/`ZCODE_SESSION_DB` override, or an absolute
   `storage.sessionDbPath` in `~/.zcode/cli/config.json`) through

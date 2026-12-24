@@ -571,6 +571,23 @@ each released version.
   open on outage by design). ZCode now declares parser-backed + live +
   pre-action coverage (39 surfaces, 39 parser-backed forensic, 30
   live-capable, 30 pre-action)
+- Mistral Vibe endpoint depth: added Vibe forensic parser and live hook
+  adapter. Reads `~/.vibe/logs/session` (`VIBE_HOME`,
+  `VIBE_SESSION_LOGGING__SAVE_DIR`, or absolute `session_logging.save_dir` in
+  `config.toml` override) session directories containing `meta.json` and
+  `messages.jsonl`: session lineage/`child_sessions` subagent links, git
+  branch, bounds, LLMMessage rows, assistant `tool_calls` into classified
+  call/result actions with call IDs, `tool_result.duration` seconds-to-ms and
+  structured exit codes, MCP tool normalization, and a usage rollup from
+  `token_usage` (cached input split out) or legacy `stats`. Prompt-secret
+  scanning is limited to human user prompts (injected/reminder, manual shell,
+  system, subagent, reasoning, assistant, and tool output excluded). Live
+  `pre_tool` + `pre_agent` hooks in `~/.vibe/hooks.toml` via managed marker
+  block preserving foreign TOML: `pre_tool` sets `strict: true` and flat deny
+  JSON on deny/hold/errors; `pre_agent` matches main, blocks credential-shaped
+  prompts with flat deny JSON, and fails open on outage by design. Vibe now
+  declares parser-backed + live + pre-action coverage (40 surfaces, 40
+  parser-backed forensic, 31 live-capable, 31 pre-action)
 
 ## v0.13.0
 
