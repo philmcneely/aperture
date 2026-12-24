@@ -201,6 +201,13 @@ var KnownPaths = []Bundle{
 		Kind: JSONLDir, Candidates: all("{home}/.pi/agent/sessions"),
 	},
 
+	// ── Junie (JetBrains) ────────────────────────────────────────────
+	{
+		Slug: "junie.sessions", Description: "Junie CLI session event logs (events.jsonl per session plus index.jsonl)",
+		Kind:       ConfigDir,
+		Candidates: all("{env:JUNIE_HOME|{home}/.junie}/sessions"),
+	},
+
 	// ── Auggie (Augment Code CLI) ────────────────────────────────────
 	{
 		Slug: "auggie.sessions-v2", Description: "Auggie 1.x session transcripts (Pi-format JSONL tree per session)",

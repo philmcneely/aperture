@@ -430,6 +430,19 @@ each released version.
   results, and shell output are excluded. Auggie now declares parser-backed +
   live + pre-action coverage (38 surfaces, 31 parser-backed forensic, 28
   live-capable, 28 pre-action)
+- Junie forensic depth: added an event-log parser under
+  `~/.junie/sessions` (`JUNIE_HOME`) via the new `junie.sessions` path bundle.
+  Reads `events.jsonl` transcripts plus `sessions/index.jsonl` timestamps/parent
+  metadata (with session-ID time fallback): top-level `UserPromptEvent`
+  prompt-secret scanning (`presentablePrompt` preferred, assistant blocks/tool
+  output/file contents excluded), nested `SessionA2uxEvent` `agentEvent`
+  parsing with `LlmResponseMetadataEvent` `modelUsage` turns
+  (provider/model/input/output/cache read/cache write, replay dedupe),
+  stepId-coalesced block updates into actions for terminal commands/exit codes,
+  viewed files, file changes, and generic tool blocks, plus content-free
+  malformed JSONL/index diagnostics. Junie now declares parser-backed + live +
+  pre-action coverage (38 surfaces, 32 parser-backed forensic, 28 live-capable,
+  28 pre-action)
 
 ## v0.13.0
 

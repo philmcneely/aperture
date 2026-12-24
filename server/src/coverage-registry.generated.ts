@@ -45,14 +45,14 @@ export const COVERAGE_NOTES: string[] = [
 
 export const COVERAGE_SUMMARY: CoverageSummary = {
   "surfaces": 38,
-  "forensic": 31,
+  "forensic": 32,
   "live": 28,
   "preAction": 28,
   "managed": 8,
   "verified": 5,
   "unverified": 33,
   "deferred": 0,
-  "unsupported": 17
+  "unsupported": 16
 };
 
 export const COVERAGE_REGISTRY: CoverageSurface[] = [
@@ -1426,7 +1426,7 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
   },
   {
     "agent": "junie",
-    "forensic": false,
+    "forensic": true,
     "liveCapture": true,
     "preAction": true,
     "managed": false,
@@ -1443,16 +1443,19 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
     },
     "verification": "unverified",
     "labels": [
+      "parser-backed",
       "live",
       "enforceable",
       "trust-gated",
-      "unsupported",
       "unverified",
       "windows-unverified"
     ],
     "hookAdapter": "junie",
-    "unsupported": [
-      "forensic"
+    "adapters": [
+      "junie"
+    ],
+    "pathBundles": [
+      "junie.sessions"
     ],
     "trustGates": [
       "explicit local hook install or MDM staging",
@@ -1461,7 +1464,7 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
       "ML-DSA-65 signed policy bundle"
     ],
     "notes": [
-      "Live PreToolUse + UserPromptSubmit hooks in ~/.junie/config.json (project-local hooks are ignored by Junie by default; extensions/explicit config files can add more). PreToolUse sets blockOnError:true + strictJsonOutput:true so host failures/invalid output fail closed; UserPromptSubmit scans prompts for credential shapes and fails open on endpoint outage by design. No static forensic parser yet; Windows paths unverified."
+      "Reads ~/.junie/sessions (or JUNIE_HOME) events.jsonl transcripts and sessions/index.jsonl metadata: UserPromptEvent prompt-secret scanning (presentablePrompt preferred), SessionA2uxEvent nested agentEvent parsing including LlmResponseMetadataEvent modelUsage turns (provider/model/input/output/cache read/cache write, replay dedupe), coalesced block step events by stepId for TerminalBlockUpdatedEvent (command + exit code), ViewFilesBlockUpdatedEvent (per-file read actions), FileChangesBlockUpdatedEvent (write/edit actions), and ToolBlockUpdatedEvent (toolType classification), index metadata timestamps/parent lineage with session-ID timestamp fallback, and content-free malformed JSONL/index diagnostics. Prompt-secret scanning is limited to human prompts; assistant blocks, tool output, changed file contents, and result text are never scanned or emitted. Live PreToolUse + UserPromptSubmit hooks in ~/.junie/config.json (project-local hooks are ignored by Junie by default; extensions/explicit config files can add more). PreToolUse sets blockOnError:true + strictJsonOutput:true so host failures/invalid output fail closed; UserPromptSubmit scans prompts for credential shapes and fails open on endpoint outage by design. Windows paths unverified."
     ]
   },
   {
