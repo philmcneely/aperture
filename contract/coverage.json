@@ -2,14 +2,14 @@
   "schemaVersion": 1,
   "summary": {
     "surfaces": 38,
-    "forensic": 30,
+    "forensic": 31,
     "live": 28,
     "preAction": 28,
     "managed": 8,
     "verified": 5,
     "unverified": 33,
     "deferred": 0,
-    "unsupported": 18
+    "unsupported": 17
   },
   "notes": [
     "Labels distinguish parser-backed forensic sources, live hook/OTLP capture, pre-action enforcement (enforceable but trust-gated), deferred planned capabilities, unsupported modes, and unverified hosts/paths.",
@@ -1304,7 +1304,7 @@
     },
     {
       "agent": "auggie",
-      "forensic": false,
+      "forensic": true,
       "liveCapture": true,
       "preAction": true,
       "managed": false,
@@ -1321,16 +1321,20 @@
       },
       "verification": "unverified",
       "labels": [
+        "parser-backed",
         "live",
         "enforceable",
         "trust-gated",
-        "unsupported",
         "unverified",
         "windows-unverified"
       ],
       "hookAdapter": "auggie",
-      "unsupported": [
-        "forensic"
+      "adapters": [
+        "auggie"
+      ],
+      "pathBundles": [
+        "auggie.sessions-v2",
+        "auggie.sessions"
       ],
       "trustGates": [
         "explicit local hook install or MDM staging",
@@ -1339,7 +1343,7 @@
         "ML-DSA-65 signed policy bundle"
       ],
       "notes": [
-        "Live PreToolUse hooks in user-level ~/.augment/settings.json (nested matcher groups; timeout in milliseconds; matcher .* also covers MCP tools; system/project settings can add more hooks); host hook timeout/crash is fail-open but the generated command exits 2 on deny/hold/unreachable. PromptSubmit runs in background and cannot block, so prompt-secret prevention is not claimed. No static forensic parser yet; Windows paths unverified."
+        "Reads Auggie 1.x Pi-format session tree JSONL transcripts under ~/.augment/sessions-v2 (AUGGIE_CODING_AGENT_DIR / AUGMENT_HOME) reusing the Pi session parser with the auggie slug: headers, parentSession lineage, model changes, user/assistant/toolResult/bashExecution messages, usage turns, tool-call actions, and prompt-secret scanning limited to user text. Also reads Auggie 0.x legacy ~/.augment/sessions/<id>.json conversations: session metadata/lineage, chatHistory exchanges, response_nodes tool_use/token_usage and request_nodes tool_result_node pairing (launch-process/view/str-replace-editor/save-file/codebase-retrieval classification), per-exchange usage turns with cache tokens, derived result durations, and content-free malformed JSON/JSONL diagnostics. Prompt-secret scanning covers legacy request_message and 1.x user text only; thinking, tool results, and shell output are excluded. Live PreToolUse hooks in user-level ~/.augment/settings.json (nested matcher groups; timeout in milliseconds; matcher .* also covers MCP tools; system/project settings can add more hooks); host hook timeout/crash is fail-open but the generated command exits 2 on deny/hold/unreachable. PromptSubmit runs in background and cannot block, so prompt-secret prevention is not claimed. Windows paths unverified."
       ]
     },
     {

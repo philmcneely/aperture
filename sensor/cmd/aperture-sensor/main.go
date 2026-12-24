@@ -38,6 +38,7 @@ import (
 	"github.com/aperture-security/aperture/sensor/ship"
 	"github.com/aperture-security/aperture/sensor/sources"
 	"github.com/aperture-security/aperture/sensor/sources/aider"
+	"github.com/aperture-security/aperture/sensor/sources/auggie"
 	"github.com/aperture-security/aperture/sensor/sources/chatgptdesktop"
 	"github.com/aperture-security/aperture/sensor/sources/claudecode"
 	"github.com/aperture-security/aperture/sensor/sources/claudedesktop"
@@ -204,6 +205,7 @@ var adapters = []sources.Adapter{
 	openclaw.Adapter{},
 	kimicode.Adapter{},
 	factorydroid.Adapter{},
+	auggie.Adapter{},
 }
 
 func stateDir() string {
