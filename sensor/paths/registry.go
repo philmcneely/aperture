@@ -201,6 +201,21 @@ var KnownPaths = []Bundle{
 		Kind: JSONLDir, Candidates: all("{home}/.pi/agent/sessions"),
 	},
 
+	// ── Devin CLI ────────────────────────────────────────────────────
+	{
+		Slug: "devin.cli", Description: "Devin CLI session store directory (sessions.db and file-backed sessions/)",
+		Kind: ConfigDir,
+		Candidates: map[OS][]string{
+			Darwin: {"{env:DEVIN_SESSIONS_DIR|{env:DEVIN_DATA_DIR|{home}/Library/Application Support/devin}/cli}"},
+			Linux: {
+				"{env:DEVIN_SESSIONS_DIR|{env:DEVIN_DATA_DIR|{env:XDG_DATA_HOME|{home}/.local/share}/devin}/cli}",
+				"{env:DEVIN_SESSIONS_DIR|{env:DEVIN_DATA_DIR|{env:XDG_CONFIG_HOME|{home}/.config}/devin}/cli}",
+				"{env:DEVIN_SESSIONS_DIR|{env:DEVIN_DATA_DIR|{home}/devin}/cli}",
+			},
+			Win32: {"{env:DEVIN_SESSIONS_DIR|{env:DEVIN_DATA_DIR|{appdata}/devin}/cli}"},
+		},
+	},
+
 	// ── Junie (JetBrains) ────────────────────────────────────────────
 	{
 		Slug: "junie.sessions", Description: "Junie CLI session event logs (events.jsonl per session plus index.jsonl)",

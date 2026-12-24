@@ -443,6 +443,22 @@ each released version.
   malformed JSONL/index diagnostics. Junie now declares parser-backed + live +
   pre-action coverage (38 surfaces, 32 parser-backed forensic, 28 live-capable,
   28 pre-action)
+- Devin CLI forensic depth: added SQLite `sessions.db` and file-backed
+  `sessions/<id>/{meta.json,log.jsonl}` session parsing via the new
+  `devin.cli` path bundle (`~/.local/share/devin`, macOS Application Support,
+  `%APPDATA%/devin`, Linux legacy roots, `DEVIN_DATA_DIR`/`DEVIN_SESSIONS_DIR`
+  overrides). Reads `sessions`/`message_nodes`/`subagent_heads` through
+  bounded WAL-safe snapshots with dynamic columns and active-chain parent
+  walking from `main_chain_id` (fallback all nodes), plus file-store `node`/
+  `subagent_head` records. Parses chat_message roles, message_id/request_id
+  dedupe, assistant tool_calls, paired tool results with derived durations,
+  metrics token usage turns, subagent child sessions with parent/SubAgentId
+  lineage, and content-free malformed JSON/JSONL/row diagnostics.
+  Prompt-secret scanning is limited to human-authored main-chain user messages
+  (`is_user_input` not false; subagent prompts, system messages, thinking, and
+  tool output excluded). Devin CLI now declares parser-backed + live +
+  pre-action coverage (38 surfaces, 33 parser-backed forensic, 28 live-capable,
+  28 pre-action)
 
 ## v0.13.0
 

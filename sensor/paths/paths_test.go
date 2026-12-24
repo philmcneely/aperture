@@ -145,6 +145,68 @@ func TestCrushProjectsRegistryCandidates(t *testing.T) {
 	}
 }
 
+func TestDevinCLIRegistryCandidates(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("DEVIN_SESSIONS_DIR", "")
+	t.Setenv("DEVIN_DATA_DIR", "")
+	t.Setenv("XDG_DATA_HOME", "")
+	t.Setenv("XDG_CONFIG_HOME", "")
+	b := Find("devin.cli")
+	if b == nil {
+		t.Fatal("devin.cli bundle missing")
+	}
+	gotDarwin := ExpandFor(b.Candidates[Darwin][0], Darwin)
+	wantDarwin := filepath.Join(home, "Library", "Application Support", "devin", "cli")
+	if filepath.ToSlash(gotDarwin) != filepath.ToSlash(wantDarwin) {
+		t.Fatalf("darwin default devin cli=%q want %q", gotDarwin, wantDarwin)
+	}
+	linuxWants := []string{
+		filepath.Join(home, ".local", "share", "devin", "cli"),
+		filepath.Join(home, ".config", "devin", "cli"),
+		filepath.Join(home, "devin", "cli"),
+	}
+	for i, want := range linuxWants {
+		got := ExpandFor(b.Candidates[Linux][i], Linux)
+		if filepath.ToSlash(got) != filepath.ToSlash(want) {
+			t.Fatalf("linux devin cli candidate %d=%q want %q", i, got, want)
+		}
+	}
+	win := ExpandFor(b.Candidates[Win32][0], Win32)
+	if strings.Contains(win, "/") || !strings.HasSuffix(win, `AppData\Roaming\devin\cli`) {
+		t.Fatalf("win32 devin cli path wrong: %q", win)
+	}
+	dataDir := t.TempDir()
+	t.Setenv("DEVIN_DATA_DIR", dataDir)
+	got := ExpandFor(b.Candidates[Linux][0], Linux)
+	if want := filepath.Join(dataDir, "cli"); filepath.ToSlash(got) != filepath.ToSlash(want) {
+		t.Fatalf("devin data dir cli=%q want %q", got, want)
+	}
+	got = ExpandFor(b.Candidates[Darwin][0], Darwin)
+	if want := filepath.Join(dataDir, "cli"); filepath.ToSlash(got) != filepath.ToSlash(want) {
+		t.Fatalf("darwin devin data dir cli=%q want %q", got, want)
+	}
+	t.Setenv("DEVIN_DATA_DIR", "")
+	xdg := t.TempDir()
+	t.Setenv("XDG_DATA_HOME", xdg)
+	got = ExpandFor(b.Candidates[Linux][0], Linux)
+	if want := filepath.Join(xdg, "devin", "cli"); filepath.ToSlash(got) != filepath.ToSlash(want) {
+		t.Fatalf("xdg devin cli=%q want %q", got, want)
+	}
+	t.Setenv("XDG_DATA_HOME", "")
+	sessionsDir := t.TempDir()
+	t.Setenv("DEVIN_SESSIONS_DIR", sessionsDir)
+	got = ExpandFor(b.Candidates[Linux][0], Linux)
+	if filepath.ToSlash(got) != filepath.ToSlash(sessionsDir) {
+		t.Fatalf("devin sessions dir override=%q want %q", got, sessionsDir)
+	}
+	got = ExpandFor(b.Candidates[Darwin][0], Darwin)
+	if filepath.ToSlash(got) != filepath.ToSlash(sessionsDir) {
+		t.Fatalf("darwin devin sessions dir override=%q want %q", got, sessionsDir)
+	}
+}
+
 func TestJunieSessionsRegistryCandidates(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)

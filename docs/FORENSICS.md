@@ -140,6 +140,22 @@ The sensor verifier also accepts server-signed case bundles (`tool:
 - Goose reads `sessions.db` when present and skips legacy per-session JSONL
   files whose session id is already in SQLite to avoid double counting; older
   schemas use dynamic column discovery.
+- Devin CLI reads the data root `cli/` directory
+  (`~/.local/share/devin` / `~/Library/Application Support/devin` /
+  `%APPDATA%/devin`; Linux legacy config/home roots; `DEVIN_DATA_DIR` or
+  `DEVIN_SESSIONS_DIR` overrides): `sessions.db` SQLite through
+  `sensor/sqlitesafe` bounded WAL-safe snapshots with dynamic
+  `sessions`/`message_nodes`/`subagent_heads` columns and active-chain parent
+  walking from `main_chain_id` (falling back to all nodes when absent), plus
+  file-backed `sessions/<id>/{meta.json,log.jsonl}` stores. `chat_message` JSON
+  parses user/assistant/tool/system roles with `message_id`/`request_id` dedupe,
+  assistant `tool_calls` (and v1-style nested `function` tool calls) into
+  actions with call IDs, paired `role: tool` results with derived durations,
+  `metadata.metrics` token counts into usage turns, and `subagent_heads` into
+  child sessions with parent/`SubAgentId` lineage. Prompt-secret scanning is
+  limited to human-authored main-chain user messages (`is_user_input` not
+  false); subagent prompts, system messages, thinking, and tool output are
+  excluded. Malformed JSON/JSONL/rows produce content-free diagnostics.
 - Junie reads `${JUNIE_HOME:-~/.junie}/sessions/<session-id>/events.jsonl`
   plus `sessions/index.jsonl` metadata (created/updated timestamps and
   optional parent lineage, with session-ID timestamp fallback). It parses
