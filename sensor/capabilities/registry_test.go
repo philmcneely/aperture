@@ -78,8 +78,8 @@ func TestRegistryIsConsistent(t *testing.T) {
 	if preAction != 28 {
 		t.Fatalf("expected twenty-eight pre-action agents, got %d", preAction)
 	}
-	if forensic < 37 {
-		t.Fatalf("expected at least 37 forensic surfaces, got %d", forensic)
+	if forensic < 38 {
+		t.Fatalf("expected at least 38 forensic surfaces, got %d", forensic)
 	}
 }
 
@@ -130,14 +130,8 @@ func TestSummaryAndLabels(t *testing.T) {
 		}
 	}
 	hermes, _ := Lookup("hermes")
-	hasUnsupported := false
-	for _, l := range hermes.Labels {
-		if l == "unsupported" {
-			hasUnsupported = true
-		}
-	}
-	if !hasUnsupported {
-		t.Fatalf("live-only hermes must carry unsupported label: %v", hermes.Labels)
+	if !hermes.Forensic || len(hermes.Unsupported) != 0 {
+		t.Fatalf("hermes now declares parser-backed coverage: %+v", hermes)
 	}
 	cline, _ := Lookup("cline")
 	if !cline.LiveCapture || !cline.PreAction {

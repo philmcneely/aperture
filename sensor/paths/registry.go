@@ -268,6 +268,28 @@ var KnownPaths = []Bundle{
 		},
 	},
 
+	// ── Hermes Agent ─────────────────────────────────────────────────
+	{
+		Slug: "hermes.home", Description: "Hermes Agent home (state.db, sessions/diverts/legacy JSON, profiles)",
+		Kind: ConfigDir,
+		Candidates: map[OS][]string{
+			Darwin: {
+				"{env:HERMES_HOME|{home}/.hermes}",
+				"{home}/.hermes{env:HERMES_DATA_DIR_SUFFIX}",
+			},
+			Linux: {
+				"{env:HERMES_HOME|{home}/.hermes}",
+				"{home}/.hermes{env:HERMES_DATA_DIR_SUFFIX}",
+			},
+			Win32: {
+				"{env:HERMES_HOME|{localappdata}/hermes}",
+				"{env:HERMES_HOME|{home}/.hermes}",
+				"{localappdata}/hermes{env:HERMES_DATA_DIR_SUFFIX}",
+				"{home}/.hermes{env:HERMES_DATA_DIR_SUFFIX}",
+			},
+		},
+	},
+
 	// ── Windsurf / Cascade ───────────────────────────────────────────
 	{
 		Slug: "windsurf.transcripts", Description: "Windsurf Cascade JSONL transcripts (post_cascade_response_with_transcript hook)",

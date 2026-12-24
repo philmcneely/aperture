@@ -145,6 +145,58 @@ func TestCrushProjectsRegistryCandidates(t *testing.T) {
 	}
 }
 
+func TestHermesHomeRegistryCandidates(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("HERMES_HOME", "")
+	t.Setenv("HERMES_DATA_DIR_SUFFIX", "")
+	b := Find("hermes.home")
+	if b == nil {
+		t.Fatal("hermes.home bundle missing")
+	}
+	normalize := func(got string, o OS) string {
+		if o == Win32 {
+			if strings.Contains(got, "/") {
+				t.Fatalf("win32 hermes path has forward slash: %q", got)
+			}
+			return strings.ReplaceAll(got, `\`, "/")
+		}
+		return filepath.ToSlash(got)
+	}
+	wantUnix := filepath.Join(home, ".hermes")
+	for _, o := range []OS{Darwin, Linux} {
+		got := ExpandFor(b.Candidates[o][0], o)
+		if normalize(got, o) != filepath.ToSlash(wantUnix) {
+			t.Fatalf("%s default hermes home=%q want %q", o, got, wantUnix)
+		}
+	}
+	wantWin := filepath.Join(home, "AppData", "Local", "hermes")
+	if got := ExpandFor(b.Candidates[Win32][0], Win32); normalize(got, Win32) != filepath.ToSlash(wantWin) {
+		t.Fatalf("win32 default hermes home=%q want %q", got, wantWin)
+	}
+	if got := ExpandFor(b.Candidates[Win32][1], Win32); normalize(got, Win32) != filepath.ToSlash(wantUnix) {
+		t.Fatalf("win32 legacy hermes home=%q want %q", got, wantUnix)
+	}
+	suffixHome := filepath.Join(home, ".hermes-canary")
+	t.Setenv("HERMES_DATA_DIR_SUFFIX", "-canary")
+	if got := ExpandFor(b.Candidates[Linux][1], Linux); normalize(got, Linux) != filepath.ToSlash(suffixHome) {
+		t.Fatalf("suffixed hermes home=%q want %q", got, suffixHome)
+	}
+	if got := ExpandFor(b.Candidates[Win32][3], Win32); normalize(got, Win32) != filepath.ToSlash(suffixHome) {
+		t.Fatalf("win32 suffixed hermes home=%q want %q", got, suffixHome)
+	}
+	t.Setenv("HERMES_DATA_DIR_SUFFIX", "")
+	custom := t.TempDir()
+	t.Setenv("HERMES_HOME", custom)
+	for _, o := range []OS{Darwin, Linux, Win32} {
+		got := ExpandFor(b.Candidates[o][0], o)
+		if normalize(got, o) != filepath.ToSlash(custom) {
+			t.Fatalf("%s HERMES_HOME=%q want %q", o, got, custom)
+		}
+	}
+}
+
 func TestWindsurfTranscriptsRegistryCandidates(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
