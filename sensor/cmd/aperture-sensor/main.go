@@ -47,6 +47,7 @@ import (
 	"github.com/aperture-security/aperture/sensor/sources/crush"
 	"github.com/aperture-security/aperture/sensor/sources/cursor"
 	"github.com/aperture-security/aperture/sensor/sources/cursorcli"
+	"github.com/aperture-security/aperture/sensor/sources/devincli"
 	"github.com/aperture-security/aperture/sensor/sources/factorydroid"
 	"github.com/aperture-security/aperture/sensor/sources/finaladapters"
 	"github.com/aperture-security/aperture/sensor/sources/geminicli"
@@ -208,6 +209,7 @@ var adapters = []sources.Adapter{
 	factorydroid.Adapter{},
 	auggie.Adapter{},
 	junie.Adapter{},
+	devincli.Adapter{},
 }
 
 func stateDir() string {

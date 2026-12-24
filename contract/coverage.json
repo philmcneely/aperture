@@ -2,14 +2,14 @@
   "schemaVersion": 1,
   "summary": {
     "surfaces": 38,
-    "forensic": 32,
+    "forensic": 33,
     "live": 28,
     "preAction": 28,
     "managed": 8,
     "verified": 5,
     "unverified": 33,
     "deferred": 0,
-    "unsupported": 16
+    "unsupported": 15
   },
   "notes": [
     "Labels distinguish parser-backed forensic sources, live hook/OTLP capture, pre-action enforcement (enforceable but trust-gated), deferred planned capabilities, unsupported modes, and unverified hosts/paths.",
@@ -1348,7 +1348,7 @@
     },
     {
       "agent": "devin-cli",
-      "forensic": false,
+      "forensic": true,
       "liveCapture": true,
       "preAction": true,
       "managed": false,
@@ -1365,16 +1365,19 @@
       },
       "verification": "unverified",
       "labels": [
+        "parser-backed",
         "live",
         "enforceable",
         "trust-gated",
-        "unsupported",
         "unverified",
         "windows-unverified"
       ],
       "hookAdapter": "devin",
-      "unsupported": [
-        "forensic"
+      "adapters": [
+        "devin-cli"
+      ],
+      "pathBundles": [
+        "devin.cli"
       ],
       "trustGates": [
         "explicit local hook install or MDM staging",
@@ -1383,7 +1386,7 @@
         "ML-DSA-65 signed policy bundle"
       ],
       "notes": [
-        "Live PreToolUse hooks under hooks in ~/.config/devin/config.json (nested matcher groups; timeout in seconds; project .devin/hooks.v1.json and .claude hooks can add more hooks); host hook timeout/crash is fail-open but generated command prints decision:block JSON on deny/hold/unreachable. UserPromptSubmit blocking behavior is not documented, so prompt-secret prevention is not claimed. No static forensic parser yet; Windows paths unverified."
+        "Reads Devin CLI store under data root cli/ (XDG data dir / ~/Library/Application Support/devin / %APPDATA%/devin, DEVIN_DATA_DIR or DEVIN_SESSIONS_DIR override): SQLite sessions.db via WAL-safe snapshots with dynamic sessions/message_nodes/subagent_heads columns and active-chain parent walking from main_chain_id (falling back to all nodes), plus file-backed sessions/<id>/{meta.json,log.jsonl} stores. Parses chat_message user/assistant/tool/system roles, message_id/request_id dedupe, assistant tool_calls and metadata.metrics token counts (input/output/cache read/cache write) as usage turns, paired tool results with derived durations, subagent heads as child sessions with parent/SubAgentID lineage, and content-free malformed JSON/JSONL diagnostics. Prompt-secret scanning is limited to human-authored main-chain user messages (is_user_input != false); subagent prompts, system messages, thinking, and tool output are excluded. Live PreToolUse hooks under hooks in ~/.config/devin/config.json (nested matcher groups; timeout in seconds; project .devin/hooks.v1.json and .claude hooks can add more hooks); host hook timeout/crash is fail-open but generated command prints decision:block JSON on deny/hold/unreachable. UserPromptSubmit blocking behavior is not documented, so prompt-secret prevention is not claimed. Windows paths unverified."
       ]
     },
     {
