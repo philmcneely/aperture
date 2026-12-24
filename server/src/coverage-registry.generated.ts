@@ -44,13 +44,13 @@ export const COVERAGE_NOTES: string[] = [
 ];
 
 export const COVERAGE_SUMMARY: CoverageSummary = {
-  "surfaces": 39,
-  "forensic": 39,
-  "live": 30,
-  "preAction": 30,
+  "surfaces": 40,
+  "forensic": 40,
+  "live": 31,
+  "preAction": 31,
   "managed": 8,
   "verified": 5,
-  "unverified": 34,
+  "unverified": 35,
   "deferred": 0,
   "unsupported": 9
 };
@@ -1607,6 +1607,49 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
     ],
     "notes": [
       "Reads ~/.local/share/muse/sessions (XDG_DATA_HOME or MUSE_SESSIONS_DIR override) YYYY/MM/DD/\u003csession-id\u003e/session.jsonl plus nested subagent/\u003cchild-id\u003e/session.jsonl event logs, ignoring retained permission frames/markers and approval-review/tool-output/derived stores. Parses envelope recorded_at microseconds, runtime.session metadata/model configuration/workspace branch observations, run started and user_steer inbox prompts (top-level human prompts only; subagent prompts excluded), assistant tool call batches (JSON-string/object args) classified into actions with call IDs, tool result batches/legacy single results with exit codes and effect-derived durations, model_completed and approval automated_review_completed token usage (input/output/cache read/cache write with cached subsets split out of full prompt input; reasoning kept inside output), subagent parent/SubAgentId lineage from the directory tree, and content-free malformed JSONL/tool_calls/results/usage/header diagnostics. System prompts, reasoning, assistant text, and tool output are never scanned or emitted. Live PreToolUse + UserPromptSubmit hooks under hooks in ~/.config/muse/settings.json (requires schema_version:1; project .muse/hooks.json and managed files can add more). PreToolUse prints decision:block JSON on deny/hold/unreachable; UserPromptSubmit scans prompts for credential shapes and fails open on outage by design. Host hook timeout/crash fails open; Windows paths unverified."
+    ]
+  },
+  {
+    "agent": "vibe",
+    "forensic": true,
+    "liveCapture": true,
+    "preAction": true,
+    "managed": false,
+    "enforcement": "trust-gated",
+    "os": [
+      "darwin",
+      "linux",
+      "windows"
+    ],
+    "osVerification": {
+      "darwin": "verified",
+      "linux": "verified",
+      "windows": "unverified"
+    },
+    "verification": "unverified",
+    "labels": [
+      "parser-backed",
+      "live",
+      "enforceable",
+      "trust-gated",
+      "unverified",
+      "windows-unverified"
+    ],
+    "hookAdapter": "vibe",
+    "adapters": [
+      "vibe"
+    ],
+    "pathBundles": [
+      "vibe.sessions"
+    ],
+    "trustGates": [
+      "explicit local hook install or MDM staging",
+      "0600 local token file (no bearer token in agent config)",
+      "loopback decision endpoint",
+      "ML-DSA-65 signed policy bundle"
+    ],
+    "notes": [
+      "Reads Mistral Vibe session directories under ~/.vibe/logs/session (VIBE_HOME relocation, VIBE_SESSION_LOGGING__SAVE_DIR, or absolute session_logging.save_dir in config.toml) containing meta.json and messages.jsonl: session id/parent/git branch/bounds, child_sessions subagent lineage, system/user/assistant/tool LLMMessage rows (content strings or text-part arrays), assistant tool_calls into classified call/result actions with call IDs, tool_result duration (seconds converted to ms) and structured exit codes, and session_rollup usage from meta token_usage (cached_input_tokens split out of input) or legacy stats. Prompt-secret scanning is limited to human user prompts (injected/reminder messages, manual_shell context, system prompts, subagent prompts, reasoning, assistant text, and tool output excluded). Legacy JSONL stores are parsed; the newer append-only unified layout is not decoded. Live pre_tool + pre_agent hooks in ~/.vibe/hooks.toml (managed marker block; preserves foreign TOML; project hooks require folder trust): pre_tool sets strict:true and returns flat decision:deny JSON on deny/hold/unreachable errors; pre_agent matches main, blocks credential-shaped prompts with flat deny JSON without echoing, and fails open on outage by design. Windows paths unverified."
     ]
   },
   {

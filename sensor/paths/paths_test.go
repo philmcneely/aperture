@@ -145,6 +145,44 @@ func TestCrushProjectsRegistryCandidates(t *testing.T) {
 	}
 }
 
+func TestVibeSessionsRegistryCandidates(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("VIBE_HOME", "")
+	t.Setenv("VIBE_SESSION_LOGGING__SAVE_DIR", "")
+	b := Find("vibe.sessions")
+	if b == nil {
+		t.Fatal("vibe.sessions bundle missing")
+	}
+	normalize := func(got string, o OS) string {
+		if o == Win32 {
+			if strings.Contains(got, "/") {
+				t.Fatalf("win32 vibe path has forward slash: %q", got)
+			}
+			return strings.ReplaceAll(got, `\`, "/")
+		}
+		return filepath.ToSlash(got)
+	}
+	want := filepath.Join(home, ".vibe", "logs", "session")
+	for _, o := range []OS{Darwin, Linux, Win32} {
+		if got := ExpandFor(b.Candidates[o][0], o); normalize(got, o) != filepath.ToSlash(want) {
+			t.Fatalf("%s default vibe sessions=%q want %q", o, got, want)
+		}
+	}
+	customHome := filepath.Join(home, "custom-vibe")
+	t.Setenv("VIBE_HOME", customHome)
+	wantHome := filepath.Join(customHome, "logs", "session")
+	if got := ExpandFor(b.Candidates[Linux][0], Linux); normalize(got, Linux) != filepath.ToSlash(wantHome) {
+		t.Fatalf("VIBE_HOME vibe sessions=%q want %q", got, wantHome)
+	}
+	customSave := filepath.Join(home, "custom-save")
+	t.Setenv("VIBE_SESSION_LOGGING__SAVE_DIR", customSave)
+	if got := ExpandFor(b.Candidates[Win32][0], Win32); normalize(got, Win32) != filepath.ToSlash(customSave) {
+		t.Fatalf("VIBE_SESSION_LOGGING__SAVE_DIR vibe sessions=%q want %q", got, customSave)
+	}
+}
+
 func TestZCodeDBRegistryCandidates(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)

@@ -268,6 +268,13 @@ var KnownPaths = []Bundle{
 		},
 	},
 
+	// ── Mistral Vibe ─────────────────────────────────────────────────
+	{
+		Slug: "vibe.sessions", Description: "Mistral Vibe session logs (meta.json + messages.jsonl per session)",
+		Kind:       ConfigDir,
+		Candidates: all("{env:VIBE_SESSION_LOGGING__SAVE_DIR|{env:VIBE_HOME|{home}/.vibe}/logs/session}"),
+	},
+
 	// ── ZCode ─────────────────────────────────────────────────────────
 	{
 		Slug: "zcode.db", Description: "ZCode CLI session SQLite (session/message/part/tool_usage/model_usage)",

@@ -435,6 +435,20 @@ var allAdapters = []Adapter{
 	},
 	&adapterDef{
 		info: AdapterInfo{
+			ID: "vibe", Name: "Mistral Vibe", Agents: []string{"vibe"},
+			Events: []string{"pre_tool", "pre_agent"}, Scopes: scopesFor("vibe"),
+			Notes: []string{"Managed marker block in ~/.vibe/hooks.toml (VIBE_HOME respected); preserves foreign TOML and refuses malformed marker blocks. pre_tool uses strict=true and returns flat decision:deny JSON on deny/hold/unreachable errors (native strict failure blocks too). pre_agent matches main, scans prompt for credential shapes, returns decision:deny without echoing secrets, and fails open on endpoint outage by design. Project .vibe/hooks.toml requires folder trust."},
+		},
+		userPath:    func(home string) string { return filepath.Join(vibeHomeDir(home), "hooks.toml") },
+		needsPython: true,
+		install: func(path string, opts InstallOptions) (bool, error) {
+			return installVibeOpt(path, opts.Endpoint, opts.TokenFile, opts.DryRun)
+		},
+		uninstall: func(path string) error { return UninstallVibe(path) },
+		status:    func(path string) (bool, []string, error) { return vibeStatus(path) },
+	},
+	&adapterDef{
+		info: AdapterInfo{
 			ID: "zcode", Name: "ZCode", Agents: []string{"zcode"},
 			Events: []string{"PreToolUse", "UserPromptSubmit"}, Scopes: scopesFor("zcode"),
 			Notes: []string{"Process hooks in ~/.zcode/cli/config.json under hooks.events; preserves foreign config and enables hooks.enabled. PreToolUse sets onError:deny and prints nested permissionDecision:deny JSON on deny/hold/unreachable errors (fail closed). UserPromptSubmit scans prompts for credential shapes and fails open on endpoint outage by design. Project zcode.json/.zcode/config.json hooks require separate workspace trust."},
