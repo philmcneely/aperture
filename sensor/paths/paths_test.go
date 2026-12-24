@@ -145,6 +145,61 @@ func TestCrushProjectsRegistryCandidates(t *testing.T) {
 	}
 }
 
+func TestGrokRegistryCandidates(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("GROK_HOME", "")
+	for _, tc := range []struct {
+		slug string
+		tail string
+	}{
+		{"grok.sessions", ".grok/sessions"},
+		{"grok.agent-host", ".grok/agent-host/sessions"},
+	} {
+		b := Find(tc.slug)
+		if b == nil {
+			t.Fatalf("%s bundle missing", tc.slug)
+		}
+		for _, o := range []OS{Darwin, Linux, Win32} {
+			got := ExpandFor(b.Candidates[o][0], o)
+			want := filepath.Join(home, filepath.FromSlash(tc.tail))
+			gotSlash := filepath.ToSlash(got)
+			if o == Win32 {
+				gotSlash = strings.ReplaceAll(got, `\`, "/")
+				if strings.Contains(got, "/") {
+					t.Fatalf("win32 %s path has forward slash: %q", tc.slug, got)
+				}
+			}
+			if gotSlash != filepath.ToSlash(want) {
+				t.Fatalf("%s candidate %q want %q", tc.slug, got, want)
+			}
+		}
+	}
+	custom := t.TempDir()
+	t.Setenv("GROK_HOME", custom)
+	for _, tc := range []struct {
+		slug string
+		tail string
+	}{
+		{"grok.sessions", "sessions"},
+		{"grok.agent-host", "agent-host/sessions"},
+	} {
+		b := Find(tc.slug)
+		for _, o := range []OS{Darwin, Linux, Win32} {
+			got := ExpandFor(b.Candidates[o][0], o)
+			want := filepath.Join(custom, filepath.FromSlash(tc.tail))
+			gotSlash := filepath.ToSlash(got)
+			if o == Win32 {
+				gotSlash = strings.ReplaceAll(got, `\`, "/")
+			}
+			if gotSlash != filepath.ToSlash(want) {
+				t.Fatalf("%s GROK_HOME candidate %q want %q", tc.slug, got, want)
+			}
+		}
+	}
+}
+
 func TestAntigravityBrainRegistryCandidates(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)

@@ -196,6 +196,34 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   Timestamp ranges use `created_at` with transcript mtime fallback;
   malformed JSONL, `tool_calls`, usage token counts, missing step records,
   and truncated-field markers produce content-free diagnostics.
+- Grok Build reads `~/.grok` (or `GROK_HOME`) native session trees and
+  unified agent-host stores. Native sessions under
+  `sessions/<encoded-cwd>/<session-id>/` parse `summary.json` field-by-field
+  (`info`, timestamps, model, git branch/remotes, parent lineage), the compact
+  `chat_history.jsonl` transcript projection (rather than the much larger
+  `updates.jsonl` ACP journal), `usage.json` per-turn token counters
+  (`inputTokens`/`outputTokens`/`cachedReadTokens`/`cacheCreationTokens`,
+  splitting cached reads and writes out of Grok's full prompt-token figure,
+  reasoning tokens kept inside output), and parent-owned
+  `subagents/<child-id>/meta.json` links as child sessions with
+  parent/`SubAgentId` lineage. Transcript records cover system/reasoning
+  metadata (never scanned or emitted), genuine user prompts (numeric
+  `prompt_index` with no synthetic reason, or legacy `<user_query>` wrappers;
+  `synthetic_reason` injections and subagent prompts are excluded),
+  assistant `tool_calls` (JSON-string or object arguments) with classified
+  actions and call IDs, correlated `tool_result` records as result actions,
+  and server-side `backend_tool_call` records; transcript timestamps share
+  the session bounds because the format carries no per-record time. Unified
+  Grok Build 2.x sessions under `agent-host/sessions/<uuid>/` read
+  `meta.json` and `session.sqlite` through `sensor/sqlitesafe` bounded
+  WAL-safe snapshots (`ItemTable` manifest/listing/turnModel and
+  `cursorDiskKV` JSON message blobs ordered by a bounded minimal protobuf
+  root), skipping system/developer and injected
+  `providerOptions.cursor.userInfoRenderedWorkspaceFolders` messages,
+  mapping user/assistant text and tool-call/tool-result blocks to actions,
+  and taking precedence over duplicate native session IDs. Malformed JSONL,
+  summary/usage/subagent metadata, protobuf roots, message blobs, and
+  oversize limits produce content-free diagnostics.
 - Auggie (Augment Code CLI) reads current 1.x Pi-format session tree JSONL
   files under `~/.augment/sessions-v2` (or `AUGGIE_CODING_AGENT_DIR` /
   `AUGMENT_HOME`) by reusing the Pi session parser with the `auggie` slug

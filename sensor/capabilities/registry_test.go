@@ -78,8 +78,8 @@ func TestRegistryIsConsistent(t *testing.T) {
 	if preAction != 28 {
 		t.Fatalf("expected twenty-eight pre-action agents, got %d", preAction)
 	}
-	if forensic < 34 {
-		t.Fatalf("expected at least 34 forensic surfaces, got %d", forensic)
+	if forensic < 35 {
+		t.Fatalf("expected at least 35 forensic surfaces, got %d", forensic)
 	}
 }
 
