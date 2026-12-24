@@ -546,6 +546,14 @@ each released version.
   excluded). Content-free malformed JSON/JSONL/tool-call/SQLite diagnostics.
   Hermes now declares parser-backed + live + pre-action coverage (38 surfaces,
   38 parser-backed forensic, 28 live-capable, 28 pre-action)
+- Cursor CLI live depth: the existing Cursor hook adapter now covers Cursor
+  CLI (`cursor-agent`) through the shared `~/.cursor/hooks.json` user hooks
+  file (and project `.cursor/hooks.json`), with `preToolUse` tool gating and
+  native `permission: deny` responses; `hooks status`/checkin coverage
+  telemetry report the installed hook for both Cursor surfaces. Cursor CLI now
+  declares live + pre-action coverage (38 surfaces, 38 parser-backed forensic,
+  29 live-capable, 29 pre-action); headless `-p` runs skip
+  `beforeSubmitPrompt`, so prompt-secret prevention is not claimed there
 
 ## v0.13.0
 

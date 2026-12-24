@@ -324,9 +324,9 @@ var allAdapters = []Adapter{
 	},
 	&adapterDef{
 		info: AdapterInfo{
-			ID: "cursor", Name: "Cursor", Agents: []string{"cursor"},
+			ID: "cursor", Name: "Cursor / Cursor CLI", Agents: []string{"cursor", "cursor-cli"},
 			Events: []string{"preToolUse", "beforeReadFile", "beforeSubmitPrompt"}, Scopes: scopesFor("cursor"),
-			Notes: []string{"Uses Cursor native permission deny response; endpoint failures emit deny and exit 2. beforeSubmitPrompt secret prevention fails open on endpoint outage by design."},
+			Notes: []string{"Shared by the Cursor IDE and Cursor CLI (cursor-agent) through ~/.cursor/hooks.json. Uses Cursor native permission deny response; endpoint failures emit deny and exit 2. Cursor CLI headless (-p) runs currently skip beforeSubmitPrompt, so prompt-secret prevention is not guaranteed in headless mode; beforeSubmitPrompt secret prevention fails open on endpoint outage by design."},
 		},
 		userPath:     func(home string) string { return filepath.Join(home, ".cursor", "hooks.json") },
 		managedPaths: managedMap("cursor"),

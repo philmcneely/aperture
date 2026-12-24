@@ -71,7 +71,7 @@ modification. The first install preserves the preexisting config as
 | `codex` | `~/.codex/hooks.json` / system `/etc/codex/hooks.json` (`%ProgramData%\OpenAI\Codex\hooks.json`) | `PreToolUse`, `UserPromptSubmit` | yes | `onFailure: block` on PreToolUse; deny JSON; holds render as deny with STEP_UP guidance; prompt-secret hook fails open on outage by design |
 | `gemini` | `~/.gemini/settings.json` | `BeforeTool`, `BeforeAgent` | yes | timeout in ms; top-level allow/deny decision; script exits 2 on reachable errors; BeforeAgent prompt-secret hook fails open on outage by design |
 | `opencode` | `~/.config/opencode/plugin/aperture-decision.js` | `tool.execute.before` | no | plugin throws on non-allow/unreachable (v1+v2 API support) |
-| `cursor` | `~/.cursor/hooks.json` | `preToolUse`, `beforeReadFile`, `beforeSubmitPrompt` | yes | native `permission: deny` JSON; endpoint failure emits deny and exits 2; beforeSubmitPrompt returns `continue: false` and fails open on outage by design |
+| `cursor` | `~/.cursor/hooks.json` (shared by Cursor IDE and Cursor CLI `cursor-agent`) | `preToolUse`, `beforeReadFile`, `beforeSubmitPrompt` | yes | native `permission: deny` JSON; endpoint failure emits deny and exits 2; beforeSubmitPrompt returns `continue: false` and fails open on outage by design; Cursor CLI headless `-p` runs skip beforeSubmitPrompt, so prompt-secret prevention is not claimed there |
 | `copilot` | `~/.copilot/hooks/aperture.json` | `preToolUse` | yes | shared Copilot CLI / VS Code hook file; non-zero exit requests deny |
 | `windsurf` | `~/.codeium/windsurf/hooks.json` | `pre_user_prompt`, pre-read, pre-write, pre-command, pre-MCP | yes | exit 2 + stderr reason on deny/hold/unreachable; `pre_user_prompt` blocks secret-shaped prompts with exit 2 and fails open on outage by design |
 | `qwen` | `~/.qwen/settings.json` | `PreToolUse`, `UserPromptSubmit` | yes | exit 2 + stderr reason on deny/hold/unreachable; strict JSON; UserPromptSubmit prompt-secret hook fails open on outage by design |
@@ -116,7 +116,12 @@ preserving foreign TOML content; the Goose adapter owns `plugin.json` and
 - Claude Code project/local hooks require workspace trust; managed delivery
   depends on the active policy tier.
 - Cursor project hooks require workspace trust; managed policy requires the
-  corresponding enterprise/team configuration.
+  corresponding enterprise/team configuration. Cursor CLI (`cursor-agent`)
+  reads the same user hooks file and project `.cursor/hooks.json` as the IDE;
+  headless `-p` runs currently skip `beforeSubmitPrompt`, so prompt-secret
+  prevention is not guaranteed there. Some CLI releases have reported
+  user-level hook loading gaps, so verify hook execution in the host's hook
+  log before relying on it for pre-action enforcement.
 - Gemini CLI hook crashes/timeouts are fail-open in the host; the generated
   script exits 2 on reachable errors, but host-level termination remains a
   documented limit.

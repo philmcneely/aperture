@@ -204,11 +204,11 @@ var surfaces = []Surface{
 		withAdapters("cursor").
 		withPathBundles("cursor.aiTracking", "cursor.globalStorage", "cursor.mcp").
 		withNotes("Windows IDE globalStorage path unverified; SQLite/WAL reads use bounded online-backup snapshots."),
-	surface("cursor-cli", true, false, false, false, Unverified).
+	surface("cursor-cli", true, true, true, false, Unverified).
+		withHookAdapter("cursor").
 		withAdapters("cursor-cli").
 		withPathBundles("cursor.chats").
-		withUnsupported("live").
-		withNotes("SQLite chat store; shares the Cursor hook adapter only for the IDE target."),
+		withNotes("Reads the SQLite chat store; shares the Cursor hook adapter (~/.cursor/hooks.json, also honoring project .cursor/hooks.json) with the IDE. Cursor CLI honors preToolUse tool gating and native permission deny responses; headless -p runs currently skip beforeSubmitPrompt, so prompt-secret prevention is not claimed in headless mode. Windows paths unverified."),
 	surface("opencode", true, true, true, false, Verified).
 		withOSVerification(verifiedHostOS(Partial)).
 		withHookAdapter("opencode").
