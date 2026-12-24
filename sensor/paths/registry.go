@@ -268,6 +268,13 @@ var KnownPaths = []Bundle{
 		},
 	},
 
+	// ── Muse Code ────────────────────────────────────────────────────
+	{
+		Slug: "muse.sessions", Description: "Muse Code session event logs (YYYY/MM/DD/<session-id>/session.jsonl plus subagent logs)",
+		Kind:       ConfigDir,
+		Candidates: all("{env:MUSE_SESSIONS_DIR|{env:XDG_DATA_HOME|{home}/.local/share}/muse/sessions}"),
+	},
+
 	// ── Grok Build ───────────────────────────────────────────────────
 	{
 		Slug: "grok.sessions", Description: "Grok Build native sessions (summary.json, chat_history.jsonl, usage.json, subagent metadata)",

@@ -145,6 +145,52 @@ func TestCrushProjectsRegistryCandidates(t *testing.T) {
 	}
 }
 
+func TestMuseSessionsRegistryCandidates(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("MUSE_SESSIONS_DIR", "")
+	t.Setenv("XDG_DATA_HOME", "")
+	b := Find("muse.sessions")
+	if b == nil {
+		t.Fatal("muse.sessions bundle missing")
+	}
+	normalizeOS := func(got string, o OS) string {
+		if o == Win32 {
+			if strings.Contains(got, "/") {
+				t.Fatalf("win32 muse sessions path has forward slash: %q", got)
+			}
+			return strings.ReplaceAll(got, `\`, "/")
+		}
+		return filepath.ToSlash(got)
+	}
+	wantDefault := filepath.Join(home, ".local", "share", "muse", "sessions")
+	for _, o := range []OS{Darwin, Linux, Win32} {
+		got := ExpandFor(b.Candidates[o][0], o)
+		if normalizeOS(got, o) != filepath.ToSlash(wantDefault) {
+			t.Fatalf("%s default muse sessions=%q want %q", o, got, wantDefault)
+		}
+	}
+	xdg := t.TempDir()
+	t.Setenv("XDG_DATA_HOME", xdg)
+	wantXDG := filepath.Join(xdg, "muse", "sessions")
+	for _, o := range []OS{Darwin, Linux, Win32} {
+		got := ExpandFor(b.Candidates[o][0], o)
+		if normalizeOS(got, o) != filepath.ToSlash(wantXDG) {
+			t.Fatalf("%s xdg muse sessions=%q want %q", o, got, wantXDG)
+		}
+	}
+	t.Setenv("XDG_DATA_HOME", "")
+	custom := t.TempDir()
+	t.Setenv("MUSE_SESSIONS_DIR", custom)
+	for _, o := range []OS{Darwin, Linux, Win32} {
+		got := ExpandFor(b.Candidates[o][0], o)
+		if normalizeOS(got, o) != filepath.ToSlash(custom) {
+			t.Fatalf("%s sessions override=%q want %q", o, got, custom)
+		}
+	}
+}
+
 func TestGrokRegistryCandidates(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)

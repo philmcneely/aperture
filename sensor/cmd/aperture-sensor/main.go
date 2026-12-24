@@ -56,6 +56,7 @@ import (
 	"github.com/aperture-security/aperture/sensor/sources/grok"
 	"github.com/aperture-security/aperture/sensor/sources/junie"
 	"github.com/aperture-security/aperture/sensor/sources/kimicode"
+	"github.com/aperture-security/aperture/sensor/sources/musecode"
 	"github.com/aperture-security/aperture/sensor/sources/openclaw"
 	"github.com/aperture-security/aperture/sensor/sources/opencode"
 	"github.com/aperture-security/aperture/sensor/sources/pi"
@@ -214,6 +215,7 @@ var adapters = []sources.Adapter{
 	devincli.Adapter{},
 	antigravity.Adapter{},
 	grok.Adapter{},
+	musecode.Adapter{},
 }
 
 func stateDir() string {

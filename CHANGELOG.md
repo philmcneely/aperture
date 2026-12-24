@@ -496,6 +496,23 @@ each released version.
   data produces content-free diagnostics. Grok Build now declares
   parser-backed + live + pre-action coverage (38 surfaces, 35 parser-backed
   forensic, 28 live-capable, 28 pre-action)
+- Muse Code forensic depth: added event-log parsing under
+  `~/.local/share/muse/sessions` (`XDG_DATA_HOME` / `MUSE_SESSIONS_DIR`
+  override) via the new `muse.sessions` path bundle, walking
+  `YYYY/MM/DD/<session-id>/session.jsonl` and nested
+  `subagent/<child-id>/session.jsonl` logs. Parses retained frames/markers
+  (skipped), microsecond timestamps, metadata/run-model configuration,
+  workspace branch metadata, top-level `started` and `user_steer` prompts
+  (subagent/scheduled prompts excluded from prompt-secret scanning),
+  `model_completed` and approval `automated_review_completed` per-turn usage
+  with cache subsets split from full prompt input and reasoning kept inside
+  output, assistant tool calls (JSON-string/object args) classified into
+  actions with call IDs, tool result batches/legacy results with exit codes
+  and effect-derived durations, nested subagent parent/`SubAgentId` lineage,
+  and content-free malformed JSONL/tool/usage/header diagnostics. System
+  prompts, reasoning, assistant text, and tool output are never scanned or
+  emitted. Muse Code now declares parser-backed + live + pre-action coverage
+  (38 surfaces, 36 parser-backed forensic, 28 live-capable, 28 pre-action)
 
 ## v0.13.0
 

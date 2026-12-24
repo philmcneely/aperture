@@ -2,14 +2,14 @@
   "schemaVersion": 1,
   "summary": {
     "surfaces": 38,
-    "forensic": 35,
+    "forensic": 36,
     "live": 28,
     "preAction": 28,
     "managed": 8,
     "verified": 5,
     "unverified": 33,
     "deferred": 0,
-    "unsupported": 13
+    "unsupported": 12
   },
   "notes": [
     "Labels distinguish parser-backed forensic sources, live hook/OTLP capture, pre-action enforcement (enforceable but trust-gated), deferred planned capabilities, unsupported modes, and unverified hosts/paths.",
@@ -1521,7 +1521,7 @@
     },
     {
       "agent": "muse-code",
-      "forensic": false,
+      "forensic": true,
       "liveCapture": true,
       "preAction": true,
       "managed": false,
@@ -1538,16 +1538,19 @@
       },
       "verification": "unverified",
       "labels": [
+        "parser-backed",
         "live",
         "enforceable",
         "trust-gated",
-        "unsupported",
         "unverified",
         "windows-unverified"
       ],
       "hookAdapter": "muse",
-      "unsupported": [
-        "forensic"
+      "adapters": [
+        "muse-code"
+      ],
+      "pathBundles": [
+        "muse.sessions"
       ],
       "trustGates": [
         "explicit local hook install or MDM staging",
@@ -1556,7 +1559,7 @@
         "ML-DSA-65 signed policy bundle"
       ],
       "notes": [
-        "Live PreToolUse + UserPromptSubmit hooks under hooks in ~/.config/muse/settings.json (requires schema_version:1; project .muse/hooks.json and managed files can add more). PreToolUse prints decision:block JSON on deny/hold/unreachable; UserPromptSubmit scans prompts for credential shapes and fails open on outage by design. Host hook timeout/crash fails open; no static forensic parser yet; Windows paths unverified."
+        "Reads ~/.local/share/muse/sessions (XDG_DATA_HOME or MUSE_SESSIONS_DIR override) YYYY/MM/DD/<session-id>/session.jsonl plus nested subagent/<child-id>/session.jsonl event logs, ignoring retained permission frames/markers and approval-review/tool-output/derived stores. Parses envelope recorded_at microseconds, runtime.session metadata/model configuration/workspace branch observations, run started and user_steer inbox prompts (top-level human prompts only; subagent prompts excluded), assistant tool call batches (JSON-string/object args) classified into actions with call IDs, tool result batches/legacy single results with exit codes and effect-derived durations, model_completed and approval automated_review_completed token usage (input/output/cache read/cache write with cached subsets split out of full prompt input; reasoning kept inside output), subagent parent/SubAgentId lineage from the directory tree, and content-free malformed JSONL/tool_calls/results/usage/header diagnostics. System prompts, reasoning, assistant text, and tool output are never scanned or emitted. Live PreToolUse + UserPromptSubmit hooks under hooks in ~/.config/muse/settings.json (requires schema_version:1; project .muse/hooks.json and managed files can add more). PreToolUse prints decision:block JSON on deny/hold/unreachable; UserPromptSubmit scans prompts for credential shapes and fails open on outage by design. Host hook timeout/crash fails open; Windows paths unverified."
       ]
     },
     {

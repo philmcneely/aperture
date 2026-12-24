@@ -196,6 +196,27 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   Timestamp ranges use `created_at` with transcript mtime fallback;
   malformed JSONL, `tool_calls`, usage token counts, missing step records,
   and truncated-field markers produce content-free diagnostics.
+- Muse Code reads `~/.local/share/muse/sessions` (or `XDG_DATA_HOME` /
+  `MUSE_SESSIONS_DIR`) five-level date tree
+  `YYYY/MM/DD/<session-id>/session.jsonl` plus nested
+  `subagent/<child-id>/session.jsonl` logs through the `muse.sessions` path
+  bundle, ignoring retained permission frames, retained markers, approval
+  review/tool-output/derived stores, and non-envelope files. Envelopes parse
+  microsecond `recorded_at` bounds, `runtime.session.metadata` and
+  `run.model.configured` model/provider state,
+  `session.workspace_branch.observed` branch metadata, top-level run
+  `started` prompts and `user_steer` inbox prompts for prompt-secret scanning
+  (`synthetic`/scheduled inbox items and subagent prompts excluded),
+  `model_completed` and approval `automated_review_completed` token usage
+  (validating cache aliases/subset bounds and splitting cached read/write
+  subsets out of Muse's full prompt input while keeping reasoning inside
+  output), assistant tool calls (JSON-string or object args) into classified
+  actions with call IDs, tool result batches and legacy single results with
+  exit codes, `tool_batch.effect.*` start times for derived durations, and
+  nested subagent parent/`SubAgentId` lineage from the directory tree. System
+  prompts, reasoning, assistant text, and tool output are never scanned or
+  emitted; malformed JSONL, tool calls/results, usage tokens, and missing
+  envelope headers produce content-free diagnostics.
 - Grok Build reads `~/.grok` (or `GROK_HOME`) native session trees and
   unified agent-host stores. Native sessions under
   `sessions/<encoded-cwd>/<session-id>/` parse `summary.json` field-by-field
