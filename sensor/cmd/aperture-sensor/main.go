@@ -38,6 +38,7 @@ import (
 	"github.com/aperture-security/aperture/sensor/ship"
 	"github.com/aperture-security/aperture/sensor/sources"
 	"github.com/aperture-security/aperture/sensor/sources/aider"
+	"github.com/aperture-security/aperture/sensor/sources/antigravity"
 	"github.com/aperture-security/aperture/sensor/sources/auggie"
 	"github.com/aperture-security/aperture/sensor/sources/chatgptdesktop"
 	"github.com/aperture-security/aperture/sensor/sources/claudecode"
@@ -210,6 +211,7 @@ var adapters = []sources.Adapter{
 	auggie.Adapter{},
 	junie.Adapter{},
 	devincli.Adapter{},
+	antigravity.Adapter{},
 }
 
 func stateDir() string {

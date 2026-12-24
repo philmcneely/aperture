@@ -145,6 +145,55 @@ func TestCrushProjectsRegistryCandidates(t *testing.T) {
 	}
 }
 
+func TestAntigravityBrainRegistryCandidates(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	b := Find("antigravity.brain")
+	if b == nil {
+		t.Fatal("antigravity.brain bundle missing")
+	}
+	tails := []string{
+		".gemini/antigravity-cli/brain",
+		".gemini/antigravity/brain",
+		".gemini/antigravity-ide/brain",
+		".gemini/antigravity-backup/brain",
+	}
+	for _, o := range []OS{Darwin, Linux, Win32} {
+		if len(b.Candidates[o]) != len(tails) {
+			t.Fatalf("%s candidate count=%d want %d", o, len(b.Candidates[o]), len(tails))
+		}
+		for i, tail := range tails {
+			got := ExpandFor(b.Candidates[o][i], o)
+			want := filepath.Join(home, filepath.FromSlash(tail))
+			gotSlash := filepath.ToSlash(got)
+			if o == Win32 {
+				gotSlash = strings.ReplaceAll(got, `\`, "/")
+				if strings.Contains(got, "/") {
+					t.Fatalf("win32 antigravity brain path has forward slash: %q", got)
+				}
+			}
+			if gotSlash != filepath.ToSlash(want) {
+				t.Fatalf("%s candidate %d=%q want %q", o, i, got, want)
+			}
+		}
+	}
+	cliRoot := filepath.Join(home, ".gemini", "antigravity-cli", "brain")
+	appRoot := filepath.Join(home, ".gemini", "antigravity", "brain")
+	for _, dir := range []string{cliRoot, appRoot} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	resolved := ResolveAll("antigravity.brain")
+	if len(resolved) != 2 || resolved[0] != cliRoot || resolved[1] != appRoot {
+		t.Fatalf("antigravity brain resolve all=%v want [%s %s]", resolved, cliRoot, appRoot)
+	}
+	if Resolve("antigravity.brain") != cliRoot {
+		t.Fatalf("antigravity brain first resolve wrong: %q", Resolve("antigravity.brain"))
+	}
+}
+
 func TestDevinCLIRegistryCandidates(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)

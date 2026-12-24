@@ -170,6 +170,32 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   `ToolBlockUpdatedEvent` toolType classification. Assistant markdown/result
   blocks, tool output, and changed file contents are never prompt-scanned or
   emitted; malformed JSONL/index lines produce content-free diagnostics.
+- Antigravity reads CLI/desktop/IDE/backup brain transcripts under
+  `~/.gemini/{antigravity-cli,antigravity,antigravity-ide,antigravity-backup}/brain/<conversation-id>/.system_generated/logs/`
+  through the `antigravity.brain` path bundle. For each conversation it
+  prefers `transcript_full.jsonl`, then concatenated
+  `chunks/transcript_full/*.jsonl` (preserving lines cut across chunk
+  boundaries), then `transcript.jsonl`, then concatenated
+  `chunks/transcript/*.jsonl`; symlinked/non-regular transcript and chunk
+  files are refused. Step-indexed JSONL records parse `USER_INPUT` prompts by
+  unwrapping `<USER_REQUEST>` and dropping `<ADDITIONAL_METADATA>`/
+  `<USER_SETTINGS_CHANGE>` blocks, scanning only visible `USER_EXPLICIT`
+  prompt text (backend `USER_IMPLICIT`, settings/metadata blocks, system
+  messages, assistant content/thinking, tool output, and results are
+  excluded). Model selection changes are read from the last settings block
+  (ignoring prose in the user request) and overridden by planner `model`
+  fields. `PLANNER_RESPONSE` token fields (`input_tokens`,
+  `cache_read_tokens`, `output_tokens`) become per-step usage turns with
+  provider inference and tool-call counts; `tool_calls` (object or JSON-string
+  args, including quoted values) become classified actions with synthesized
+  or native call IDs; sequential tool-result records
+  (`RUN_COMMAND`/`VIEW_FILE`/`LIST_DIRECTORY`/`GREP_SEARCH`/`CODE_ACTION`/
+  `SEARCH_WEB`/`GENERIC` and unknown `MODEL` results) pair with pending calls
+  and carry derived durations and exit codes. `CHECKPOINT`,
+  `CONVERSATION_HISTORY`, and `SYSTEM_MESSAGE` stay ignored metadata.
+  Timestamp ranges use `created_at` with transcript mtime fallback;
+  malformed JSONL, `tool_calls`, usage token counts, missing step records,
+  and truncated-field markers produce content-free diagnostics.
 - Auggie (Augment Code CLI) reads current 1.x Pi-format session tree JSONL
   files under `~/.augment/sessions-v2` (or `AUGGIE_CODING_AGENT_DIR` /
   `AUGMENT_HOME`) by reusing the Pi session parser with the `auggie` slug
