@@ -435,6 +435,20 @@ var allAdapters = []Adapter{
 	},
 	&adapterDef{
 		info: AdapterInfo{
+			ID: "qoder", Name: "Qoder CLI", Agents: []string{"qoder"},
+			Events: []string{"PreToolUse", "UserPromptSubmit"}, Scopes: scopesFor("qoder"),
+			Notes: []string{"Claude-Code-shaped nested hooks in ~/.qoder/settings.json (QODER_CONFIG_DIR respected); preserves foreign settings/hooks and refuses malformed JSON. PreToolUse prints nested hookSpecificOutput.permissionDecision:deny JSON on deny/hold/unreachable errors and stays silent on allow; timeout in seconds. UserPromptSubmit blocks credential-shaped prompts with exit 2 + stderr reason (no prompt echo) and fails open on endpoint outage by design. Host script errors fail open; project/local .qoder settings require folder trust."},
+		},
+		userPath:    func(home string) string { return filepath.Join(qoderConfigDir(home), "settings.json") },
+		needsPython: true,
+		install: func(path string, opts InstallOptions) (bool, error) {
+			return installQoderOpt(path, opts.Endpoint, opts.TokenFile, opts.DryRun)
+		},
+		uninstall: func(path string) error { return UninstallQoder(path) },
+		status:    func(path string) (bool, []string, error) { return qoderStatus(path) },
+	},
+	&adapterDef{
+		info: AdapterInfo{
 			ID: "codebuddy", Name: "CodeBuddy Code", Agents: []string{"codebuddy"},
 			Events: []string{"PreToolUse", "UserPromptSubmit"}, Scopes: scopesFor("codebuddy"),
 			Notes: []string{"Claude-Code-shaped nested hooks in ~/.codebuddy/settings.json (CODEBUDDY_CONFIG_DIR respected); preserves foreign settings/hooks and refuses malformed JSON. PreToolUse prints nested hookSpecificOutput.permissionDecision:deny JSON on deny/hold/unreachable errors and stays silent on allow (never prints allow, which would bypass permissions); timeout in seconds. UserPromptSubmit blocks credential-shaped prompts with continue:false without echoing secrets and fails open on endpoint outage by design. Host script crashes/timeouts fail open; project .codebuddy settings and hooks require folder trust."},

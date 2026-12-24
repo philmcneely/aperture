@@ -196,6 +196,20 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   Timestamp ranges use `created_at` with transcript mtime fallback;
   malformed JSONL, `tool_calls`, usage token counts, missing step records,
   and truncated-field markers produce content-free diagnostics.
+- Qoder CLI reads Claude-Code-shaped per-project session JSONL under
+  `${QODER_CONFIG_DIR:-~/.qoder}/projects/<encoded-project>/<session-uuid>.jsonl`:
+  user/assistant records with `message.content` text and `tool_use`/
+  `tool_result` blocks, streaming assistant chunks deduplicated by `requestId`
+  (fullest tool-call chunk wins), per-turn `usage` tokens
+  (input/output/cache read/cache write; Anthropic/Bedrock provider inference),
+  git branch/bounds, tool_use actions with call IDs, paired tool_result
+  actions by `tool_use_id` with derived durations and text-derived
+  `Exit Code:` values, and content-free malformed JSONL/header diagnostics;
+  symlinks are skipped. Prompt-secret scanning is limited to visible human
+  user text blocks (`isSidechain`/subagent turns, meta/compaction/summary/
+  teammate records, injected reminder/command prefixes, reasoning, assistant
+  text, and tool output excluded). The Qoder IDE `state.vscdb` store is not
+  decoded.
 - CodeBuddy Code reads OpenAI Responses-style JSONL transcripts under
   `${CODEBUDDY_CONFIG_DIR:-~/.codebuddy}/projects/<mangled-cwd>/<session-id>.jsonl`
   plus subagent files at

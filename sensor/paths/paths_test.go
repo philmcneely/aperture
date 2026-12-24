@@ -145,6 +145,40 @@ func TestCrushProjectsRegistryCandidates(t *testing.T) {
 	}
 }
 
+func TestQoderProjectsRegistryCandidates(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("QODER_CONFIG_DIR", "")
+	b := Find("qoder.projects")
+	if b == nil {
+		t.Fatal("qoder.projects bundle missing")
+	}
+	normalize := func(got string, o OS) string {
+		if o == Win32 {
+			if strings.Contains(got, "/") {
+				t.Fatalf("win32 qoder path has forward slash: %q", got)
+			}
+			return strings.ReplaceAll(got, `\`, "/")
+		}
+		return filepath.ToSlash(got)
+	}
+	want := filepath.Join(home, ".qoder", "projects")
+	for _, o := range []OS{Darwin, Linux, Win32} {
+		if got := ExpandFor(b.Candidates[o][0], o); normalize(got, o) != filepath.ToSlash(want) {
+			t.Fatalf("%s default qoder projects=%q want %q", o, got, want)
+		}
+	}
+	custom := filepath.Join(home, "custom-qoder")
+	t.Setenv("QODER_CONFIG_DIR", custom)
+	wantCustom := filepath.Join(custom, "projects")
+	for _, o := range []OS{Darwin, Linux, Win32} {
+		if got := ExpandFor(b.Candidates[o][0], o); normalize(got, o) != filepath.ToSlash(wantCustom) {
+			t.Fatalf("%s QODER_CONFIG_DIR projects=%q want %q", o, got, wantCustom)
+		}
+	}
+}
+
 func TestCodeBuddyProjectsRegistryCandidates(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)

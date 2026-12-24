@@ -62,6 +62,7 @@ import (
 	"github.com/aperture-security/aperture/sensor/sources/openclaw"
 	"github.com/aperture-security/aperture/sensor/sources/opencode"
 	"github.com/aperture-security/aperture/sensor/sources/pi"
+	"github.com/aperture-security/aperture/sensor/sources/qoder"
 	"github.com/aperture-security/aperture/sensor/sources/roofamily"
 	"github.com/aperture-security/aperture/sensor/sources/smalladapters"
 	"github.com/aperture-security/aperture/sensor/sources/vibe"
@@ -226,6 +227,7 @@ var adapters = []sources.Adapter{
 	zcode.Adapter{},
 	vibe.Adapter{},
 	codebuddy.Adapter{},
+	qoder.Adapter{},
 }
 
 func stateDir() string {
