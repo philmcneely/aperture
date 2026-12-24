@@ -2,14 +2,14 @@
   "schemaVersion": 1,
   "summary": {
     "surfaces": 38,
-    "forensic": 37,
+    "forensic": 38,
     "live": 28,
     "preAction": 28,
     "managed": 8,
     "verified": 5,
     "unverified": 33,
     "deferred": 0,
-    "unsupported": 11
+    "unsupported": 10
   },
   "notes": [
     "Labels distinguish parser-backed forensic sources, live hook/OTLP capture, pre-action enforcement (enforceable but trust-gated), deferred planned capabilities, unsupported modes, and unverified hosts/paths.",
@@ -1567,7 +1567,7 @@
     },
     {
       "agent": "hermes",
-      "forensic": false,
+      "forensic": true,
       "liveCapture": true,
       "preAction": true,
       "managed": false,
@@ -1584,16 +1584,19 @@
       },
       "verification": "unverified",
       "labels": [
+        "parser-backed",
         "live",
         "enforceable",
         "trust-gated",
-        "unsupported",
         "unverified",
         "windows-unverified"
       ],
       "hookAdapter": "hermes",
-      "unsupported": [
-        "forensic"
+      "adapters": [
+        "hermes"
+      ],
+      "pathBundles": [
+        "hermes.home"
       ],
       "trustGates": [
         "explicit local hook install or MDM staging",
@@ -1602,7 +1605,7 @@
         "ML-DSA-65 signed policy bundle"
       ],
       "notes": [
-        "Live pre_tool_call + pre_llm_call shell hooks in ~/.hermes/config.yaml (preserves foreign YAML; first use may require Hermes per-hook consent unless hooks_auto_accept is set). pre_tool_call sets fail_closed:true and prints action:block JSON on deny/hold/errors; pre_llm_call scans extra.user_message for credential shapes and fails open on outage by design. No static forensic parser yet; Windows paths unverified."
+        "Reads Hermes Agent homes (~/.hermes, %LOCALAPPDATA%/hermes, HERMES_HOME; HERMES_DATA_DIR_SUFFIX and profiles/*/ included): state.db SQLite through bounded WAL-safe snapshots with dynamic sessions/messages/session_model_usage columns, plus legacy sessions/*.json snapshots and sessions/<id>.jsonl divert fallbacks (state.db wins duplicate ids). Parses sessions lineage/cwd/branch/model/provider, OpenAI-shape messages (content text parts and \\x00json: prefix; assistant tool_calls JSON into classified actions with call IDs; tool results paired by call_id/id prefix with exit codes, allow/deny/ask decisions, and derived durations), session_model_usage per-model token aggregates as usage turns (Hermes input tokens are already uncached; output includes reasoning), and content-free malformed JSON/JSONL/tool-call/SQLite diagnostics. Prompt-secret scanning is limited to human user rows in scan-eligible sessions (cron/subagent/synthetic/display_kind marker prompts, system prompts, reasoning, assistant text, and tool output excluded). Live pre_tool_call + pre_llm_call shell hooks in ~/.hermes/config.yaml (preserves foreign YAML; first use may require Hermes per-hook consent unless hooks_auto_accept is set). pre_tool_call sets fail_closed:true and prints action:block JSON on deny/hold/errors; pre_llm_call scans extra.user_message for credential shapes and fails open on outage by design. Windows paths unverified."
       ]
     }
   ]

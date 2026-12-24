@@ -196,6 +196,27 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   Timestamp ranges use `created_at` with transcript mtime fallback;
   malformed JSONL, `tool_calls`, usage token counts, missing step records,
   and truncated-field markers produce content-free diagnostics.
+- Hermes Agent reads Hermes homes (`~/.hermes`, `%LOCALAPPDATA%/hermes`,
+  `HERMES_HOME`; `HERMES_DATA_DIR_SUFFIX` candidates and `profiles/*/`)
+  through the `hermes.home` path bundle. `state.db` SQLite is read through
+  `sensor/sqlitesafe` bounded WAL-safe snapshots with dynamic
+  `sessions`/`messages`/`session_model_usage` columns: session lineage,
+  branch, model/provider, and message rows ordered by timestamp/id; OpenAI
+  chat-completion content (`\x00json:` text-part prefix decoded, images
+  stripped); assistant `tool_calls` JSON (call ID/id pairing with `|` prefix)
+  into classified actions; tool result rows paired by call ID with derived
+  durations plus terminal JSON `exit_code` and allow/deny/ask decisions from
+  approval/status fields; and `session_model_usage` per-model token aggregates
+  as usage turns (Hermes stores canonical uncached input, cache read/write,
+  and output which already includes reasoning). Legacy
+  `sessions/*.json` snapshots and `sessions/<id>.jsonl` diverts are parsed as
+  fallbacks when `state.db` did not yield that session ID; state snapshots
+  and backups are not read. Prompt-secret scanning is limited to human user
+  rows in scan-eligible sessions (`cron`/`subagent` sources, model-switch and
+  other `display_kind` markers, synthetic/cron/system reminders, system
+  prompts, reasoning, assistant text, and tool output are excluded). Missing
+  timestamps fall back to session bounds or file mtime; malformed
+  JSON/JSONL/tool-call/SQLite data produces content-free diagnostics.
 - Windsurf reads JSONL transcripts under `~/.windsurf/transcripts`
   (`~/.codeium/windsurf/transcripts` fallback) written by the
   `post_cascade_response_with_transcript` Cascade hook through the

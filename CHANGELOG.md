@@ -529,6 +529,23 @@ each released version.
   hook. Windsurf now declares parser-backed + live + pre-action + managed
   coverage (38 surfaces, 37 parser-backed forensic, 28 live-capable, 28
   pre-action)
+- Hermes Agent forensic depth: added state/session parsing via the new
+  `hermes.home` path bundle (`~/.hermes`, `%LOCALAPPDATA%/hermes`,
+  `HERMES_HOME`, `HERMES_DATA_DIR_SUFFIX`, and `profiles/*/`). Reads
+  `state.db` SQLite through bounded WAL-safe snapshots with dynamic
+  `sessions`/`messages`/`session_model_usage` columns: session lineage/branch/
+  model/provider, OpenAI message content (`\x00json:` text parts), assistant
+  `tool_calls` JSON into classified actions with call IDs, paired tool results
+  with exit codes/decisions and derived durations, and per-model usage turns
+  (Hermes canonical uncached input, cache read/write, output including
+  reasoning). Legacy `sessions/*.json` snapshots and
+  `sessions/<id>.jsonl` diverts are fallbacks when `state.db` lacks the ID;
+  snapshots/backups are not read. Prompt-secret scanning is limited to human
+  user rows in scan-eligible sessions (cron/subagent/synthetic/display_kind
+  marker prompts, system prompts, reasoning, assistant text, and tool output
+  excluded). Content-free malformed JSON/JSONL/tool-call/SQLite diagnostics.
+  Hermes now declares parser-backed + live + pre-action coverage (38 surfaces,
+  38 parser-backed forensic, 28 live-capable, 28 pre-action)
 
 ## v0.13.0
 
