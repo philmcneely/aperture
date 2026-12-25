@@ -205,6 +205,30 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   `parentSession` lineage, and prompt-secret scanning limited to user text
   (developer, assistant, thinking, tool results, and shell output excluded).
   Symlinks are refused; malformed headers produce content-free diagnostics.
+- jcode reads session snapshots under `${JCODE_HOME:-~/.jcode}/sessions/<id>.json`
+  plus optional append-only `<id>.journal.jsonl` entries. Snapshot metadata
+  supplies id, `parent_id` fork lineage, created/updated bounds, model,
+  provider_key/route_api_method, and git branch from
+  `env_snapshots[].working_git.branch`. Messages carry text, reasoning/thinking
+  variants, `tool_use`, and `tool_result` content blocks; images/video and
+  provider-native payloads are never emitted. Prompt-secret scanning is limited
+  to human user messages (role=`user` with no `display_role` or
+  `display_role=jarvis_user`), excluding `tool_result` messages, internal
+  `<system-reminder>` messages, scheduled-task prompts, and legacy runtime
+  delivery envelopes (swarm/DM/background/restore/scheduled notices);
+  reasoning, assistant text, images, provider-native items, and tool output are
+  never scanned or emitted. `tool_use` blocks become classified actions with
+  call IDs and redacted inputs (web search/fetch normalized to fetch,
+  `multiedit` to edit); `tool_result` blocks pair by `tool_use_id` with trailing
+  `Exit code: N` text extraction and `tool_duration_ms` durations. Assistant
+  `token_usage` records become usage turns preserving the stored raw provider
+  input/output/cache read/cache write counters with per-message tool-call
+  counts; sessions without usage records emit a zero-token `session_rollup`.
+  Journal entries replay `append_messages` with message-id dedupe and
+  stale-entry skipping against the snapshot update time. Symlinked snapshots
+  are refused and malformed snapshot/journal JSON emits content-free
+  diagnostics; `.bak` backups and journal files are not mistaken for session
+  snapshots.
 - Trae CLI (traex / traecli 2.0) reads Codex-family rollout JSONL under
   `${TRAECLI_HOME:-${TRAE_HOME:-~/.trae}/cli}/sessions/YYYY/MM/DD` plus
   `archived_sessions/` (`TRAECLI_HOME` overrides the `cli` directory;

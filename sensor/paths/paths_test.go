@@ -188,6 +188,40 @@ func TestOmpSessionsRegistryCandidates(t *testing.T) {
 	}
 }
 
+func TestJcodeSessionsRegistryCandidates(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("JCODE_HOME", "")
+	b := Find("jcode.sessions")
+	if b == nil {
+		t.Fatal("jcode.sessions bundle missing")
+	}
+	normalize := func(got string, o OS) string {
+		if o == Win32 {
+			if strings.Contains(got, "/") {
+				t.Fatalf("win32 jcode path has forward slash: %q", got)
+			}
+			return strings.ReplaceAll(got, `\`, "/")
+		}
+		return filepath.ToSlash(got)
+	}
+	want := filepath.Join(home, ".jcode", "sessions")
+	for _, o := range []OS{Darwin, Linux, Win32} {
+		if got := ExpandFor(b.Candidates[o][0], o); normalize(got, o) != filepath.ToSlash(want) {
+			t.Fatalf("%s default jcode sessions=%q want %q", o, got, want)
+		}
+	}
+	custom := filepath.Join(home, "custom-jcode")
+	t.Setenv("JCODE_HOME", custom)
+	wantCustom := filepath.Join(custom, "sessions")
+	for _, o := range []OS{Darwin, Linux, Win32} {
+		if got := ExpandFor(b.Candidates[o][0], o); normalize(got, o) != filepath.ToSlash(wantCustom) {
+			t.Fatalf("%s JCODE_HOME sessions=%q want %q", o, got, wantCustom)
+		}
+	}
+}
+
 func TestTraeSessionsRegistryCandidates(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)

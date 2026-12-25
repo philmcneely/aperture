@@ -677,6 +677,27 @@ each released version.
   decision:block without echo and fails open on outage. Trae now declares
   parser-backed + live + pre-action coverage (45 surfaces, 45 parser-backed
   forensic, 36 live-capable, 36 pre-action)
+- jcode endpoint depth: added jcode session snapshot/journal forensic parser
+  and live pre_tool hook adapter. Reads
+  `${JCODE_HOME:-~/.jcode}/sessions/<id>.json` plus optional
+  `<id>.journal.jsonl` append entries (message-id dedupe and stale-entry
+  filtering): metadata/fork parent lineage/git branch/model/provider bounds,
+  text/reasoning/tool_use/tool_result content blocks, human-only prompt-secret
+  scanning excluding display-role system/background notices, tool results,
+  system reminders, scheduled-task prompts and legacy runtime delivery
+  envelopes, classified tool calls with call IDs, paired tool results with
+  trailing Exit code text and tool_duration_ms durations, raw token_usage
+  counters as turns with zero-token rollup fallback, symlink refusal and
+  content-free malformed snapshot/journal diagnostics. Live marker-managed
+  `[hooks] pre_tool` entry in `$JCODE_HOME/config.toml` plus
+  `hooks/aperture_pre_tool.py` script (preserves foreign TOML, refuses
+  malformed/ambiguous config or existing foreign pre_tool): script reads
+  JCODE_HOOK_TOOL_NAME/stdin tool JSON, prints nested deny JSON on
+  deny/hold/unreachable (script errors fail closed; host timeout/spawn/crash
+  fails open; JCODE_HOOK_PRE_TOOL env override wins), with no prompt gate
+  claimed because jcode lacks a synchronous prompt-submission hook. jcode now
+  declares parser-backed + live + pre-action coverage (46 surfaces, 46
+  parser-backed forensic, 37 live-capable, 37 pre-action)
 
 ## v0.13.0
 

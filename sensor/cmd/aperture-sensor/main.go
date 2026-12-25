@@ -57,6 +57,7 @@ import (
 	"github.com/aperture-security/aperture/sensor/sources/goose"
 	"github.com/aperture-security/aperture/sensor/sources/grok"
 	"github.com/aperture-security/aperture/sensor/sources/hermes"
+	"github.com/aperture-security/aperture/sensor/sources/jcode"
 	"github.com/aperture-security/aperture/sensor/sources/junie"
 	"github.com/aperture-security/aperture/sensor/sources/kimicode"
 	"github.com/aperture-security/aperture/sensor/sources/musecode"
@@ -232,6 +233,7 @@ var adapters = []sources.Adapter{
 	codebuddy.Adapter{},
 	codewhale.Adapter{},
 	trae.Adapter{},
+	jcode.Adapter{},
 	qoder.Adapter{},
 	omp.Adapter{},
 }

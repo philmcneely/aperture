@@ -28,6 +28,7 @@ var knownBinaries = map[string]string{
 	"codebuddy":   "codebuddy",
 	"codewhale":   "codewhale",
 	"trae":        "traex",
+	"jcode":       "jcode",
 	"qoder":       "qoder",
 	"omp":         "omp",
 }
