@@ -220,7 +220,7 @@ Common production additions:
 Supported hook targets: `claude`, `codex`, `gemini`, `opencode`, `cursor`
 (shared IDE/Cursor CLI config), `copilot` (shared CLI/VS Code config), `windsurf`, `qwen`, `cline`, `cline-ide`,
 `kimi`, `openclaw`, `pi`, `goose`, `droid`, `kiro`, `openhands`, `amp`,
-`kilo`, `crush`, `auggie`, `devin`, `junie`, `grok`, `antigravity`, `muse`, `hermes`, `zcode`, `vibe`, `codebuddy`, `codewhale`, `trae`, `jcode`, `minimax`, `iflow`, `qoder`, and `omp` (37 adapters). Seven adapters support `--scope managed`
+`kilo`, `crush`, `auggie`, `devin`, `junie`, `grok`, `antigravity`, `muse`, `hermes`, `zcode`, `vibe`, `codebuddy`, `codewhale`, `trae`, `jcode`, `minimax`, `iflow`, `freehand`, `qoder`, and `omp` (38 adapters). Seven adapters support `--scope managed`
 policy paths, covering eight managed-capable surfaces. Hooks read a per-user
 `0600` token file (`~/.aperture/enforce.token` by default) — raw tokens are
 never embedded in agent configuration. `--dry-run`, `--settings`,
@@ -248,7 +248,9 @@ closed; host timeout/spawn/crash fails open), MiniMax Code `PreToolUse` prints
 nested deny JSON (script-level errors fail closed; host timeout/spawn/crash
 fails open), iFlow CLI `PreToolUse` prints top-level `decision: block` plus
 nested deny JSON (script-level errors fail closed; host timeout/spawn/crash
-fails open), and omp `tool_call` returns
+fails open), Freehand `pre_bash` prints the refusal reason to stderr and exits
+non-zero (Freehand fails closed on hook errors, timeouts, hook crashes, and
+missing binaries; no prompt hook exists), and omp `tool_call` returns
 `block: true` with failing tool_call handlers also blocked by the host (host
 execution failures/timeouts remain fail-open where the host lacks a
 fail-closed setting). Prompt-secret prevention hooks are installed for Claude
@@ -263,8 +265,8 @@ CLI hooks require startup trust and Trae IDE hooks are not managed; MiniMax
 Code requires an enabled user hook scope and its project `.minimax/hooks.json`
 is not modified; iFlow CLI hooks live in `~/.iflow/settings.json` (strict JSON;
 project `.iflow/settings.json` hooks require workspace trust and are not
-modified); jcode exposes no synchronous prompt-submission hook, so no
-prompt gate is claimed); they fail open on endpoint outage by design.
+modified); jcode and Freehand expose no synchronous prompt-submission hook, so
+no prompt gate is claimed); they fail open on endpoint outage by design.
 
 Policy bundles are ML-DSA-65 signed (server seed in vault; public key
 committed at `contract/policy-signing.pub`, embedded in the binary) —

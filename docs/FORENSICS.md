@@ -284,6 +284,33 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   under `${IFLOW_HOME:-~/.iflow}/tmp` are not sessions and are not decoded.
   Symlinked/non-regular artifacts and roots are refused and malformed JSONL
   emits content-free diagnostics.
+- Freehand reads session directories under
+  `${FREEHAND_HOME:-~/.freehand}/sessions/<session-id>/`: `session.json`
+  supplies identity, creation bound, cwd/project metadata, and worktree
+  branch; `config.json` supplies provider/model metadata (normalized
+  provider: `openai-responses`/`openai-chat` -> `openai`, `anthropic`,
+  `copilot`); optional `task.md` supplies the initial headless task; and
+  append-only `log/journal.jsonl` supplies user, assistant, `model_call`,
+  `tool_call`, `tool_result`, `tool_error`, `reasoning`, and bookkeeping
+  events. Prompt-secret scanning is limited to genuine human user text:
+  `context_only=true` shared shell/context entries are skipped, a leading
+  `<context>...</context>` block is stripped from journal user text and
+  `task.md`, and assistant text, reasoning, tool argument descriptions/file
+  contents, tool results/output files, turn/finish summaries, and
+  synthetic/internal events are never scanned or emitted. Journal
+  `tool_call` entries have no call IDs, so actions use synthesized stable
+  call IDs (`freehand:call:N`) and pair sequentially by tool name with the
+  next matching `tool_result`/`tool_error`, preserving `exit_code` and
+  `duration_s` (rounded seconds converted to milliseconds) or deriving
+  duration from call/result timestamps; `finish` pseudo-tool calls are
+  ignored. `model_call` records become usage turns splitting
+  `cached_tokens` and `cache_write_tokens` out of `input_tokens` (Freehand
+  normalizes input to include both) with per-response tool-call counts;
+  sessions without usage emit a zero-token `session_rollup` with model and
+  tool-call metadata. Self-edited/rewound transcript views never hide raw
+  journal events. Symlinked/non-regular artifacts and roots are refused;
+  malformed `session.json`/`config.json`/JSONL emits content-free
+  diagnostics, and task.md is read only through bounded regular files.
 - Trae CLI (traex / traecli 2.0) reads Codex-family rollout JSONL under
   `${TRAECLI_HOME:-${TRAE_HOME:-~/.trae}/cli}/sessions/YYYY/MM/DD` plus
   `archived_sessions/` (`TRAECLI_HOME` overrides the `cli` directory;
