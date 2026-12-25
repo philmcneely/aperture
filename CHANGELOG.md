@@ -767,6 +767,28 @@ each released version.
   is claimed; no project or managed config layer exists. Freehand now
   declares parser-backed + live + pre-action coverage (49 surfaces, 49
   parser-backed forensic, 40 live-capable, 40 pre-action)
+- Tau endpoint depth: added Tau per-project Pi-lineage JSONL session parser
+  and live Python extension hook adapter. Reads
+  `${TAU_HOME:-~/.tau}/sessions/<project-dir>/<session-id>.jsonl` plus
+  `<session-stem>.subagents/<id>.jsonl` child transcripts and `<id>.json`
+  lineage/model/bounds sidecars (directory parent fallback when malformed);
+  parses session_info, model_change, user/assistant/toolResult/bashExecution/
+  custom/summary messages, legacy assistant tool_calls and role=tool results,
+  compaction/branch summary usage, and ignores bookkeeping; human-only prompt
+  scanning excludes subagent sessions, custom notifications, summaries,
+  reasoning, assistant text, tool contents/output, and titles. Native
+  toolCall IDs and toolCallId pairing preserve exit codes/durations; bash
+  execution records emit paired actions; usage turns carry cache counters
+  and per-message tool-call counts with zero-token rollup fallback; symlinks
+  refused and malformed diagnostics content-free. Live extension
+  `<TAU_HOME>/extensions/aperture-policy.py` preserves foreign files and
+  refuses symlinked/non-regular paths or foreign file: `tool_call` blocks
+  fail-closed on deny/hold/unreachable/errors; `input` consumes
+  credential-shaped interactive prompts without echo and fails open on
+  outage; extension-sourced inputs skipped, while Tau labels subagent task
+  prompts interactive too. Tau now declares parser-backed + live + pre-action
+  coverage (50 surfaces, 50 parser-backed forensic, 41 live-capable, 41
+  pre-action)
 
 ## v0.13.0
 

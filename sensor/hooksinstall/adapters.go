@@ -522,6 +522,20 @@ var allAdapters = []Adapter{
 	},
 	&adapterDef{
 		info: AdapterInfo{
+			ID: "tau", Name: "Tau", Agents: []string{"tau"},
+			Events: []string{"tool_call", "input"}, Scopes: scopesFor("tau"),
+			Notes: []string{"Writes user extension <TAU_HOME>/extensions/aperture-policy.py (default ~/.tau/extensions; TAU_HOME supports leading tilde) and preserves foreign extension files; refuses symlinked/non-regular paths or a foreign aperture-policy.py. Registers Tau extension hooks tool_call and input: tool_call receives tool_name/arguments, posts to /decide, returns ToolCallHookResult(block=True, reason=...) on deny/hold/unreachable errors and stays silent on allow; Tau blocks tool_call handler exceptions fail-closed and the script catches all errors to block. input receives prompt text/source, posts source=interactive prompts to /scan-prompt, consumes credential-shaped prompts with InputHookResult(action=handled, message=...) without echoing, and fails open on endpoint outage/errors by design; source=extension inputs are skipped, while Tau labels direct interactive/print/RPC prompts and subagent task prompts as interactive so delegated tasks can also be consumed if credential-shaped. Disabling the extension via /extensions or TAU_DISABLED_EXTENSIONS prevents loading. No managed scope is invented; project extensions require trust and are not modified. Windows paths unverified."},
+		},
+		userPath:     func(home string) string { return tauExtensionsDir(home) },
+		managedPaths: map[string]string{},
+		install: func(path string, opts InstallOptions) (bool, error) {
+			return installTauOpt(path, opts.Endpoint, opts.TokenFile, opts.DryRun)
+		},
+		uninstall: func(path string) error { return UninstallTau(path) },
+		status:    func(path string) (bool, []string, error) { return tauStatus(path) },
+	},
+	&adapterDef{
+		info: AdapterInfo{
 			ID: "trae", Name: "Trae CLI", Agents: []string{"trae"},
 			Events: []string{"PreToolUse", "UserPromptSubmit"}, Scopes: scopesFor("trae"),
 			Notes: []string{"Writes Codex-format hooks to ${TRAECLI_HOME:-${TRAE_HOME:-~/.trae}/cli}/hooks.json (user scope); preserves foreign hooks/config and refuses malformed JSON. Trae CLI requires interactive hook trust review at startup (/hooks). PreToolUse uses matcher \"*\" and onFailure:block (Codex-compatible; script exits 2 on endpoint errors; host timeout/crash fail-open limit unverified) and prints nested permissionDecision:deny JSON on deny/hold/unreachable while printing {} on allow. UserPromptSubmit blocks credential-shaped prompts with decision:block without echoing and fails open on endpoint outage by design. Trae IDE hooks (~/.trae/hooks.json) and the IDE SQLCipher store are not managed/decoded."},

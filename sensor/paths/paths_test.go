@@ -290,6 +290,40 @@ func TestFreehandSessionsRegistryCandidates(t *testing.T) {
 	}
 }
 
+func TestTauSessionsRegistryCandidates(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("TAU_HOME", "")
+	b := Find("tau.sessions")
+	if b == nil {
+		t.Fatal("tau.sessions bundle missing")
+	}
+	normalize := func(got string, o OS) string {
+		if o == Win32 {
+			if strings.Contains(got, "/") {
+				t.Fatalf("win32 tau path has forward slash: %q", got)
+			}
+			return strings.ReplaceAll(got, `\`, "/")
+		}
+		return filepath.ToSlash(got)
+	}
+	want := filepath.Join(home, ".tau", "sessions")
+	for _, o := range []OS{Darwin, Linux, Win32} {
+		if got := ExpandFor(b.Candidates[o][0], o); normalize(got, o) != filepath.ToSlash(want) {
+			t.Fatalf("%s default tau sessions=%q want %q", o, got, want)
+		}
+	}
+	custom := filepath.Join(home, "custom-tau")
+	t.Setenv("TAU_HOME", custom)
+	wantCustom := filepath.Join(custom, "sessions")
+	for _, o := range []OS{Darwin, Linux, Win32} {
+		if got := ExpandFor(b.Candidates[o][0], o); normalize(got, o) != filepath.ToSlash(wantCustom) {
+			t.Fatalf("%s TAU_HOME sessions=%q want %q", o, got, wantCustom)
+		}
+	}
+}
+
 func TestMinimaxSessionsRegistryCandidates(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
