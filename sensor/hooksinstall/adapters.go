@@ -463,6 +463,21 @@ var allAdapters = []Adapter{
 	},
 	&adapterDef{
 		info: AdapterInfo{
+			ID: "jcode", Name: "jcode", Agents: []string{"jcode"},
+			Events: []string{"pre_tool"}, Scopes: scopesFor("jcode"),
+			Notes: []string{"Writes Python hook script <jcode home>/hooks/aperture_pre_tool.py and a marker-managed [hooks] pre_tool entry in $JCODE_HOME/config.toml (default ~/.jcode); preserves foreign TOML and refuses malformed/ambiguous config or an existing foreign pre_tool key. jcode executes the hook command directly (no shell) with JCODE_HOOK_TOOL_NAME and tool input JSON on stdin. The script prints nested permissionDecision:deny JSON on deny/hold/unreachable errors and stays silent on allow; script-level errors fail closed, while jcode host timeout/spawn/crash fails open (documented host limit; jcode has no fail-closed hook switch). JCODE_HOOK_PRE_TOOL env override wins over config (empty disables). No prompt-secret gate is claimed because jcode exposes no synchronous prompt-submission hook."},
+		},
+		userPath:     func(home string) string { return jcodeConfigFile(home) },
+		managedPaths: map[string]string{},
+		needsPython:  true,
+		install: func(path string, opts InstallOptions) (bool, error) {
+			return installJcodeOpt(path, opts.Endpoint, opts.TokenFile, opts.DryRun)
+		},
+		uninstall: func(path string) error { return UninstallJcode(path) },
+		status:    func(path string) (bool, []string, error) { return jcodeStatus(path) },
+	},
+	&adapterDef{
+		info: AdapterInfo{
 			ID: "trae", Name: "Trae CLI", Agents: []string{"trae"},
 			Events: []string{"PreToolUse", "UserPromptSubmit"}, Scopes: scopesFor("trae"),
 			Notes: []string{"Writes Codex-format hooks to ${TRAECLI_HOME:-${TRAE_HOME:-~/.trae}/cli}/hooks.json (user scope); preserves foreign hooks/config and refuses malformed JSON. Trae CLI requires interactive hook trust review at startup (/hooks). PreToolUse uses matcher \"*\" and onFailure:block (Codex-compatible; script exits 2 on endpoint errors; host timeout/crash fail-open limit unverified) and prints nested permissionDecision:deny JSON on deny/hold/unreachable while printing {} on allow. UserPromptSubmit blocks credential-shaped prompts with decision:block without echoing and fails open on endpoint outage by design. Trae IDE hooks (~/.trae/hooks.json) and the IDE SQLCipher store are not managed/decoded."},

@@ -222,6 +222,13 @@ var KnownPaths = []Bundle{
 		),
 	},
 
+	// ── jcode ────────────────────────────────────────────────────────
+	{
+		Slug: "jcode.sessions", Description: "jcode session snapshots and append-only journals",
+		Kind:       ConfigDir,
+		Candidates: all("{env:JCODE_HOME|{home}/.jcode}/sessions"),
+	},
+
 	// ── Trae CLI ─────────────────────────────────────────────────────
 	{
 		Slug: "trae.sessions", Description: "Trae CLI (traex) rollout JSONL sessions plus archived sessions",

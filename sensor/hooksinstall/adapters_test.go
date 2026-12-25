@@ -20,8 +20,8 @@ import (
 
 func TestAdapterRegistryAndManagedPaths(t *testing.T) {
 	adapters := AllAdapters()
-	if len(adapters) != 34 {
-		t.Fatalf("expected 34 adapters, got %d", len(adapters))
+	if len(adapters) != 35 {
+		t.Fatalf("expected 35 adapters, got %d", len(adapters))
 	}
 	seen := map[string]bool{}
 	managed := 0
@@ -48,12 +48,12 @@ func TestAdapterRegistryAndManagedPaths(t *testing.T) {
 			}
 		}
 	}
-	for _, id := range []string{"opencode", "cline", "cline-ide", "kimi", "openclaw", "pi", "goose", "droid", "kiro", "openhands", "amp", "kilo", "crush", "auggie", "devin", "junie", "grok", "antigravity", "muse", "hermes", "zcode", "vibe", "codebuddy", "codewhale", "trae", "qoder", "omp"} {
+	for _, id := range []string{"opencode", "cline", "cline-ide", "kimi", "openclaw", "pi", "goose", "droid", "kiro", "openhands", "amp", "kilo", "crush", "auggie", "devin", "junie", "grok", "antigravity", "muse", "hermes", "zcode", "vibe", "codebuddy", "codewhale", "trae", "jcode", "qoder", "omp"} {
 		if managedPathFor("linux", id) != "" {
 			t.Fatalf("%s must not claim an invented managed path", id)
 		}
 	}
-	for _, id := range []string{"cline", "cline-ide", "kimi", "openclaw", "pi", "goose", "droid", "kiro", "openhands", "amp", "kilo", "crush", "auggie", "devin", "junie", "grok", "antigravity", "muse", "hermes", "zcode", "vibe", "codebuddy", "codewhale", "trae", "qoder", "omp"} {
+	for _, id := range []string{"cline", "cline-ide", "kimi", "openclaw", "pi", "goose", "droid", "kiro", "openhands", "amp", "kilo", "crush", "auggie", "devin", "junie", "grok", "antigravity", "muse", "hermes", "zcode", "vibe", "codebuddy", "codewhale", "trae", "jcode", "qoder", "omp"} {
 		if got := adapterByID(t, id).Info().ID; got != id {
 			t.Fatalf("lookup failed for %s: %s", id, got)
 		}
@@ -259,6 +259,11 @@ func TestAllAdaptersTransactionalLifecycle(t *testing.T) {
 			case info.ID == "codewhale":
 				settingsPath = filepath.Join(root, "codewhale-config.toml")
 				if err := os.WriteFile(settingsPath, []byte("# foreign codewhale\nmodel = \"keep\"\n\n[providers.deepseek]\napi_key = \"keep\"\n"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			case info.ID == "jcode":
+				settingsPath = filepath.Join(root, "jcode-config.toml")
+				if err := os.WriteFile(settingsPath, []byte("# foreign jcode\nmodel = \"keep\"\n\n[hooks]\nturn_end = \"echo turn-keep\"\n"), 0o600); err != nil {
 					t.Fatal(err)
 				}
 			case info.ID == "kimi":
@@ -828,6 +833,28 @@ func TestAllAdaptersTransactionalLifecycle(t *testing.T) {
 				if _, err := os.Stat(settingsPath + ".aperture.bak"); err != nil {
 					t.Fatalf("codewhale backup missing: %v", err)
 				}
+			case "jcode":
+				config, _ := os.ReadFile(settingsPath)
+				if !strings.Contains(string(config), "# foreign jcode") || !strings.Contains(string(config), `model = "keep"`) ||
+					!strings.Contains(string(config), `turn_end = "echo turn-keep"`) {
+					t.Fatalf("jcode foreign config lost: %s", config)
+				}
+				for _, needle := range []string{marker, jcodeBlockBegin, jcodeBlockEnd, `pre_tool = "python3 \"`} {
+					if !strings.Contains(string(config), needle) {
+						t.Fatalf("jcode config missing %q: %s", needle, config)
+					}
+				}
+				scriptPath := jcodeHookScriptPath(settingsPath)
+				script, _ := os.ReadFile(scriptPath)
+				encodedToken := base64.StdEncoding.EncodeToString([]byte(tokenFile))
+				encodedEndpoint := base64.StdEncoding.EncodeToString([]byte("http://127.0.0.1:8790/decide"))
+				if strings.Contains(string(script), "SECRET_HOOK_TOKEN") || !strings.Contains(string(script), encodedToken) ||
+					!strings.Contains(string(script), encodedEndpoint) || !containsMarker(string(script)) {
+					t.Fatalf("jcode hook script wrong: %s", script)
+				}
+				if _, err := os.Stat(settingsPath + ".aperture.bak"); err != nil {
+					t.Fatalf("jcode backup missing: %v", err)
+				}
 			case "trae":
 				config, _ := os.ReadFile(settingsPath)
 				encodedToken := base64.StdEncoding.EncodeToString([]byte(tokenFile))
@@ -943,6 +970,14 @@ func TestAllAdaptersTransactionalLifecycle(t *testing.T) {
 					if !strings.Contains(string(config), "# foreign codewhale") || !strings.Contains(string(config), `model = "keep"`) ||
 						!strings.Contains(string(config), `api_key = "keep"`) {
 						t.Fatalf("codewhale uninstall lost foreign config: %s", config)
+					}
+				} else if info.ID == "jcode" {
+					if !strings.Contains(string(config), "# foreign jcode") || !strings.Contains(string(config), `model = "keep"`) ||
+						!strings.Contains(string(config), `turn_end = "echo turn-keep"`) {
+						t.Fatalf("jcode uninstall lost foreign config: %s", config)
+					}
+					if _, err := os.Stat(jcodeHookScriptPath(settingsPath)); !os.IsNotExist(err) {
+						t.Fatal("jcode uninstall left hook script behind")
 					}
 				} else if info.ID == "kimi" {
 					if !strings.Contains(string(config), `model = "keep"`) || !strings.Contains(string(config), `command = "echo keep"`) {
@@ -1739,7 +1774,7 @@ func TestManagedHookPathsExact(t *testing.T) {
 			}
 		}
 	}
-	for _, id := range []string{"opencode", "cline", "kimi", "openclaw", "pi", "zcode", "vibe", "codebuddy", "codewhale", "trae", "qoder", "omp"} {
+	for _, id := range []string{"opencode", "cline", "kimi", "openclaw", "pi", "zcode", "vibe", "codebuddy", "codewhale", "trae", "jcode", "qoder", "omp"} {
 		for _, goos := range []string{"darwin", "linux", "windows"} {
 			if got := managedPathFor(goos, id); got != "" {
 				t.Fatalf("%s must not claim a managed path on %s, got %q", id, goos, got)
