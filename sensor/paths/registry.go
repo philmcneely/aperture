@@ -243,6 +243,13 @@ var KnownPaths = []Bundle{
 		Candidates: all("{env:FREEHAND_HOME|{home}/.freehand}/sessions"),
 	},
 
+	// ── Tau ──────────────────────────────────────────────────────────
+	{
+		Slug: "tau.sessions", Description: "Tau per-project session JSONL transcripts and subagent sessions",
+		Kind:       ConfigDir,
+		Candidates: all("{env:TAU_HOME|{home}/.tau}/sessions"),
+	},
+
 	// ── MiniMax Code ─────────────────────────────────────────────────
 	{
 		Slug: "minimax.sessions", Description: "MiniMax Code v2 session history (dated session dirs with canonical messages.jsonl; legacy mavis root fallback)",

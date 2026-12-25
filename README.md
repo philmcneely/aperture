@@ -220,7 +220,7 @@ Common production additions:
 Supported hook targets: `claude`, `codex`, `gemini`, `opencode`, `cursor`
 (shared IDE/Cursor CLI config), `copilot` (shared CLI/VS Code config), `windsurf`, `qwen`, `cline`, `cline-ide`,
 `kimi`, `openclaw`, `pi`, `goose`, `droid`, `kiro`, `openhands`, `amp`,
-`kilo`, `crush`, `auggie`, `devin`, `junie`, `grok`, `antigravity`, `muse`, `hermes`, `zcode`, `vibe`, `codebuddy`, `codewhale`, `trae`, `jcode`, `minimax`, `iflow`, `freehand`, `qoder`, and `omp` (38 adapters). Seven adapters support `--scope managed`
+`kilo`, `crush`, `auggie`, `devin`, `junie`, `grok`, `antigravity`, `muse`, `hermes`, `zcode`, `vibe`, `codebuddy`, `codewhale`, `trae`, `jcode`, `minimax`, `iflow`, `freehand`, `tau`, `qoder`, and `omp` (39 adapters). Seven adapters support `--scope managed`
 policy paths, covering eight managed-capable surfaces. Hooks read a per-user
 `0600` token file (`~/.aperture/enforce.token` by default) — raw tokens are
 never embedded in agent configuration. `--dry-run`, `--settings`,
@@ -250,14 +250,16 @@ fails open), iFlow CLI `PreToolUse` prints top-level `decision: block` plus
 nested deny JSON (script-level errors fail closed; host timeout/spawn/crash
 fails open), Freehand `pre_bash` prints the refusal reason to stderr and exits
 non-zero (Freehand fails closed on hook errors, timeouts, hook crashes, and
-missing binaries; no prompt hook exists), and omp `tool_call` returns
+missing binaries; no prompt hook exists), Tau extension `tool_call` blocks
+fail-closed on deny/hold/unreachable and handler errors while `input` consumes
+credential-shaped prompts and fails open on outage by design, and omp `tool_call` returns
 `block: true` with failing tool_call handlers also blocked by the host (host
 execution failures/timeouts remain fail-open where the host lacks a
 fail-closed setting). Prompt-secret prevention hooks are installed for Claude
 Code, Codex, Gemini CLI, Cursor, Qwen Code, Windsurf, Kimi Code CLI, Cline CLI,
 Cline IDE extension, Pi, OpenClaw, Factory Droid, Kiro, OpenHands, Amp, Junie,
 Grok Build, Antigravity, Muse Code, Hermes, ZCode, Mistral Vibe, CodeBuddy
-Code, Qoder, omp, CodeWhale, Trae CLI, MiniMax Code, and iFlow CLI (OpenClaw requires
+Code, Qoder, omp, CodeWhale, Trae CLI, MiniMax Code, iFlow CLI, and Tau (OpenClaw requires
 conversation access approval; omp input interception covers interactive/RPC
 submission, not print/ACP; CodeWhale `message_submit` fires only in the
 interactive TUI and `tool_call_before` does not see sub-agent tool calls; Trae
@@ -265,8 +267,11 @@ CLI hooks require startup trust and Trae IDE hooks are not managed; MiniMax
 Code requires an enabled user hook scope and its project `.minimax/hooks.json`
 is not modified; iFlow CLI hooks live in `~/.iflow/settings.json` (strict JSON;
 project `.iflow/settings.json` hooks require workspace trust and are not
-modified); jcode and Freehand expose no synchronous prompt-submission hook, so
-no prompt gate is claimed); they fail open on endpoint outage by design.
+modified; Tau's extension is disabled by `/extensions` or
+`TAU_DISABLED_EXTENSIONS` and its `input` hook also sees interactive-sourced
+subagent task prompts); jcode and Freehand expose no synchronous
+prompt-submission hook, so no prompt gate is claimed); they fail open on
+endpoint outage by design.
 
 Policy bundles are ML-DSA-65 signed (server seed in vault; public key
 committed at `contract/policy-signing.pub`, embedded in the binary) —

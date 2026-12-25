@@ -71,6 +71,7 @@ import (
 	"github.com/aperture-security/aperture/sensor/sources/qoder"
 	"github.com/aperture-security/aperture/sensor/sources/roofamily"
 	"github.com/aperture-security/aperture/sensor/sources/smalladapters"
+	"github.com/aperture-security/aperture/sensor/sources/tau"
 	"github.com/aperture-security/aperture/sensor/sources/trae"
 	"github.com/aperture-security/aperture/sensor/sources/vibe"
 	"github.com/aperture-security/aperture/sensor/sources/vscode"
@@ -240,6 +241,7 @@ var adapters = []sources.Adapter{
 	minimax.Adapter{},
 	iflow.Adapter{},
 	freehand.Adapter{},
+	tau.Adapter{},
 	qoder.Adapter{},
 	omp.Adapter{},
 }

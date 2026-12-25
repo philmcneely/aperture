@@ -44,13 +44,13 @@ export const COVERAGE_NOTES: string[] = [
 ];
 
 export const COVERAGE_SUMMARY: CoverageSummary = {
-  "surfaces": 49,
-  "forensic": 49,
-  "live": 40,
-  "preAction": 40,
+  "surfaces": 50,
+  "forensic": 50,
+  "live": 41,
+  "preAction": 41,
   "managed": 8,
   "verified": 5,
-  "unverified": 44,
+  "unverified": 45,
   "deferred": 0,
   "unsupported": 9
 };
@@ -1822,6 +1822,49 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
     ],
     "notes": [
       "Reads Freehand session directories under ${FREEHAND_HOME:-~/.freehand}/sessions/\u003csession-id\u003e/: session.json identity/created bound/worktree branch, config.json provider/model metadata, task.md headless task, and append-only log/journal.jsonl events. Prompt-secret scanning is limited to visible human user text: journal user entries with context_only=true (shared shell/context content) are skipped, leading \u003ccontext\u003e...\u003c/context\u003e blocks are stripped from user text and task.md, and assistant text, reasoning, tool arguments' file contents/descriptions, tool results/output files, finish/turn summaries, and other synthetic/internal events are never scanned or emitted. Journal tool_call records are classified with synthesized stable call IDs (the host journal omits call IDs), paired sequentially by tool name with tool_result/tool_error events retaining exit_code and duration_s (rounded seconds converted to milliseconds); finish pseudo-tool calls are ignored. model_call records become usage turns with cached_tokens and cache_write_tokens split out of input_tokens (input_tokens includes both in Freehand's normalized usage), provider inferred from session config.json (openai-responses/openai-chat -\u003e openai, anthropic, copilot), and per-response tool-call counts; sessions without usage emit a zero-token session_rollup with model/tool-call metadata. Symlinked/non-regular session artifacts and roots are refused; malformed session.json/config.json/JSONL emits content-free diagnostics. Live user-only pre_bash hook in $FREEHAND_HOME/config.json adds a marker-identified pre_bash entry plus Python script \u003cconfig dir\u003e/hooks/aperture-decision-hook-pre-bash.py (strict JSON only; preserves foreign settings and hook entries; refuses malformed JSON, non-regular files, or foreign scripts). pre_bash receives {event,session,cwd,command} on stdin (bash is the only tool; MCP calls run through bash), posts to /decide, writes deny/hold/unreachable reasons to stderr without echoing the command and exits 2 on deny/hold/unreachable; exit 0 stays silent. Freehand hook timeouts, crashes, missing binaries, and runner errors fail closed by design, so pre_bash enforcement is fail-closed at host-contract and script levels. Freehand has no synchronous prompt-submit hook and no project/managed config layer, so no prompt-secret gate is claimed and no managed scope is invented. Windows runs through WSL/Git Bash with unverified paths."
+    ]
+  },
+  {
+    "agent": "tau",
+    "forensic": true,
+    "liveCapture": true,
+    "preAction": true,
+    "managed": false,
+    "enforcement": "trust-gated",
+    "os": [
+      "darwin",
+      "linux",
+      "windows"
+    ],
+    "osVerification": {
+      "darwin": "unverified",
+      "linux": "unverified",
+      "windows": "unverified"
+    },
+    "verification": "unverified",
+    "labels": [
+      "parser-backed",
+      "live",
+      "enforceable",
+      "trust-gated",
+      "unverified",
+      "windows-unverified"
+    ],
+    "hookAdapter": "tau",
+    "adapters": [
+      "tau"
+    ],
+    "pathBundles": [
+      "tau.sessions"
+    ],
+    "trustGates": [
+      "explicit local hook install or MDM staging",
+      "0600 local token file (no bearer token in agent config)",
+      "loopback decision endpoint",
+      "ML-DSA-65 signed policy bundle"
+    ],
+    "notes": [
+      "Reads Tau per-project append-only JSONL session trees under ${TAU_HOME:-~/.tau}/sessions/\u003cproject-dir\u003e/\u003csession-id\u003e.jsonl (TAU_HOME supports leading tilde; default-\u003cproject-dir\u003e default session id) plus child subagent transcripts under \u003cproject-dir\u003e/\u003csession-stem\u003e.subagents/\u003cid\u003e.jsonl with \u003cid\u003e.json sidecars for parent/root-session lineage, model, and bounds (directory parent fallback when sidecar is absent/malformed). Parses session_info, model_change, message entries with Pi-compatible user/assistant/toolResult/bashExecution/custom/summary messages, legacy v1 assistant tool_calls and role=tool tool results, compaction and branch_summary usage entries, and ignores label/leaf/custom/bookkeeping entries. Prompt-secret scanning is limited to visible human user text in main sessions: user text blocks (images excluded) are scanned; subagent-session prompts, custom_message/notification entries, compaction/branch summaries, reasoning/thinking, assistant text, tool argument descriptions/file contents, tool output, bashExecution output, and session titles are never scanned or emitted. Append-only tree history is audited as recorded; rewound/abandoned branches are not hidden. Assistant toolCall blocks become classified actions with native call IDs; toolResult messages pair by toolCallId with details exit_code/duration_seconds or legacy data/text exit-code parsing and derived durations; bashExecution records emit paired bash call/result actions. Assistant usage turns preserve input/output/cache read/cache write counters (Tau input excludes cache reads/writes) with per-message tool-call counts; compaction/branch summaries emit usage turns when present; sessions without usage emit a zero-token session_rollup with model/tool-call metadata. Symlinked/non-regular artifacts and roots are refused; malformed session entries/JSONL/subagent sidecars emit content-free diagnostics. Live user-scope Tau extension \u003cTAU_HOME\u003e/extensions/aperture-policy.py (preserves foreign files; refuses symlinked/non-regular paths or foreign aperture-policy.py) registers tool_call and input hooks: tool_call posts to /decide and returns ToolCallHookResult(block=True, reason=...) on deny/hold/unreachable errors while staying silent on allow; Tau blocks tool_call handler exceptions fail-closed and the extension catches all errors to block. input posts source=interactive prompt text to /scan-prompt, consumes credential-shaped prompts with InputHookResult(action=handled, message=...) without echoing and fails open on endpoint outage/errors by design; source=extension inputs are skipped, while Tau labels direct user prompts on interactive/print/RPC paths and subagent task prompts as interactive so delegated tasks can also be consumed if credential-shaped. Extension disabling via /extensions or TAU_DISABLED_EXTENSIONS prevents loading; no managed scope is invented; project extensions require trust and are not modified. Windows paths unverified."
     ]
   },
   {

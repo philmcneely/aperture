@@ -311,6 +311,34 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   journal events. Symlinked/non-regular artifacts and roots are refused;
   malformed `session.json`/`config.json`/JSONL emits content-free
   diagnostics, and task.md is read only through bounded regular files.
+- Tau reads per-project append-only JSONL session trees under
+  `${TAU_HOME:-~/.tau}/sessions/<project-dir>/<session-id>.jsonl`
+  (`TAU_HOME` supports leading `~`; `default.jsonl` maps to the host
+  `default-<project-dir>` id) plus child subagent transcripts under
+  `<project-dir>/<session-stem>.subagents/<id>.jsonl` with `<id>.json`
+  sidecars providing `parentId`/`rootSessionId` lineage, model, and time
+  bounds (directory parent fallback when the sidecar is absent or malformed).
+  Parses `session_info`, `model_change`, `message` entries with Pi-compatible
+  user/assistant/toolResult/bashExecution/custom/summary shapes, legacy v1
+  assistant `tool_calls`/`toolCalls` and `role=tool` results, compaction and
+  branch_summary usage entries, while ignoring label/leaf/custom bookkeeping.
+  Prompt-secret scanning is limited to visible human user text in main
+  sessions: user text blocks (images excluded) are scanned; subagent-session
+  prompts, custom_message/notification entries, compaction/branch summaries,
+  reasoning/thinking, assistant text, tool argument descriptions/file
+  contents, tool output, bashExecution output, and session titles are never
+  scanned or emitted. Append-only tree history is audited as recorded;
+  rewound/abandoned branches are not hidden. Assistant `toolCall` blocks
+  become classified actions with native call IDs; `toolResult` messages pair
+  by `toolCallId` with structured `details.exit_code`/`duration_seconds`, or
+  legacy data/text exit-code parsing and derived durations; `bashExecution`
+  records emit paired bash call/result actions. Assistant usage turns preserve
+  input/output/cache read/cache write counters (Tau's input already excludes
+  cache reads/writes) with per-message tool-call counts; compaction and
+  branch-summary entries with usage emit turns; sessions without usage emit
+  a zero-token `session_rollup` with model/tool-call metadata. Symlinked or
+  non-regular artifacts and roots are refused; malformed entries, JSONL, and
+  subagent sidecars emit content-free diagnostics.
 - Trae CLI (traex / traecli 2.0) reads Codex-family rollout JSONL under
   `${TRAECLI_HOME:-${TRAE_HOME:-~/.trae}/cli}/sessions/YYYY/MM/DD` plus
   `archived_sessions/` (`TRAECLI_HOME` overrides the `cli` directory;

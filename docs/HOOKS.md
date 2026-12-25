@@ -96,6 +96,7 @@ modification. The first install preserves the preexisting config as
 | `minimax` | `<data dir>/hooks.json` (default `~/.minimax/hooks.json`; `MINIMAX_DATA_DIR`/`MAVIS_DATA_DIR`/`MINIMAX_PROFILE` aware) + `<data dir>/hooks/aperture-decision-hook-{pre-tool,prompt}.py` | `PreToolUse`, `UserPromptSubmit` | no | Nested hook groups plus Python scripts; preserves foreign hooks/config and refuses malformed JSON or non-regular files; enables the top-level scope only when no foreign hooks are present (disabled scope with foreign hooks refused unchanged); PreToolUse prints nested `hookSpecificOutput.permissionDecision: deny` JSON on deny/hold/unreachable and script errors fail closed while host timeout/spawn/crash fails open by design; UserPromptSubmit blocks credential-shaped prompts with `decision: block` without echo and fails open on outage by design |
 | `iflow` | `~/.iflow/settings.json` + `<config dir>/hooks/aperture-decision-hook-{pre-tool,prompt}.py` | `PreToolUse`, `UserPromptSubmit` | no | Nested matcher groups plus Python scripts; strict JSON only (comments refused rather than rewritten); preserves foreign settings/hooks and refuses malformed config, non-regular files, or foreign scripts. PreToolUse prints top-level `decision: block` plus nested `hookSpecificOutput.permissionDecision: deny` JSON (iFlow discards nested-only stdout JSON) on deny/hold/unreachable and stays silent on allow; script errors fail closed while host timeout/spawn/crash fails open by design. UserPromptSubmit blocks credential-shaped prompts with exit 2 + stderr reason without echo (interactive and headless paths both honor blocked/exit 2) and fails open on outage by design; project `.iflow/settings.json` hooks require workspace trust and are not modified |
 | `freehand` | `$FREEHAND_HOME/config.json` (default `~/.freehand/config.json`) + `<config dir>/hooks/aperture-decision-hook-pre-bash.py` | `pre_bash` | no | User-only `hooks.pre_bash` entry plus Python script; strict JSON; preserves foreign settings and string/object/array hook entries (normalized to an array); refuses malformed config, non-regular files, or foreign scripts. `pre_bash` receives `{event,session,cwd,command}` on stdin (bash is the only tool; MCP calls run through bash), posts to `/decide`, writes deny/hold/unreachable reasons to stderr without echoing the command and exits 2; allow exits 0 silently. Freehand treats any non-zero exit, hook timeout, missing binary, hook crash, or runner error as a block, so pre-bash gating is fail-closed at host contract and script levels. No synchronous prompt-submit hook exists, so no prompt-secret gate is claimed; there is no project or managed config layer |
+| `tau` | `$TAU_HOME/extensions/aperture-policy.py` (default `~/.tau/extensions/aperture-policy.py`) | `tool_call`, `input` | no | User extension Python file (executed in Tau's own Python process); preserves foreign extension files; refuses symlinked/non-regular paths or a foreign `aperture-policy.py`. `tool_call` posts tool name/arguments to `/decide`, returns `ToolCallHookResult(block=True, reason=...)` on deny/hold/unreachable errors, and stays silent on allow; Tau blocks tool_call handler exceptions fail-closed and the extension catches all errors to block. `input` posts `source=interactive` prompt text to `/scan-prompt`, consumes credential-shaped prompts with `InputHookResult(action="handled", message=...)` without echo and fails open on endpoint outage/errors by design; `source=extension` inputs are skipped, while Tau labels direct interactive/print/RPC prompts and subagent task prompts as interactive so delegated tasks can also be consumed if credential-shaped. Disabling the extension via `/extensions` or `TAU_DISABLED_EXTENSIONS` prevents loading; project extensions require trust and are not modified |
 | `kimi` | `~/.kimi-code/config.toml` (`[[hooks]]`) | `PreToolUse`, `UserPromptSubmit` | no | exit 2 + stderr reason on deny/hold/unreachable; host timeout/crash is fail-open; UserPromptSubmit prompt-secret hook fails open on outage by design |
 | `openclaw` | `~/.openclaw/extensions/aperture-policy/` | `before_tool_call`, `before_agent_run` | no | tool hook `block`/`blockReason` fails closed; prompt hook `outcome: block` fails open on outage and requires conversation-access approval; enable/reload when an allowlist is configured |
 | `pi` | `~/.pi/agent/extensions/aperture-decision.js` | `tool_call`, `input` | no | extension `block`/`reason` on tool failures; `input` prompt-secret matches return `action: handled` with a warning and fail open on outage by design |
@@ -111,8 +112,8 @@ Managed paths by OS are declared in the adapter registry and are reported by
 because Copilot covers CLI and VS Code). OpenCode, Cline, Kimi, OpenClaw, Pi,
 Goose, Droid, Kiro, OpenHands, Amp, Kilo, Cline IDE, Crush, Auggie, Devin,
 Junie, Grok Build, Antigravity, Muse Code, Hermes, ZCode, Vibe, CodeBuddy,
-CodeWhale, Trae CLI, jcode, MiniMax Code, iFlow CLI, Freehand, Qoder, and omp
-intentionally do not invent a managed path; use their documented user
+CodeWhale, Trae CLI, jcode, MiniMax Code, iFlow CLI, Freehand, Tau, Qoder, and
+omp intentionally do not invent a managed path; use their documented user
 configuration or staging mechanism.
 
 Plugin/extension adapters (`amp`, `kilo`, `openclaw`, `pi`, `goose`) use their
@@ -130,8 +131,10 @@ marker-identified matcher groups in `~/.iflow/settings.json` plus two scripts
 under `<config dir>/hooks/`, preserving foreign settings/hooks; the Freehand
 adapter owns only its marker-identified `hooks.pre_bash` entry in
 `$FREEHAND_HOME/config.json` plus one script under `<config dir>/hooks/`,
-preserving foreign settings/hooks; the Goose adapter owns `plugin.json` and
-`hooks/hooks.json`; malformed or foreign managed artifacts are refused.
+preserving foreign settings/hooks; the Tau adapter owns only
+`$TAU_HOME/extensions/aperture-policy.py`, preserving foreign extension files;
+the Goose adapter owns `plugin.json` and `hooks/hooks.json`; malformed or
+foreign managed artifacts are refused.
 
 ## Host trust and limits
 
@@ -266,6 +269,31 @@ preserving foreign settings/hooks; the Goose adapter owns `plugin.json` and
   both host-contract and script levels. Freehand exposes no synchronous prompt-submission
   hook, so no prompt-secret prevention gate is claimed. Windows support runs
   through WSL/Git Bash and remains unverified.
+- Tau loads user extensions from `$TAU_HOME/extensions/*.py` (default
+  `~/.tau/extensions`; `TAU_HOME` supports leading `~` and must be absolute).
+  The adapter writes `aperture-policy.py`, preserving foreign extension files
+  and refusing symlinked/non-regular paths or a foreign `aperture-policy.py`
+  without the Aperture marker. The extension runs in Tau's own Python process
+  and registers `tool_call` and `input` hooks. `tool_call` reads
+  `event.tool_name`/`event.arguments` (command arrays reduced for `-lc`
+  forms; `file_path`/`filePath`/`absolute_path`/`path`/`paths` targets),
+  posts to `/decide`, and returns `ToolCallHookResult(block=True, reason=...)`
+  on deny/hold or endpoint failure while returning no opinion on allow. Tau's
+  host contract blocks the tool when a `tool_call` handler raises, and the
+  generated handler catches all errors to return an explicit deny reason, so
+  tool gating is fail-closed at both host and script levels. `input` reads
+  `event.text`/`event.source`, skips `source="extension"`, posts interactive
+  prompt text to `/scan-prompt`, and on credential-shaped content returns
+  `InputHookResult(action="handled", message=...)`, consuming the prompt
+  before any run and showing only the pattern/vault reason (never the
+  prompt); endpoint outage or handler failure fails open by design. Tau
+  labels direct TUI/print/RPC prompts and subagent task prompts as
+  `source="interactive"`, so a credential-shaped delegated subagent task can
+  also be consumed; parser-side prompt scanning excludes subagent sessions.
+  Disabling the extension via `/extensions`, `--disable-extension`, or
+  `TAU_DISABLED_EXTENSIONS` prevents hooks from loading; project extensions
+  require project trust plus `--project-extensions` and are not modified by
+  this adapter. No managed scope is invented. Windows paths are unverified.
 - Trae CLI reads Codex-format hooks from
   `${TRAECLI_HOME:-${TRAE_HOME:-~/.trae}/cli}/hooks.json` (`TRAECLI_HOME`
   relocates the `cli` directory directly; `TRAE_HOME` relocates the Trae home
@@ -484,11 +512,12 @@ preserving foreign settings/hooks; the Goose adapter owns `plugin.json` and
   CLI, Cursor, Qwen Code, Windsurf, Kimi Code CLI, Cline CLI, Cline IDE
   extension, Pi, OpenClaw, Factory Droid, Kiro, OpenHands, Amp, Junie, Grok
   Build, Antigravity, Muse Code, Hermes, ZCode, Mistral Vibe, CodeBuddy Code,
-  Qoder, omp, CodeWhale, Trae CLI, MiniMax Code, and iFlow CLI (CodeWhale
+  Qoder, omp, CodeWhale, Trae CLI, MiniMax Code, iFlow CLI, and Tau (CodeWhale
   `message_submit` fires only in the interactive TUI; Trae CLI hooks require
   startup trust; MiniMax Code requires an enabled user hook scope; iFlow CLI
   hooks live in `~/.iflow/settings.json` and project `.iflow/settings.json`
-  hooks require workspace trust). They scan prompts
+  hooks require workspace trust; Tau's extension must stay enabled and also
+  checks interactive-sourced subagent task prompts). They scan prompts
   locally through the loopback `/scan-prompt` endpoint and block
   credential-shaped submissions without echoing the prompt; all of them
   deliberately fail open when the local endpoint is unreachable so a dead

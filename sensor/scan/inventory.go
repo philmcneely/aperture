@@ -32,6 +32,7 @@ var knownBinaries = map[string]string{
 	"minimax-code": "mcode",
 	"iflow-cli":    "iflow",
 	"freehand":     "freehand",
+	"tau":          "tau",
 	"qoder":        "qoder",
 	"omp":          "omp",
 }
