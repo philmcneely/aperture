@@ -698,6 +698,26 @@ each released version.
   claimed because jcode lacks a synchronous prompt-submission hook. jcode now
   declares parser-backed + live + pre-action coverage (46 surfaces, 46
   parser-backed forensic, 37 live-capable, 37 pre-action)
+- MiniMax Code endpoint depth: added MiniMax Code (mcode) v2 session forensic
+  parser and live PreToolUse + UserPromptSubmit hook adapter. Reads
+  `${MINIMAX_DATA_DIR:-${MAVIS_DATA_DIR:-~/.minimax}}/v2/sessions` dated session
+  dirs (profiles/`MINIMAX_PROFILE` and legacy `~/.mavis` fallback), canonical
+  `messages.jsonl` envelopes (Pi user/assistant/toolResult/bashExecution),
+  legacy `snapshot.json` + `ledger.jsonl` replay, and SQLite session metadata
+  for lineage/effective model; human-only prompt scanning with
+  genuineUserQueryText/wake/reminder/synthetic/task-report exclusions,
+  classified tool calls, paired results with structured or trailing exit codes
+  and derived durations, usage turns with zero rollup, symlink refusal and
+  content-free malformed diagnostics. Live marker-identified hooks in
+  `<data dir>/hooks.json` plus two Python scripts (preserves foreign
+  hooks/config; refuses malformed JSON/non-regular files; enables scope only
+  without foreign hooks): PreToolUse prints nested deny JSON on
+  deny/hold/unreachable with script errors fail-closed; UserPromptSubmit
+  blocks credential-shaped prompts with decision:block without echo and fails
+  open on outage; host timeout/spawn/crash fails open by design; project
+  `.minimax/hooks.json` is not modified. MiniMax Code now declares
+  parser-backed + live + pre-action coverage (47 surfaces, 47 parser-backed
+  forensic, 38 live-capable, 38 pre-action)
 
 ## v0.13.0
 

@@ -220,7 +220,7 @@ Common production additions:
 Supported hook targets: `claude`, `codex`, `gemini`, `opencode`, `cursor`
 (shared IDE/Cursor CLI config), `copilot` (shared CLI/VS Code config), `windsurf`, `qwen`, `cline`, `cline-ide`,
 `kimi`, `openclaw`, `pi`, `goose`, `droid`, `kiro`, `openhands`, `amp`,
-`kilo`, `crush`, `auggie`, `devin`, `junie`, `grok`, `antigravity`, `muse`, `hermes`, `zcode`, `vibe`, `codebuddy`, `codewhale`, `trae`, `jcode`, `qoder`, and `omp` (35 adapters). Seven adapters support `--scope managed`
+`kilo`, `crush`, `auggie`, `devin`, `junie`, `grok`, `antigravity`, `muse`, `hermes`, `zcode`, `vibe`, `codebuddy`, `codewhale`, `trae`, `jcode`, `minimax`, `qoder`, and `omp` (36 adapters). Seven adapters support `--scope managed`
 policy paths, covering eight managed-capable surfaces. Hooks read a per-user
 `0600` token file (`~/.aperture/enforce.token` by default) — raw tokens are
 never embedded in agent configuration. `--dry-run`, `--settings`,
@@ -244,20 +244,23 @@ JSON, Mistral Vibe `pre_tool` sets `strict = true` with flat
 `continue_on_error = false` and prints fail-closed `decision: deny` JSON on
 errors, Trae CLI `PreToolUse` uses Codex-format `onFailure: block` with nested
 deny JSON, jcode `pre_tool` prints nested deny JSON (script-level errors fail
-closed; host timeout/spawn/crash fails open), and omp `tool_call` returns
+closed; host timeout/spawn/crash fails open), MiniMax Code `PreToolUse` prints
+nested deny JSON (script-level errors fail closed; host timeout/spawn/crash
+fails open), and omp `tool_call` returns
 `block: true` with failing tool_call handlers also blocked by the host (host
 execution failures/timeouts remain fail-open where the host lacks a
 fail-closed setting). Prompt-secret prevention hooks are installed for Claude
 Code, Codex, Gemini CLI, Cursor, Qwen Code, Windsurf, Kimi Code CLI, Cline CLI,
 Cline IDE extension, Pi, OpenClaw, Factory Droid, Kiro, OpenHands, Amp, Junie,
 Grok Build, Antigravity, Muse Code, Hermes, ZCode, Mistral Vibe, CodeBuddy
-Code, Qoder, omp, CodeWhale, and Trae CLI (OpenClaw requires conversation
-access approval; omp input interception covers interactive/RPC submission, not
-print/ACP; CodeWhale `message_submit` fires only in the interactive TUI and
-`tool_call_before` does not see sub-agent tool calls; Trae CLI hooks require
-startup trust and Trae IDE hooks are not managed; jcode exposes no synchronous
-prompt-submission hook, so no prompt gate is claimed); they fail open on
-endpoint outage by design.
+Code, Qoder, omp, CodeWhale, Trae CLI, and MiniMax Code (OpenClaw requires
+conversation access approval; omp input interception covers interactive/RPC
+submission, not print/ACP; CodeWhale `message_submit` fires only in the
+interactive TUI and `tool_call_before` does not see sub-agent tool calls; Trae
+CLI hooks require startup trust and Trae IDE hooks are not managed; MiniMax
+Code requires an enabled user hook scope and its project `.minimax/hooks.json`
+is not modified; jcode exposes no synchronous prompt-submission hook, so no
+prompt gate is claimed); they fail open on endpoint outage by design.
 
 Policy bundles are ML-DSA-65 signed (server seed in vault; public key
 committed at `contract/policy-signing.pub`, embedded in the binary) —

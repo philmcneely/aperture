@@ -222,6 +222,54 @@ func TestJcodeSessionsRegistryCandidates(t *testing.T) {
 	}
 }
 
+func TestMinimaxSessionsRegistryCandidates(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("MINIMAX_DATA_DIR", "")
+	t.Setenv("MAVIS_DATA_DIR", "")
+	b := Find("minimax.sessions")
+	if b == nil {
+		t.Fatal("minimax.sessions bundle missing")
+	}
+	normalize := func(got string, o OS) string {
+		if o == Win32 {
+			if strings.Contains(got, "/") {
+				t.Fatalf("win32 minimax path has forward slash: %q", got)
+			}
+			return strings.ReplaceAll(got, `\`, "/")
+		}
+		return filepath.ToSlash(got)
+	}
+	wantDefault := filepath.Join(home, ".minimax", "v2", "sessions")
+	wantLegacy := filepath.Join(home, ".mavis", "v2", "sessions")
+	for _, o := range []OS{Darwin, Linux, Win32} {
+		if got := ExpandFor(b.Candidates[o][0], o); normalize(got, o) != filepath.ToSlash(wantDefault) {
+			t.Fatalf("%s default minimax sessions=%q want %q", o, got, wantDefault)
+		}
+		if got := ExpandFor(b.Candidates[o][1], o); normalize(got, o) != filepath.ToSlash(wantLegacy) {
+			t.Fatalf("%s legacy minimax sessions=%q want %q", o, got, wantLegacy)
+		}
+	}
+	custom := filepath.Join(home, "custom-minimax")
+	t.Setenv("MINIMAX_DATA_DIR", custom)
+	wantCustom := filepath.Join(custom, "v2", "sessions")
+	for _, o := range []OS{Darwin, Linux, Win32} {
+		if got := ExpandFor(b.Candidates[o][0], o); normalize(got, o) != filepath.ToSlash(wantCustom) {
+			t.Fatalf("%s MINIMAX_DATA_DIR sessions=%q want %q", o, got, wantCustom)
+		}
+	}
+	t.Setenv("MINIMAX_DATA_DIR", "")
+	mavis := filepath.Join(home, "custom-mavis")
+	t.Setenv("MAVIS_DATA_DIR", mavis)
+	wantMavis := filepath.Join(mavis, "v2", "sessions")
+	for _, o := range []OS{Darwin, Linux, Win32} {
+		if got := ExpandFor(b.Candidates[o][0], o); normalize(got, o) != filepath.ToSlash(wantMavis) {
+			t.Fatalf("%s MAVIS_DATA_DIR sessions=%q want %q", o, got, wantMavis)
+		}
+	}
+}
+
 func TestTraeSessionsRegistryCandidates(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)

@@ -60,6 +60,7 @@ import (
 	"github.com/aperture-security/aperture/sensor/sources/jcode"
 	"github.com/aperture-security/aperture/sensor/sources/junie"
 	"github.com/aperture-security/aperture/sensor/sources/kimicode"
+	"github.com/aperture-security/aperture/sensor/sources/minimax"
 	"github.com/aperture-security/aperture/sensor/sources/musecode"
 	"github.com/aperture-security/aperture/sensor/sources/omp"
 	"github.com/aperture-security/aperture/sensor/sources/openclaw"
@@ -234,6 +235,7 @@ var adapters = []sources.Adapter{
 	codewhale.Adapter{},
 	trae.Adapter{},
 	jcode.Adapter{},
+	minimax.Adapter{},
 	qoder.Adapter{},
 	omp.Adapter{},
 }

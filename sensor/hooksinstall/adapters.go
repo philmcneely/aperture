@@ -478,6 +478,20 @@ var allAdapters = []Adapter{
 	},
 	&adapterDef{
 		info: AdapterInfo{
+			ID: "minimax", Name: "MiniMax Code", Agents: []string{"minimax-code"},
+			Events: []string{"PreToolUse", "UserPromptSubmit"}, Scopes: scopesFor("minimax"),
+			Notes: []string{"Writes Python hook scripts <data dir>/hooks/aperture-decision-hook-pre-tool.py and aperture-decision-hook-prompt.py plus marker-identified PreToolUse and UserPromptSubmit entries in <data dir>/hooks.json (MINIMAX_DATA_DIR/MAVIS_DATA_DIR/MINIMAX_PROFILE aware; default ~/.minimax); preserves foreign hooks/config and refuses malformed JSON or non-regular files. Enables the top-level hook scope only when no foreign hooks are present; a disabled scope containing foreign hooks is refused unchanged. PreToolUse prints nested hookSpecificOutput.permissionDecision:deny JSON on deny/hold/unreachable errors and stays silent on allow (script-level errors fail closed). UserPromptSubmit blocks credential-shaped prompts with decision:block without echoing and fails open on endpoint outage by design. MiniMax host hook timeouts/spawn failures/crashes fail open by design (no fail-closed host switch). Project .minimax/hooks.json hooks use a separate project enablement scope and are not modified; no managed scope is invented."},
+		},
+		userPath:    func(home string) string { return minimaxConfigFile(home) },
+		needsPython: true,
+		install: func(path string, opts InstallOptions) (bool, error) {
+			return installMinimaxOpt(path, opts.Endpoint, opts.TokenFile, opts.DryRun)
+		},
+		uninstall: func(path string) error { return UninstallMinimax(path) },
+		status:    func(path string) (bool, []string, error) { return minimaxStatus(path) },
+	},
+	&adapterDef{
+		info: AdapterInfo{
 			ID: "trae", Name: "Trae CLI", Agents: []string{"trae"},
 			Events: []string{"PreToolUse", "UserPromptSubmit"}, Scopes: scopesFor("trae"),
 			Notes: []string{"Writes Codex-format hooks to ${TRAECLI_HOME:-${TRAE_HOME:-~/.trae}/cli}/hooks.json (user scope); preserves foreign hooks/config and refuses malformed JSON. Trae CLI requires interactive hook trust review at startup (/hooks). PreToolUse uses matcher \"*\" and onFailure:block (Codex-compatible; script exits 2 on endpoint errors; host timeout/crash fail-open limit unverified) and prints nested permissionDecision:deny JSON on deny/hold/unreachable while printing {} on allow. UserPromptSubmit blocks credential-shaped prompts with decision:block without echoing and fails open on endpoint outage by design. Trae IDE hooks (~/.trae/hooks.json) and the IDE SQLCipher store are not managed/decoded."},
