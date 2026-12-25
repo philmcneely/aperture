@@ -250,6 +250,16 @@ var KnownPaths = []Bundle{
 		Candidates: all("{env:TAU_HOME|{home}/.tau}/sessions"),
 	},
 
+	// ── Open Interpreter ─────────────────────────────────────────────
+	{
+		Slug: "open-interpreter.sessions", Description: "Open Interpreter rollout JSONL sessions plus archived sessions",
+		Kind: JSONLDir,
+		Candidates: all(
+			"{env:INTERPRETER_HOME|{home}/.openinterpreter}/sessions",
+			"{env:INTERPRETER_HOME|{home}/.openinterpreter}/archived_sessions",
+		),
+	},
+
 	// ── MiniMax Code ─────────────────────────────────────────────────
 	{
 		Slug: "minimax.sessions", Description: "MiniMax Code v2 session history (dated session dirs with canonical messages.jsonl; legacy mavis root fallback)",

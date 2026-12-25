@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
   "summary": {
-    "surfaces": 50,
-    "forensic": 50,
-    "live": 41,
-    "preAction": 41,
+    "surfaces": 51,
+    "forensic": 51,
+    "live": 42,
+    "preAction": 42,
     "managed": 8,
     "verified": 5,
-    "unverified": 45,
+    "unverified": 46,
     "deferred": 0,
     "unsupported": 9
   },
@@ -1827,6 +1827,49 @@
       ],
       "notes": [
         "Reads Tau per-project append-only JSONL session trees under ${TAU_HOME:-~/.tau}/sessions/<project-dir>/<session-id>.jsonl (TAU_HOME supports leading tilde; default-<project-dir> default session id) plus child subagent transcripts under <project-dir>/<session-stem>.subagents/<id>.jsonl with <id>.json sidecars for parent/root-session lineage, model, and bounds (directory parent fallback when sidecar is absent/malformed). Parses session_info, model_change, message entries with Pi-compatible user/assistant/toolResult/bashExecution/custom/summary messages, legacy v1 assistant tool_calls and role=tool tool results, compaction and branch_summary usage entries, and ignores label/leaf/custom/bookkeeping entries. Prompt-secret scanning is limited to visible human user text in main sessions: user text blocks (images excluded) are scanned; subagent-session prompts, custom_message/notification entries, compaction/branch summaries, reasoning/thinking, assistant text, tool argument descriptions/file contents, tool output, bashExecution output, and session titles are never scanned or emitted. Append-only tree history is audited as recorded; rewound/abandoned branches are not hidden. Assistant toolCall blocks become classified actions with native call IDs; toolResult messages pair by toolCallId with details exit_code/duration_seconds or legacy data/text exit-code parsing and derived durations; bashExecution records emit paired bash call/result actions. Assistant usage turns preserve input/output/cache read/cache write counters (Tau input excludes cache reads/writes) with per-message tool-call counts; compaction/branch summaries emit usage turns when present; sessions without usage emit a zero-token session_rollup with model/tool-call metadata. Symlinked/non-regular artifacts and roots are refused; malformed session entries/JSONL/subagent sidecars emit content-free diagnostics. Live user-scope Tau extension <TAU_HOME>/extensions/aperture-policy.py (preserves foreign files; refuses symlinked/non-regular paths or foreign aperture-policy.py) registers tool_call and input hooks: tool_call posts to /decide and returns ToolCallHookResult(block=True, reason=...) on deny/hold/unreachable errors while staying silent on allow; Tau blocks tool_call handler exceptions fail-closed and the extension catches all errors to block. input posts source=interactive prompt text to /scan-prompt, consumes credential-shaped prompts with InputHookResult(action=handled, message=...) without echoing and fails open on endpoint outage/errors by design; source=extension inputs are skipped, while Tau labels direct user prompts on interactive/print/RPC paths and subagent task prompts as interactive so delegated tasks can also be consumed if credential-shaped. Extension disabling via /extensions or TAU_DISABLED_EXTENSIONS prevents loading; no managed scope is invented; project extensions require trust and are not modified. Windows paths unverified."
+      ]
+    },
+    {
+      "agent": "open-interpreter",
+      "forensic": true,
+      "liveCapture": true,
+      "preAction": true,
+      "managed": false,
+      "enforcement": "trust-gated",
+      "os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "osVerification": {
+        "darwin": "unverified",
+        "linux": "unverified",
+        "windows": "unverified"
+      },
+      "verification": "unverified",
+      "labels": [
+        "parser-backed",
+        "live",
+        "enforceable",
+        "trust-gated",
+        "unverified",
+        "windows-unverified"
+      ],
+      "hookAdapter": "open-interpreter",
+      "adapters": [
+        "open-interpreter"
+      ],
+      "pathBundles": [
+        "open-interpreter.sessions"
+      ],
+      "trustGates": [
+        "explicit local hook install or MDM staging",
+        "0600 local token file (no bearer token in agent config)",
+        "loopback decision endpoint",
+        "ML-DSA-65 signed policy bundle"
+      ],
+      "notes": [
+        "Reads Open Interpreter (Rust Codex-family fork) rollout JSONL under ${INTERPRETER_HOME:-~/.openinterpreter}/sessions/YYYY/MM/DD and archived_sessions/ (INTERPRETER_HOME is the only honored home override and is used verbatim; CODEX_HOME is deliberately ignored; live copies win over archived duplicates; filename fallback uses the stable thread UUID before any resumed segment suffix; .jsonl.zst supported). Parses session_meta bounds/git branch/model_provider/subagent and forked_from_id lineage, turn_context model/provider, event_msg user_message/item_completed/token_count/agent_message/task_complete/exec_command_end/mcp_tool_call_end/patch_apply_end outcomes, response_item message/function_call/custom_tool_call/local_shell_call/function_call_output/custom_tool_call_output/web_search_call/reasoning, token_usage_record, and compacted records while ignoring bookkeeping/world-state/realtime data. Prompt-secret scanning is limited to genuine human prompt evidence: event_msg user_message and item_completed UserMessage content text (deduped by text + turn id or five-second mirror window); response_item role=user runtime injections, system/developer/assistant messages, agent messages/narration, reasoning, compaction summaries, tool arguments, tool outputs, and raw JSONL are never prompt-scanned or emitted as prompt text. Tool calls become classified actions with native call_id pairing to function/custom/local-shell outputs; exec_command_end/mcp_tool_call_end/patch_apply_end and item_completed status/exit/duration enrich results (explicit outcome duration overrides derived timestamps; command text exit-code parsing fallback and derived durations); shell/exec_command/local_shell normalized to bash, web_search to egress fetch. Usage preserves input/output/cache read/cache write counters with fresh input = input_tokens - cached - cache_write (host input includes both cache classes); token_usage_record response ids are deduped and preferred over token_count snapshots when both exist, with per-response model override; sessions without usage emit a zero-token session_rollup with model/tool-call metadata. Symlinked/non-regular rollouts and roots are refused; malformed JSONL/entries emit content-free diagnostics. Live user-scope Codex-format hooks in $INTERPRETER_HOME/hooks.json (default ~/.openinterpreter/hooks.json; INTERPRETER_HOME used verbatim, CODEX_HOME ignored; preserves foreign hooks/config; refuses malformed JSON/non-object hooks/non-array events/symlinked or non-regular files): PreToolUse sets matcher \"*\", timeout 10s, onFailure:block (honored on current main; the 0.0.71 release has no host fail-closed switch), extracts command strings or command arrays (shell -lc reduced) and path targets, posts to /decide, prints nested permissionDecision:deny JSON on deny/hold/unreachable while printing {} on allow, and exits 2 with non-empty stderr on script/endpoint errors so reachable/script-level failures block while host timeout/crash behavior is release-dependent; UserPromptSubmit scans prompt text via /scan-prompt, blocks credential-shaped prompts with decision:block without echoing and fails open on endpoint outage by design. Hooks require interactive trust review (/hooks); project .openinterpreter hooks require project trust and are not modified; managed system /etc/codex hooks are inherited by the host but shared with Codex and not claimed/modified; no managed scope is invented. Windows paths unverified."
       ]
     },
     {

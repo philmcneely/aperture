@@ -789,6 +789,37 @@ each released version.
   prompts interactive too. Tau now declares parser-backed + live + pre-action
   coverage (50 surfaces, 50 parser-backed forensic, 41 live-capable, 41
   pre-action)
+- Open Interpreter endpoint depth: added Open Interpreter (Rust Codex-family
+  fork) rollout forensic parser and live Codex-format hook adapter. Reads
+  `${INTERPRETER_HOME:-~/.openinterpreter}/sessions/YYYY/MM/DD` and
+  `archived_sessions/` (INTERPRETER_HOME used verbatim; CODEX_HOME ignored;
+  live wins over archived duplicates; bounded `.jsonl.zst`; filename thread
+  UUID fallback); parses session_meta/git branch/model_provider/subagent and
+  fork lineage, turn_context model/provider, user_message/item_completed/
+  token_count/agent_message/legacy exec/mcp/patch end outcomes, response_item
+  calls/outputs/web searches, token_usage_record, and compacted records.
+  Prompt-secret scanning is limited to event_msg user_message and
+  item_completed UserMessage text with mirror dedupe; response_item runtime
+  injections, assistant/agent text, reasoning, summaries, tool arguments, and
+  tool output are never prompt-scanned or emitted as prompt text. Native
+  call_id pairing preserves function/custom/local-shell results, exit codes,
+  statuses, and durations (explicit outcome duration authoritative; text
+  exit-code fallback); usage turns split cache reads and writes out of input
+  and prefer deduped token_usage_record responses over token_count snapshots,
+  with per-turn tool-call counts and zero-token rollup fallback; symlinks
+  refused and malformed JSONL diagnostics content-free. Live
+  `$INTERPRETER_HOME/hooks.json` preserves foreign hooks/config and refuses
+  malformed/non-object/non-array or non-regular files: PreToolUse sets
+  matcher `*` and `onFailure:block` (current main; release 0.0.71 has no host
+  fail-closed switch), reduces shell `-lc` arrays, extracts path targets,
+  prints nested deny JSON on deny/hold/unreachable while printing `{}` on
+  allow, and exits 2 with stderr on script/endpoint errors; UserPromptSubmit
+  blocks credential-shaped prompts with decision:block without echo and fails
+  open on outage by design. Hooks require `/hooks` trust review; project
+  `.openinterpreter` hooks require trust and are not modified; shared
+  `/etc/codex` system hooks are not claimed. Open Interpreter now declares
+  parser-backed + live + pre-action coverage (51 surfaces, 51 parser-backed
+  forensic, 42 live-capable, 42 pre-action)
 
 ## v0.13.0
 
