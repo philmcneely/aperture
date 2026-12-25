@@ -44,13 +44,13 @@ export const COVERAGE_NOTES: string[] = [
 ];
 
 export const COVERAGE_SUMMARY: CoverageSummary = {
-  "surfaces": 47,
-  "forensic": 47,
-  "live": 38,
-  "preAction": 38,
+  "surfaces": 48,
+  "forensic": 48,
+  "live": 39,
+  "preAction": 39,
   "managed": 8,
   "verified": 5,
-  "unverified": 42,
+  "unverified": 43,
   "deferred": 0,
   "unsupported": 9
 };
@@ -1736,6 +1736,49 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
     ],
     "notes": [
       "Reads MiniMax Code (mcode) v2 session directories under ${MINIMAX_DATA_DIR:-${MAVIS_DATA_DIR:-~/.minimax}}/v2/sessions/YYYY/MM/DD/\u003cstamp\u003e-session_\u003cbase64url\u003e/ (profiles ~/.minimax-\u003cprofile\u003e / MINIMAX_PROFILE and legacy ~/.mavis root when primary is absent; manifest.json gives session identity and created/updated bounds). Primary history is canonical messages.jsonl envelopes (message_id/turn_id/message with Pi user/assistant/toolResult/bashExecution records); when messages.jsonl is absent or empty the adapter replays legacy snapshot.json piHistory plus ledger.jsonl events (session.created/metadata_updated/deleted, pi_history_appended/replaced, turn_retracted, state_deleted). Runtime-state.sqlite local_runtime_sessions metadata enriches parentSessionId/task subagent lineage and effective model when readable. Prompt-secret scanning is limited to genuine human user text: genuineUserQueryText when present (empty synthetic records skipped), otherwise content text with \u003cwake/\u003e lines and leading \u003csystem-reminder\u003e blocks stripped; host backgroundTaskOrigin, archonCompaction, questionnaire/permission responses, task-report deliveries, compaction/branch summaries, custom messages, tool results, reasoning, assistant text, and tool output are never scanned or emitted. Assistant toolCall blocks become classified actions with call IDs; toolResult messages pair by toolCallId with structured details exit codes or trailing exit-code text and derived call-to-result durations; bashExecution records emit paired bash call/result actions. Assistant usage turns preserve raw provider input/output/cache read/cache write counters with per-message tool-call counts; sessions without usage emit a zero-token session_rollup. Symlinked/non-regular session artifacts are refused and malformed manifests/snapshots/ledgers/JSONL emit content-free diagnostics. Live user-scope hooks in \u003cdata dir\u003e/hooks.json add marker-identified PreToolUse and UserPromptSubmit groups plus Python scripts \u003cdata dir\u003e/hooks/aperture-decision-hook-pre-tool.py and aperture-decision-hook-prompt.py (MINIMAX_DATA_DIR/MAVIS_DATA_DIR/MINIMAX_PROFILE aware; preserves foreign hooks/config; refuses malformed JSON or non-regular files; enables the scope only when no foreign hooks are present and refuses a disabled scope containing foreign hooks unchanged): PreToolUse prints nested hookSpecificOutput.permissionDecision:deny JSON on deny/hold/unreachable errors and stays silent on allow (script-level errors fail closed); UserPromptSubmit blocks credential-shaped prompts with decision:block without echoing and fails open on endpoint outage by design. MiniMax host hook timeout/spawn/crash fails open by design (no fail-closed host switch). Project .minimax/hooks.json uses a separate enablement scope and is not modified; no managed scope is invented. Windows paths unverified."
+    ]
+  },
+  {
+    "agent": "iflow-cli",
+    "forensic": true,
+    "liveCapture": true,
+    "preAction": true,
+    "managed": false,
+    "enforcement": "trust-gated",
+    "os": [
+      "darwin",
+      "linux",
+      "windows"
+    ],
+    "osVerification": {
+      "darwin": "unverified",
+      "linux": "unverified",
+      "windows": "unverified"
+    },
+    "verification": "unverified",
+    "labels": [
+      "parser-backed",
+      "live",
+      "enforceable",
+      "trust-gated",
+      "unverified",
+      "windows-unverified"
+    ],
+    "hookAdapter": "iflow",
+    "adapters": [
+      "iflow-cli"
+    ],
+    "pathBundles": [
+      "iflow.sessions"
+    ],
+    "trustGates": [
+      "explicit local hook install or MDM staging",
+      "0600 local token file (no bearer token in agent config)",
+      "loopback decision endpoint",
+      "ML-DSA-65 signed policy bundle"
+    ],
+    "notes": [
+      "Reads iFlow CLI per-project append-only JSONL history under ${IFLOW_HOME:-~/.iflow}/projects/\u003cencoded-project\u003e/\u003csession-id\u003e.jsonl: user prompt records (string or mixed text/image content blocks), assistant messages with text/thinking/tool_use blocks plus model/usage metadata, and user tool_result records with toolUseResult metadata. Prompt-secret scanning is limited to visible human user text (tool_result records, compaction summaries, meta messages, sidechain turns, non-external user records, injected image payloads, reasoning, assistant text, and tool output are never scanned or emitted). tool_use blocks become classified actions with call IDs (run_shell_command/shell/bash mapped to bash, list_directory/glob/search to search, write/read/replace to file actions, web fetch to fetch, task to agent, mcp__* preserved), tool_result blocks pair by tool_use_id with structured exitCode fields or host Command/Process exited with code/Exit Code text and derived call-to-result durations; duplicate tool_use blocks across interactive tool-loop records dedupe by call ID. Assistant usage turns preserve input/output/cache read/cache write counters with per-message tool-call counts; interactive sessions whose zeroed usage is always 0/0 emit a zero-token session_rollup with model/tool-call metadata. Symlinked/non-regular session artifacts are refused and malformed JSONL emits content-free diagnostics. Live user hooks in ~/.iflow/settings.json add marker-identified PreToolUse and UserPromptSubmit matcher groups plus Python scripts \u003cconfig dir\u003e/hooks/aperture-decision-hook-pre-tool.py and aperture-decision-hook-prompt.py (strict JSON only; comments refused rather than rewritten; preserves foreign settings/hooks; refuses malformed JSON or non-regular files/foreign scripts): PreToolUse prints deny JSON with top-level decision:block plus nested hookSpecificOutput.permissionDecision:deny because iFlow discards nested-only stdout JSON, and stays silent on allow (script errors fail closed); UserPromptSubmit exits 2 with a stderr reason on credential-shaped prompts without echoing and fails open on endpoint outage by design. iFlow host hook timeouts/spawn failures/crashes fail open (no fail-closed host switch). Project .iflow/settings.json hooks require workspace trust and are not modified; IFLOW_HOME relocates session history but the current host hook loader still reads ~/.iflow/settings.json. Windows paths unverified."
     ]
   },
   {

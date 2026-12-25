@@ -63,23 +63,23 @@ func TestRegistryIsConsistent(t *testing.T) {
 	}
 	for _, want := range []string{
 		"claude-code", "codex", "gemini-cli", "opencode", "cursor", "cursor-cli", "copilot-cli", "vscode",
-		"qwen-code", "windsurf", "cline", "cline-standalone", "kimi-code", "pi", "openclaw", "goose", "factory-droid", "kiro", "openhands", "amp", "kilo", "crush", "auggie", "devin-cli", "junie", "grok-build", "antigravity", "muse-code", "hermes", "zcode", "vibe", "codebuddy", "codewhale", "trae", "jcode", "minimax-code", "qoder", "omp",
+		"qwen-code", "windsurf", "cline", "cline-standalone", "kimi-code", "pi", "openclaw", "goose", "factory-droid", "kiro", "openhands", "amp", "kilo", "crush", "auggie", "devin-cli", "junie", "grok-build", "antigravity", "muse-code", "hermes", "zcode", "vibe", "codebuddy", "codewhale", "trae", "jcode", "minimax-code", "iflow-cli", "qoder", "omp",
 	} {
 		if !live[want] {
 			t.Fatalf("%s must declare live capture", want)
 		}
 	}
-	if len(live) != 38 {
-		t.Fatalf("expected thirty-eight live-capable agents, got %d", len(live))
+	if len(live) != 39 {
+		t.Fatalf("expected thirty-nine live-capable agents, got %d", len(live))
 	}
 	if managed != 8 {
 		t.Fatalf("expected eight managed-capable agents, got %d", managed)
 	}
-	if preAction != 38 {
-		t.Fatalf("expected thirty-eight pre-action agents, got %d", preAction)
+	if preAction != 39 {
+		t.Fatalf("expected thirty-nine pre-action agents, got %d", preAction)
 	}
-	if forensic < 47 {
-		t.Fatalf("expected at least 47 forensic surfaces, got %d", forensic)
+	if forensic < 48 {
+		t.Fatalf("expected at least 48 forensic surfaces, got %d", forensic)
 	}
 }
 
@@ -102,7 +102,7 @@ func TestLookupReturnsDefensiveCopy(t *testing.T) {
 
 func TestSummaryAndLabels(t *testing.T) {
 	sum := Summarize()
-	if sum.Surfaces != len(All()) || sum.Live != 38 || sum.Managed != 8 || sum.PreAction != 38 {
+	if sum.Surfaces != len(All()) || sum.Live != 39 || sum.Managed != 8 || sum.PreAction != 39 {
 		t.Fatalf("summary mismatch: %+v", sum)
 	}
 	codex, _ := Lookup("codex")
