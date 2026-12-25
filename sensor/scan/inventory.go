@@ -30,6 +30,7 @@ var knownBinaries = map[string]string{
 	"trae":         "traex",
 	"jcode":        "jcode",
 	"minimax-code": "mcode",
+	"iflow-cli":    "iflow",
 	"qoder":        "qoder",
 	"omp":          "omp",
 }

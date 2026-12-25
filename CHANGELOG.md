@@ -718,6 +718,31 @@ each released version.
   `.minimax/hooks.json` is not modified. MiniMax Code now declares
   parser-backed + live + pre-action coverage (47 surfaces, 47 parser-backed
   forensic, 38 live-capable, 38 pre-action)
+- iFlow CLI endpoint depth: added iFlow CLI session forensic parser and live
+  PreToolUse + UserPromptSubmit hook adapter. Reads
+  `${IFLOW_HOME:-~/.iflow}/projects/<encoded-project>/<session-id>.jsonl`
+  append-only history (user prompts string/mixed text+image, assistant
+  text/thinking/tool_use records with model/usage metadata, user tool_result
+  records with toolUseResult metadata); human-only prompt scanning excludes
+  tool results, compaction summaries, meta/sidechain/non-external user
+  records, images, reasoning, assistant text, and tool output; classified
+  actions dedupe repeated interactive tool-loop calls by call ID, pair results
+  with structured exitCode or host exit-code text and derived durations, emit
+  usage turns with cache counters and per-message tool-call counts, and fall
+  back to a zero-token session_rollup for interactive sessions with 0/0 usage;
+  symlinks refused and malformed JSONL diagnostics content-free. Live marker
+  groups plus Python scripts in `~/.iflow/settings.json` / `<config dir>/hooks`
+  preserve foreign settings/hooks and refuse malformed JSON, comments,
+  non-regular files, and foreign scripts; PreToolUse prints top-level
+  decision:block plus nested deny JSON because iFlow drops nested-only stdout
+  JSON (script errors fail closed; host timeout/spawn/crash fails open);
+  UserPromptSubmit exits 2 with a stderr reason without echo for
+  credential-shaped prompts and fails open on outage; project
+  `.iflow/settings.json` hooks require workspace trust and are not modified,
+  and IFLOW_HOME relocates sessions while the current host hook loader reads
+  `~/.iflow/settings.json`. iFlow CLI now declares parser-backed + live +
+  pre-action coverage (48 surfaces, 48 parser-backed forensic, 39 live-capable,
+  39 pre-action)
 
 ## v0.13.0
 

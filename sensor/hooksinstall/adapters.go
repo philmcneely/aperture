@@ -492,6 +492,21 @@ var allAdapters = []Adapter{
 	},
 	&adapterDef{
 		info: AdapterInfo{
+			ID: "iflow", Name: "iFlow CLI", Agents: []string{"iflow-cli"},
+			Events: []string{"PreToolUse", "UserPromptSubmit"}, Scopes: scopesFor("iflow"),
+			Notes: []string{"Writes Python hook scripts <config dir>/hooks/aperture-decision-hook-pre-tool.py and aperture-decision-hook-prompt.py plus marker-identified PreToolUse and UserPromptSubmit matcher groups in ~/.iflow/settings.json (strict JSON only; comments/trailing commas are refused rather than rewritten). Preserves foreign settings/hooks and refuses malformed JSON, non-regular files, or foreign scripts. iFlow discards stdout JSON that lacks a top-level decision/reason, so PreToolUse prints both top-level decision:block and nested hookSpecificOutput.permissionDecision:deny on deny/hold/unreachable errors while staying silent on allow (script-level errors fail closed). UserPromptSubmit blocks credential-shaped prompts with exit 2 + stderr reason without echo (interactive and headless paths both honor blocked/exit 2) and fails open on endpoint outage by design. iFlow host hook timeouts/spawn failures/crashes fail open (no fail-closed host switch). Project .iflow/settings.json hooks require workspace trust and are not modified. IFLOW_HOME relocates session history but the current host hook loader reads ~/.iflow/settings.json. Windows paths unverified."},
+		},
+		userPath:     func(home string) string { return filepath.Join(home, ".iflow", "settings.json") },
+		managedPaths: map[string]string{},
+		needsPython:  true,
+		install: func(path string, opts InstallOptions) (bool, error) {
+			return installIflowOpt(path, opts.Endpoint, opts.TokenFile, opts.DryRun)
+		},
+		uninstall: func(path string) error { return UninstallIflow(path) },
+		status:    func(path string) (bool, []string, error) { return iflowStatus(path) },
+	},
+	&adapterDef{
+		info: AdapterInfo{
 			ID: "trae", Name: "Trae CLI", Agents: []string{"trae"},
 			Events: []string{"PreToolUse", "UserPromptSubmit"}, Scopes: scopesFor("trae"),
 			Notes: []string{"Writes Codex-format hooks to ${TRAECLI_HOME:-${TRAE_HOME:-~/.trae}/cli}/hooks.json (user scope); preserves foreign hooks/config and refuses malformed JSON. Trae CLI requires interactive hook trust review at startup (/hooks). PreToolUse uses matcher \"*\" and onFailure:block (Codex-compatible; script exits 2 on endpoint errors; host timeout/crash fail-open limit unverified) and prints nested permissionDecision:deny JSON on deny/hold/unreachable while printing {} on allow. UserPromptSubmit blocks credential-shaped prompts with decision:block without echoing and fails open on endpoint outage by design. Trae IDE hooks (~/.trae/hooks.json) and the IDE SQLCipher store are not managed/decoded."},

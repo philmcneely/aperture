@@ -260,6 +260,30 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   Symlinked/non-regular artifacts are refused and malformed
   manifests/snapshots/ledgers/JSONL emit content-free diagnostics. Legacy
   display-only `display.jsonl` history without Pi history is not decoded.
+- iFlow CLI reads per-project append-only JSONL history under
+  `${IFLOW_HOME:-~/.iflow}/projects/<encoded-project>/<session-id>.jsonl`
+  (explicit `IFLOW_HOME` isolates discovery; tilde paths expand). Records
+  cover user prompts (string or mixed text/image content blocks), assistant
+  messages with text/thinking/`tool_use` blocks plus model/usage metadata, and
+  user `tool_result` records with `toolUseResult` metadata. Prompt-secret
+  scanning is limited to visible human user text: `tool_result` records,
+  compaction summaries, `isMeta` messages, sidechain turns, non-external user
+  records, image payloads, reasoning/thinking, assistant text, and tool output
+  are never scanned or emitted. `tool_use` blocks become classified actions
+  with call IDs (`run_shell_command` mapped to bash, write/read/replace to
+  file actions, directory/search tools to search, web fetch to fetch, task to
+  agent, `mcp__*` preserved, shell argv `-lc` arrays reduced to the script);
+  duplicate interactive tool-loop blocks dedupe by call ID. `tool_result`
+  blocks pair by `tool_use_id` with structured `exitCode`/`exit_code` fields
+  or host `Command exited with code: N` / `Process exited with code: N` /
+  `Exit Code: N` text and derived call-to-result durations. Assistant usage
+  records with nonzero counters become turns preserving
+  input/output/cache read/cache write tokens with per-message tool-call
+  counts; interactive sessions whose usage counters are always 0/0 emit a
+  zero-token `session_rollup` with model/tool-call metadata. Checkpoint files
+  under `${IFLOW_HOME:-~/.iflow}/tmp` are not sessions and are not decoded.
+  Symlinked/non-regular artifacts and roots are refused and malformed JSONL
+  emits content-free diagnostics.
 - Trae CLI (traex / traecli 2.0) reads Codex-family rollout JSONL under
   `${TRAECLI_HOME:-${TRAE_HOME:-~/.trae}/cli}/sessions/YYYY/MM/DD` plus
   `archived_sessions/` (`TRAECLI_HOME` overrides the `cli` directory;

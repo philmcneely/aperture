@@ -229,6 +229,13 @@ var KnownPaths = []Bundle{
 		Candidates: all("{env:JCODE_HOME|{home}/.jcode}/sessions"),
 	},
 
+	// ── iFlow CLI ────────────────────────────────────────────────────
+	{
+		Slug: "iflow.sessions", Description: "iFlow CLI per-project session JSONL history",
+		Kind:       JSONLDir,
+		Candidates: all("{env:IFLOW_HOME|{home}/.iflow}/projects"),
+	},
+
 	// ── MiniMax Code ─────────────────────────────────────────────────
 	{
 		Slug: "minimax.sessions", Description: "MiniMax Code v2 session history (dated session dirs with canonical messages.jsonl; legacy mavis root fallback)",
