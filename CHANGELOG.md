@@ -606,6 +606,23 @@ each released version.
   echoing and fails open on outage by design. CodeBuddy now declares
   parser-backed + live + pre-action coverage (41 surfaces, 41 parser-backed
   forensic, 32 live-capable, 32 pre-action)
+- Qoder CLI endpoint depth: added Qoder forensic parser and live hook adapter.
+  Reads Claude-Code-shaped per-project JSONL under
+  `${QODER_CONFIG_DIR:-~/.qoder}/projects/<encoded-project>/<session-uuid>.jsonl`:
+  user/assistant text and tool_use/tool_result blocks, streaming chunk dedupe
+  by requestId with fullest-call semantics, per-turn usage tokens, git branch/
+  bounds, tool_use actions with call IDs, paired tool_result actions with
+  derived durations and text-derived Exit Code values, content-free malformed
+  JSONL/header diagnostics, symlink refusal, and prompt-secret scanning limited
+  to visible human user text blocks (sidechain/meta/compaction/reminder/
+  assistant/tool output excluded). Live PreToolUse + UserPromptSubmit nested
+  hooks in `~/.qoder/settings.json` (`QODER_CONFIG_DIR` respected; preserves
+  foreign config; malformed JSON refused): PreToolUse emits nested deny JSON on
+  deny/hold/unreachable errors and stays silent on allow; UserPromptSubmit
+  blocks credential-shaped prompts with exit 2 + stderr reason and fails open
+  on outage by design. Qoder now declares parser-backed + live + pre-action
+  coverage (42 surfaces, 42 parser-backed forensic, 33 live-capable, 33
+  pre-action)
 
 ## v0.13.0
 

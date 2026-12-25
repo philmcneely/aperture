@@ -44,13 +44,13 @@ export const COVERAGE_NOTES: string[] = [
 ];
 
 export const COVERAGE_SUMMARY: CoverageSummary = {
-  "surfaces": 41,
-  "forensic": 41,
-  "live": 32,
-  "preAction": 32,
+  "surfaces": 42,
+  "forensic": 42,
+  "live": 33,
+  "preAction": 33,
   "managed": 8,
   "verified": 5,
-  "unverified": 36,
+  "unverified": 37,
   "deferred": 0,
   "unsupported": 9
 };
@@ -1607,6 +1607,49 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
     ],
     "notes": [
       "Reads ~/.local/share/muse/sessions (XDG_DATA_HOME or MUSE_SESSIONS_DIR override) YYYY/MM/DD/\u003csession-id\u003e/session.jsonl plus nested subagent/\u003cchild-id\u003e/session.jsonl event logs, ignoring retained permission frames/markers and approval-review/tool-output/derived stores. Parses envelope recorded_at microseconds, runtime.session metadata/model configuration/workspace branch observations, run started and user_steer inbox prompts (top-level human prompts only; subagent prompts excluded), assistant tool call batches (JSON-string/object args) classified into actions with call IDs, tool result batches/legacy single results with exit codes and effect-derived durations, model_completed and approval automated_review_completed token usage (input/output/cache read/cache write with cached subsets split out of full prompt input; reasoning kept inside output), subagent parent/SubAgentId lineage from the directory tree, and content-free malformed JSONL/tool_calls/results/usage/header diagnostics. System prompts, reasoning, assistant text, and tool output are never scanned or emitted. Live PreToolUse + UserPromptSubmit hooks under hooks in ~/.config/muse/settings.json (requires schema_version:1; project .muse/hooks.json and managed files can add more). PreToolUse prints decision:block JSON on deny/hold/unreachable; UserPromptSubmit scans prompts for credential shapes and fails open on outage by design. Host hook timeout/crash fails open; Windows paths unverified."
+    ]
+  },
+  {
+    "agent": "qoder",
+    "forensic": true,
+    "liveCapture": true,
+    "preAction": true,
+    "managed": false,
+    "enforcement": "trust-gated",
+    "os": [
+      "darwin",
+      "linux",
+      "windows"
+    ],
+    "osVerification": {
+      "darwin": "verified",
+      "linux": "verified",
+      "windows": "unverified"
+    },
+    "verification": "unverified",
+    "labels": [
+      "parser-backed",
+      "live",
+      "enforceable",
+      "trust-gated",
+      "unverified",
+      "windows-unverified"
+    ],
+    "hookAdapter": "qoder",
+    "adapters": [
+      "qoder"
+    ],
+    "pathBundles": [
+      "qoder.projects"
+    ],
+    "trustGates": [
+      "explicit local hook install or MDM staging",
+      "0600 local token file (no bearer token in agent config)",
+      "loopback decision endpoint",
+      "ML-DSA-65 signed policy bundle"
+    ],
+    "notes": [
+      "Reads Claude-Code-shaped per-project JSONL transcripts under ${QODER_CONFIG_DIR:-~/.qoder}/projects/\u003cencoded-project\u003e/\u003csession-uuid\u003e.jsonl: user/assistant records with message.content text and tool_use/tool_result blocks, streaming assistant chunks deduplicated by requestId with fullest-tool-call semantics, per-turn usage from input_tokens/output_tokens/cache_read_input_tokens/cache_creation_input_tokens (Anthropic/Bedrock provider inference), git branch/bounds, tool_use actions with call IDs, paired tool_result actions by tool_use_id with derived durations and text-derived Exit Code values, and content-free malformed JSONL/header diagnostics; symlinks skipped. Prompt-secret scanning is limited to visible human user text blocks (sidechain/subagent turns, meta/compaction/summary/teammate records, injected reminder/command prefixes, reasoning, assistant text, and tool output excluded). The Qoder IDE state.vscdb store is not decoded. Live PreToolUse + UserPromptSubmit nested hooks in ~/.qoder/settings.json (QODER_CONFIG_DIR respected; preserves foreign config; malformed JSON refused): PreToolUse emits nested permissionDecision:deny JSON on deny/hold/unreachable errors and stays silent on allow; UserPromptSubmit blocks credential-shaped prompts with exit 2 + stderr reason without echoing and fails open on outage by design; host script errors fail open; project/local settings require folder trust. Windows paths unverified."
     ]
   },
   {

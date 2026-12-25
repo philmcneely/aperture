@@ -220,7 +220,7 @@ Common production additions:
 Supported hook targets: `claude`, `codex`, `gemini`, `opencode`, `cursor`
 (shared IDE/Cursor CLI config), `copilot` (shared CLI/VS Code config), `windsurf`, `qwen`, `cline`, `cline-ide`,
 `kimi`, `openclaw`, `pi`, `goose`, `droid`, `kiro`, `openhands`, `amp`,
-`kilo`, `crush`, `auggie`, `devin`, `junie`, `grok`, `antigravity`, `muse`, `hermes`, `zcode`, `vibe`, and `codebuddy` (30 adapters). Seven adapters support `--scope managed`
+`kilo`, `crush`, `auggie`, `devin`, `junie`, `grok`, `antigravity`, `muse`, `hermes`, `zcode`, `vibe`, `codebuddy`, and `qoder` (31 adapters). Seven adapters support `--scope managed`
 policy paths, covering eight managed-capable surfaces. Hooks read a per-user
 `0600` token file (`~/.aperture/enforce.token` by default) — raw tokens are
 never embedded in agent configuration. `--dry-run`, `--settings`,
@@ -239,14 +239,15 @@ on reachable errors, Muse Code hooks emit `decision: block` JSON on reachable
 errors, Hermes `pre_tool_call` sets `fail_closed: true`, ZCode
 `PreToolUse` sets `onError: deny` with nested `permissionDecision: deny`
 JSON, Mistral Vibe `pre_tool` sets `strict = true` with flat
-`decision: deny` JSON, and CodeBuddy Code `PreToolUse` prints nested
+`decision: deny` JSON, and CodeBuddy Code/Qoder `PreToolUse` print nested
 `permissionDecision: deny` JSON (host execution failures/timeouts remain
 fail-open where the host lacks a fail-closed setting). Prompt-secret
 prevention hooks are installed for Claude Code, Codex, Gemini CLI, Cursor,
 Qwen Code, Windsurf, Kimi Code CLI, Cline CLI, Cline IDE extension, Pi,
 OpenClaw, Factory Droid, Kiro, OpenHands, Amp, Junie, Grok Build, Antigravity,
-Muse Code, Hermes, ZCode, Mistral Vibe, and CodeBuddy Code (OpenClaw requires
-conversation access approval); they fail open on endpoint outage by design.
+Muse Code, Hermes, ZCode, Mistral Vibe, CodeBuddy Code, and Qoder (OpenClaw
+requires conversation access approval); they fail open on endpoint outage by
+design.
 
 Policy bundles are ML-DSA-65 signed (server seed in vault; public key
 committed at `contract/policy-signing.pub`, embedded in the binary) —

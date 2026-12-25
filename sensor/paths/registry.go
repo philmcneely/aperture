@@ -268,6 +268,13 @@ var KnownPaths = []Bundle{
 		},
 	},
 
+	// ── Qoder CLI ────────────────────────────────────────────────────
+	{
+		Slug: "qoder.projects", Description: "Qoder CLI per-project session JSONL transcripts",
+		Kind:       JSONLDir,
+		Candidates: all("{env:QODER_CONFIG_DIR|{home}/.qoder}/projects"),
+	},
+
 	// ── CodeBuddy Code ───────────────────────────────────────────────
 	{
 		Slug: "codebuddy.projects", Description: "CodeBuddy Code per-project session JSONL transcripts (including subagents)",
