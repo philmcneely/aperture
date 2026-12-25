@@ -347,7 +347,7 @@ func TestMinimaxCanonicalHistoryForensics(t *testing.T) {
 		t.Fatalf("call_1 wrong: %+v", a[0])
 	}
 	if a[1].Seq != 1 || a[1].TS != "2026-12-25T10:00:03Z" || a[1].ToolName != "write" || a[1].Kind != "write" ||
-		a[1].ToolClass != "write" || a[1].Input != "/repo/new.sh" || a[1].TargetPath != "/repo/new.sh" ||
+		a[1].ToolClass != "write" || a[1].Input != "/repo/new.sh" || a[1].TargetPath != filepath.Clean("/repo/new.sh") ||
 		a[1].EventType != "file.write" || a[1].ToolCallID != "call_2" {
 		t.Fatalf("call_2 wrong: %+v", a[1])
 	}
@@ -394,7 +394,7 @@ func TestMinimaxCanonicalHistoryForensics(t *testing.T) {
 	}
 	childAction := child.Actions[0]
 	if childAction.ToolName != "read" || childAction.Kind != "read" || childAction.ToolClass != "sensitive" ||
-		childAction.Input != "/etc/shadow" || childAction.TargetPath != "/etc/shadow" ||
+		childAction.Input != "/etc/shadow" || childAction.TargetPath != filepath.Clean("/etc/shadow") ||
 		childAction.EventType != "file.read" || childAction.ToolCallID != "call_child" ||
 		childAction.SubAgentID != "mm-child" ||
 		!hasSignal(childAction.RiskSignals, "sensitive_path") ||
