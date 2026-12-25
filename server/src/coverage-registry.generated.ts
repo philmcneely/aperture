@@ -44,13 +44,13 @@ export const COVERAGE_NOTES: string[] = [
 ];
 
 export const COVERAGE_SUMMARY: CoverageSummary = {
-  "surfaces": 43,
-  "forensic": 43,
-  "live": 34,
-  "preAction": 34,
+  "surfaces": 44,
+  "forensic": 44,
+  "live": 35,
+  "preAction": 35,
   "managed": 8,
   "verified": 5,
-  "unverified": 38,
+  "unverified": 39,
   "deferred": 0,
   "unsupported": 9
 };
@@ -1650,6 +1650,49 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
     ],
     "notes": [
       "Reads oh-my-pi (omp) Pi-format session JSONL transcripts under ~/.omp/agent/sessions (PI_CODING_AGENT_DIR override), named profiles under ~/.omp/profiles/\u003cname\u003e/agent/sessions, and XDG roots under $XDG_DATA_HOME/omp[/profiles/\u003cname\u003e]/sessions, reusing the Pi session parser with the omp slug: session headers, model_change, user/assistant/toolResult/developer messages (developer and tool results never scanned), text/toolCall/usage blocks, bashExecution records, parentSession lineage, and prompt-secret scanning limited to user text via the shared Pi parser; symlinks refused; malformed headers produce content-free diagnostics. Live extension module at \u003cagentDir\u003e/hooks/pre/aperture-decision.js (default ~/.omp/agent, OMP_PROFILE/PI_PROFILE and PI_CODING_AGENT_DIR aware): tool_call blocks fail closed on deny/hold/unreachable errors (handler throw also fails closed in host); input scans interactive/RPC prompt submissions, returns handled:true with a warning on credential shapes, and fails open on endpoint outage by design; print/ACP input is outside omp input interception while tool_call still gates tools. Windows paths unverified."
+    ]
+  },
+  {
+    "agent": "codewhale",
+    "forensic": true,
+    "liveCapture": true,
+    "preAction": true,
+    "managed": false,
+    "enforcement": "trust-gated",
+    "os": [
+      "darwin",
+      "linux",
+      "windows"
+    ],
+    "osVerification": {
+      "darwin": "verified",
+      "linux": "verified",
+      "windows": "unverified"
+    },
+    "verification": "unverified",
+    "labels": [
+      "parser-backed",
+      "live",
+      "enforceable",
+      "trust-gated",
+      "unverified",
+      "windows-unverified"
+    ],
+    "hookAdapter": "codewhale",
+    "adapters": [
+      "codewhale"
+    ],
+    "pathBundles": [
+      "codewhale.sessions"
+    ],
+    "trustGates": [
+      "explicit local hook install or MDM staging",
+      "0600 local token file (no bearer token in agent config)",
+      "loopback decision endpoint",
+      "ML-DSA-65 signed policy bundle"
+    ],
+    "notes": [
+      "Reads one pretty JSON document per session under ${CODEWHALE_HOME:-~/.codewhale}/sessions/\u003cid\u003e.json with a read-only legacy fallback under ~/.deepseek/sessions only when CODEWHALE_HOME is unset (explicit CODEWHALE_HOME is an isolation boundary; symlinked sessions are refused and bookkeeping JSON is skipped): metadata id/workspace/created_at/updated_at/model_provider/model/total_tokens/parent_session_id fork lineage; messages with Anthropic-style text/thinking/tool_use/tool_result blocks; harness-injected \u003cturn_meta\u003e, \u003ccodewhale:runtime_event\u003e, and \u003csystem-reminder\u003e user blocks, system/developer/latest_reminder roles, assistant text, thinking, and tool outputs are never prompt-scanned or emitted; tool_use calls become classified actions with call IDs, tool_result blocks pair by tool_use_id with shell exit codes from the trailing Command exited with code N line; journal active-branch created_at stamps are used when alignable to messages, otherwise messages fall back to session start plus one millisecond per record; turns emit a zero-token session_rollup with model/tool-call metadata because only aggregate total_tokens is persisted; malformed JSON/header/messages emit content-free diagnostics. Live marker-block hooks in config.toml (CODEWHALE_HOME/CODEWHALE_CONFIG_PATH/DEEPSEEK_CONFIG_PATH aware, legacy ~/.deepseek/config.toml fallback; preserves foreign TOML, enables [hooks].enabled, refuses malformed/ambiguous hooks config): tool_call_before sets background:false and continue_on_error:false so host timeouts/spawn failures fail closed and prints decision:deny JSON on deny/hold/unreachable errors while staying silent on allow; message_submit scans stdin text, prints structured reason JSON and exits 2 on credential shapes without echoing, and fails open on endpoint outage by design. Operator hooks fire in the interactive TUI, Runtime API threads (tool_call_before), ACP foreground tool gate, and codewhale exec --hooks (tool_call_before only); operator tool_call_before never sees sub-agent tool calls, and message_submit does not fire outside the TUI; project .codewhale/hooks.toml requires workspace trust plus /hooks approve. Windows paths unverified."
     ]
   },
   {

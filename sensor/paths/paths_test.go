@@ -188,6 +188,44 @@ func TestOmpSessionsRegistryCandidates(t *testing.T) {
 	}
 }
 
+func TestCodeWhaleSessionsRegistryCandidates(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("CODEWHALE_HOME", "")
+	b := Find("codewhale.sessions")
+	if b == nil {
+		t.Fatal("codewhale.sessions bundle missing")
+	}
+	normalize := func(got string, o OS) string {
+		if o == Win32 {
+			if strings.Contains(got, "/") {
+				t.Fatalf("win32 codewhale path has forward slash: %q", got)
+			}
+			return strings.ReplaceAll(got, `\`, "/")
+		}
+		return filepath.ToSlash(got)
+	}
+	wantDefault := filepath.Join(home, ".codewhale", "sessions")
+	wantLegacy := filepath.Join(home, ".deepseek", "sessions")
+	for _, o := range []OS{Darwin, Linux, Win32} {
+		if got := ExpandFor(b.Candidates[o][0], o); normalize(got, o) != filepath.ToSlash(wantDefault) {
+			t.Fatalf("%s default codewhale sessions=%q want %q", o, got, wantDefault)
+		}
+		if got := ExpandFor(b.Candidates[o][1], o); normalize(got, o) != filepath.ToSlash(wantLegacy) {
+			t.Fatalf("%s legacy codewhale sessions=%q want %q", o, got, wantLegacy)
+		}
+	}
+	custom := filepath.Join(home, "custom-codewhale")
+	t.Setenv("CODEWHALE_HOME", custom)
+	wantCustom := filepath.Join(custom, "sessions")
+	for _, o := range []OS{Darwin, Linux, Win32} {
+		if got := ExpandFor(b.Candidates[o][0], o); normalize(got, o) != filepath.ToSlash(wantCustom) {
+			t.Fatalf("%s CODEWHALE_HOME sessions=%q want %q", o, got, wantCustom)
+		}
+	}
+}
+
 func TestQoderProjectsRegistryCandidates(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)

@@ -449,6 +449,20 @@ var allAdapters = []Adapter{
 	},
 	&adapterDef{
 		info: AdapterInfo{
+			ID: "codewhale", Name: "CodeWhale", Agents: []string{"codewhale"},
+			Events: []string{"tool_call_before", "message_submit"}, Scopes: scopesFor("codewhale"),
+			Notes: []string{"Managed marker block in $CODEWHALE_HOME/config.toml (default ~/.codewhale/config.toml, legacy ~/.deepseek/config.toml fallback; CODEWHALE_CONFIG_PATH/DEEPSEEK_CONFIG_PATH respected); preserves foreign TOML, enables [hooks].enabled, and refuses malformed/ambiguous hooks config. tool_call_before sets background:false and continue_on_error:false (host timeouts/spawn failures fail closed) and prints decision:deny JSON on deny/hold/unreachable errors while staying silent on allow. message_submit reads stdin text, prints structured reason JSON and exits 2 on credential shapes without echoing, and fails open on endpoint outage by design. Operator hooks fire only in the interactive TUI, Runtime API threads (tool_call_before only), ACP foreground tool gate, and codewhale exec --hooks (tool_call_before only); operator tool_call_before never sees sub-agent tool calls, and message_submit does not fire outside the TUI. Project .codewhale/hooks.toml requires workspace trust plus /hooks approve."},
+		},
+		userPath:    func(home string) string { return codewhaleConfigFile(home) },
+		needsPython: true,
+		install: func(path string, opts InstallOptions) (bool, error) {
+			return installCodeWhaleOpt(path, opts.Endpoint, opts.TokenFile, opts.DryRun)
+		},
+		uninstall: func(path string) error { return UninstallCodeWhale(path) },
+		status:    func(path string) (bool, []string, error) { return codewhaleStatus(path) },
+	},
+	&adapterDef{
+		info: AdapterInfo{
 			ID: "qoder", Name: "Qoder CLI", Agents: []string{"qoder"},
 			Events: []string{"PreToolUse", "UserPromptSubmit"}, Scopes: scopesFor("qoder"),
 			Notes: []string{"Claude-Code-shaped nested hooks in ~/.qoder/settings.json (QODER_CONFIG_DIR respected); preserves foreign settings/hooks and refuses malformed JSON. PreToolUse prints nested hookSpecificOutput.permissionDecision:deny JSON on deny/hold/unreachable errors and stays silent on allow; timeout in seconds. UserPromptSubmit blocks credential-shaped prompts with exit 2 + stderr reason (no prompt echo) and fails open on endpoint outage by design. Host script errors fail open; project/local .qoder settings require folder trust."},

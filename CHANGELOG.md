@@ -636,6 +636,25 @@ each released version.
   excluded by host). omp now declares parser-backed + live + pre-action
   coverage (43 surfaces, 43 parser-backed forensic, 34 live-capable, 34
   pre-action)
+- CodeWhale endpoint depth: added CodeWhale forensic parser and live hook
+  adapter. Reads `{schema_version, metadata, messages}` JSON session documents
+  under `${CODEWHALE_HOME:-~/.codewhale}/sessions` with a read-only
+  `~/.deepseek/sessions` fallback only when `CODEWHALE_HOME` is unset:
+  metadata/parent lineage, Anthropic-style text/thinking/tool_use/tool_result
+  blocks, tool_use actions with call IDs, paired tool_result actions with
+  trailing `Command exited with code N` shell exit codes, journal active-branch
+  `created_at` stamps when alignable (else 1 ms synthetic records), zero-token
+  model/tool-call rollup, prompt-secret scanning limited to human user text
+  (turn_meta/runtime events/system/developer/reminder/assistant/thinking/tool
+  output excluded), symlink refusal and content-free malformed diagnostics.
+  Live marker-block hooks in CodeWhale `config.toml` (`CODEWHALE_HOME`/
+  `CODEWHALE_CONFIG_PATH`/`DEEPSEEK_CONFIG_PATH` aware; preserves foreign TOML;
+  enables `[hooks].enabled`; refuses malformed/ambiguous config): `tool_call_before`
+  sets `continue_on_error = false`/`background = false` with fail-closed JSON
+  decisions, and `message_submit` blocks credential-shaped prompts with
+  structured reason JSON + exit 2 without echoing and fails open on outage.
+  CodeWhale now declares parser-backed + live + pre-action coverage (44
+  surfaces, 44 parser-backed forensic, 35 live-capable, 35 pre-action)
 
 ## v0.13.0
 

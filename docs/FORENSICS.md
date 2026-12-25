@@ -205,6 +205,28 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   `parentSession` lineage, and prompt-secret scanning limited to user text
   (developer, assistant, thinking, tool results, and shell output excluded).
   Symlinks are refused; malformed headers produce content-free diagnostics.
+- CodeWhale reads one pretty JSON document per session under
+  `${CODEWHALE_HOME:-~/.codewhale}/sessions/<id>.json`, with a read-only
+  legacy fallback at `~/.deepseek/sessions/<id>.json` only while
+  `CODEWHALE_HOME` is unset (an explicit home is an isolation boundary).
+  Parses `{schema_version, metadata, messages}`: metadata id,
+  workspace/created_at/updated_at bounds, model_provider/model,
+  parent_session_id fork lineage, and Anthropic-style content blocks.
+  Prompt-secret scanning is limited to human user text blocks; harness-injected
+  `<turn_meta>`, `<codewhale:runtime_event>`, and `<system-reminder>` user
+  blocks, system/developer/latest_reminder roles, assistant text, thinking, and
+  tool results are never scanned or emitted. `tool_use` blocks become
+  classified call actions with call IDs; `tool_result` blocks pair by
+  `tool_use_id` and extract shell exit codes from the trailing
+  `Command exited with code N` line. `messages` carries no per-message
+  timestamps; when the newer `journal` active branch aligns one-to-one with
+  `messages`, entry `created_at` stamps are used, otherwise messages fall back
+  to session start plus one millisecond per record. Turns emit a zero-token
+  `session_rollup` with model and tool-call metadata because only an aggregate
+  `total_tokens` counter is persisted. Symlinked transcripts are refused and
+  bookkeeping JSON (`offline_queue.json`, `session_boot_owners.json`, hidden
+  files) and subdirectories are skipped; malformed JSON/metadata/messages
+  produce content-free diagnostics.
 - Qoder CLI reads Claude-Code-shaped per-project session JSONL under
   `${QODER_CONFIG_DIR:-~/.qoder}/projects/<encoded-project>/<session-uuid>.jsonl`:
   user/assistant records with `message.content` text and `tool_use`/
