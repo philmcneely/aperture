@@ -95,6 +95,7 @@ modification. The first install preserves the preexisting config as
 | `jcode` | `$JCODE_HOME/config.toml` (default `~/.jcode/config.toml`) + `<jcode home>/hooks/aperture_pre_tool.py` | `pre_tool` | no | Marker-managed `[hooks] pre_tool` entry plus Python hook script; preserves foreign TOML and refuses malformed/ambiguous config or an existing foreign `pre_tool`; jcode executes hooks directly without a shell, passing `JCODE_HOOK_TOOL_NAME` and tool input JSON on stdin; script prints nested `permissionDecision: deny` JSON on deny/hold/unreachable and script-level errors fail closed, while host timeout/spawn/crash fails open by design; `JCODE_HOOK_PRE_TOOL` env override wins; no prompt-secret gate because jcode has no synchronous prompt-submission hook |
 | `minimax` | `<data dir>/hooks.json` (default `~/.minimax/hooks.json`; `MINIMAX_DATA_DIR`/`MAVIS_DATA_DIR`/`MINIMAX_PROFILE` aware) + `<data dir>/hooks/aperture-decision-hook-{pre-tool,prompt}.py` | `PreToolUse`, `UserPromptSubmit` | no | Nested hook groups plus Python scripts; preserves foreign hooks/config and refuses malformed JSON or non-regular files; enables the top-level scope only when no foreign hooks are present (disabled scope with foreign hooks refused unchanged); PreToolUse prints nested `hookSpecificOutput.permissionDecision: deny` JSON on deny/hold/unreachable and script errors fail closed while host timeout/spawn/crash fails open by design; UserPromptSubmit blocks credential-shaped prompts with `decision: block` without echo and fails open on outage by design |
 | `iflow` | `~/.iflow/settings.json` + `<config dir>/hooks/aperture-decision-hook-{pre-tool,prompt}.py` | `PreToolUse`, `UserPromptSubmit` | no | Nested matcher groups plus Python scripts; strict JSON only (comments refused rather than rewritten); preserves foreign settings/hooks and refuses malformed config, non-regular files, or foreign scripts. PreToolUse prints top-level `decision: block` plus nested `hookSpecificOutput.permissionDecision: deny` JSON (iFlow discards nested-only stdout JSON) on deny/hold/unreachable and stays silent on allow; script errors fail closed while host timeout/spawn/crash fails open by design. UserPromptSubmit blocks credential-shaped prompts with exit 2 + stderr reason without echo (interactive and headless paths both honor blocked/exit 2) and fails open on outage by design; project `.iflow/settings.json` hooks require workspace trust and are not modified |
+| `freehand` | `$FREEHAND_HOME/config.json` (default `~/.freehand/config.json`) + `<config dir>/hooks/aperture-decision-hook-pre-bash.py` | `pre_bash` | no | User-only `hooks.pre_bash` entry plus Python script; strict JSON; preserves foreign settings and string/object/array hook entries (normalized to an array); refuses malformed config, non-regular files, or foreign scripts. `pre_bash` receives `{event,session,cwd,command}` on stdin (bash is the only tool; MCP calls run through bash), posts to `/decide`, writes deny/hold/unreachable reasons to stderr without echoing the command and exits 2; allow exits 0 silently. Freehand treats any non-zero exit, hook timeout, missing binary, hook crash, or runner error as a block, so pre-bash gating is fail-closed at host contract and script levels. No synchronous prompt-submit hook exists, so no prompt-secret gate is claimed; there is no project or managed config layer |
 | `kimi` | `~/.kimi-code/config.toml` (`[[hooks]]`) | `PreToolUse`, `UserPromptSubmit` | no | exit 2 + stderr reason on deny/hold/unreachable; host timeout/crash is fail-open; UserPromptSubmit prompt-secret hook fails open on outage by design |
 | `openclaw` | `~/.openclaw/extensions/aperture-policy/` | `before_tool_call`, `before_agent_run` | no | tool hook `block`/`blockReason` fails closed; prompt hook `outcome: block` fails open on outage and requires conversation-access approval; enable/reload when an allowlist is configured |
 | `pi` | `~/.pi/agent/extensions/aperture-decision.js` | `tool_call`, `input` | no | extension `block`/`reason` on tool failures; `input` prompt-secret matches return `action: handled` with a warning and fail open on outage by design |
@@ -110,7 +111,7 @@ Managed paths by OS are declared in the adapter registry and are reported by
 because Copilot covers CLI and VS Code). OpenCode, Cline, Kimi, OpenClaw, Pi,
 Goose, Droid, Kiro, OpenHands, Amp, Kilo, Cline IDE, Crush, Auggie, Devin,
 Junie, Grok Build, Antigravity, Muse Code, Hermes, ZCode, Vibe, CodeBuddy,
-CodeWhale, Trae CLI, jcode, MiniMax Code, iFlow CLI, Qoder, and omp
+CodeWhale, Trae CLI, jcode, MiniMax Code, iFlow CLI, Freehand, Qoder, and omp
 intentionally do not invent a managed path; use their documented user
 configuration or staging mechanism.
 
@@ -126,9 +127,11 @@ preserving foreign TOML/hooks; the MiniMax Code adapter owns only
 marker-identified entries in `hooks.json` plus two scripts under `hooks/`,
 preserving foreign hooks/config; the iFlow CLI adapter owns only
 marker-identified matcher groups in `~/.iflow/settings.json` plus two scripts
-under `<config dir>/hooks/`, preserving foreign settings/hooks; the Goose
-adapter owns `plugin.json` and `hooks/hooks.json`; malformed or foreign
-managed artifacts are refused.
+under `<config dir>/hooks/`, preserving foreign settings/hooks; the Freehand
+adapter owns only its marker-identified `hooks.pre_bash` entry in
+`$FREEHAND_HOME/config.json` plus one script under `<config dir>/hooks/`,
+preserving foreign settings/hooks; the Goose adapter owns `plugin.json` and
+`hooks/hooks.json`; malformed or foreign managed artifacts are refused.
 
 ## Host trust and limits
 
@@ -244,6 +247,25 @@ managed artifacts are refused.
   while the current host hook loader still reads `~/.iflow/settings.json`.
   Handler timeout is 10 seconds. Windows paths and shell execution remain
   unverified.
+- Freehand reads user-only hooks from `$FREEHAND_HOME/config.json` (default
+  `~/.freehand/config.json`; strict JSON only; there is no project or
+  managed config layer, and invalid JSON stops the host at startup). The
+  adapter writes a marker-identified `hooks.pre_bash` entry plus
+  `<config dir>/hooks/aperture-decision-hook-pre-bash.py`, preserves foreign
+  settings/hooks, normalizes existing string/object `pre_bash` entries into
+  an array without altering them, and refuses malformed config/non-regular
+  files/foreign scripts. `pre_bash` receives
+  `{ "event": "pre_bash", "session": ..., "cwd": ..., "command": ... }` on
+  stdin (bash is the only tool; MCP calls also run through bash and are seen
+  by this gate), posts to `/decide`, writes a reason naming the rule/hold/fail
+  state to stderr without echoing the command, and exits 2 on deny/hold or
+  endpoint failure; on allow it exits 0 silently. Freehand blocks the command
+  on any non-zero hook exit and also fails closed on hook timeout (default 15
+  s, clamped to 1-120 s; configured here as `timeout_s: 10`), missing binary,
+  spawn/runner error, and hook-process crash, so enforcement is fail-closed at
+  both host-contract and script levels. Freehand exposes no synchronous prompt-submission
+  hook, so no prompt-secret prevention gate is claimed. Windows support runs
+  through WSL/Git Bash and remains unverified.
 - Trae CLI reads Codex-format hooks from
   `${TRAECLI_HOME:-${TRAE_HOME:-~/.trae}/cli}/hooks.json` (`TRAECLI_HOME`
   relocates the `cli` directory directly; `TRAE_HOME` relocates the Trae home
@@ -470,6 +492,6 @@ managed artifacts are refused.
   locally through the loopback `/scan-prompt` endpoint and block
   credential-shaped submissions without echoing the prompt; all of them
   deliberately fail open when the local endpoint is unreachable so a dead
-  daemon cannot block every prompt. jcode is not in this list because it has
-  no synchronous prompt-submission hook to gate.
+  daemon cannot block every prompt. jcode and Freehand are not in this list
+  because neither exposes a synchronous prompt-submission hook to gate.
 - Pre-action hooks are not a complete OS sandbox boundary.

@@ -236,6 +236,13 @@ var KnownPaths = []Bundle{
 		Candidates: all("{env:IFLOW_HOME|{home}/.iflow}/projects"),
 	},
 
+	// ── Freehand ─────────────────────────────────────────────────────
+	{
+		Slug: "freehand.sessions", Description: "Freehand session directories with log/journal.jsonl history",
+		Kind:       ConfigDir,
+		Candidates: all("{env:FREEHAND_HOME|{home}/.freehand}/sessions"),
+	},
+
 	// ── MiniMax Code ─────────────────────────────────────────────────
 	{
 		Slug: "minimax.sessions", Description: "MiniMax Code v2 session history (dated session dirs with canonical messages.jsonl; legacy mavis root fallback)",

@@ -507,6 +507,21 @@ var allAdapters = []Adapter{
 	},
 	&adapterDef{
 		info: AdapterInfo{
+			ID: "freehand", Name: "Freehand", Agents: []string{"freehand"},
+			Events: []string{"pre_bash"}, Scopes: scopesFor("freehand"),
+			Notes: []string{"Writes Python hook script <config dir>/hooks/aperture-decision-hook-pre-bash.py and a marker-identified pre_bash entry in $FREEHAND_HOME/config.json (default ~/.freehand/config.json; FREEHAND_HOME respected; strict JSON only). Preserves foreign settings/hooks and restores string/object/array pre_bash entries as arrays while replacing only marker-managed entries; refuses malformed JSON, non-regular files, or foreign scripts. pre_bash receives {event,session,cwd,command} on stdin (bash is the only tool; MCP calls run through bash), posts to /decide, writes deny/hold/unreachable reasons to stderr without echoing the command, and exits 2 on deny/hold/unreachable; allow exits 0 silently. Freehand treats any non-zero hook exit, hook timeout, missing binary, hook crash, or runner error as a block (pre_bash fails closed at host and script levels). Freehand has no synchronous prompt-submit hook and supports only user config.json (no project or managed config layer), so no prompt-secret gate is claimed and no managed scope is invented. Windows support runs through WSL/Git Bash and remains unverified."},
+		},
+		userPath:     func(home string) string { return freehandConfigFile(home) },
+		managedPaths: map[string]string{},
+		needsPython:  true,
+		install: func(path string, opts InstallOptions) (bool, error) {
+			return installFreehandOpt(path, opts.Endpoint, opts.TokenFile, opts.DryRun)
+		},
+		uninstall: func(path string) error { return UninstallFreehand(path) },
+		status:    func(path string) (bool, []string, error) { return freehandStatus(path) },
+	},
+	&adapterDef{
+		info: AdapterInfo{
 			ID: "trae", Name: "Trae CLI", Agents: []string{"trae"},
 			Events: []string{"PreToolUse", "UserPromptSubmit"}, Scopes: scopesFor("trae"),
 			Notes: []string{"Writes Codex-format hooks to ${TRAECLI_HOME:-${TRAE_HOME:-~/.trae}/cli}/hooks.json (user scope); preserves foreign hooks/config and refuses malformed JSON. Trae CLI requires interactive hook trust review at startup (/hooks). PreToolUse uses matcher \"*\" and onFailure:block (Codex-compatible; script exits 2 on endpoint errors; host timeout/crash fail-open limit unverified) and prints nested permissionDecision:deny JSON on deny/hold/unreachable while printing {} on allow. UserPromptSubmit blocks credential-shaped prompts with decision:block without echoing and fails open on endpoint outage by design. Trae IDE hooks (~/.trae/hooks.json) and the IDE SQLCipher store are not managed/decoded."},

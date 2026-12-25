@@ -53,6 +53,7 @@ import (
 	"github.com/aperture-security/aperture/sensor/sources/devincli"
 	"github.com/aperture-security/aperture/sensor/sources/factorydroid"
 	"github.com/aperture-security/aperture/sensor/sources/finaladapters"
+	"github.com/aperture-security/aperture/sensor/sources/freehand"
 	"github.com/aperture-security/aperture/sensor/sources/geminicli"
 	"github.com/aperture-security/aperture/sensor/sources/goose"
 	"github.com/aperture-security/aperture/sensor/sources/grok"
@@ -238,6 +239,7 @@ var adapters = []sources.Adapter{
 	jcode.Adapter{},
 	minimax.Adapter{},
 	iflow.Adapter{},
+	freehand.Adapter{},
 	qoder.Adapter{},
 	omp.Adapter{},
 }

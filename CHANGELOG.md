@@ -743,6 +743,30 @@ each released version.
   `~/.iflow/settings.json`. iFlow CLI now declares parser-backed + live +
   pre-action coverage (48 surfaces, 48 parser-backed forensic, 39 live-capable,
   39 pre-action)
+- Freehand endpoint depth: added Freehand session forensic parser and live
+  fail-closed pre_bash hook adapter. Reads
+  `${FREEHAND_HOME:-~/.freehand}/sessions/<session-id>/` metadata
+  (`session.json` identity/created/worktree branch, `config.json`
+  provider/model, optional headless `task.md`) plus append-only
+  `log/journal.jsonl` events; human-only prompt scanning strips leading
+  `<context>` blocks, skips `context_only` shared content, and never scans or
+  emits assistant text, reasoning, tool args descriptions/file contents,
+  tool results/output files, or summaries. Journal tool calls use synthesized
+  stable call IDs paired sequentially by tool name with tool_result/
+  tool_error events preserving exit codes and durations; model_call usage
+  turns split cache read/write out of normalized input tokens and attach
+  per-response tool-call counts, falling back to a zero-token session_rollup.
+  Symlinks refused and malformed metadata/JSONL diagnostics content-free.
+  Live user-only `hooks.pre_bash` entry plus Python script in
+  `$FREEHAND_HOME/config.json` / `<config dir>/hooks` preserve foreign
+  settings/hooks and normalize string/object/array entries; pre_bash posts
+  stdin `{event,session,cwd,command}` to `/decide`, fails closed with stderr
+  reason + exit 2 on deny/hold/unreachable, and stays silent on allow. Hook
+  timeouts, hook crashes, missing binaries, and runner errors also fail closed
+  by Freehand's design. No synchronous prompt-submit hook exists, so no prompt-secret gate
+  is claimed; no project or managed config layer exists. Freehand now
+  declares parser-backed + live + pre-action coverage (49 surfaces, 49
+  parser-backed forensic, 40 live-capable, 40 pre-action)
 
 ## v0.13.0
 

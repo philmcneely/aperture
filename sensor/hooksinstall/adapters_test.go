@@ -20,8 +20,8 @@ import (
 
 func TestAdapterRegistryAndManagedPaths(t *testing.T) {
 	adapters := AllAdapters()
-	if len(adapters) != 37 {
-		t.Fatalf("expected 37 adapters, got %d", len(adapters))
+	if len(adapters) != 38 {
+		t.Fatalf("expected 38 adapters, got %d", len(adapters))
 	}
 	seen := map[string]bool{}
 	managed := 0
@@ -48,12 +48,12 @@ func TestAdapterRegistryAndManagedPaths(t *testing.T) {
 			}
 		}
 	}
-	for _, id := range []string{"opencode", "cline", "cline-ide", "kimi", "openclaw", "pi", "goose", "droid", "kiro", "openhands", "amp", "kilo", "crush", "auggie", "devin", "junie", "grok", "antigravity", "muse", "hermes", "zcode", "vibe", "codebuddy", "codewhale", "trae", "jcode", "minimax", "iflow", "qoder", "omp"} {
+	for _, id := range []string{"opencode", "cline", "cline-ide", "kimi", "openclaw", "pi", "goose", "droid", "kiro", "openhands", "amp", "kilo", "crush", "auggie", "devin", "junie", "grok", "antigravity", "muse", "hermes", "zcode", "vibe", "codebuddy", "codewhale", "trae", "jcode", "minimax", "iflow", "freehand", "qoder", "omp"} {
 		if managedPathFor("linux", id) != "" {
 			t.Fatalf("%s must not claim an invented managed path", id)
 		}
 	}
-	for _, id := range []string{"cline", "cline-ide", "kimi", "openclaw", "pi", "goose", "droid", "kiro", "openhands", "amp", "kilo", "crush", "auggie", "devin", "junie", "grok", "antigravity", "muse", "hermes", "zcode", "vibe", "codebuddy", "codewhale", "trae", "jcode", "minimax", "iflow", "qoder", "omp"} {
+	for _, id := range []string{"cline", "cline-ide", "kimi", "openclaw", "pi", "goose", "droid", "kiro", "openhands", "amp", "kilo", "crush", "auggie", "devin", "junie", "grok", "antigravity", "muse", "hermes", "zcode", "vibe", "codebuddy", "codewhale", "trae", "jcode", "minimax", "iflow", "freehand", "qoder", "omp"} {
 		if got := adapterByID(t, id).Info().ID; got != id {
 			t.Fatalf("lookup failed for %s: %s", id, got)
 		}
@@ -274,6 +274,11 @@ func TestAllAdaptersTransactionalLifecycle(t *testing.T) {
 			case info.ID == "iflow":
 				settingsPath = filepath.Join(root, "iflow-settings.json")
 				if err := os.WriteFile(settingsPath, []byte(`{"theme":"dark","hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"echo pre-keep"}]}],"PostToolUse":[{"hooks":[{"type":"command","command":"echo post-keep"}]}]}}`), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			case info.ID == "freehand":
+				settingsPath = filepath.Join(root, "freehand-config.json")
+				if err := os.WriteFile(settingsPath, []byte(`{"provider":"openai-responses","model":"keep","hooks":{"pre_bash":["echo pre-keep"],"post_bash":["echo post-keep"]}}`), 0o600); err != nil {
 					t.Fatal(err)
 				}
 			case info.ID == "kimi":
@@ -983,6 +988,45 @@ func TestAllAdaptersTransactionalLifecycle(t *testing.T) {
 				if _, err := os.Stat(settingsPath + ".aperture.bak"); err != nil {
 					t.Fatalf("iflow backup missing: %v", err)
 				}
+			case "freehand":
+				config, _ := os.ReadFile(settingsPath)
+				if !strings.Contains(string(config), `"model": "keep"`) || !strings.Contains(string(config), "echo pre-keep") ||
+					!strings.Contains(string(config), "echo post-keep") {
+					t.Fatalf("freehand foreign config lost: %s", config)
+				}
+				var doc map[string]any
+				if err := json.Unmarshal(config, &doc); err != nil {
+					t.Fatalf("freehand config invalid JSON: %s", config)
+				}
+				hooks, _ := doc["hooks"].(map[string]any)
+				pre, _ := hooks["pre_bash"].([]any)
+				if len(pre) != 2 {
+					t.Fatalf("freehand pre_bash entries wrong: %s", config)
+				}
+				managed := false
+				for _, raw := range pre {
+					if !freehandEntryManaged(raw) {
+						continue
+					}
+					managed = true
+					h, _ := raw.(map[string]any)
+					cmd, _ := h["command"].(string)
+					if h["timeout_s"] != float64(10) || !strings.Contains(cmd, freehandPreBashScript) {
+						t.Fatalf("freehand pre hook wrong: %+v", h)
+					}
+				}
+				if !managed {
+					t.Fatalf("freehand managed hook missing: %s", config)
+				}
+				scriptPath := filepath.Join(filepath.Dir(settingsPath), "hooks", freehandPreBashScript)
+				script, _ := os.ReadFile(scriptPath)
+				encodedToken := base64.StdEncoding.EncodeToString([]byte(tokenFile))
+				if strings.Contains(string(script), "SECRET_HOOK_TOKEN") || !strings.Contains(string(script), encodedToken) || !containsMarker(string(script)) {
+					t.Fatalf("freehand hook script wrong: %s", script)
+				}
+				if _, err := os.Stat(settingsPath + ".aperture.bak"); err != nil {
+					t.Fatalf("freehand backup missing: %v", err)
+				}
 			case "trae":
 				config, _ := os.ReadFile(settingsPath)
 				encodedToken := base64.StdEncoding.EncodeToString([]byte(tokenFile))
@@ -1126,6 +1170,14 @@ func TestAllAdaptersTransactionalLifecycle(t *testing.T) {
 						if _, err := os.Stat(filepath.Join(filepath.Dir(settingsPath), "hooks", name)); !os.IsNotExist(err) {
 							t.Fatalf("iflow uninstall left hook script %s", name)
 						}
+					}
+				} else if info.ID == "freehand" {
+					if !strings.Contains(string(config), `"model": "keep"`) || !strings.Contains(string(config), "echo pre-keep") ||
+						!strings.Contains(string(config), "echo post-keep") {
+						t.Fatalf("freehand uninstall lost foreign config: %s", config)
+					}
+					if _, err := os.Stat(filepath.Join(filepath.Dir(settingsPath), "hooks", freehandPreBashScript)); !os.IsNotExist(err) {
+						t.Fatal("freehand uninstall left hook script")
 					}
 				} else if info.ID == "kimi" {
 					if !strings.Contains(string(config), `model = "keep"`) || !strings.Contains(string(config), `command = "echo keep"`) {
@@ -1922,7 +1974,7 @@ func TestManagedHookPathsExact(t *testing.T) {
 			}
 		}
 	}
-	for _, id := range []string{"opencode", "cline", "kimi", "openclaw", "pi", "zcode", "vibe", "codebuddy", "codewhale", "trae", "jcode", "minimax", "iflow", "qoder", "omp"} {
+	for _, id := range []string{"opencode", "cline", "kimi", "openclaw", "pi", "zcode", "vibe", "codebuddy", "codewhale", "trae", "jcode", "minimax", "iflow", "freehand", "qoder", "omp"} {
 		for _, goos := range []string{"darwin", "linux", "windows"} {
 			if got := managedPathFor(goos, id); got != "" {
 				t.Fatalf("%s must not claim a managed path on %s, got %q", id, goos, got)
