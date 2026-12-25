@@ -93,6 +93,7 @@ modification. The first install preserves the preexisting config as
 | `codewhale` | `$CODEWHALE_HOME/config.toml` (default `~/.codewhale/config.toml`; legacy `~/.deepseek/config.toml` fallback; `CODEWHALE_CONFIG_PATH`/`DEEPSEEK_CONFIG_PATH` respected) | `tool_call_before`, `message_submit` | no | Managed marker block preserving foreign TOML; enables `[hooks].enabled` and refuses malformed/ambiguous hooks config; `tool_call_before` sets `background:false` + `continue_on_error:false` (host timeouts/spawn failures fail closed) and prints `decision: deny` JSON on deny/hold/unreachable while staying silent on allow; `message_submit` blocks credential-shaped stdin text with structured reason JSON + exit 2 without echoing and fails open on outage by design; operator hooks fire only in the interactive TUI, Runtime API threads (`tool_call_before`), ACP foreground tool gate, and `codewhale exec --hooks` (`tool_call_before` only), never see sub-agent tool calls, and project `.codewhale/hooks.toml` requires workspace trust + `/hooks approve` |
 | `trae` | `${TRAECLI_HOME:-${TRAE_HOME:-~/.trae}/cli}/hooks.json` (Codex-format) | `PreToolUse`, `UserPromptSubmit` | no | Codex-format nested hooks requiring interactive startup trust review (`/hooks`); preserves foreign hooks/config and refuses malformed JSON; `PreToolUse` sets `matcher:"*"` + `onFailure:"block"` (Codex-compatible; script exits 2 on endpoint errors; host timeout/crash fail-open limit unverified) and prints nested `permissionDecision: deny` JSON on deny/hold/unreachable while printing `{}` on allow; `UserPromptSubmit` blocks credential-shaped prompts with `decision:"block"` without echoing and fails open on outage by design; Trae IDE `~/.trae/hooks.json` and the IDE SQLCipher store are not managed/decoded |
 | `jcode` | `$JCODE_HOME/config.toml` (default `~/.jcode/config.toml`) + `<jcode home>/hooks/aperture_pre_tool.py` | `pre_tool` | no | Marker-managed `[hooks] pre_tool` entry plus Python hook script; preserves foreign TOML and refuses malformed/ambiguous config or an existing foreign `pre_tool`; jcode executes hooks directly without a shell, passing `JCODE_HOOK_TOOL_NAME` and tool input JSON on stdin; script prints nested `permissionDecision: deny` JSON on deny/hold/unreachable and script-level errors fail closed, while host timeout/spawn/crash fails open by design; `JCODE_HOOK_PRE_TOOL` env override wins; no prompt-secret gate because jcode has no synchronous prompt-submission hook |
+| `minimax` | `<data dir>/hooks.json` (default `~/.minimax/hooks.json`; `MINIMAX_DATA_DIR`/`MAVIS_DATA_DIR`/`MINIMAX_PROFILE` aware) + `<data dir>/hooks/aperture-decision-hook-{pre-tool,prompt}.py` | `PreToolUse`, `UserPromptSubmit` | no | Nested hook groups plus Python scripts; preserves foreign hooks/config and refuses malformed JSON or non-regular files; enables the top-level scope only when no foreign hooks are present (disabled scope with foreign hooks refused unchanged); PreToolUse prints nested `hookSpecificOutput.permissionDecision: deny` JSON on deny/hold/unreachable and script errors fail closed while host timeout/spawn/crash fails open by design; UserPromptSubmit blocks credential-shaped prompts with `decision: block` without echo and fails open on outage by design |
 | `kimi` | `~/.kimi-code/config.toml` (`[[hooks]]`) | `PreToolUse`, `UserPromptSubmit` | no | exit 2 + stderr reason on deny/hold/unreachable; host timeout/crash is fail-open; UserPromptSubmit prompt-secret hook fails open on outage by design |
 | `openclaw` | `~/.openclaw/extensions/aperture-policy/` | `before_tool_call`, `before_agent_run` | no | tool hook `block`/`blockReason` fails closed; prompt hook `outcome: block` fails open on outage and requires conversation-access approval; enable/reload when an allowlist is configured |
 | `pi` | `~/.pi/agent/extensions/aperture-decision.js` | `tool_call`, `input` | no | extension `block`/`reason` on tool failures; `input` prompt-secret matches return `action: handled` with a warning and fail open on outage by design |
@@ -108,8 +109,9 @@ Managed paths by OS are declared in the adapter registry and are reported by
 because Copilot covers CLI and VS Code). OpenCode, Cline, Kimi, OpenClaw, Pi,
 Goose, Droid, Kiro, OpenHands, Amp, Kilo, Cline IDE, Crush, Auggie, Devin,
 Junie, Grok Build, Antigravity, Muse Code, Hermes, ZCode, Vibe, CodeBuddy,
-CodeWhale, Trae CLI, jcode, Qoder, and omp intentionally do not invent a managed
-path; use their documented user configuration or staging mechanism.
+CodeWhale, Trae CLI, jcode, MiniMax Code, Qoder, and omp intentionally do not
+invent a managed path; use their documented user configuration or staging
+mechanism.
 
 Plugin/extension adapters (`amp`, `kilo`, `openclaw`, `pi`, `goose`) use their
 plugin directory as the `--settings` path and load the token file at execution time.
@@ -119,7 +121,9 @@ in CodeWhale's `config.toml`, preserving foreign TOML content; the Trae CLI
 adapter owns only marker-identified entries in its Codex-format `hooks.json`,
 preserving foreign hooks; the jcode adapter owns only its marker-managed
 `[hooks] pre_tool` entry in `config.toml` plus `hooks/aperture_pre_tool.py`,
-preserving foreign TOML/hooks; the Goose adapter owns `plugin.json` and
+preserving foreign TOML/hooks; the MiniMax Code adapter owns only
+marker-identified entries in `hooks.json` plus two scripts under `hooks/`,
+preserving foreign hooks/config; the Goose adapter owns `plugin.json` and
 `hooks/hooks.json`; malformed or foreign managed artifacts are refused.
 
 ## Host trust and limits
@@ -184,6 +188,31 @@ preserving foreign TOML/hooks; the Goose adapter owns `plugin.json` and
   `post_tool` hooks are observers, while `pre_tool_transform` and
   `post_tool_feedback` only transform tool interactions), so no
   prompt-secret prevention gate is claimed for jcode.
+- MiniMax Code reads user hooks from `<data dir>/hooks.json` (default
+  `~/.minimax/hooks.json`; `MINIMAX_DATA_DIR`, `MAVIS_DATA_DIR`, and
+  `MINIMAX_PROFILE` are respected). The adapter writes marker-identified
+  `PreToolUse` and `UserPromptSubmit` groups plus
+  `<data dir>/hooks/aperture-decision-hook-pre-tool.py` and
+  `aperture-decision-hook-prompt.py`. It preserves foreign hooks/config,
+  refuses malformed JSON or non-regular files, and refuses to overwrite or
+  remove foreign scripts. MiniMax only executes user hooks when top-level
+  `enabled` is `true`; the adapter enables the scope when no foreign hooks are
+  present, and refuses a disabled scope that contains foreign hooks rather
+  than silently activating them. `PreToolUse` reads
+  `tool_name`/`tool_input`/`tool_use_id` from stdin (and handles command arrays
+  and `path`/`paths` targets), posts to `/decide`, prints nested
+  `hookSpecificOutput.permissionDecision: "deny"` JSON on deny/hold or
+  endpoint failure, and stays silent on allow; script-level exceptions also
+  print deny. `UserPromptSubmit` reads `prompt`, posts to `/scan-prompt`, and
+  prints top-level `{"decision":"block","reason":...}` without echoing the
+  prompt on credential-shaped content, failing open on endpoint outage by
+  design. MiniMax's host contract fails open on hook timeouts, spawn failures,
+  crashes, and invalid output, and offers no fail-closed host setting, so those
+  host-level failures remain a documented limit even though the PreToolUse
+  script fails closed for its own caught errors. Handler timeout is 10 seconds
+  (the host maximum). Project `.minimax/hooks.json` entries use a separate
+  enablement scope and are not modified by this adapter; no managed scope is
+  claimed. Windows paths and shell execution remain unverified.
 - Trae CLI reads Codex-format hooks from
   `${TRAECLI_HOME:-${TRAE_HOME:-~/.trae}/cli}/hooks.json` (`TRAECLI_HOME`
   relocates the `cli` directory directly; `TRAE_HOME` relocates the Trae home
@@ -402,8 +431,9 @@ preserving foreign TOML/hooks; the Goose adapter owns `plugin.json` and
   CLI, Cursor, Qwen Code, Windsurf, Kimi Code CLI, Cline CLI, Cline IDE
   extension, Pi, OpenClaw, Factory Droid, Kiro, OpenHands, Amp, Junie, Grok
   Build, Antigravity, Muse Code, Hermes, ZCode, Mistral Vibe, CodeBuddy Code,
-  Qoder, omp, CodeWhale, and Trae CLI (CodeWhale `message_submit` fires only
-  in the interactive TUI; Trae CLI hooks require startup trust). They scan prompts
+  Qoder, omp, CodeWhale, Trae CLI, and MiniMax Code (CodeWhale
+  `message_submit` fires only in the interactive TUI; Trae CLI hooks require
+  startup trust; MiniMax Code requires an enabled user hook scope). They scan prompts
   locally through the loopback `/scan-prompt` endpoint and block
   credential-shaped submissions without echoing the prompt; all of them
   deliberately fail open when the local endpoint is unreachable so a dead

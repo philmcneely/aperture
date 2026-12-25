@@ -20,8 +20,8 @@ import (
 
 func TestAdapterRegistryAndManagedPaths(t *testing.T) {
 	adapters := AllAdapters()
-	if len(adapters) != 35 {
-		t.Fatalf("expected 35 adapters, got %d", len(adapters))
+	if len(adapters) != 36 {
+		t.Fatalf("expected 36 adapters, got %d", len(adapters))
 	}
 	seen := map[string]bool{}
 	managed := 0
@@ -48,12 +48,12 @@ func TestAdapterRegistryAndManagedPaths(t *testing.T) {
 			}
 		}
 	}
-	for _, id := range []string{"opencode", "cline", "cline-ide", "kimi", "openclaw", "pi", "goose", "droid", "kiro", "openhands", "amp", "kilo", "crush", "auggie", "devin", "junie", "grok", "antigravity", "muse", "hermes", "zcode", "vibe", "codebuddy", "codewhale", "trae", "jcode", "qoder", "omp"} {
+	for _, id := range []string{"opencode", "cline", "cline-ide", "kimi", "openclaw", "pi", "goose", "droid", "kiro", "openhands", "amp", "kilo", "crush", "auggie", "devin", "junie", "grok", "antigravity", "muse", "hermes", "zcode", "vibe", "codebuddy", "codewhale", "trae", "jcode", "minimax", "qoder", "omp"} {
 		if managedPathFor("linux", id) != "" {
 			t.Fatalf("%s must not claim an invented managed path", id)
 		}
 	}
-	for _, id := range []string{"cline", "cline-ide", "kimi", "openclaw", "pi", "goose", "droid", "kiro", "openhands", "amp", "kilo", "crush", "auggie", "devin", "junie", "grok", "antigravity", "muse", "hermes", "zcode", "vibe", "codebuddy", "codewhale", "trae", "jcode", "qoder", "omp"} {
+	for _, id := range []string{"cline", "cline-ide", "kimi", "openclaw", "pi", "goose", "droid", "kiro", "openhands", "amp", "kilo", "crush", "auggie", "devin", "junie", "grok", "antigravity", "muse", "hermes", "zcode", "vibe", "codebuddy", "codewhale", "trae", "jcode", "minimax", "qoder", "omp"} {
 		if got := adapterByID(t, id).Info().ID; got != id {
 			t.Fatalf("lookup failed for %s: %s", id, got)
 		}
@@ -264,6 +264,11 @@ func TestAllAdaptersTransactionalLifecycle(t *testing.T) {
 			case info.ID == "jcode":
 				settingsPath = filepath.Join(root, "jcode-config.toml")
 				if err := os.WriteFile(settingsPath, []byte("# foreign jcode\nmodel = \"keep\"\n\n[hooks]\nturn_end = \"echo turn-keep\"\n"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			case info.ID == "minimax":
+				settingsPath = filepath.Join(root, "minimax-hooks.json")
+				if err := os.WriteFile(settingsPath, []byte(`{"enabled":true,"foreign":"keep","hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"echo pre-keep"}]}],"PostToolUse":[{"hooks":[{"type":"command","command":"echo post-keep"}]}]}}`), 0o600); err != nil {
 					t.Fatal(err)
 				}
 			case info.ID == "kimi":
@@ -855,6 +860,65 @@ func TestAllAdaptersTransactionalLifecycle(t *testing.T) {
 				if _, err := os.Stat(settingsPath + ".aperture.bak"); err != nil {
 					t.Fatalf("jcode backup missing: %v", err)
 				}
+			case "minimax":
+				config, _ := os.ReadFile(settingsPath)
+				if !strings.Contains(string(config), `"foreign": "keep"`) || !strings.Contains(string(config), "echo pre-keep") ||
+					!strings.Contains(string(config), "echo post-keep") || !strings.Contains(string(config), `"enabled": true`) {
+					t.Fatalf("minimax foreign config lost: %s", config)
+				}
+				var doc map[string]any
+				if err := json.Unmarshal(config, &doc); err != nil {
+					t.Fatalf("minimax config invalid JSON: %s", config)
+				}
+				hooks, _ := doc["hooks"].(map[string]any)
+				pre, _ := hooks["PreToolUse"].([]any)
+				prompt, _ := hooks["UserPromptSubmit"].([]any)
+				if len(pre) != 2 || len(prompt) != 1 {
+					t.Fatalf("minimax hook groups wrong: %s", config)
+				}
+				managedPre, managedPrompt := false, false
+				for _, raw := range pre {
+					if !containsMarkerValue(raw) {
+						continue
+					}
+					managedPre = true
+					group, _ := raw.(map[string]any)
+					inner, _ := group["hooks"].([]any)
+					h, _ := inner[0].(map[string]any)
+					cmd, _ := h["command"].(string)
+					if group["matcher"] != "*" || h["type"] != "command" || h["timeout"] != float64(10) ||
+						!strings.Contains(cmd, minimaxPreToolScript) {
+						t.Fatalf("minimax pre hook wrong: %+v", h)
+					}
+				}
+				for _, raw := range prompt {
+					if !containsMarkerValue(raw) {
+						continue
+					}
+					managedPrompt = true
+					group, _ := raw.(map[string]any)
+					inner, _ := group["hooks"].([]any)
+					h, _ := inner[0].(map[string]any)
+					cmd, _ := h["command"].(string)
+					if _, hasMatcher := group["matcher"]; hasMatcher || h["type"] != "command" || h["timeout"] != float64(10) ||
+						!strings.Contains(cmd, minimaxPromptScript) {
+						t.Fatalf("minimax prompt hook wrong: %+v", h)
+					}
+				}
+				if !managedPre || !managedPrompt {
+					t.Fatalf("minimax managed hooks missing: %s", config)
+				}
+				for _, name := range []string{minimaxPreToolScript, minimaxPromptScript} {
+					scriptPath := filepath.Join(filepath.Dir(settingsPath), "hooks", name)
+					script, _ := os.ReadFile(scriptPath)
+					encodedToken := base64.StdEncoding.EncodeToString([]byte(tokenFile))
+					if strings.Contains(string(script), "SECRET_HOOK_TOKEN") || !strings.Contains(string(script), encodedToken) || !containsMarker(string(script)) {
+						t.Fatalf("minimax hook script %s wrong: %s", name, script)
+					}
+				}
+				if _, err := os.Stat(settingsPath + ".aperture.bak"); err != nil {
+					t.Fatalf("minimax backup missing: %v", err)
+				}
 			case "trae":
 				config, _ := os.ReadFile(settingsPath)
 				encodedToken := base64.StdEncoding.EncodeToString([]byte(tokenFile))
@@ -978,6 +1042,16 @@ func TestAllAdaptersTransactionalLifecycle(t *testing.T) {
 					}
 					if _, err := os.Stat(jcodeHookScriptPath(settingsPath)); !os.IsNotExist(err) {
 						t.Fatal("jcode uninstall left hook script behind")
+					}
+				} else if info.ID == "minimax" {
+					if !strings.Contains(string(config), `"foreign": "keep"`) || !strings.Contains(string(config), "echo pre-keep") ||
+						!strings.Contains(string(config), "echo post-keep") {
+						t.Fatalf("minimax uninstall lost foreign config: %s", config)
+					}
+					for _, name := range []string{minimaxPreToolScript, minimaxPromptScript} {
+						if _, err := os.Stat(filepath.Join(filepath.Dir(settingsPath), "hooks", name)); !os.IsNotExist(err) {
+							t.Fatalf("minimax uninstall left hook script %s", name)
+						}
 					}
 				} else if info.ID == "kimi" {
 					if !strings.Contains(string(config), `model = "keep"`) || !strings.Contains(string(config), `command = "echo keep"`) {
@@ -1774,7 +1848,7 @@ func TestManagedHookPathsExact(t *testing.T) {
 			}
 		}
 	}
-	for _, id := range []string{"opencode", "cline", "kimi", "openclaw", "pi", "zcode", "vibe", "codebuddy", "codewhale", "trae", "jcode", "qoder", "omp"} {
+	for _, id := range []string{"opencode", "cline", "kimi", "openclaw", "pi", "zcode", "vibe", "codebuddy", "codewhale", "trae", "jcode", "minimax", "qoder", "omp"} {
 		for _, goos := range []string{"darwin", "linux", "windows"} {
 			if got := managedPathFor(goos, id); got != "" {
 				t.Fatalf("%s must not claim a managed path on %s, got %q", id, goos, got)

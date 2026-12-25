@@ -229,6 +229,16 @@ var KnownPaths = []Bundle{
 		Candidates: all("{env:JCODE_HOME|{home}/.jcode}/sessions"),
 	},
 
+	// ── MiniMax Code ─────────────────────────────────────────────────
+	{
+		Slug: "minimax.sessions", Description: "MiniMax Code v2 session history (dated session dirs with canonical messages.jsonl; legacy mavis root fallback)",
+		Kind: ConfigDir,
+		Candidates: all(
+			"{env:MINIMAX_DATA_DIR|{env:MAVIS_DATA_DIR|{home}/.minimax}}/v2/sessions",
+			"{home}/.mavis/v2/sessions",
+		),
+	},
+
 	// ── Trae CLI ─────────────────────────────────────────────────────
 	{
 		Slug: "trae.sessions", Description: "Trae CLI (traex) rollout JSONL sessions plus archived sessions",

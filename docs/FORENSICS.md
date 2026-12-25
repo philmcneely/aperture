@@ -229,6 +229,37 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   are refused and malformed snapshot/journal JSON emits content-free
   diagnostics; `.bak` backups and journal files are not mistaken for session
   snapshots.
+- MiniMax Code reads v2 session directories under
+  `${MINIMAX_DATA_DIR:-${MAVIS_DATA_DIR:-~/.minimax}}/v2/sessions/YYYY/MM/DD/`
+  (`<stamp>-session_<base64url>/manifest.json`), including profile directories
+  `~/.minimax-<profile>` / `MINIMAX_PROFILE` and the legacy `~/.mavis` root
+  when the primary is absent (explicit data-dir env values isolate discovery).
+  Primary history is canonical `messages.jsonl` envelopes (`message_id`,
+  `turn_id`, `message` with Pi user/assistant/toolResult/bashExecution
+  records). When `messages.jsonl` is absent or empty, the adapter replays
+  legacy `snapshot.json` `piHistory` plus `ledger.jsonl` events
+  (`session.created`/`metadata_updated`/`deleted`, `pi_history_appended`/
+  `replaced`, `turn_retracted`, `state_deleted`). `v2/sqlite/runtime-state.sqlite`
+  `local_runtime_sessions` metadata is read through bounded WAL-safe snapshots
+  to enrich parent lineage, task/subagent classification, and effective model.
+  Prompt-secret scanning is limited to genuine human user text: when
+  `genuineUserQueryText` is present only that recorded text is scanned (empty
+  synthetic queries are skipped); otherwise content text has `<wake .../>`
+  lines and leading `<system-reminder>` blocks stripped. Host
+  `backgroundTaskOrigin` messages, `archonCompaction` markers,
+  questionnaire/permission responses, task-report deliveries,
+  compaction/branch summaries, custom messages, tool results, reasoning,
+  assistant text, and tool output are never scanned or emitted. Assistant
+  `toolCall` blocks become classified actions with call IDs and redacted
+  inputs; `toolResult` messages pair by `toolCallId` with structured
+  `details` exit codes or trailing `Exit code: N` text and derived durations;
+  `bashExecution` records emit paired bash call/result actions. Assistant
+  `usage` counters become turns preserving raw provider
+  input/output/cache read/cache write counters plus per-message tool-call
+  counts; sessions without usage emit a zero-token `session_rollup`.
+  Symlinked/non-regular artifacts are refused and malformed
+  manifests/snapshots/ledgers/JSONL emit content-free diagnostics. Legacy
+  display-only `display.jsonl` history without Pi history is not decoded.
 - Trae CLI (traex / traecli 2.0) reads Codex-family rollout JSONL under
   `${TRAECLI_HOME:-${TRAE_HOME:-~/.trae}/cli}/sessions/YYYY/MM/DD` plus
   `archived_sessions/` (`TRAECLI_HOME` overrides the `cli` directory;
