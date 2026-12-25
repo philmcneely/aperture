@@ -188,6 +188,57 @@ func TestOmpSessionsRegistryCandidates(t *testing.T) {
 	}
 }
 
+func TestTraeSessionsRegistryCandidates(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("TRAE_HOME", "")
+	t.Setenv("TRAECLI_HOME", "")
+	b := Find("trae.sessions")
+	if b == nil {
+		t.Fatal("trae.sessions bundle missing")
+	}
+	normalize := func(got string, o OS) string {
+		if o == Win32 {
+			if strings.Contains(got, "/") {
+				t.Fatalf("win32 trae path has forward slash: %q", got)
+			}
+			return strings.ReplaceAll(got, `\`, "/")
+		}
+		return filepath.ToSlash(got)
+	}
+	wantSessions := filepath.Join(home, ".trae", "cli", "sessions")
+	wantArchived := filepath.Join(home, ".trae", "cli", "archived_sessions")
+	for _, o := range []OS{Darwin, Linux, Win32} {
+		if got := ExpandFor(b.Candidates[o][0], o); normalize(got, o) != filepath.ToSlash(wantSessions) {
+			t.Fatalf("%s default trae sessions=%q want %q", o, got, wantSessions)
+		}
+		if got := ExpandFor(b.Candidates[o][1], o); normalize(got, o) != filepath.ToSlash(wantArchived) {
+			t.Fatalf("%s default trae archived=%q want %q", o, got, wantArchived)
+		}
+	}
+	traeHome := filepath.Join(home, "custom-trae")
+	t.Setenv("TRAE_HOME", traeHome)
+	wantHomeSessions := filepath.Join(traeHome, "cli", "sessions")
+	for _, o := range []OS{Darwin, Linux, Win32} {
+		if got := ExpandFor(b.Candidates[o][0], o); normalize(got, o) != filepath.ToSlash(wantHomeSessions) {
+			t.Fatalf("%s TRAE_HOME sessions=%q want %q", o, got, wantHomeSessions)
+		}
+	}
+	cliHome := filepath.Join(home, "custom-cli")
+	t.Setenv("TRAECLI_HOME", cliHome)
+	wantCliSessions := filepath.Join(cliHome, "sessions")
+	wantCliArchived := filepath.Join(cliHome, "archived_sessions")
+	for _, o := range []OS{Darwin, Linux, Win32} {
+		if got := ExpandFor(b.Candidates[o][0], o); normalize(got, o) != filepath.ToSlash(wantCliSessions) {
+			t.Fatalf("%s TRAECLI_HOME sessions=%q want %q", o, got, wantCliSessions)
+		}
+		if got := ExpandFor(b.Candidates[o][1], o); normalize(got, o) != filepath.ToSlash(wantCliArchived) {
+			t.Fatalf("%s TRAECLI_HOME archived=%q want %q", o, got, wantCliArchived)
+		}
+	}
+}
+
 func TestCodeWhaleSessionsRegistryCandidates(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)

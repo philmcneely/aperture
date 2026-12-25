@@ -222,6 +222,16 @@ var KnownPaths = []Bundle{
 		),
 	},
 
+	// ── Trae CLI ─────────────────────────────────────────────────────
+	{
+		Slug: "trae.sessions", Description: "Trae CLI (traex) rollout JSONL sessions plus archived sessions",
+		Kind: JSONLDir,
+		Candidates: all(
+			"{env:TRAECLI_HOME|{env:TRAE_HOME|{home}/.trae}/cli}/sessions",
+			"{env:TRAECLI_HOME|{env:TRAE_HOME|{home}/.trae}/cli}/archived_sessions",
+		),
+	},
+
 	// ── CodeWhale ────────────────────────────────────────────────────
 	{
 		Slug: "codewhale.sessions", Description: "CodeWhale session transcripts (current home plus legacy DeepSeek root)",

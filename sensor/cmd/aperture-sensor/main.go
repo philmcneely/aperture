@@ -67,6 +67,7 @@ import (
 	"github.com/aperture-security/aperture/sensor/sources/qoder"
 	"github.com/aperture-security/aperture/sensor/sources/roofamily"
 	"github.com/aperture-security/aperture/sensor/sources/smalladapters"
+	"github.com/aperture-security/aperture/sensor/sources/trae"
 	"github.com/aperture-security/aperture/sensor/sources/vibe"
 	"github.com/aperture-security/aperture/sensor/sources/vscode"
 	"github.com/aperture-security/aperture/sensor/sources/warp"
@@ -230,6 +231,7 @@ var adapters = []sources.Adapter{
 	vibe.Adapter{},
 	codebuddy.Adapter{},
 	codewhale.Adapter{},
+	trae.Adapter{},
 	qoder.Adapter{},
 	omp.Adapter{},
 }

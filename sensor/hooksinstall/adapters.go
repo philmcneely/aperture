@@ -463,6 +463,21 @@ var allAdapters = []Adapter{
 	},
 	&adapterDef{
 		info: AdapterInfo{
+			ID: "trae", Name: "Trae CLI", Agents: []string{"trae"},
+			Events: []string{"PreToolUse", "UserPromptSubmit"}, Scopes: scopesFor("trae"),
+			Notes: []string{"Writes Codex-format hooks to ${TRAECLI_HOME:-${TRAE_HOME:-~/.trae}/cli}/hooks.json (user scope); preserves foreign hooks/config and refuses malformed JSON. Trae CLI requires interactive hook trust review at startup (/hooks). PreToolUse uses matcher \"*\" and onFailure:block (Codex-compatible; script exits 2 on endpoint errors; host timeout/crash fail-open limit unverified) and prints nested permissionDecision:deny JSON on deny/hold/unreachable while printing {} on allow. UserPromptSubmit blocks credential-shaped prompts with decision:block without echoing and fails open on endpoint outage by design. Trae IDE hooks (~/.trae/hooks.json) and the IDE SQLCipher store are not managed/decoded."},
+		},
+		userPath:     func(home string) string { return traeCLIConfigFile(home) },
+		managedPaths: map[string]string{},
+		needsPython:  true,
+		install: func(path string, opts InstallOptions) (bool, error) {
+			return installTraeOpt(path, opts.Endpoint, opts.TokenFile, opts.DryRun)
+		},
+		uninstall: func(path string) error { return UninstallTrae(path) },
+		status:    func(path string) (bool, []string, error) { return traeStatus(path) },
+	},
+	&adapterDef{
+		info: AdapterInfo{
 			ID: "qoder", Name: "Qoder CLI", Agents: []string{"qoder"},
 			Events: []string{"PreToolUse", "UserPromptSubmit"}, Scopes: scopesFor("qoder"),
 			Notes: []string{"Claude-Code-shaped nested hooks in ~/.qoder/settings.json (QODER_CONFIG_DIR respected); preserves foreign settings/hooks and refuses malformed JSON. PreToolUse prints nested hookSpecificOutput.permissionDecision:deny JSON on deny/hold/unreachable errors and stays silent on allow; timeout in seconds. UserPromptSubmit blocks credential-shaped prompts with exit 2 + stderr reason (no prompt echo) and fails open on endpoint outage by design. Host script errors fail open; project/local .qoder settings require folder trust."},

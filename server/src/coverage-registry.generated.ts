@@ -44,13 +44,13 @@ export const COVERAGE_NOTES: string[] = [
 ];
 
 export const COVERAGE_SUMMARY: CoverageSummary = {
-  "surfaces": 44,
-  "forensic": 44,
-  "live": 35,
-  "preAction": 35,
+  "surfaces": 45,
+  "forensic": 45,
+  "live": 36,
+  "preAction": 36,
   "managed": 8,
   "verified": 5,
-  "unverified": 39,
+  "unverified": 40,
   "deferred": 0,
   "unsupported": 9
 };
@@ -1650,6 +1650,49 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
     ],
     "notes": [
       "Reads oh-my-pi (omp) Pi-format session JSONL transcripts under ~/.omp/agent/sessions (PI_CODING_AGENT_DIR override), named profiles under ~/.omp/profiles/\u003cname\u003e/agent/sessions, and XDG roots under $XDG_DATA_HOME/omp[/profiles/\u003cname\u003e]/sessions, reusing the Pi session parser with the omp slug: session headers, model_change, user/assistant/toolResult/developer messages (developer and tool results never scanned), text/toolCall/usage blocks, bashExecution records, parentSession lineage, and prompt-secret scanning limited to user text via the shared Pi parser; symlinks refused; malformed headers produce content-free diagnostics. Live extension module at \u003cagentDir\u003e/hooks/pre/aperture-decision.js (default ~/.omp/agent, OMP_PROFILE/PI_PROFILE and PI_CODING_AGENT_DIR aware): tool_call blocks fail closed on deny/hold/unreachable errors (handler throw also fails closed in host); input scans interactive/RPC prompt submissions, returns handled:true with a warning on credential shapes, and fails open on endpoint outage by design; print/ACP input is outside omp input interception while tool_call still gates tools. Windows paths unverified."
+    ]
+  },
+  {
+    "agent": "trae",
+    "forensic": true,
+    "liveCapture": true,
+    "preAction": true,
+    "managed": false,
+    "enforcement": "trust-gated",
+    "os": [
+      "darwin",
+      "linux",
+      "windows"
+    ],
+    "osVerification": {
+      "darwin": "verified",
+      "linux": "verified",
+      "windows": "unverified"
+    },
+    "verification": "unverified",
+    "labels": [
+      "parser-backed",
+      "live",
+      "enforceable",
+      "trust-gated",
+      "unverified",
+      "windows-unverified"
+    ],
+    "hookAdapter": "trae",
+    "adapters": [
+      "trae"
+    ],
+    "pathBundles": [
+      "trae.sessions"
+    ],
+    "trustGates": [
+      "explicit local hook install or MDM staging",
+      "0600 local token file (no bearer token in agent config)",
+      "loopback decision endpoint",
+      "ML-DSA-65 signed policy bundle"
+    ],
+    "notes": [
+      "Reads Trae CLI (traex / traecli 2.0) Codex-family rollout JSONL under ${TRAECLI_HOME:-${TRAE_HOME:-~/.trae}/cli}/sessions/YYYY/MM/DD and archived_sessions/ (live copies win over archived duplicates; filename fallback uses the stable thread UUID before any resumed segment suffix). Parses session_meta bounds/git branch/model_provider/subagent and forked_from_id lineage, turn_context model, event_msg token_count plus Trae token_usage_record usage turns (response_id deduped, cached input split out), and sessions without usage emit a zero-token session_rollup with model/tool-call metadata. Prompt-secret scanning is limited to genuine human prompt evidence: event_msg user_message, event_msg item_completed UserMessage, history_mutation display_completions UserMessage, and raw history_mutation user items carrying runtime user.text turn provenance; response_item role=user runtime injections, raw history_mutation role=user without provenance, system/developer/assistant messages, agent_message narration, task_complete text, and tool output are never scanned or emitted. Legacy no-turn-id and item_completed prompt mirrors are deduped (same text + turn id, or same text within five seconds), while identical wording in a later turn remains a separate prompt. history_mutation append function_call/custom_tool_call items and response_item function/custom calls become classified actions with call IDs (exec/exec_command/shell mapped to bash and shell -lc argument arrays reduced to the script); append outputs/response_item outputs pair by call_id with duplicate-source calls/results read once, operation replace skipped, array output blocks flattened, exit codes taken from trailing Command/Process exited with code or Exit code lines and event_msg item_completed CommandExecution/FileChange/McpToolCall exit_code/status fallback, plus derived call-to-result durations. Symlinked rollouts refused; malformed JSONL emits content-free diagnostics. Live Codex-format marker hooks in ${TRAECLI_HOME:-${TRAE_HOME:-~/.trae}/cli}/hooks.json (user scope; preserves foreign hooks/config; malformed JSON refused; hooks require interactive startup trust review /hooks): PreToolUse sets matcher \"*\" and onFailure:block with deny/hold/unreachable nested permissionDecision:deny JSON (host timeout/crash fail-open limit unverified); UserPromptSubmit blocks credential-shaped prompts with decision:block without echo and fails open on endpoint outage by design. Trae IDE hooks (~/.trae/hooks.json) and the IDE SQLCipher store are not managed/decoded; Trae CLI 1.x CoCo store is not read. Windows paths unverified."
     ]
   },
   {

@@ -205,6 +205,39 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   `parentSession` lineage, and prompt-secret scanning limited to user text
   (developer, assistant, thinking, tool results, and shell output excluded).
   Symlinks are refused; malformed headers produce content-free diagnostics.
+- Trae CLI (traex / traecli 2.0) reads Codex-family rollout JSONL under
+  `${TRAECLI_HOME:-${TRAE_HOME:-~/.trae}/cli}/sessions/YYYY/MM/DD` plus
+  `archived_sessions/` (`TRAECLI_HOME` overrides the `cli` directory;
+  `TRAE_HOME` relocates the Trae home). Session metadata carries id,
+  model_provider, git branch, subagent `source.subagent.thread_spawn`
+  parent links (`SubAgentId`), and `forked_from_id` fork lineage; filenames
+  fall back to the stable thread UUID before any resumed segment suffix
+  (`_<turn-id>`). Prompt-secret scanning is limited to genuine human prompt
+  evidence: `event_msg` `user_message`, `event_msg` `item_completed`
+  `UserMessage`, `history_mutation` `display_completions` `UserMessage`, and
+  raw `history_mutation` user messages carrying runtime `user.text` turn
+  provenance. `response_item` role=`user` runtime injections, raw
+  `history_mutation` user messages without provenance, system/developer/
+  assistant content, `agent_message` narration, `task_complete` text, and
+  tool output are never prompt-scanned or emitted. Legacy no-turn-id and
+  `item_completed` prompt mirrors are deduplicated (same text + turn id, or
+  same text within five seconds when one side lacks an id), while identical
+  wording in a later turn stays separate. Append-only `history_mutation`
+  `function_call`/`custom_tool_call` items and `response_item` function/custom
+  calls become classified actions with call IDs (`exec`/`exec_command`/`shell`
+  map to bash, and shell `-lc` argv arrays keep the script); `replace`
+  operations are skipped, calls/results seen in both sources are emitted once
+  by `call_id`, outputs flatten text blocks, and exit codes come from trailing
+  `Command exited with code N` / `Process exited with code N` / `Exit code: N`
+  text plus `event_msg item_completed` `CommandExecution`/`FileChange`/
+  `McpToolCall` `exit_code` or status fallback; call-to-result durations are
+  derived when timestamps differ. Turns come from `event_msg token_count` and
+  Trae `token_usage_record` events with `response_id` dedupe and cached input
+  split out of input; sessions without usage emit a zero-token
+  `session_rollup` with model/tool-call metadata. Live copies win over
+  archived duplicates, symlinked rollouts are refused, malformed JSONL emits
+  content-free diagnostics, and the Trae CLI 1.x CoCo store and Trae IDE
+  SQLCipher database are not decoded.
 - CodeWhale reads one pretty JSON document per session under
   `${CODEWHALE_HOME:-~/.codewhale}/sessions/<id>.json`, with a read-only
   legacy fallback at `~/.deepseek/sessions/<id>.json` only while
