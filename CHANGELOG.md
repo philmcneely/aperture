@@ -623,6 +623,19 @@ each released version.
   on outage by design. Qoder now declares parser-backed + live + pre-action
   coverage (42 surfaces, 42 parser-backed forensic, 33 live-capable, 33
   pre-action)
+- oh-my-pi (omp) endpoint depth: added omp forensic adapter reusing the Pi
+  session parser with the omp slug and discovering `~/.omp/agent/sessions`
+  (`PI_CODING_AGENT_DIR`), named profiles
+  (`~/.omp/profiles/<name>/agent/sessions`), and XDG roots
+  (`$XDG_DATA_HOME/omp[/profiles/<name>]/sessions`), refusing symlinks and
+  emitting content-free malformed-header diagnostics. Live extension module at
+  `<agentDir>/hooks/pre/aperture-decision.js` (default `~/.omp/agent`,
+  `OMP_PROFILE`/`PI_PROFILE` and `PI_CODING_AGENT_DIR` aware) with `tool_call`
+  fail-closed block/reason responses and `input` interactive/RPC prompt-secret
+  consumption (`handled:true` + warning, fail-open on outage; print/ACP input
+  excluded by host). omp now declares parser-backed + live + pre-action
+  coverage (43 surfaces, 43 parser-backed forensic, 34 live-capable, 34
+  pre-action)
 
 ## v0.13.0
 

@@ -89,6 +89,7 @@ modification. The first install preserves the preexisting config as
 | `vibe` | `~/.vibe/hooks.toml` (`VIBE_HOME` respected) | `pre_tool`, `pre_agent` | no | managed marker block preserving foreign TOML; `pre_tool` sets `strict = true` and prints flat `decision: deny` JSON on deny/hold/unreachable errors (host strict failure also blocks); `pre_agent` matches `main`, scans prompts for credential shapes, blocks with flat deny JSON without echoing secrets, and fails open on outage by design; project `.vibe/hooks.toml` requires folder trust |
 | `codebuddy` | `~/.codebuddy/settings.json` (`CODEBUDDY_CONFIG_DIR` respected) | `PreToolUse`, `UserPromptSubmit` | no | Claude-Code-shaped nested hook groups; PreToolUse prints nested `hookSpecificOutput.permissionDecision: deny` JSON on deny/hold/unreachable errors and stays silent on allow (never prints allow); UserPromptSubmit blocks credential-shaped prompts with `continue: false` without echoing secrets and fails open on outage by design; host script crashes/timeouts fail open; project settings require folder trust |
 | `qoder` | `~/.qoder/settings.json` (`QODER_CONFIG_DIR` respected) | `PreToolUse`, `UserPromptSubmit` | no | Claude-Code-shaped nested hook groups; PreToolUse prints nested `hookSpecificOutput.permissionDecision: deny` JSON on deny/hold/unreachable errors and stays silent on allow; UserPromptSubmit blocks credential-shaped prompts with exit 2 + stderr reason without echoing and fails open on outage by design; host script errors fail open; project/local settings require folder trust |
+| `omp` | `<agentDir>/hooks/pre/aperture-decision.js` (default `~/.omp/agent`, profile/`PI_CODING_AGENT_DIR` aware) | `tool_call`, `input` | no | Extension module; `tool_call` returns `block: true` with reason on deny/hold/unreachable errors and handler throws also fail closed in host; `input` consumes credential-shaped interactive/RPC submissions with `handled: true` plus a warning and fails open on outage by design; print/ACP input is outside omp input interception while `tool_call` still gates tools |
 | `kimi` | `~/.kimi-code/config.toml` (`[[hooks]]`) | `PreToolUse`, `UserPromptSubmit` | no | exit 2 + stderr reason on deny/hold/unreachable; host timeout/crash is fail-open; UserPromptSubmit prompt-secret hook fails open on outage by design |
 | `openclaw` | `~/.openclaw/extensions/aperture-policy/` | `before_tool_call`, `before_agent_run` | no | tool hook `block`/`blockReason` fails closed; prompt hook `outcome: block` fails open on outage and requires conversation-access approval; enable/reload when an allowlist is configured |
 | `pi` | `~/.pi/agent/extensions/aperture-decision.js` | `tool_call`, `input` | no | extension `block`/`reason` on tool failures; `input` prompt-secret matches return `action: handled` with a warning and fail open on outage by design |
@@ -103,9 +104,9 @@ Managed paths by OS are declared in the adapter registry and are reported by
 `hooks status --scope managed` (seven adapters, eight managed-capable surfaces
 because Copilot covers CLI and VS Code). OpenCode, Cline, Kimi, OpenClaw, Pi,
 Goose, Droid, Kiro, OpenHands, Amp, Kilo, Cline IDE, Crush, Auggie, Devin,
-Junie, Grok Build, Antigravity, Muse Code, Hermes, ZCode, Vibe, CodeBuddy, and
-Qoder intentionally do not invent a managed path; use their documented user
-configuration or staging mechanism.
+Junie, Grok Build, Antigravity, Muse Code, Hermes, ZCode, Vibe, CodeBuddy,
+Qoder, and omp intentionally do not invent a managed path; use their documented
+user configuration or staging mechanism.
 
 Plugin/extension adapters (`amp`, `kilo`, `openclaw`, `pi`, `goose`) use their
 plugin directory as the `--settings` path and load the token file at execution time.
@@ -142,6 +143,17 @@ preserving foreign TOML content; the Goose adapter owns `plugin.json` and
   by design. A foreign script at either path blocks install/uninstall rather
   than partially rewriting hooks. Cline reports IDE extension hooks as
   Unix/macOS only; Windows hooks are unsupported by the host.
+- oh-my-pi (omp) loads user hook factories from
+  `<agentDir>/hooks/pre/*.{ts,js}` (default `~/.omp/agent`; named profiles via
+  `OMP_PROFILE`/`PI_PROFILE`, or `PI_CODING_AGENT_DIR` override). The adapter
+  writes `aperture-decision.js` there, refusing to overwrite or remove a
+  foreign file. `tool_call` returns `{ block: true, reason }` on deny/hold or
+  endpoint failure, and the host also fails closed when a tool_call handler
+  throws. `input` runs at interactive/RPC submission ingress: credential-shaped
+  prompts consume the submission with `{ handled: true }` and a warning, and
+  endpoint outage fails open by design. omp explicitly excludes print and ACP
+  input from `input` interception; the `tool_call` gate still applies to tools
+  in those modes.
 - Qoder CLI reads hooks from the `hooks` key in `~/.qoder/settings.json`
   (`QODER_CONFIG_DIR` relocates the config directory) using Claude-Code-shaped
   nested `matcher` + `hooks[]` groups. The adapter preserves foreign

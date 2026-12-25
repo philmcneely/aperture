@@ -212,6 +212,16 @@ var KnownPaths = []Bundle{
 		Kind: JSONLDir, Candidates: all("{home}/.pi/agent/sessions"),
 	},
 
+	// ── oh-my-pi (omp) ───────────────────────────────────────────────
+	{
+		Slug: "omp.sessions", Description: "oh-my-pi (omp) session JSONL transcripts (default, profile, and XDG roots)",
+		Kind: JSONLDir,
+		Candidates: all(
+			"{env:PI_CODING_AGENT_DIR|{home}/.omp/agent}/sessions",
+			"{env:XDG_DATA_HOME|{home}/.local/share}/omp/sessions",
+		),
+	},
+
 	// ── Devin CLI ────────────────────────────────────────────────────
 	{
 		Slug: "devin.cli", Description: "Devin CLI session store directory (sessions.db and file-backed sessions/)",

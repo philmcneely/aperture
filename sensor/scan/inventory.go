@@ -27,6 +27,7 @@ var knownBinaries = map[string]string{
 	"vibe":        "vibe",
 	"codebuddy":   "codebuddy",
 	"qoder":       "qoder",
+	"omp":         "omp",
 }
 
 // knownBundles maps tool slugs to macOS .app bundle paths.

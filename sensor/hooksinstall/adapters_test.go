@@ -20,8 +20,8 @@ import (
 
 func TestAdapterRegistryAndManagedPaths(t *testing.T) {
 	adapters := AllAdapters()
-	if len(adapters) != 31 {
-		t.Fatalf("expected 31 adapters, got %d", len(adapters))
+	if len(adapters) != 32 {
+		t.Fatalf("expected 32 adapters, got %d", len(adapters))
 	}
 	seen := map[string]bool{}
 	managed := 0
@@ -48,12 +48,12 @@ func TestAdapterRegistryAndManagedPaths(t *testing.T) {
 			}
 		}
 	}
-	for _, id := range []string{"opencode", "cline", "cline-ide", "kimi", "openclaw", "pi", "goose", "droid", "kiro", "openhands", "amp", "kilo", "crush", "auggie", "devin", "junie", "grok", "antigravity", "muse", "hermes", "zcode", "vibe", "codebuddy", "qoder"} {
+	for _, id := range []string{"opencode", "cline", "cline-ide", "kimi", "openclaw", "pi", "goose", "droid", "kiro", "openhands", "amp", "kilo", "crush", "auggie", "devin", "junie", "grok", "antigravity", "muse", "hermes", "zcode", "vibe", "codebuddy", "qoder", "omp"} {
 		if managedPathFor("linux", id) != "" {
 			t.Fatalf("%s must not claim an invented managed path", id)
 		}
 	}
-	for _, id := range []string{"cline", "cline-ide", "kimi", "openclaw", "pi", "goose", "droid", "kiro", "openhands", "amp", "kilo", "crush", "auggie", "devin", "junie", "grok", "antigravity", "muse", "hermes", "zcode", "vibe", "codebuddy", "qoder"} {
+	for _, id := range []string{"cline", "cline-ide", "kimi", "openclaw", "pi", "goose", "droid", "kiro", "openhands", "amp", "kilo", "crush", "auggie", "devin", "junie", "grok", "antigravity", "muse", "hermes", "zcode", "vibe", "codebuddy", "qoder", "omp"} {
 		if got := adapterByID(t, id).Info().ID; got != id {
 			t.Fatalf("lookup failed for %s: %s", id, got)
 		}
@@ -125,7 +125,7 @@ func adapterByID(t *testing.T, id string) Adapter {
 }
 
 func TestAllAdaptersTransactionalLifecycle(t *testing.T) {
-	directoryAdapters := map[string]bool{"opencode": true, "cline": true, "cline-ide": true, "pi": true, "openclaw": true, "goose": true, "amp": true, "kilo": true}
+	directoryAdapters := map[string]bool{"opencode": true, "cline": true, "cline-ide": true, "pi": true, "omp": true, "openclaw": true, "goose": true, "amp": true, "kilo": true}
 	for _, a := range AllAdapters() {
 		info := a.Info()
 		t.Run(info.ID, func(t *testing.T) {
@@ -163,6 +163,14 @@ func TestAllAdaptersTransactionalLifecycle(t *testing.T) {
 				}
 			case info.ID == "pi":
 				settingsPath = filepath.Join(root, "pi-extensions")
+				if err := os.MkdirAll(settingsPath, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(settingsPath, "foreign.js"), []byte("// keep"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			case info.ID == "omp":
+				settingsPath = filepath.Join(root, "omp-hooks", "pre")
 				if err := os.MkdirAll(settingsPath, 0o700); err != nil {
 					t.Fatal(err)
 				}
@@ -333,6 +341,12 @@ func TestAllAdaptersTransactionalLifecycle(t *testing.T) {
 				ext, _ := os.ReadFile(filepath.Join(settingsPath, "aperture-decision.js"))
 				if strings.Contains(string(ext), "SECRET_HOOK_TOKEN") || !strings.Contains(string(ext), jsB64String(tokenFile)) || !containsMarker(string(ext)) {
 					t.Fatal("pi extension must reference token file, not raw token")
+				}
+			case "omp":
+				ext, _ := os.ReadFile(filepath.Join(settingsPath, "aperture-decision.js"))
+				if strings.Contains(string(ext), "SECRET_HOOK_TOKEN") || !strings.Contains(string(ext), jsB64String(tokenFile)) || !containsMarker(string(ext)) ||
+					!strings.Contains(string(ext), `pi.on("tool_call"`) || !strings.Contains(string(ext), `pi.on("input"`) {
+					t.Fatal("omp extension must reference token file, not raw token")
 				}
 			case "openclaw":
 				index, _ := os.ReadFile(filepath.Join(settingsPath, "index.js"))
@@ -851,13 +865,13 @@ func TestAllAdaptersTransactionalLifecycle(t *testing.T) {
 						t.Fatalf("%s uninstall left %s", info.ID, name)
 					}
 				}
-				if info.ID == "cline" || info.ID == "cline-ide" || info.ID == "pi" || info.ID == "openclaw" || info.ID == "goose" || info.ID == "amp" || info.ID == "kilo" {
-					if _, err := os.Stat(filepath.Join(settingsPath, "foreign.txt")); info.ID != "pi" && err != nil {
+				if info.ID == "cline" || info.ID == "cline-ide" || info.ID == "pi" || info.ID == "omp" || info.ID == "openclaw" || info.ID == "goose" || info.ID == "amp" || info.ID == "kilo" {
+					if _, err := os.Stat(filepath.Join(settingsPath, "foreign.txt")); info.ID != "pi" && info.ID != "omp" && err != nil {
 						t.Fatalf("%s uninstall removed foreign files", info.ID)
 					}
-					if info.ID == "pi" {
+					if info.ID == "pi" || info.ID == "omp" {
 						if _, err := os.Stat(filepath.Join(settingsPath, "foreign.js")); err != nil {
-							t.Fatal("pi uninstall removed foreign extension")
+							t.Fatalf("%s uninstall removed foreign extension", info.ID)
 						}
 					}
 				}
@@ -1667,7 +1681,7 @@ func TestManagedHookPathsExact(t *testing.T) {
 			}
 		}
 	}
-	for _, id := range []string{"opencode", "cline", "kimi", "openclaw", "pi", "zcode", "vibe", "codebuddy", "qoder"} {
+	for _, id := range []string{"opencode", "cline", "kimi", "openclaw", "pi", "zcode", "vibe", "codebuddy", "qoder", "omp"} {
 		for _, goos := range []string{"darwin", "linux", "windows"} {
 			if got := managedPathFor(goos, id); got != "" {
 				t.Fatalf("%s must not claim a managed path on %s, got %q", id, goos, got)

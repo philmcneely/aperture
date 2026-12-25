@@ -145,6 +145,49 @@ func TestCrushProjectsRegistryCandidates(t *testing.T) {
 	}
 }
 
+func TestOmpSessionsRegistryCandidates(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("PI_CODING_AGENT_DIR", "")
+	t.Setenv("XDG_DATA_HOME", "")
+	b := Find("omp.sessions")
+	if b == nil {
+		t.Fatal("omp.sessions bundle missing")
+	}
+	normalize := func(got string, o OS) string {
+		if o == Win32 {
+			if strings.Contains(got, "/") {
+				t.Fatalf("win32 omp path has forward slash: %q", got)
+			}
+			return strings.ReplaceAll(got, `\`, "/")
+		}
+		return filepath.ToSlash(got)
+	}
+	wantDefault := filepath.Join(home, ".omp", "agent", "sessions")
+	wantXDG := filepath.Join(home, ".local", "share", "omp", "sessions")
+	for _, o := range []OS{Darwin, Linux, Win32} {
+		if got := ExpandFor(b.Candidates[o][0], o); normalize(got, o) != filepath.ToSlash(wantDefault) {
+			t.Fatalf("%s default omp sessions=%q want %q", o, got, wantDefault)
+		}
+		if got := ExpandFor(b.Candidates[o][1], o); normalize(got, o) != filepath.ToSlash(wantXDG) {
+			t.Fatalf("%s XDG omp sessions=%q want %q", o, got, wantXDG)
+		}
+	}
+	agentDir := filepath.Join(home, "custom-agent")
+	t.Setenv("PI_CODING_AGENT_DIR", agentDir)
+	wantAgent := filepath.Join(agentDir, "sessions")
+	if got := ExpandFor(b.Candidates[Linux][0], Linux); normalize(got, Linux) != filepath.ToSlash(wantAgent) {
+		t.Fatalf("PI_CODING_AGENT_DIR omp sessions=%q want %q", got, wantAgent)
+	}
+	xdg := filepath.Join(home, "custom-xdg")
+	t.Setenv("XDG_DATA_HOME", xdg)
+	wantCustomXDG := filepath.Join(xdg, "omp", "sessions")
+	if got := ExpandFor(b.Candidates[Win32][1], Win32); normalize(got, Win32) != filepath.ToSlash(wantCustomXDG) {
+		t.Fatalf("XDG_DATA_HOME omp sessions=%q want %q", got, wantCustomXDG)
+	}
+}
+
 func TestQoderProjectsRegistryCandidates(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
