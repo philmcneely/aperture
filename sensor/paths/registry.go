@@ -222,6 +222,16 @@ var KnownPaths = []Bundle{
 		),
 	},
 
+	// ── CodeWhale ────────────────────────────────────────────────────
+	{
+		Slug: "codewhale.sessions", Description: "CodeWhale session transcripts (current home plus legacy DeepSeek root)",
+		Kind: ConfigDir,
+		Candidates: all(
+			"{env:CODEWHALE_HOME|{home}/.codewhale}/sessions",
+			"{home}/.deepseek/sessions",
+		),
+	},
+
 	// ── Devin CLI ────────────────────────────────────────────────────
 	{
 		Slug: "devin.cli", Description: "Devin CLI session store directory (sessions.db and file-backed sessions/)",

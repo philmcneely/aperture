@@ -44,6 +44,7 @@ import (
 	"github.com/aperture-security/aperture/sensor/sources/claudecode"
 	"github.com/aperture-security/aperture/sensor/sources/claudedesktop"
 	"github.com/aperture-security/aperture/sensor/sources/codebuddy"
+	"github.com/aperture-security/aperture/sensor/sources/codewhale"
 	"github.com/aperture-security/aperture/sensor/sources/codex"
 	"github.com/aperture-security/aperture/sensor/sources/copilotcli"
 	"github.com/aperture-security/aperture/sensor/sources/crush"
@@ -228,6 +229,7 @@ var adapters = []sources.Adapter{
 	zcode.Adapter{},
 	vibe.Adapter{},
 	codebuddy.Adapter{},
+	codewhale.Adapter{},
 	qoder.Adapter{},
 	omp.Adapter{},
 }
