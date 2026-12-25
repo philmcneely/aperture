@@ -655,6 +655,28 @@ each released version.
   structured reason JSON + exit 2 without echoing and fails open on outage.
   CodeWhale now declares parser-backed + live + pre-action coverage (44
   surfaces, 44 parser-backed forensic, 35 live-capable, 35 pre-action)
+- Trae CLI endpoint depth: added Trae CLI (`traex`) Codex-family rollout
+  parser and Codex-format live hook adapter. Reads
+  `${TRAECLI_HOME:-${TRAE_HOME:-~/.trae}/cli}/sessions/YYYY/MM/DD` and
+  `archived_sessions/` with live-over-archive dedupe, stable thread UUID
+  filename fallback for resumed segments, session_meta/lineage/git fields,
+  prompt-secret scanning limited to `event_msg` `user_message` /
+  `item_completed` `UserMessage` / `history_mutation` display completions and
+  provenance-marked user items (runtime response_item/raw injections,
+  assistant, reasoning, and tool output excluded; legacy prompt mirrors
+  deduped), history_mutation append and response_item tool calls/results with
+  call_id dedupe, shell `-lc` script extraction, output flattening, trailing
+  exit-code text plus item_completed outcome fallback, derived durations,
+  token_count/token_usage_record usage turns (response_id dedupe), zero-token
+  fallback rollup, symlink refusal and content-free malformed JSONL
+  diagnostics. Live marker-identified hooks in
+  `${TRAECLI_HOME:-${TRAE_HOME:-~/.trae}/cli}/hooks.json` preserve foreign
+  hooks/config and refuse malformed JSON: PreToolUse sets matcher `*` +
+  onFailure:block with nested deny JSON (host timeout/crash limit
+  unverified), UserPromptSubmit blocks credential-shaped prompts with
+  decision:block without echo and fails open on outage. Trae now declares
+  parser-backed + live + pre-action coverage (45 surfaces, 45 parser-backed
+  forensic, 36 live-capable, 36 pre-action)
 
 ## v0.13.0
 

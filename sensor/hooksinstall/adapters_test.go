@@ -20,8 +20,8 @@ import (
 
 func TestAdapterRegistryAndManagedPaths(t *testing.T) {
 	adapters := AllAdapters()
-	if len(adapters) != 33 {
-		t.Fatalf("expected 33 adapters, got %d", len(adapters))
+	if len(adapters) != 34 {
+		t.Fatalf("expected 34 adapters, got %d", len(adapters))
 	}
 	seen := map[string]bool{}
 	managed := 0
@@ -48,12 +48,12 @@ func TestAdapterRegistryAndManagedPaths(t *testing.T) {
 			}
 		}
 	}
-	for _, id := range []string{"opencode", "cline", "cline-ide", "kimi", "openclaw", "pi", "goose", "droid", "kiro", "openhands", "amp", "kilo", "crush", "auggie", "devin", "junie", "grok", "antigravity", "muse", "hermes", "zcode", "vibe", "codebuddy", "codewhale", "qoder", "omp"} {
+	for _, id := range []string{"opencode", "cline", "cline-ide", "kimi", "openclaw", "pi", "goose", "droid", "kiro", "openhands", "amp", "kilo", "crush", "auggie", "devin", "junie", "grok", "antigravity", "muse", "hermes", "zcode", "vibe", "codebuddy", "codewhale", "trae", "qoder", "omp"} {
 		if managedPathFor("linux", id) != "" {
 			t.Fatalf("%s must not claim an invented managed path", id)
 		}
 	}
-	for _, id := range []string{"cline", "cline-ide", "kimi", "openclaw", "pi", "goose", "droid", "kiro", "openhands", "amp", "kilo", "crush", "auggie", "devin", "junie", "grok", "antigravity", "muse", "hermes", "zcode", "vibe", "codebuddy", "codewhale", "qoder", "omp"} {
+	for _, id := range []string{"cline", "cline-ide", "kimi", "openclaw", "pi", "goose", "droid", "kiro", "openhands", "amp", "kilo", "crush", "auggie", "devin", "junie", "grok", "antigravity", "muse", "hermes", "zcode", "vibe", "codebuddy", "codewhale", "trae", "qoder", "omp"} {
 		if got := adapterByID(t, id).Info().ID; got != id {
 			t.Fatalf("lookup failed for %s: %s", id, got)
 		}
@@ -827,6 +827,28 @@ func TestAllAdaptersTransactionalLifecycle(t *testing.T) {
 				}
 				if _, err := os.Stat(settingsPath + ".aperture.bak"); err != nil {
 					t.Fatalf("codewhale backup missing: %v", err)
+				}
+			case "trae":
+				config, _ := os.ReadFile(settingsPath)
+				encodedToken := base64.StdEncoding.EncodeToString([]byte(tokenFile))
+				encodedEndpoint := base64.StdEncoding.EncodeToString([]byte("http://127.0.0.1:8790/decide"))
+				encodedPrompt := base64.StdEncoding.EncodeToString([]byte("http://127.0.0.1:8790/scan-prompt"))
+				if strings.Contains(string(config), "SECRET_HOOK_TOKEN") || !strings.Contains(string(config), encodedToken) ||
+					!strings.Contains(string(config), encodedEndpoint) || !strings.Contains(string(config), encodedPrompt) {
+					t.Fatal("trae config must reference token file, not raw token")
+				}
+				if !strings.Contains(string(config), `"foreign": "keep"`) {
+					t.Fatalf("trae foreign config lost: %s", config)
+				}
+				for _, needle := range []string{
+					marker, `"PreToolUse"`, `"UserPromptSubmit"`, `"onFailure": "block"`, `"matcher": "*"`,
+				} {
+					if !strings.Contains(string(config), needle) {
+						t.Fatalf("trae config missing %q: %s", needle, config)
+					}
+				}
+				if _, err := os.Stat(settingsPath + ".aperture.bak"); err != nil {
+					t.Fatalf("trae backup missing: %v", err)
 				}
 			case "kimi":
 				config, _ := os.ReadFile(settingsPath)
@@ -1717,7 +1739,7 @@ func TestManagedHookPathsExact(t *testing.T) {
 			}
 		}
 	}
-	for _, id := range []string{"opencode", "cline", "kimi", "openclaw", "pi", "zcode", "vibe", "codebuddy", "codewhale", "qoder", "omp"} {
+	for _, id := range []string{"opencode", "cline", "kimi", "openclaw", "pi", "zcode", "vibe", "codebuddy", "codewhale", "trae", "qoder", "omp"} {
 		for _, goos := range []string{"darwin", "linux", "windows"} {
 			if got := managedPathFor(goos, id); got != "" {
 				t.Fatalf("%s must not claim a managed path on %s, got %q", id, goos, got)
