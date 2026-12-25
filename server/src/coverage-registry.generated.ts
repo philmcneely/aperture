@@ -44,13 +44,13 @@ export const COVERAGE_NOTES: string[] = [
 ];
 
 export const COVERAGE_SUMMARY: CoverageSummary = {
-  "surfaces": 42,
-  "forensic": 42,
-  "live": 33,
-  "preAction": 33,
+  "surfaces": 43,
+  "forensic": 43,
+  "live": 34,
+  "preAction": 34,
   "managed": 8,
   "verified": 5,
-  "unverified": 37,
+  "unverified": 38,
   "deferred": 0,
   "unsupported": 9
 };
@@ -1607,6 +1607,49 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
     ],
     "notes": [
       "Reads ~/.local/share/muse/sessions (XDG_DATA_HOME or MUSE_SESSIONS_DIR override) YYYY/MM/DD/\u003csession-id\u003e/session.jsonl plus nested subagent/\u003cchild-id\u003e/session.jsonl event logs, ignoring retained permission frames/markers and approval-review/tool-output/derived stores. Parses envelope recorded_at microseconds, runtime.session metadata/model configuration/workspace branch observations, run started and user_steer inbox prompts (top-level human prompts only; subagent prompts excluded), assistant tool call batches (JSON-string/object args) classified into actions with call IDs, tool result batches/legacy single results with exit codes and effect-derived durations, model_completed and approval automated_review_completed token usage (input/output/cache read/cache write with cached subsets split out of full prompt input; reasoning kept inside output), subagent parent/SubAgentId lineage from the directory tree, and content-free malformed JSONL/tool_calls/results/usage/header diagnostics. System prompts, reasoning, assistant text, and tool output are never scanned or emitted. Live PreToolUse + UserPromptSubmit hooks under hooks in ~/.config/muse/settings.json (requires schema_version:1; project .muse/hooks.json and managed files can add more). PreToolUse prints decision:block JSON on deny/hold/unreachable; UserPromptSubmit scans prompts for credential shapes and fails open on outage by design. Host hook timeout/crash fails open; Windows paths unverified."
+    ]
+  },
+  {
+    "agent": "omp",
+    "forensic": true,
+    "liveCapture": true,
+    "preAction": true,
+    "managed": false,
+    "enforcement": "trust-gated",
+    "os": [
+      "darwin",
+      "linux",
+      "windows"
+    ],
+    "osVerification": {
+      "darwin": "verified",
+      "linux": "verified",
+      "windows": "unverified"
+    },
+    "verification": "unverified",
+    "labels": [
+      "parser-backed",
+      "live",
+      "enforceable",
+      "trust-gated",
+      "unverified",
+      "windows-unverified"
+    ],
+    "hookAdapter": "omp",
+    "adapters": [
+      "omp"
+    ],
+    "pathBundles": [
+      "omp.sessions"
+    ],
+    "trustGates": [
+      "explicit local hook install or MDM staging",
+      "0600 local token file (no bearer token in agent config)",
+      "loopback decision endpoint",
+      "ML-DSA-65 signed policy bundle"
+    ],
+    "notes": [
+      "Reads oh-my-pi (omp) Pi-format session JSONL transcripts under ~/.omp/agent/sessions (PI_CODING_AGENT_DIR override), named profiles under ~/.omp/profiles/\u003cname\u003e/agent/sessions, and XDG roots under $XDG_DATA_HOME/omp[/profiles/\u003cname\u003e]/sessions, reusing the Pi session parser with the omp slug: session headers, model_change, user/assistant/toolResult/developer messages (developer and tool results never scanned), text/toolCall/usage blocks, bashExecution records, parentSession lineage, and prompt-secret scanning limited to user text via the shared Pi parser; symlinks refused; malformed headers produce content-free diagnostics. Live extension module at \u003cagentDir\u003e/hooks/pre/aperture-decision.js (default ~/.omp/agent, OMP_PROFILE/PI_PROFILE and PI_CODING_AGENT_DIR aware): tool_call blocks fail closed on deny/hold/unreachable errors (handler throw also fails closed in host); input scans interactive/RPC prompt submissions, returns handled:true with a warning on credential shapes, and fails open on endpoint outage by design; print/ACP input is outside omp input interception while tool_call still gates tools. Windows paths unverified."
     ]
   },
   {

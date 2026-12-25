@@ -196,6 +196,15 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   Timestamp ranges use `created_at` with transcript mtime fallback;
   malformed JSONL, `tool_calls`, usage token counts, missing step records,
   and truncated-field markers produce content-free diagnostics.
+- oh-my-pi (omp) reads Pi-format session JSONL transcripts under
+  `~/.omp/agent/sessions` (`PI_CODING_AGENT_DIR` override), named profiles
+  under `~/.omp/profiles/<name>/agent/sessions`, and XDG roots under
+  `$XDG_DATA_HOME/omp[/profiles/<name>]/sessions`. The Pi session parser is
+  reused with the `omp` slug: session headers, `model_change`, user/assistant/
+  toolResult/developer messages, text/toolCall/usage blocks, `bashExecution`,
+  `parentSession` lineage, and prompt-secret scanning limited to user text
+  (developer, assistant, thinking, tool results, and shell output excluded).
+  Symlinks are refused; malformed headers produce content-free diagnostics.
 - Qoder CLI reads Claude-Code-shaped per-project session JSONL under
   `${QODER_CONFIG_DIR:-~/.qoder}/projects/<encoded-project>/<session-uuid>.jsonl`:
   user/assistant records with `message.content` text and `tool_use`/

@@ -435,6 +435,20 @@ var allAdapters = []Adapter{
 	},
 	&adapterDef{
 		info: AdapterInfo{
+			ID: "omp", Name: "Oh My Pi (omp)", Agents: []string{"omp"},
+			Events: []string{"tool_call", "input"}, Scopes: scopesFor("omp"),
+			Notes: []string{"Extension module under <agentDir>/hooks/pre/aperture-decision.js (default ~/.omp/agent, OMP_PROFILE/PI_PROFILE and PI_CODING_AGENT_DIR aware). tool_call failures fail closed with block/reason; input prompt-secret matches return handled:true with a warning and fail open on endpoint outage by design. input runs at interactive/RPC submission ingress; print and ACP input are outside omp's input interception contract (tool_call still gates tools)."},
+		},
+		userPath:     func(home string) string { return filepath.Join(ompAgentDir(home), "hooks", "pre") },
+		managedPaths: map[string]string{},
+		install: func(path string, opts InstallOptions) (bool, error) {
+			return installOmpOpt(path, opts.Endpoint, opts.TokenFile, opts.DryRun)
+		},
+		uninstall: func(path string) error { return UninstallOmp(path) },
+		status:    func(path string) (bool, []string, error) { return ompStatus(path) },
+	},
+	&adapterDef{
+		info: AdapterInfo{
 			ID: "qoder", Name: "Qoder CLI", Agents: []string{"qoder"},
 			Events: []string{"PreToolUse", "UserPromptSubmit"}, Scopes: scopesFor("qoder"),
 			Notes: []string{"Claude-Code-shaped nested hooks in ~/.qoder/settings.json (QODER_CONFIG_DIR respected); preserves foreign settings/hooks and refuses malformed JSON. PreToolUse prints nested hookSpecificOutput.permissionDecision:deny JSON on deny/hold/unreachable errors and stays silent on allow; timeout in seconds. UserPromptSubmit blocks credential-shaped prompts with exit 2 + stderr reason (no prompt echo) and fails open on endpoint outage by design. Host script errors fail open; project/local .qoder settings require folder trust."},

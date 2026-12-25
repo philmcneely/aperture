@@ -59,6 +59,7 @@ import (
 	"github.com/aperture-security/aperture/sensor/sources/junie"
 	"github.com/aperture-security/aperture/sensor/sources/kimicode"
 	"github.com/aperture-security/aperture/sensor/sources/musecode"
+	"github.com/aperture-security/aperture/sensor/sources/omp"
 	"github.com/aperture-security/aperture/sensor/sources/openclaw"
 	"github.com/aperture-security/aperture/sensor/sources/opencode"
 	"github.com/aperture-security/aperture/sensor/sources/pi"
@@ -228,6 +229,7 @@ var adapters = []sources.Adapter{
 	vibe.Adapter{},
 	codebuddy.Adapter{},
 	qoder.Adapter{},
+	omp.Adapter{},
 }
 
 func stateDir() string {

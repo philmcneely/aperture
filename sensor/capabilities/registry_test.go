@@ -63,23 +63,23 @@ func TestRegistryIsConsistent(t *testing.T) {
 	}
 	for _, want := range []string{
 		"claude-code", "codex", "gemini-cli", "opencode", "cursor", "cursor-cli", "copilot-cli", "vscode",
-		"qwen-code", "windsurf", "cline", "cline-standalone", "kimi-code", "pi", "openclaw", "goose", "factory-droid", "kiro", "openhands", "amp", "kilo", "crush", "auggie", "devin-cli", "junie", "grok-build", "antigravity", "muse-code", "hermes", "zcode", "vibe", "codebuddy", "qoder",
+		"qwen-code", "windsurf", "cline", "cline-standalone", "kimi-code", "pi", "openclaw", "goose", "factory-droid", "kiro", "openhands", "amp", "kilo", "crush", "auggie", "devin-cli", "junie", "grok-build", "antigravity", "muse-code", "hermes", "zcode", "vibe", "codebuddy", "qoder", "omp",
 	} {
 		if !live[want] {
 			t.Fatalf("%s must declare live capture", want)
 		}
 	}
-	if len(live) != 33 {
-		t.Fatalf("expected thirty-three live-capable agents, got %d", len(live))
+	if len(live) != 34 {
+		t.Fatalf("expected thirty-four live-capable agents, got %d", len(live))
 	}
 	if managed != 8 {
 		t.Fatalf("expected eight managed-capable agents, got %d", managed)
 	}
-	if preAction != 33 {
-		t.Fatalf("expected thirty-three pre-action agents, got %d", preAction)
+	if preAction != 34 {
+		t.Fatalf("expected thirty-four pre-action agents, got %d", preAction)
 	}
-	if forensic < 42 {
-		t.Fatalf("expected at least 42 forensic surfaces, got %d", forensic)
+	if forensic < 43 {
+		t.Fatalf("expected at least 43 forensic surfaces, got %d", forensic)
 	}
 }
 
@@ -102,7 +102,7 @@ func TestLookupReturnsDefensiveCopy(t *testing.T) {
 
 func TestSummaryAndLabels(t *testing.T) {
 	sum := Summarize()
-	if sum.Surfaces != len(All()) || sum.Live != 33 || sum.Managed != 8 || sum.PreAction != 33 {
+	if sum.Surfaces != len(All()) || sum.Live != 34 || sum.Managed != 8 || sum.PreAction != 34 {
 		t.Fatalf("summary mismatch: %+v", sum)
 	}
 	codex, _ := Lookup("codex")
