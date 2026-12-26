@@ -1086,3 +1086,35 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   failures, symlink refusals, and parse limits emit content-free diagnostics.
   LM Studio remains forensic-only with live capture unsupported and no hook
   adapter claimed; Windows and legacy cache paths are unverified.
+- Warp reads desktop agent SQLite stores from the macOS app-group container
+  (`~/Library/Group Containers/2BBY89MBSN.dev.warp/Library/Application
+  Support/dev.warp.Warp-*/warp.sqlite`), platform Preview/Dev/Local/Oss and
+  Linux state/Windows data roots, plus legacy paths, using bounded WAL-safe
+  `sqlitesafe` snapshots with dynamic column discovery and symlink/non-regular
+  refusal. Sessions are assembled from `agent_conversations`
+  (`conversation_data`, `summary`, `last_modified_at`), `ai_queries`
+  (`conversation_id`, `exchange_id`, `start_ts`, `input`, `model_id`), and
+  `blocks` linked via `ai_metadata.conversation_id` or
+  `agent_view_visibility` `origin_conversation_id`. Parses
+  `parent_conversation_id` lineage (`ParentSessionId`/`SubAgentId` and child
+  action `SubAgentId`), legacy `conversation_data.messages` arrays,
+  `summary.initial_query`, and `Query.text` values inside the `ai_queries`
+  `input` JSON array. Prompt-secret scanning is limited to genuine human
+  prompt text in root sessions (`Query.text` and `summary.initial_query`);
+  `Query.context`/referenced attachments, `server_conversation_token`,
+  titles, terminal command output, epilogue metadata, and child conversation
+  prompts are never prompt-scanned or emitted. Warp persists only
+  per-conversation/model total token aggregates (`token_usage`/credits/
+  context/tool metadata) without input/output/cache buckets, so those totals
+  are not split or invented into turn counters. Linked `blocks` become bash
+  call/result actions with ANSI-stripped commands, safe redacted inputs,
+  exit codes (background commands without invented exit codes), and derived
+  start-to-completed durations; terminal-context blocks and the unlinked
+  `commands` table are not attributed to agent sessions. Timestamps are
+  parsed as UTC from Warp's naive SQLite format; sessions emit query turns
+  (provider `warp`, model slug, zero token buckets) or a zero-token
+  `session_rollup` with linked tool-call count. Malformed conversation/query/
+  block JSON, symlink refusals, missing schema, and parse limits emit
+  content-free diagnostics. Warp remains forensic-only with live capture
+  unsupported and no hook adapter claimed; Windows/Linux GUI paths are
+  unverified.

@@ -1176,6 +1176,37 @@ each released version.
   parser-backed forensic, 47 live-capable, 47 pre-action; LM Studio remains
   forensic-only with live capture unsupported and no hook adapter claimed.
 
+- Warp forensic depth: expanded the Warp `warp.sqlite` adapter from
+  legacy `conversation_data.messages` shells to the current desktop store
+  layout across macOS app-group container paths
+  (`~/Library/Group Containers/2BBY89MBSN.dev.warp/Library/Application
+  Support/dev.warp.Warp-{Stable,Preview,Dev,Local,Oss}/warp.sqlite`),
+  Linux state roots, Windows data roots, and legacy fallbacks, using bounded
+  WAL-safe `sqlitesafe` snapshots, dynamic columns, and symlink/non-regular
+  refusal. Assembles sessions from `agent_conversations`
+  (`conversation_data`/`summary`/`last_modified_at`), `ai_queries`
+  (`exchange_id`, `start_ts`, `input`, `model_id`), and `blocks` linked via
+  `ai_metadata.conversation_id` or `agent_view_visibility`
+  `origin_conversation_id`. Parses `parent_conversation_id` lineage
+  (`ParentSessionId`/`SubAgentId` and action `SubAgentId`), legacy message
+  arrays, `summary.initial_query`, and `Query.text` inside the `ai_queries`
+  input JSON array. Prompt-secret scanning is limited to genuine human prompt
+  text in root sessions; `Query.context`/attachments,
+  `server_conversation_token`, titles, command output, metadata, and child
+  prompts are never scanned or emitted. Warp's per-conversation/model
+  total-only token aggregates (no input/output/cache buckets) are not split or
+  invented into turns; query rows emit zero-token `warp` turns with model
+  slugs, with a zero-token `session_rollup` plus linked tool-call count when
+  no queries exist. Linked `blocks` become bash call/result actions with
+  ANSI-stripped commands, redacted scalar inputs, exit codes (background
+  commands without invented exit codes), and derived start-to-completed
+  durations; terminal-context blocks and the unlinked `commands` table are not
+  attributed. Naive SQLite timestamps parse as UTC; malformed conversation/
+  query/block JSON, symlink refusals, missing schema, and parse limits emit
+  content-free diagnostics. Coverage counts remain 56 surfaces, 56
+  parser-backed forensic, 47 live-capable, 47 pre-action; Warp remains
+  forensic-only with live capture unsupported and no hook adapter claimed.
+
 ## v0.13.0
 
 - Operational readiness doctor: validates tokens, ports, keypairs, Postgres

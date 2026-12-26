@@ -592,12 +592,39 @@ var KnownPaths = []Bundle{
 
 	// ── Warp terminal (agent mode) ───────────────────────────────────
 	{
-		Slug: "warp.sqlite", Description: "Warp terminal SQLite (agent_conversations)",
+		Slug: "warp.sqlite", Description: "Warp terminal SQLite (agent_conversations, ai_queries, blocks)",
 		Kind: SQLiteDB, FullDiskAccess: true,
 		Candidates: map[OS][]string{
-			Darwin: {"{appsup}/dev.warp.Warp-Stable/warp.sqlite"},
-			Linux:  {"{appsup}/warp/warp.sqlite"},
-			Win32:  {"{localappdata}/warp/warp.sqlite"},
+			Darwin: {
+				"{home}/Library/Group Containers/2BBY89MBSN.dev.warp/Library/Application Support/dev.warp.Warp-Stable/warp.sqlite",
+				"{home}/Library/Group Containers/2BBY89MBSN.dev.warp/Library/Application Support/dev.warp.Warp/warp.sqlite",
+				"{home}/Library/Group Containers/2BBY89MBSN.dev.warp/Library/Application Support/dev.warp.Warp-Preview/warp.sqlite",
+				"{home}/Library/Group Containers/2BBY89MBSN.dev.warp/Library/Application Support/dev.warp.Warp-Dev/warp.sqlite",
+				"{home}/Library/Group Containers/2BBY89MBSN.dev.warp/Library/Application Support/dev.warp.Warp-Local/warp.sqlite",
+				"{home}/Library/Group Containers/2BBY89MBSN.dev.warp/Library/Application Support/dev.warp.WarpOss/warp.sqlite",
+				"{appsup}/dev.warp.Warp-Stable/warp.sqlite",
+				"{appsup}/dev.warp.Warp/warp.sqlite",
+				"{appsup}/dev.warp.Warp-Preview/warp.sqlite",
+				"{appsup}/dev.warp.Warp-Dev/warp.sqlite",
+				"{appsup}/dev.warp.Warp-Local/warp.sqlite",
+				"{appsup}/dev.warp.WarpOss/warp.sqlite",
+			},
+			Linux: {
+				"{home}/.local/state/warp-terminal/warp.sqlite",
+				"{home}/.local/state/warp-terminal-preview/warp.sqlite",
+				"{home}/.local/state/warp-terminal-dev/warp.sqlite",
+				"{home}/.local/state/warp-terminal-local/warp.sqlite",
+				"{home}/.local/state/warp-oss/warp.sqlite",
+				"{appsup}/warp/warp.sqlite",
+			},
+			Win32: {
+				"{localappdata}/warp/Warp/data/warp.sqlite",
+				"{localappdata}/warp/WarpPreview/data/warp.sqlite",
+				"{localappdata}/warp/WarpDev/data/warp.sqlite",
+				"{localappdata}/warp/WarpLocal/data/warp.sqlite",
+				"{localappdata}/warp/WarpOss/data/warp.sqlite",
+				"{localappdata}/warp/warp.sqlite",
+			},
 		},
 	},
 
