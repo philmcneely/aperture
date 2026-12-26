@@ -36,6 +36,7 @@ var knownBinaries = map[string]string{
 	"open-interpreter": "interpreter",
 	"mimo-code":        "mimo",
 	"letta-code":       "letta",
+	"reasonix":         "reasonix",
 	"qoder":            "qoder",
 	"omp":              "omp",
 }

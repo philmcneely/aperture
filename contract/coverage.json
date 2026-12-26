@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
   "summary": {
-    "surfaces": 53,
-    "forensic": 53,
-    "live": 44,
-    "preAction": 44,
+    "surfaces": 54,
+    "forensic": 54,
+    "live": 45,
+    "preAction": 45,
     "managed": 8,
     "verified": 5,
-    "unverified": 48,
+    "unverified": 49,
     "deferred": 0,
     "unsupported": 9
   },
@@ -1956,6 +1956,49 @@
       ],
       "notes": [
         "Reads Letta Code local-backend conversation transcripts under ${LETTA_LOCAL_BACKEND_DIR:-${LETTA_CONFIG_DIR:-$HOME/.letta}/lc-local-backend}/conversations/ (absolute LETTA_CONFIG_DIR honored; relative LETTA_CONFIG_DIR is rejected like the host; LETTA_HOME is ignored for local backend). Each conversation has conversation.json (id, agent_id, created/updated bounds, model, subagent/agent-free markers), manifest.json (schema_version 2 pi-session-entry-jsonl or legacy schema_version 1 pi-ai-message-jsonl with provider_stack pi-ai; missing manifest sniffs row shape), and messages.jsonl (session header, message entries, compaction entries, or bare legacy LocalMessage rows). Parses user/assistant/toolResult messages with text/thinking/image/audio/video parts, provider/model/responseModel, fresh input/output plus cache read/cache write usage counters (pi-ai input excludes cache; cache separate), toolCall callIDs/names/arguments, toolResult toolCallId/toolName/isError/content, and ignores compaction summaries, assistant text/reasoning, tool outputs, and raw payloads. Prompt-secret scanning is limited to genuine human user text in root conversations (not is_subagent/parent_agent_id/agent_free): text parts only, excluding compaction summaries and leading runtime-injected <system-reminder>/<task-notification>/<system-alert>/skill wrappers; image/audio/video/file payloads, assistant text/reasoning, tool arguments' file contents, tool results/outputs, compaction summaries, subagent/agent-free prompts, and raw JSONL are never prompt-scanned or emitted as prompt text. Tool calls become classified actions with native callID dedupe (Bash/ExecCommand/WriteStdin/KillBash/BashOutput/shell aliases normalized to bash, web_search/WebFetch to egress fetch, Handoff/agent messaging to agent, ApplyPatch inputs extract the first affected path) and toolResult messages pair by toolCallId preserving bash exit-code text fallback (foreground success 0, background unknown), error exit 1, and derived call-to-result durations; duplicate message-id snapshots use the latest snapshot. Assistant token messages become usage turns with per-message tool-call counts; sessions without usage emit a zero-token session_rollup; child subagent conversations carry SubAgentId (parent_agent_id is an agent id, not a conversation id, so ParentSessionId is not guessed). Append-only transcript history is read as recorded; symlinked/non-regular artifacts and roots are refused and malformed manifests/rows/JSONL emit content-free diagnostics. Live user-scope marker command hooks in <config dir>/settings.json (default ~/.letta/settings.json; absolute LETTA_CONFIG_DIR honored; preserves foreign settings/hooks; refuses malformed JSON/non-object hooks/non-array events/symlinked or non-regular files): PreToolUse uses matcher \"*\", timeout 10000 ms, quiet true, extracts command strings or arrays (shell -lc reduced), cmd forms, path/file_paths targets and ApplyPatch file paths, posts to /decide, exits 0 silently on allow, writes deny/hold/unreachable reasons to stderr and exits 2 (script/endpoint errors fail closed), while host timeout/crash/non-2 hook errors fail open; UserPromptSubmit posts visible prompt text to /scan-prompt, writes credential-shape patterns plus vault-push guidance to stderr without echoing the prompt and exits 2, and fails open on endpoint outage/errors by design. Hooks are deprecated upstream but functional in current hosts; project .letta/settings.json and settings.local.json require workspace trust and are not modified (project hooks.disabled:true disables hooks); Mods are not used (fail open on handler errors); Letta Cloud/API conversations and the client-side memory-reflection transcripts/ cache are not decoded; no managed scope is invented; Windows paths unverified."
+      ]
+    },
+    {
+      "agent": "reasonix",
+      "forensic": true,
+      "liveCapture": true,
+      "preAction": true,
+      "managed": false,
+      "enforcement": "trust-gated",
+      "os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "osVerification": {
+        "darwin": "unverified",
+        "linux": "unverified",
+        "windows": "unverified"
+      },
+      "verification": "unverified",
+      "labels": [
+        "parser-backed",
+        "live",
+        "enforceable",
+        "trust-gated",
+        "unverified",
+        "windows-unverified"
+      ],
+      "hookAdapter": "reasonix",
+      "adapters": [
+        "reasonix"
+      ],
+      "pathBundles": [
+        "reasonix.sessions"
+      ],
+      "trustGates": [
+        "explicit local hook install or MDM staging",
+        "0600 local token file (no bearer token in agent config)",
+        "loopback decision endpoint",
+        "ML-DSA-65 signed policy bundle"
+      ],
+      "notes": [
+        "Upstream Reasonix is archived/discontinued (final release v2.61.0, 2026-11-12); this adapter decodes the final local format. Reads session transcripts under the state root (REASONIX_STATE_HOME when expanded/absolute, otherwise REASONIX_HOME expanded/absolute on Unix ~/.reasonix and Windows %APPDATA%/reasonix with %USERPROFILE%/AppData/Roaming/reasonix fallback): <state>/sessions/, per-project <state>/projects/<slug>/sessions/, and persisted subagent <sessions>/subagents/<ref>.jsonl transcripts with <ref>.meta.json sidecars. Each root session has authoritative <session>.events.jsonl replay using native replace/append records (schemas 1, 3, 4, 5) or the legacy schema 2 message DAG (selected-head materialization with patch/redact/system/fork/rewind/select/retire markers); when the event log is absent or unsupported, <session>.jsonl is read as one provider.Message JSON per line. <session>.jsonl.meta branch metadata supplies id/created/updated/model and superseded versions are skipped. Prompt-secret scanning is limited to genuine human user text in root sessions: prefers raw_content, excludes host_authored/origin=host rows, strips leading TransientUserBlockTags blocks, Reasonix executor handoff wrappers, trailing delivery-runtime/execution-policy/memory-recall blocks, plan-mode markers, synthetic host turns, and mid-turn host notices; subagent/compaction prompts, assistant text/reasoning, images, tool arguments' file contents, tool results/outputs, and raw JSONL payloads are never prompt-scanned or emitted as prompt text. Assistant tool_calls become classified actions with native tool_call_id pairing (shell aliases normalize to bash, web/browser tools to egress fetch, task/fleet tools to agent, command/argv/path/edits inputs extracted); tool results preserve structured tool_execution exit codes/durations and tool_failure error state, bash exit-code text fallback, foreground-success exit 0, error exit 1, background results without invented exit codes, and derived call-to-result durations. Messages carry no per-turn usage, so sessions emit one aggregate session_rollup turn from <session>.jsonl.telemetry.json (usage report version 1; fresh input = promptTokens - cacheHitTokens, cache read = cacheHitTokens, cache write = 0, output = completionTokens) or a zero-token fallback; global daily stats JSONL has no session ids and is not used. Subagents carry SubAgentId and ParentSessionId from their metadata parentSession stem, and their prompts are never scanned. The archive state directory, legacy flat subagent-*.jsonl files, frontend wire/turn/context sidecars, and malformed/foreign event logs (diagnosed with content-free diagnostics) are not decoded; symlinked/non-regular artifacts and roots are refused. Live user-scope flat command hooks in <Reasonix home>/settings.json (default ~/.reasonix/settings.json; REASONIX_HOME expanded/absolute override; REASONIX_STATE_HOME does not move settings; preserves foreign settings/hooks and creates a one-time <settings>.aperture.bak; refuses malformed JSON/non-object hooks/non-array PreToolUse/UserPromptSubmit values/symlinked or non-regular files): PreToolUse uses match \"*\", timeout 5000 ms, and marker-identified shell-safe base64-wrapped inline Python (POSIX sh and Windows cmd.exe), extracts toolName/toolArgs commands or argv (-lc reduced), cmd forms, path/edits targets, posts to /decide, exits 0 silently on allow, writes deny/hold/unreachable reasons to stderr and exits 2 (script/endpoint errors fail closed); Reasonix blocks on exit 2 for PreToolUse/UserPromptSubmit and treats timeouts/spawn errors as blocking on gating events, while other non-2 exits including shell exit 127 (missing python/script) warn/pass. UserPromptSubmit posts prompt text to /scan-prompt, writes credential-shape patterns plus vault-push guidance to stderr without echoing the prompt and exits 2, and fails open on endpoint outage/errors by design. Project .reasonix/settings.json hooks require reasonix trust and are not modified; no managed scope is invented; Windows paths unverified."
       ]
     },
     {

@@ -450,6 +450,62 @@ func TestLettaCodeSessionsRegistryCandidates(t *testing.T) {
 	}
 }
 
+func TestReasonixSessionsRegistryCandidates(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("REASONIX_HOME", "")
+	t.Setenv("REASONIX_STATE_HOME", "")
+	b := Find("reasonix.sessions")
+	if b == nil {
+		t.Fatal("reasonix.sessions bundle missing")
+	}
+	normalize := func(got string, o OS) string {
+		if o == Win32 {
+			if strings.Contains(got, "/") {
+				t.Fatalf("win32 reasonix path has forward slash: %q", got)
+			}
+			return strings.ReplaceAll(got, `\`, "/")
+		}
+		return filepath.ToSlash(got)
+	}
+	for _, o := range []OS{Darwin, Linux, Win32} {
+		base := filepath.Join(home, ".reasonix")
+		if o == Win32 {
+			base = filepath.Join(home, "AppData", "Roaming", "reasonix")
+		}
+		if len(b.Candidates[o]) < 2 {
+			t.Fatalf("%s reasonix candidates=%v want sessions+projects", o, b.Candidates[o])
+		}
+		if got := ExpandFor(b.Candidates[o][0], o); normalize(got, o) != filepath.ToSlash(filepath.Join(base, "sessions")) {
+			t.Fatalf("%s default reasonix sessions=%q want %q", o, got, filepath.Join(base, "sessions"))
+		}
+		if got := ExpandFor(b.Candidates[o][1], o); normalize(got, o) != filepath.ToSlash(filepath.Join(base, "projects")) {
+			t.Fatalf("%s default reasonix projects=%q want %q", o, got, filepath.Join(base, "projects"))
+		}
+	}
+	customHome := filepath.Join(home, "custom-reasonix")
+	t.Setenv("REASONIX_HOME", customHome)
+	for _, o := range []OS{Darwin, Linux, Win32} {
+		if got := ExpandFor(b.Candidates[o][0], o); normalize(got, o) != filepath.ToSlash(filepath.Join(customHome, "sessions")) {
+			t.Fatalf("%s REASONIX_HOME reasonix sessions=%q", o, got)
+		}
+		if got := ExpandFor(b.Candidates[o][1], o); normalize(got, o) != filepath.ToSlash(filepath.Join(customHome, "projects")) {
+			t.Fatalf("%s REASONIX_HOME reasonix projects=%q", o, got)
+		}
+	}
+	customState := filepath.Join(home, "custom-state")
+	t.Setenv("REASONIX_STATE_HOME", customState)
+	for _, o := range []OS{Darwin, Linux, Win32} {
+		if got := ExpandFor(b.Candidates[o][0], o); normalize(got, o) != filepath.ToSlash(filepath.Join(customState, "sessions")) {
+			t.Fatalf("%s REASONIX_STATE_HOME reasonix sessions=%q", o, got)
+		}
+		if got := ExpandFor(b.Candidates[o][1], o); normalize(got, o) != filepath.ToSlash(filepath.Join(customState, "projects")) {
+			t.Fatalf("%s REASONIX_STATE_HOME reasonix projects=%q", o, got)
+		}
+	}
+}
+
 func TestMinimaxSessionsRegistryCandidates(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)

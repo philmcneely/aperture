@@ -882,6 +882,51 @@ each released version.
   no managed scope is invented. Letta Code now declares parser-backed + live +
   pre-action coverage (53 surfaces, 53 parser-backed forensic, 44 live-capable,
   44 pre-action)
+- Reasonix endpoint depth: added Reasonix (upstream archived/discontinued,
+  final v2.61.0) final-format local session forensic parser and live user
+  settings hook adapter. Reads `<state>/sessions/`, per-project
+  `<state>/projects/<slug>/sessions/`, and subagent
+  `<sessions>/subagents/<ref>.jsonl` + `<ref>.meta.json` sidecars under the
+  state root (`REASONIX_STATE_HOME` expanded/absolute override, otherwise
+  `REASONIX_HOME` expanded/absolute with Unix `~/.reasonix` and Windows
+  `%APPDATA%/reasonix` / `%USERPROFILE%/AppData/Roaming/reasonix` defaults).
+  Replays authoritative `<session>.events.jsonl` native replace/append
+  records (schemas 1, 3, 4, 5) and legacy schema 2 message DAGs with
+  selected-head patch/redaction/system/fork/rewind/select/retire
+  materialization, with primary provider.Message JSONL fallback and
+  content-free diagnostics for malformed/foreign logs, branch metadata,
+  telemetry, and symlink/non-regular refusal. Prompt-secret scanning is
+  limited to genuine human root-user text (raw_content preferred,
+  host_authored/origin=host excluded, leading transient blocks, executor
+  handoffs, trailing delivery-runtime/execution-policy/memory-recall blocks,
+  plan-mode markers, synthetic turns, and mid-turn host notices stripped);
+  subagent/compaction prompts, assistant text/reasoning, images, tool
+  arguments' file contents, and tool outputs are never scanned or emitted.
+  Tool calls become classified paired actions with native
+  `tool_call_id` pairing, shell/web/agent normalization, structured
+  `tool_execution` exit codes/durations, `tool_failure` error state,
+  bash exit-code text fallback, background handling, and derived durations;
+  sessions emit one aggregate `session_rollup` turn from
+  `<session>.jsonl.telemetry.json` (fresh input = promptTokens −
+  cacheHitTokens, cache read = cacheHitTokens, cache write = 0, output =
+  completionTokens) or zero-token fallback; subagents carry SubAgentId and
+  ParentSessionId from their parentSession stem. Live flat marker hooks in
+  `<Reasonix home>/settings.json` preserve foreign settings/hooks, create a
+  one-time backup, and refuse malformed/non-object/non-array/symlinked
+  artifacts: PreToolUse sets `match: "*"` and timeout 5000 ms with
+  shell-safe base64-wrapped inline Python (POSIX sh/Windows cmd), extracts
+  toolName/toolArgs commands or argv (-lc reduced) and path/edits targets,
+  posts to `/decide`, exits silently on allow, and writes deny/hold/
+  unreachable reasons to stderr plus exit 2 (script/endpoint errors fail
+  closed; Reasonix blocks exit 2 and treats timeout/spawn errors as blocking
+  on gating events while other non-2 exits including shell exit 127
+  warn/pass); UserPromptSubmit posts prompt text to `/scan-prompt`, blocks
+  credential-shaped prompts with stderr pattern names plus vault-push
+  guidance without echo, and fails open on outage by design. Project
+  `.reasonix/settings.json` hooks require `reasonix trust` and are not
+  modified; no managed scope is invented; Windows paths unverified. Reasonix
+  now declares parser-backed + live + pre-action coverage (54 surfaces, 54
+  parser-backed forensic, 45 live-capable, 45 pre-action)
 
 ## v0.13.0
 

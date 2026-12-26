@@ -20,8 +20,8 @@ import (
 
 func TestAdapterRegistryAndManagedPaths(t *testing.T) {
 	adapters := AllAdapters()
-	if len(adapters) != 42 {
-		t.Fatalf("expected 42 adapters, got %d", len(adapters))
+	if len(adapters) != 43 {
+		t.Fatalf("expected 43 adapters, got %d", len(adapters))
 	}
 	seen := map[string]bool{}
 	managed := 0
@@ -48,12 +48,12 @@ func TestAdapterRegistryAndManagedPaths(t *testing.T) {
 			}
 		}
 	}
-	for _, id := range []string{"opencode", "cline", "cline-ide", "kimi", "openclaw", "pi", "goose", "droid", "kiro", "openhands", "amp", "kilo", "crush", "auggie", "devin", "junie", "grok", "antigravity", "muse", "hermes", "zcode", "vibe", "codebuddy", "codewhale", "trae", "jcode", "minimax", "iflow", "freehand", "tau", "open-interpreter", "mimo", "letta", "qoder", "omp"} {
+	for _, id := range []string{"opencode", "cline", "cline-ide", "kimi", "openclaw", "pi", "goose", "droid", "kiro", "openhands", "amp", "kilo", "crush", "auggie", "devin", "junie", "grok", "antigravity", "muse", "hermes", "zcode", "vibe", "codebuddy", "codewhale", "trae", "jcode", "minimax", "iflow", "freehand", "tau", "open-interpreter", "mimo", "letta", "reasonix", "qoder", "omp"} {
 		if managedPathFor("linux", id) != "" {
 			t.Fatalf("%s must not claim an invented managed path", id)
 		}
 	}
-	for _, id := range []string{"cline", "cline-ide", "kimi", "openclaw", "pi", "goose", "droid", "kiro", "openhands", "amp", "kilo", "crush", "auggie", "devin", "junie", "grok", "antigravity", "muse", "hermes", "zcode", "vibe", "codebuddy", "codewhale", "trae", "jcode", "minimax", "iflow", "freehand", "tau", "open-interpreter", "mimo", "letta", "qoder", "omp"} {
+	for _, id := range []string{"cline", "cline-ide", "kimi", "openclaw", "pi", "goose", "droid", "kiro", "openhands", "amp", "kilo", "crush", "auggie", "devin", "junie", "grok", "antigravity", "muse", "hermes", "zcode", "vibe", "codebuddy", "codewhale", "trae", "jcode", "minimax", "iflow", "freehand", "tau", "open-interpreter", "mimo", "letta", "reasonix", "qoder", "omp"} {
 		if got := adapterByID(t, id).Info().ID; got != id {
 			t.Fatalf("lookup failed for %s: %s", id, got)
 		}
@@ -305,6 +305,11 @@ func TestAllAdaptersTransactionalLifecycle(t *testing.T) {
 			case info.ID == "vibe":
 				settingsPath = filepath.Join(root, "vibe-hooks.toml")
 				if err := os.WriteFile(settingsPath, []byte("# keep foreign\n[[hooks]]\nname = \"foreign\"\ntype = \"pre_tool\"\ncommand = \"echo keep\"\n"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			case info.ID == "reasonix":
+				settingsPath = filepath.Join(root, "reasonix-settings.json")
+				if err := os.WriteFile(settingsPath, []byte(`{"model":"keep","foreign":"keep","hooks":{"PreToolUse":[{"match":"bash","command":"echo pre-keep","timeout":1000}],"UserPromptSubmit":[{"command":"echo prompt-keep"}],"PostToolUse":[{"command":"echo post-keep"}]}}`), 0o600); err != nil {
 					t.Fatal(err)
 				}
 			default:
@@ -1074,6 +1079,51 @@ func TestAllAdaptersTransactionalLifecycle(t *testing.T) {
 				if _, err := os.Stat(filepath.Join(settingsPath, "foreign.txt")); err != nil {
 					t.Fatalf("tau install lost foreign extension: %v", err)
 				}
+			case "reasonix":
+				config, _ := os.ReadFile(settingsPath)
+				if strings.Contains(string(config), "SECRET_HOOK_TOKEN") || !containsMarker(string(config)) {
+					t.Fatalf("reasonix config must reference token file, not raw token: %s", config)
+				}
+				var doc map[string]any
+				if json.Unmarshal(config, &doc) != nil {
+					t.Fatalf("reasonix config invalid: %s", config)
+				}
+				hooks, _ := doc["hooks"].(map[string]any)
+				for _, event := range []string{"PreToolUse", "UserPromptSubmit"} {
+					entries, _ := hooks[event].([]any)
+					if len(entries) != 2 {
+						t.Fatalf("reasonix %s expected 2 entries, got %s", event, config)
+					}
+					managed := false
+					for _, e := range entries {
+						if !containsMarkerValue(e) {
+							continue
+						}
+						managed = true
+						entry, _ := e.(map[string]any)
+						cmd, _ := entry["command"].(string)
+						if entry["timeout"] != float64(5000) || !strings.Contains(decodeShellSafePython(t, cmd), "TOKEN_FILE="+pyEncodedString(tokenFile)) {
+							t.Fatalf("reasonix %s hook wrong: %+v", event, entry)
+						}
+						if event == "PreToolUse" && entry["match"] != "*" {
+							t.Fatalf("reasonix PreToolUse match wrong: %+v", entry)
+						}
+						if _, nested := entry["hooks"]; nested {
+							t.Fatalf("reasonix %s hook must stay flat: %+v", event, entry)
+						}
+					}
+					if !managed {
+						t.Fatalf("reasonix %s managed entry missing: %s", event, config)
+					}
+				}
+				for _, keep := range []string{`"model": "keep"`, `"foreign": "keep"`, `"echo pre-keep"`, `"echo prompt-keep"`, `"echo post-keep"`} {
+					if !strings.Contains(string(config), keep) {
+						t.Fatalf("reasonix install lost foreign content %q: %s", keep, config)
+					}
+				}
+				if _, err := os.Stat(settingsPath + ".aperture.bak"); err != nil {
+					t.Fatalf("reasonix backup missing: %v", err)
+				}
 			case "trae":
 				config, _ := os.ReadFile(settingsPath)
 				encodedToken := base64.StdEncoding.EncodeToString([]byte(tokenFile))
@@ -1238,6 +1288,12 @@ func TestAllAdaptersTransactionalLifecycle(t *testing.T) {
 				} else if info.ID == "vibe" {
 					if !strings.Contains(string(config), "# keep foreign") || !strings.Contains(string(config), `name = "foreign"`) || !strings.Contains(string(config), `command = "echo keep"`) {
 						t.Fatalf("vibe uninstall lost foreign config: %s", config)
+					}
+				} else if info.ID == "reasonix" {
+					if !strings.Contains(string(config), `"model": "keep"`) || !strings.Contains(string(config), `"foreign": "keep"`) ||
+						!strings.Contains(string(config), `"echo pre-keep"`) || !strings.Contains(string(config), `"echo prompt-keep"`) ||
+						!strings.Contains(string(config), `"echo post-keep"`) {
+						t.Fatalf("reasonix uninstall lost foreign config: %s", config)
 					}
 				} else if info.ID == "kiro" {
 					if _, err := os.Stat(settingsPath); !os.IsNotExist(err) {
@@ -2026,7 +2082,7 @@ func TestManagedHookPathsExact(t *testing.T) {
 			}
 		}
 	}
-	for _, id := range []string{"opencode", "cline", "kimi", "openclaw", "pi", "zcode", "vibe", "codebuddy", "codewhale", "trae", "jcode", "minimax", "iflow", "freehand", "tau", "open-interpreter", "mimo", "letta", "qoder", "omp"} {
+	for _, id := range []string{"opencode", "cline", "kimi", "openclaw", "pi", "zcode", "vibe", "codebuddy", "codewhale", "trae", "jcode", "minimax", "iflow", "freehand", "tau", "open-interpreter", "mimo", "letta", "reasonix", "qoder", "omp"} {
 		for _, goos := range []string{"darwin", "linux", "windows"} {
 			if got := managedPathFor(goos, id); got != "" {
 				t.Fatalf("%s must not claim a managed path on %s, got %q", id, goos, got)
