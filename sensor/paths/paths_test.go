@@ -324,6 +324,46 @@ func TestTauSessionsRegistryCandidates(t *testing.T) {
 	}
 }
 
+func TestOpenInterpreterSessionsRegistryCandidates(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("INTERPRETER_HOME", "")
+	b := Find("open-interpreter.sessions")
+	if b == nil {
+		t.Fatal("open-interpreter.sessions bundle missing")
+	}
+	normalize := func(got string, o OS) string {
+		if o == Win32 {
+			if strings.Contains(got, "/") {
+				t.Fatalf("win32 open-interpreter path has forward slash: %q", got)
+			}
+			return strings.ReplaceAll(got, `\`, "/")
+		}
+		return filepath.ToSlash(got)
+	}
+	wantSessions := filepath.Join(home, ".openinterpreter", "sessions")
+	wantArchived := filepath.Join(home, ".openinterpreter", "archived_sessions")
+	for _, o := range []OS{Darwin, Linux, Win32} {
+		if got := ExpandFor(b.Candidates[o][0], o); normalize(got, o) != filepath.ToSlash(wantSessions) {
+			t.Fatalf("%s default open-interpreter sessions=%q want %q", o, got, wantSessions)
+		}
+		if got := ExpandFor(b.Candidates[o][1], o); normalize(got, o) != filepath.ToSlash(wantArchived) {
+			t.Fatalf("%s default open-interpreter archived=%q want %q", o, got, wantArchived)
+		}
+	}
+	custom := filepath.Join(home, "custom-oi")
+	t.Setenv("INTERPRETER_HOME", custom)
+	for _, o := range []OS{Darwin, Linux, Win32} {
+		if got := ExpandFor(b.Candidates[o][0], o); normalize(got, o) != filepath.ToSlash(filepath.Join(custom, "sessions")) {
+			t.Fatalf("%s INTERPRETER_HOME sessions=%q", o, got)
+		}
+		if got := ExpandFor(b.Candidates[o][1], o); normalize(got, o) != filepath.ToSlash(filepath.Join(custom, "archived_sessions")) {
+			t.Fatalf("%s INTERPRETER_HOME archived=%q", o, got)
+		}
+	}
+}
+
 func TestMinimaxSessionsRegistryCandidates(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)

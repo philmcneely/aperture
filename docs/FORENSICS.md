@@ -339,6 +339,43 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   a zero-token `session_rollup` with model/tool-call metadata. Symlinked or
   non-regular artifacts and roots are refused; malformed entries, JSONL, and
   subagent sidecars emit content-free diagnostics.
+- Open Interpreter (the Rust Codex-family fork) reads append-only rollout
+  JSONL under `${INTERPRETER_HOME:-~/.openinterpreter}/sessions/YYYY/MM/DD`
+  and `archived_sessions/` (including bounded `.jsonl.zst`). `INTERPRETER_HOME`
+  is the only honored home override and is used verbatim (no leading-tilde
+  expansion); `CODEX_HOME` is deliberately ignored so Codex user config and
+  session state stay isolated. Live copies win over archived duplicates, and
+  filename fallback uses the stable thread UUID before any resumed segment
+  suffix (`_<rollout-id>`). Parses `session_meta` (id/session id, timestamp
+  bounds, git branch, model_provider, `source.subagent.thread_spawn` parent
+  links and `forked_from_id` lineage), `turn_context` model/provider,
+  `event_msg` (`user_message`, `item_completed`, `token_count`,
+  `agent_message`, `task_complete`/`turn_aborted`, and legacy
+  `exec_command_end`/`mcp_tool_call_end`/`patch_apply_end` outcomes),
+  `response_item` (`message`, `function_call`/`custom_tool_call`/
+  `local_shell_call` and matching `*_output` items, `web_search_call`,
+  `reasoning`), `token_usage_record`, and `compacted` records while ignoring
+  bookkeeping/world-state/realtime data. Prompt-secret scanning is limited to
+  genuine human prompt evidence: `event_msg user_message` and
+  `item_completed UserMessage` content text, deduplicated by text + turn id or
+  a five-second mirror window. `response_item` role=`user` runtime/environment
+  injections, system/developer/assistant messages, agent messages/narration,
+  reasoning, compaction summaries, tool arguments, tool outputs, and raw JSONL
+  content are never prompt-scanned or emitted as prompt text. Tool calls become
+  classified actions with native `call_id` pairing to function/custom/local
+  shell outputs; shell/`exec_command`/`local_shell` normalize to bash and hosted
+  `web_search` to an egress fetch. Structured end-event and item-completed
+  status/exit/duration enrich results (explicit outcome duration overrides
+  timestamp-derived duration), with trailing `Command/Process exited with code`
+  or `Exit code` text fallback and derived call-to-result durations. Usage
+  turns preserve input/output/cache read/cache write counters with fresh input =
+  `input_tokens - cached_input_tokens - cache_write_input_tokens` (the host's
+  input counter includes both cache classes); `token_usage_record` response ids
+  are deduplicated and preferred over `token_count` snapshots when both exist,
+  with per-response model override and per-turn tool-call counts. Sessions
+  without usage emit a zero-token `session_rollup` with model/tool-call
+  metadata. Symlinked/non-regular rollouts and roots are refused; malformed
+  JSONL/entries emit content-free diagnostics.
 - Trae CLI (traex / traecli 2.0) reads Codex-family rollout JSONL under
   `${TRAECLI_HOME:-${TRAE_HOME:-~/.trae}/cli}/sessions/YYYY/MM/DD` plus
   `archived_sessions/` (`TRAECLI_HOME` overrides the `cli` directory;

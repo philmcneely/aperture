@@ -536,6 +536,21 @@ var allAdapters = []Adapter{
 	},
 	&adapterDef{
 		info: AdapterInfo{
+			ID: "open-interpreter", Name: "Open Interpreter", Agents: []string{"open-interpreter"},
+			Events: []string{"PreToolUse", "UserPromptSubmit"}, Scopes: scopesFor("open-interpreter"),
+			Notes: []string{"Writes Codex-format hooks.json to $INTERPRETER_HOME/hooks.json (default ~/.openinterpreter/hooks.json; INTERPRETER_HOME used verbatim, CODEX_HOME ignored); preserves foreign hooks/config and refuses malformed JSON, non-object hooks, non-array events, or symlinked/non-regular files. User hooks require interactive trust review (/hooks); managed /etc/codex hooks are shared with Codex and not claimed/modified. PreToolUse uses matcher \"*\", timeout 10s, onFailure:block (honored on current main; release 0.0.71 has no host fail-closed switch), extracts command strings/arrays (shell -lc reduced) and path targets, prints nested permissionDecision:deny JSON on deny/hold/unreachable while printing {} on allow, and exits 2 with non-empty stderr on script/endpoint errors so script-level failures fail closed (host timeout/crash behavior is release-dependent). UserPromptSubmit blocks credential-shaped prompts with decision:block without echo and fails open on endpoint outage by design. Project .openinterpreter hooks require project trust and are not modified. Windows paths unverified."},
+		},
+		userPath:     func(home string) string { return openInterpreterHooksPath(home) },
+		managedPaths: map[string]string{},
+		needsPython:  true,
+		install: func(path string, opts InstallOptions) (bool, error) {
+			return installOpenInterpreterOpt(path, opts.Endpoint, opts.TokenFile, opts.DryRun)
+		},
+		uninstall: func(path string) error { return UninstallOpenInterpreter(path) },
+		status:    func(path string) (bool, []string, error) { return openInterpreterStatus(path) },
+	},
+	&adapterDef{
+		info: AdapterInfo{
 			ID: "trae", Name: "Trae CLI", Agents: []string{"trae"},
 			Events: []string{"PreToolUse", "UserPromptSubmit"}, Scopes: scopesFor("trae"),
 			Notes: []string{"Writes Codex-format hooks to ${TRAECLI_HOME:-${TRAE_HOME:-~/.trae}/cli}/hooks.json (user scope); preserves foreign hooks/config and refuses malformed JSON. Trae CLI requires interactive hook trust review at startup (/hooks). PreToolUse uses matcher \"*\" and onFailure:block (Codex-compatible; script exits 2 on endpoint errors; host timeout/crash fail-open limit unverified) and prints nested permissionDecision:deny JSON on deny/hold/unreachable while printing {} on allow. UserPromptSubmit blocks credential-shaped prompts with decision:block without echoing and fails open on endpoint outage by design. Trae IDE hooks (~/.trae/hooks.json) and the IDE SQLCipher store are not managed/decoded."},

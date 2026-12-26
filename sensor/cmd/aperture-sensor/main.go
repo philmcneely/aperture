@@ -67,6 +67,7 @@ import (
 	"github.com/aperture-security/aperture/sensor/sources/omp"
 	"github.com/aperture-security/aperture/sensor/sources/openclaw"
 	"github.com/aperture-security/aperture/sensor/sources/opencode"
+	"github.com/aperture-security/aperture/sensor/sources/openinterpreter"
 	"github.com/aperture-security/aperture/sensor/sources/pi"
 	"github.com/aperture-security/aperture/sensor/sources/qoder"
 	"github.com/aperture-security/aperture/sensor/sources/roofamily"
@@ -241,6 +242,7 @@ var adapters = []sources.Adapter{
 	minimax.Adapter{},
 	iflow.Adapter{},
 	freehand.Adapter{},
+	openinterpreter.Adapter{},
 	tau.Adapter{},
 	qoder.Adapter{},
 	omp.Adapter{},
