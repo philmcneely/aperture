@@ -10,6 +10,15 @@
 
 **See what your agents are doing.**
 
+Run the full local demo from a fresh clone (requires Docker with Compose v2):
+
+```bash
+git clone https://github.com/therandomsecurityguy/aperture.git
+cd aperture
+./scripts/quickstart.sh --no-open
+# open http://127.0.0.1:8788/app and enter the dashboard token printed by the script
+```
+
 Aperture is agentic security observability: a lightweight cross-platform
 sensor (macOS / Linux / Windows, ~10 MB static binary) and a central
 server that answer the questions security teams actually ask about AI
@@ -334,7 +343,22 @@ hostile process needs a sandbox/VM.
 Server-side: `POST /api/v1/enforce/revoke` stops an agent's next call
 mid-flight; approving a hold grants a time-boxed, scoped exception.
 
+## Usage examples
+
+Runnable examples live in [`examples/`](examples/README.md):
+
+```bash
+./examples/local-scan.sh                  # build sensor in a temp dir + offline findings scan
+npm --prefix client run build             # once, for the SDK example
+APERTURE_SERVER_URL=http://127.0.0.1:8788 APERTURE_TOKEN=<token> \
+  node examples/client-sdk.mjs            # print health, stats, and recent sessions
+```
+
 ## Development
+
+The root `package.json` dispatches to each module (`npm run sensor:test`,
+`npm run server:typecheck`, `npm run web:test`,
+`npm run client:check:openapi`, `npm run check`).
 
 ```bash
 cd sensor && go test ./...                   # Go 1.27.5 (toolchain pinned in go.mod)
@@ -370,6 +394,7 @@ truth (Go mirrors them via shared fixtures), migrations append-only,
 - **API contract**: `GET /api/openapi.json` (OpenAPI 3.1) · **MCP**: read-only `aperture_*` tools at `/mcp` · **SDK**: `client/` (`@aperture/client`)
 - [`SECURITY.md`](SECURITY.md) — vulnerability reporting
 - [`CONTRIBUTING.md`](CONTRIBUTING.md) — how to contribute
+- [`examples/README.md`](examples/README.md) — runnable offline sensor and client SDK examples
 
 ## License
 
