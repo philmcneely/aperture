@@ -1207,6 +1207,36 @@ each released version.
   parser-backed forensic, 47 live-capable, 47 pre-action; Warp remains
   forensic-only with live capture unsupported and no hook adapter claimed.
 
+- ChatGPT desktop forensic depth: added the current bundled-app conversation
+  catalog (`~/.codex/sqlite/codex-dev.db` `local_thread_catalog` rows with
+  `source_kind='chatgpt'`) through bounded WAL-safe `sqlitesafe` snapshots
+  with dynamic columns. Catalog rows are sign-in snapshots of chatgpt.com
+  conversations with conversation id and server created/updated epochs but
+  no local transcript, so they become zero-token shell sessions; titles,
+  host/account ids, cwd, and origin metadata are never emitted. Legacy
+  conversation caches under `~/Library/Application Support/com.openai.chat`,
+  `OpenAI/Atlas`, XDG config, and Windows `%APPDATA%/OpenAI/ChatGPT` plus the
+  previous MSIX package path are scanned via `conversations-*` directories
+  with bounded, symlink/non-regular-refusing reads. Plaintext v1 JSON
+  supports tree `mapping` (active branch reconstructed from `current_node`
+  parent pointers; edited branches excluded) and flat `messages` arrays.
+  Visible assistant messages become zero-token turns with model slug
+  metadata (ChatGPT desktop persists no local token usage); assistant
+  tool-call messages (recipient `python`/`browser`/`dalle` normalized) become
+  classified actions with safe empty inputs (never code/arguments/prompts)
+  paired with `role=tool` `execution_output` results by call ID with derived
+  call-to-result durations and no invented exit codes. Prompt-secret scanning
+  is limited to visible human user text on the active branch: system primers,
+  hidden/synthetic user messages, image/attachment parts, titles, assistant
+  text/thoughts, tool code/output, and raw JSON are never prompt-scanned or
+  emitted. Encrypted v2/v3 `conversations-v2-*`/`conversations-v3-*` `.data`
+  blobs and other opaque files become presence+mtime inventory shells without
+  decryption or reading. Malformed JSON/messages/catalog rows, missing schema,
+  symlink refusals, and parse limits emit content-free diagnostics. Coverage
+  counts remain 56 surfaces, 56 parser-backed forensic, 47 live-capable, 47
+  pre-action; ChatGPT desktop remains forensic-only with live capture
+  unsupported and no hook adapter claimed.
+
 ## v0.13.0
 
 - Operational readiness doctor: validates tokens, ports, keypairs, Postgres

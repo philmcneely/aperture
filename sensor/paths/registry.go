@@ -53,15 +53,24 @@ var KnownPaths = []Bundle{
 
 	// ── ChatGPT desktop ──────────────────────────────────────────────
 	{
-		Slug: "chatgpt-desktop.conversations", Description: "ChatGPT desktop per-conversation stores (metadata + activity)",
+		Slug: "chatgpt-desktop.conversations", Description: "ChatGPT desktop conversation caches (legacy v1 plaintext, encrypted v2/v3 inventory)",
 		Kind: ConfigDir, FullDiskAccess: true,
 		Candidates: map[OS][]string{
 			Darwin: {"{appsup}/com.openai.chat", "{appsup}/OpenAI/Atlas"},
 			// The Linux desktop build uses the same bundle-id directory
 			// under XDG config (unverified — Phase-1 spike item).
 			Linux: {"{appsup}/com.openai.chat"},
-			Win32: {"{appdata}/OpenAI/ChatGPT"},
+			Win32: {
+				"{appdata}/OpenAI/ChatGPT",
+				"{localappdata}/Packages/OpenAI.ChatGPT-Desktop_2p2nqsd0c76g0/LocalCache/Roaming/ChatGPT",
+			},
 		},
+	},
+	{
+		Slug:        "chatgpt-desktop.catalog",
+		Description: "ChatGPT desktop local conversation catalog (bundled Codex local_thread_catalog)",
+		Kind:        SQLiteDB,
+		Candidates:  all("{home}/.codex/sqlite/codex-dev.db"),
 	},
 
 	// ── Claude Desktop ───────────────────────────────────────────────

@@ -1051,13 +1051,14 @@
         "chatgpt-desktop"
       ],
       "pathBundles": [
-        "chatgpt-desktop.conversations"
+        "chatgpt-desktop.conversations",
+        "chatgpt-desktop.catalog"
       ],
       "unsupported": [
         "live"
       ],
       "notes": [
-        "Windows GUI paths unverified; Linux build path unverified."
+        "Reads the current bundled-app catalog ~/.codex/sqlite/codex-dev.db local_thread_catalog rows with source_kind='chatgpt' through bounded WAL-safe sqlitesafe snapshots with dynamic columns; these sign-in list snapshots carry conversation id and server created/updated epochs but no local transcript, so they become zero-token shell sessions and titles/host ids/cwd/origin metadata are never emitted. Also reads legacy conversations-* caches under ~/Library/Application Support/com.openai.chat, OpenAI/Atlas, XDG config, and Windows appdata/previous MSIX package paths: plaintext v1 JSON files support tree mapping (active branch reconstructed from current_node parent pointers, abandoning edited branches) and flat messages arrays, emitting zero-token assistant turns with model slug metadata (ChatGPT desktop persists no local token usage) and classified tool-call actions (recipient python/browser/dalle normalized; safe empty inputs only; never code/arguments/output) paired with role=tool execution_output results by call id with derived call-to-result durations and no invented exit codes. Prompt-secret scanning is limited to visible human user text on the active branch (role=user, recipient all/empty, content_type text/multimodal_text, non-hidden, string text parts only): system primers, hidden/synthetic user messages, image/attachment parts, titles, assistant text/thoughts, tool code/output, and raw JSON are never prompt-scanned or emitted. Encrypted conversations-v2-*/v3-* .data blobs and other opaque files become presence+mtime inventory shells without decryption or reading; symlinked/non-regular roots/dirs/files/catalog DBs are refused and malformed JSON/messages/catalog rows, missing schema, and parse limits emit content-free diagnostics. Windows/Linux GUI paths unverified; no live hook adapter is claimed."
       ]
     },
     {
