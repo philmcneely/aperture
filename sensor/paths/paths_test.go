@@ -407,6 +407,49 @@ func TestMimoCodeDBRegistryCandidates(t *testing.T) {
 	}
 }
 
+func TestLettaCodeSessionsRegistryCandidates(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("LETTA_CONFIG_DIR", "")
+	t.Setenv("LETTA_LOCAL_BACKEND_DIR", "")
+	b := Find("letta-code.sessions")
+	if b == nil {
+		t.Fatal("letta-code.sessions bundle missing")
+	}
+	normalize := func(got string, o OS) string {
+		if o == Win32 {
+			if strings.Contains(got, "/") {
+				t.Fatalf("win32 letta-code path has forward slash: %q", got)
+			}
+			return strings.ReplaceAll(got, `\`, "/")
+		}
+		return filepath.ToSlash(got)
+	}
+	wantDefault := filepath.Join(home, ".letta", "lc-local-backend", "conversations")
+	for _, o := range []OS{Darwin, Linux, Win32} {
+		if got := ExpandFor(b.Candidates[o][0], o); normalize(got, o) != filepath.ToSlash(wantDefault) {
+			t.Fatalf("%s default letta-code sessions=%q want %q", o, got, wantDefault)
+		}
+	}
+	altConfig := filepath.Join(home, "alt-letta")
+	t.Setenv("LETTA_CONFIG_DIR", altConfig)
+	wantConfig := filepath.Join(altConfig, "lc-local-backend", "conversations")
+	for _, o := range []OS{Darwin, Linux, Win32} {
+		if got := ExpandFor(b.Candidates[o][0], o); normalize(got, o) != filepath.ToSlash(wantConfig) {
+			t.Fatalf("%s LETTA_CONFIG_DIR letta-code sessions=%q want %q", o, got, wantConfig)
+		}
+	}
+	customBackend := filepath.Join(home, "custom-letta-backend")
+	t.Setenv("LETTA_LOCAL_BACKEND_DIR", customBackend)
+	wantBackend := filepath.Join(customBackend, "conversations")
+	for _, o := range []OS{Darwin, Linux, Win32} {
+		if got := ExpandFor(b.Candidates[o][0], o); normalize(got, o) != filepath.ToSlash(wantBackend) {
+			t.Fatalf("%s LETTA_LOCAL_BACKEND_DIR letta-code sessions=%q want %q", o, got, wantBackend)
+		}
+	}
+}
+
 func TestMinimaxSessionsRegistryCandidates(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
