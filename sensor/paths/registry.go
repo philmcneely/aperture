@@ -299,6 +299,12 @@ var KnownPaths = []Bundle{
 		},
 	},
 
+	// ── DeepSeek Harness ─────────────────────────────────────────────
+	{
+		Slug: "deepseek-harness.sessions", Description: "DeepSeek Harness session logs (per-project/session JSONL and Zstandard directories)",
+		Kind: ConfigDir, Candidates: all("{env:DSH_HOME|{home}/.dsh}/sessions"),
+	},
+
 	// ── MiniMax Code ─────────────────────────────────────────────────
 	{
 		Slug: "minimax.sessions", Description: "MiniMax Code v2 session history (dated session dirs with canonical messages.jsonl; legacy mavis root fallback)",

@@ -927,6 +927,39 @@ each released version.
   modified; no managed scope is invented; Windows paths unverified. Reasonix
   now declares parser-backed + live + pre-action coverage (54 surfaces, 54
   parser-backed forensic, 45 live-capable, 45 pre-action)
+- DeepSeek Harness endpoint depth: added DeepSeek Harness (`dsh`) local
+  session forensic parser and live Cordis plugin hook adapter. Reads session
+  logs under `<DSH_HOME>/sessions/` (`DSH_HOME` trimmed, tilde-expanded, and
+  relative paths absolutized; default `~/.dsh` on every platform) in
+  `<project-dir>/<encoded-session-id>/` directories, selecting the highest
+  canonical generation `session.jsonl[.zstd]` / `session.vN.jsonl[.zstd]` and
+  refusing future versions or symlinked/non-regular artifacts. Parses v4
+  header/event envelopes (and the released v0-v3 event subset including v3
+  wrapped tool-result blocks) from raw JSONL or concatenated Zstandard frames:
+  `user/message`, `assistant/message` usage turns with disjoint
+  input/output/cache read/cache write counters and per-message tool-call
+  counts, `tool/call`/`tool/result` paired actions with `job/settled` exit
+  codes/durations and `[exit code: N]` fallback, request/model metadata, and
+  zero-token `session_rollup` fallback. Prompt-secret scanning is limited to
+  `source.kind:"user"` text blocks in root sessions (images/files and
+  `<system-reminder>` wrappers excluded), skipping subagent sessions,
+  inherited fork prefixes, queued inbox splices, runtime/hook/plugin sources,
+  assistant text/reasoning, tool contents/outputs, and raw payloads;
+  diagnostics stay content-free. Live user-scope hooks install local Cordis ESM
+  plugin `<DSH_HOME>/hooks/aperture-policy.mjs` plus a marker-managed insert
+  row in `<DSH_HOME>/cordis.patch.yml` (preserves foreign YAML/comments/`!!js`
+  expressions and creates one-time backups; refuses malformed/non-array YAML,
+  conflicting `aperture-policy` entries, foreign plugin files, and symlinks).
+  The plugin registers `tools/pre-execute` (bash/pwsh/shell command/argv
+  extraction, path/edits/apply_patch targets, `/decide`, deny/hold/unreachable
+  deny decisions with STEP_UP guidance; script/endpoint errors fail closed;
+  host plugin load/missing-file errors may fail open) and `agent/pre-step`
+  (direct `source.kind:"user"` text only via `/scan-prompt`, reject without
+  echo, fail open on outage by design). Profile patches, `--patch` overlays,
+  and project configs are not modified; no managed scope is invented; Windows
+  paths unverified. DeepSeek Harness now declares parser-backed + live +
+  pre-action coverage (55 surfaces, 55 parser-backed forensic, 46 live-capable,
+  46 pre-action)
 
 ## v0.13.0
 
