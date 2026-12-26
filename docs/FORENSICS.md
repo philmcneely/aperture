@@ -376,6 +376,36 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   without usage emit a zero-token `session_rollup` with model/tool-call
   metadata. Symlinked/non-regular rollouts and roots are refused; malformed
   JSONL/entries emit content-free diagnostics.
+- MiMo Code reads its OpenCode-lineage SQLite store at
+  `<MIMOCODE_HOME>/data/mimocode.db` when `MIMOCODE_HOME` is an absolute path,
+  otherwise `${XDG_DATA_HOME:-~/.local/share}/mimocode/mimocode.db`
+  (`MIMOCODE_DB` may override absolute/relative/`:memory:`; a relative
+  `MIMOCODE_HOME` is rejected like the host), through bounded WAL-safe
+  snapshots with symlink/non-regular refusal. Parses `session` rows (id,
+  `parent_id` child lineage, millisecond created/updated bounds), `message`
+  JSON (user/assistant roles, `agent`, model `providerID`/`modelID`, fresh
+  input/output plus cache read/write token counters, summary/provenance
+  envelopes), and `part` JSON (text, reasoning, tool callID/tool/state
+  input/output/error/metadata/time, file, step, compaction, checkpoint, and
+  other structured parts). Prompt-secret scanning is limited to genuine human
+  user text in root sessions (`parent_id` empty): non-synthetic, non-ignored
+  text parts on user messages with no provenance or summary envelope; internal
+  background agents (`title`/`summary`/`compaction`/`checkpoint-writer`/
+  `dream`/`distill`/`reflection`/`init`/`recall`/`memory`), child-session
+  prompts, file/image/audio payloads, assistant text, reasoning, tool
+  input/output/errors, and raw DB payloads are never prompt-scanned or emitted
+  as prompt text. Tool parts become classified actions with native `callID`
+  dedupe (`bash`/`exec_command`/`shell` normalize to bash, `websearch` to an
+  egress fetch, `actor` to agent, `apply_patch` file paths extracted);
+  `completed`/`error` states emit paired result actions preserving bash
+  `metadata.exit`, error-state exit 1, trailing exit-code text fallback, and
+  start/end durations, while `pending`/`running` parts emit call-only actions.
+  Assistant messages with token counters become usage turns preserving the
+  store's fresh input plus cache read/write counters (MiMo already subtracts
+  cache reads/writes from input) and per-message tool-call counts; sessions
+  without usage emit a zero-token `session_rollup`; child sessions carry
+  `SubAgentId`/`ParentSessionId`. Malformed rows and snapshot/query failures
+  emit content-free diagnostics.
 - Trae CLI (traex / traecli 2.0) reads Codex-family rollout JSONL under
   `${TRAECLI_HOME:-${TRAE_HOME:-~/.trae}/cli}/sessions/YYYY/MM/DD` plus
   `archived_sessions/` (`TRAECLI_HOME` overrides the `cli` directory;

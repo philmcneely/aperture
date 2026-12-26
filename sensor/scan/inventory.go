@@ -34,6 +34,7 @@ var knownBinaries = map[string]string{
 	"freehand":         "freehand",
 	"tau":              "tau",
 	"open-interpreter": "interpreter",
+	"mimo-code":        "mimo",
 	"qoder":            "qoder",
 	"omp":              "omp",
 }

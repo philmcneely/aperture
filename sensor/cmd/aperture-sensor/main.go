@@ -62,6 +62,7 @@ import (
 	"github.com/aperture-security/aperture/sensor/sources/jcode"
 	"github.com/aperture-security/aperture/sensor/sources/junie"
 	"github.com/aperture-security/aperture/sensor/sources/kimicode"
+	"github.com/aperture-security/aperture/sensor/sources/mimocode"
 	"github.com/aperture-security/aperture/sensor/sources/minimax"
 	"github.com/aperture-security/aperture/sensor/sources/musecode"
 	"github.com/aperture-security/aperture/sensor/sources/omp"
@@ -243,6 +244,7 @@ var adapters = []sources.Adapter{
 	iflow.Adapter{},
 	freehand.Adapter{},
 	openinterpreter.Adapter{},
+	mimocode.Adapter{},
 	tau.Adapter{},
 	qoder.Adapter{},
 	omp.Adapter{},

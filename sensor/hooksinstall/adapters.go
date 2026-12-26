@@ -551,6 +551,20 @@ var allAdapters = []Adapter{
 	},
 	&adapterDef{
 		info: AdapterInfo{
+			ID: "mimo", Name: "MiMo Code", Agents: []string{"mimo-code"},
+			Events: []string{"tool.execute.before", "session.userQuery.pre"}, Scopes: scopesFor("mimo"),
+			Notes: []string{"Writes TypeScript plugin <config dir>/plugin/aperture-policy.ts (default ~/.config/mimocode/plugin; absolute MIMOCODE_HOME -> <home>/config, XDG_CONFIG_HOME and explicit absolute MIMOCODE_CONFIG_DIR honored); preserves foreign plugin files and refuses symlinked/non-regular paths or a foreign aperture-policy.ts. Registers tool.execute.before and session.userQuery.pre: tool.execute.before posts tool id/args (shell -lc arrays reduced, path/apply_patch targets) to /decide, sets output.cancel and throws on deny/hold/unreachable errors (script catches all errors to fail closed; external plugin handler rejection fails the tool call). session.userQuery.pre posts visible user query text to /scan-prompt, cancels before the model step with output.cancel/cancelReason without echoing on credential shapes, and fails open on endpoint outage/errors by design. Host --pure/MIMOCODE_PURE skips external plugins; Node builds and MIMOCODE_ONLY_CONFIG_DIR_PLUGINS only load plugins under MIMOCODE_CONFIG_DIR; file hook directories are not used (they fail open and circuit-break); project .mimocode plugins are not modified; no managed scope is invented. Windows paths unverified."},
+		},
+		userPath:     func(home string) string { return mimoPluginDir(home) },
+		managedPaths: map[string]string{},
+		install: func(path string, opts InstallOptions) (bool, error) {
+			return installMimoOpt(path, opts.Endpoint, opts.TokenFile, opts.DryRun)
+		},
+		uninstall: func(path string) error { return UninstallMimo(path) },
+		status:    func(path string) (bool, []string, error) { return mimoStatus(path) },
+	},
+	&adapterDef{
+		info: AdapterInfo{
 			ID: "trae", Name: "Trae CLI", Agents: []string{"trae"},
 			Events: []string{"PreToolUse", "UserPromptSubmit"}, Scopes: scopesFor("trae"),
 			Notes: []string{"Writes Codex-format hooks to ${TRAECLI_HOME:-${TRAE_HOME:-~/.trae}/cli}/hooks.json (user scope); preserves foreign hooks/config and refuses malformed JSON. Trae CLI requires interactive hook trust review at startup (/hooks). PreToolUse uses matcher \"*\" and onFailure:block (Codex-compatible; script exits 2 on endpoint errors; host timeout/crash fail-open limit unverified) and prints nested permissionDecision:deny JSON on deny/hold/unreachable while printing {} on allow. UserPromptSubmit blocks credential-shaped prompts with decision:block without echoing and fails open on endpoint outage by design. Trae IDE hooks (~/.trae/hooks.json) and the IDE SQLCipher store are not managed/decoded."},

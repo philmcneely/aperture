@@ -260,6 +260,16 @@ var KnownPaths = []Bundle{
 		),
 	},
 
+	// ── MiMo Code ────────────────────────────────────────────────────
+	{
+		Slug: "mimo-code.db", Description: "MiMo Code SQLite session, message, and part store",
+		Kind: SQLiteDB,
+		Candidates: all(
+			"{env:MIMOCODE_HOME|{home}/.local/share/mimocode}/data/mimocode.db",
+			"{env:XDG_DATA_HOME|{home}/.local/share}/mimocode/mimocode.db",
+		),
+	},
+
 	// ── MiniMax Code ─────────────────────────────────────────────────
 	{
 		Slug: "minimax.sessions", Description: "MiniMax Code v2 session history (dated session dirs with canonical messages.jsonl; legacy mavis root fallback)",

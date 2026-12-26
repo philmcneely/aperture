@@ -220,14 +220,15 @@ Common production additions:
 Supported hook targets: `claude`, `codex`, `gemini`, `opencode`, `cursor`
 (shared IDE/Cursor CLI config), `copilot` (shared CLI/VS Code config), `windsurf`, `qwen`, `cline`, `cline-ide`,
 `kimi`, `openclaw`, `pi`, `goose`, `droid`, `kiro`, `openhands`, `amp`,
-`kilo`, `crush`, `auggie`, `devin`, `junie`, `grok`, `antigravity`, `muse`, `hermes`, `zcode`, `vibe`, `codebuddy`, `codewhale`, `trae`, `jcode`, `minimax`, `iflow`, `freehand`, `tau`, `open-interpreter`, `qoder`, and `omp` (40 adapters). Seven adapters support `--scope managed`
+`kilo`, `crush`, `auggie`, `devin`, `junie`, `grok`, `antigravity`, `muse`, `hermes`, `zcode`, `vibe`, `codebuddy`, `codewhale`, `trae`, `jcode`, `minimax`, `iflow`, `freehand`, `tau`, `open-interpreter`, `mimo`, `qoder`, and `omp` (41 adapters). Seven adapters support `--scope managed`
 policy paths, covering eight managed-capable surfaces. Hooks read a per-user
 `0600` token file (`~/.aperture/enforce.token` by default) — raw tokens are
 never embedded in agent configuration. `--dry-run`, `--settings`,
 `hooks status`, and `hooks uninstall` are available; see
 [`docs/HOOKS.md`](docs/HOOKS.md) for host trust gates and failure semantics.
 Codex and Open Interpreter require trust review (`/hooks`) before their user
-hooks run; Gemini CLI and Kimi Code CLI hosts treat hook crashes as warnings/fail-open (our scripts exit
+hooks run; MiMo Code loads user plugin files from its config dir under Bun and
+`--pure`/`MIMOCODE_PURE` skips external plugins; Gemini CLI and Kimi Code CLI hosts treat hook crashes as warnings/fail-open (our scripts exit
 2 on reachable errors); the OpenCode plugin supports both v1 and v2 plugin
 APIs; OpenClaw, Pi, Amp, and Kilo plugins fail closed for tool calls, and
 Crush hooks use `on_error: deny` plus fail-closed exit codes, Auggie
@@ -246,8 +247,11 @@ errors, Trae CLI `PreToolUse` uses Codex-format `onFailure: block` with nested
 deny JSON, Open Interpreter `PreToolUse` uses Codex-format `onFailure: block`
 with nested deny JSON (script/endpoint errors exit 2 with stderr; the 0.0.71
 release has no host fail-closed switch, so host timeout/crash behavior is
-release-dependent), jcode `pre_tool` prints nested deny JSON (script-level
-errors fail closed; host timeout/spawn/crash fails open), MiniMax Code `PreToolUse` prints
+release-dependent), MiMo Code plugin `tool.execute.before` sets
+`output.cancel` and throws on deny/hold/unreachable (script-level errors fail
+closed; external plugin rejection fails the call), jcode `pre_tool` prints
+nested deny JSON (script-level errors fail closed; host timeout/spawn/crash
+fails open), MiniMax Code `PreToolUse` prints
 nested deny JSON (script-level errors fail closed; host timeout/spawn/crash
 fails open), iFlow CLI `PreToolUse` prints top-level `decision: block` plus
 nested deny JSON (script-level errors fail closed; host timeout/spawn/crash
@@ -257,15 +261,17 @@ missing binaries; no prompt hook exists), Tau extension `tool_call` blocks
 fail-closed on deny/hold/unreachable and handler errors while `input` consumes
 credential-shaped prompts and fails open on outage by design, Open Interpreter
 `PreToolUse`/`UserPromptSubmit` mirror Codex-format fail-closed tool gating and
-fail-open prompt scanning, and omp `tool_call` returns `block: true` with
+fail-open prompt scanning, MiMo Code plugin `session.userQuery.pre` cancels
+credential-shaped prompts before the model step and fails open on outage, and
+omp `tool_call` returns `block: true` with
 failing tool_call handlers also blocked by the host (host
 execution failures/timeouts remain fail-open where the host lacks a
 fail-closed setting). Prompt-secret prevention hooks are installed for Claude
 Code, Codex, Gemini CLI, Cursor, Qwen Code, Windsurf, Kimi Code CLI, Cline CLI,
 Cline IDE extension, Pi, OpenClaw, Factory Droid, Kiro, OpenHands, Amp, Junie,
 Grok Build, Antigravity, Muse Code, Hermes, ZCode, Mistral Vibe, CodeBuddy
-Code, Qoder, omp, CodeWhale, Trae CLI, MiniMax Code, iFlow CLI, Tau, and
-Open Interpreter (OpenClaw requires conversation access approval; omp input interception covers interactive/RPC
+Code, Qoder, omp, CodeWhale, Trae CLI, MiniMax Code, iFlow CLI, Tau, Open
+Interpreter, and MiMo Code (OpenClaw requires conversation access approval; omp input interception covers interactive/RPC
 submission, not print/ACP; CodeWhale `message_submit` fires only in the
 interactive TUI and `tool_call_before` does not see sub-agent tool calls; Trae
 CLI hooks require startup trust and Trae IDE hooks are not managed; MiniMax
@@ -277,7 +283,10 @@ modified; Tau's extension is disabled by `/extensions` or
 subagent task prompts; Open Interpreter user hooks require interactive trust
 review `/hooks`, its project `.openinterpreter` hooks require project trust and
 are not modified, and shared `/etc/codex` system hooks are not modified or
-claimed as a managed scope); jcode and Freehand expose no synchronous
+claimed as a managed scope; MiMo Code user plugins require the Bun host
+plugin loader and remain disabled by `--pure`/`MIMOCODE_PURE` or
+`MIMOCODE_ONLY_CONFIG_DIR_PLUGINS` outside `MIMOCODE_CONFIG_DIR`, and project
+`.mimocode` plugins are not modified); jcode and Freehand expose no synchronous
 prompt-submission hook, so no prompt gate is claimed); they fail open on
 endpoint outage by design.
 
