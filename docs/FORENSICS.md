@@ -128,9 +128,10 @@ The sensor verifier also accepts server-signed case bundles (`tool:
 
 ## Deferred-store and compressed-artifact safety
 
-- SQLite-backed sources (Cursor IDE/CLI, OpenCode, Warp, Zed, Goose
-  `sessions.db`, Crush `crush.db`, OpenClaw `openclaw-agent.sqlite`, browser
-  history, OS assistant usage, and app identity) open stores through
+- SQLite-backed sources (Cursor IDE/CLI, OpenCode, Warp, Zed, ChatGPT
+  desktop catalog, Goose `sessions.db`, Crush `crush.db`, OpenClaw
+  `openclaw-agent.sqlite`, browser history, OS assistant usage, and app
+  identity) open stores through
   `sensor/sqlitesafe`: symlinks/non-regular paths are refused, small/medium
   stores are read via SQLite's online backup API into a private `0700`/`0600`
   snapshot directory (consistent committed WAL view without mutating the app
@@ -1118,3 +1119,33 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   content-free diagnostics. Warp remains forensic-only with live capture
   unsupported and no hook adapter claimed; Windows/Linux GUI paths are
   unverified.
+- ChatGPT desktop reads the current bundled-app conversation catalog from
+  `~/.codex/sqlite/codex-dev.db` (`local_thread_catalog` rows with
+  `source_kind='chatgpt'`) through bounded WAL-safe `sqlitesafe` snapshots
+  with dynamic columns. Those rows are sign-in snapshots of chatgpt.com
+  conversations (conversation id plus server created/updated epochs, no local
+  transcript), emitted as zero-token shell sessions; titles, host/account
+  ids, cwd, and conversation origin are never emitted. Legacy native/desktop
+  caches under `~/Library/Application Support/com.openai.chat`,
+  `OpenAI/Atlas`, XDG config, and Windows `%APPDATA%/OpenAI/ChatGPT` plus
+  the previous MSIX package path are scanned via `conversations-*` directories
+  with bounded, symlink/non-regular-refusing reads. Plaintext v1 JSON
+  supports tree `mapping` (active branch walked from `current_node` via parent
+  pointers; edited branches excluded) and flat `messages` arrays. Visible
+  assistant messages become zero-token turns with model slug metadata
+  (ChatGPT desktop persists no local token usage); assistant tool-call
+  messages (recipient `python`/`browser`/`dalle` normalized) become classified
+  actions with safe empty inputs (never code, arguments, or prompts) paired
+  with `role=tool` `execution_output` results by call ID with derived
+  call-to-result durations and no invented exit codes. Prompt-secret scanning
+  is limited to visible human user text on the active branch (`role=user`,
+  recipient `all`/empty, `content_type` `text`/`multimodal_text`,
+  non-hidden, string text parts only): system primers, hidden/synthetic user
+  messages, image/attachment parts, titles, assistant text/thoughts, tool
+  code/output, and raw JSON payloads are never prompt-scanned or emitted.
+  Encrypted v2/v3 `conversations-v2-*`/`conversations-v3-*` `.data` blobs and
+  other opaque files become presence+mtime inventory shells without
+  decryption or reading. Malformed JSON/messages/catalog rows, missing catalog
+  schema, symlink refusals, and parse limits emit content-free diagnostics.
+  ChatGPT desktop remains forensic-only with live capture unsupported and no
+  hook adapter claimed; Windows/Linux GUI paths are unverified.
