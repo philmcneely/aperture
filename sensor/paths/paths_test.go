@@ -364,6 +364,49 @@ func TestOpenInterpreterSessionsRegistryCandidates(t *testing.T) {
 	}
 }
 
+func TestMimoCodeDBRegistryCandidates(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("MIMOCODE_HOME", "")
+	t.Setenv("XDG_DATA_HOME", "")
+	b := Find("mimo-code.db")
+	if b == nil {
+		t.Fatal("mimo-code.db bundle missing")
+	}
+	normalize := func(got string, o OS) string {
+		if o == Win32 {
+			if strings.Contains(got, "/") {
+				t.Fatalf("win32 mimo-code path has forward slash: %q", got)
+			}
+			return strings.ReplaceAll(got, `\`, "/")
+		}
+		return filepath.ToSlash(got)
+	}
+	wantDefault := filepath.Join(home, ".local", "share", "mimocode", "mimocode.db")
+	for _, o := range []OS{Darwin, Linux, Win32} {
+		if got := ExpandFor(b.Candidates[o][1], o); normalize(got, o) != filepath.ToSlash(wantDefault) {
+			t.Fatalf("%s default mimo-code db=%q want %q", o, got, wantDefault)
+		}
+	}
+	xdg := filepath.Join(home, "xdg-data")
+	t.Setenv("XDG_DATA_HOME", xdg)
+	wantXDG := filepath.Join(xdg, "mimocode", "mimocode.db")
+	for _, o := range []OS{Darwin, Linux, Win32} {
+		if got := ExpandFor(b.Candidates[o][1], o); normalize(got, o) != filepath.ToSlash(wantXDG) {
+			t.Fatalf("%s XDG_DATA_HOME mimo-code db=%q want %q", o, got, wantXDG)
+		}
+	}
+	mimoHome := filepath.Join(home, "mimo-home")
+	t.Setenv("MIMOCODE_HOME", mimoHome)
+	wantHome := filepath.Join(mimoHome, "data", "mimocode.db")
+	for _, o := range []OS{Darwin, Linux, Win32} {
+		if got := ExpandFor(b.Candidates[o][0], o); normalize(got, o) != filepath.ToSlash(wantHome) {
+			t.Fatalf("%s MIMOCODE_HOME mimo-code db=%q want %q", o, got, wantHome)
+		}
+	}
+}
+
 func TestMinimaxSessionsRegistryCandidates(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)

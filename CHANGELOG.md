@@ -820,6 +820,34 @@ each released version.
   `/etc/codex` system hooks are not claimed. Open Interpreter now declares
   parser-backed + live + pre-action coverage (51 surfaces, 51 parser-backed
   forensic, 42 live-capable, 42 pre-action)
+- MiMo Code endpoint depth: added MiMo Code OpenCode-lineage SQLite forensic
+  parser and live TypeScript plugin adapter. Reads
+  `<MIMOCODE_HOME>/data/mimocode.db` (absolute home) or
+  `${XDG_DATA_HOME:-~/.local/share}/mimocode/mimocode.db` with MIMOCODE_DB
+  override through WAL-safe snapshots; parses session parent lineage/bounds,
+  message model/provenance/summary/fresh-input+cache usage counters, and
+  text/reasoning/tool/file/step/compaction parts with content-free malformed
+  row diagnostics. Prompt-secret scanning is limited to non-synthetic,
+  non-ignored user text in root sessions without provenance/summary/internal
+  agents; child prompts, assistant text/reasoning, tool contents/output, and
+  raw DB payloads are excluded. Tool parts emit deduped classified call/result
+  actions with native callIDs, bash metadata.exit, error exit 1, exit-code
+  text fallback, start/end durations, websearch egress fetch mapping, actor
+  agent mapping, and apply_patch path extraction; assistant token messages
+  become turns with per-message tool-call counts and zero-token rollup
+  fallback; child sessions carry lineage. Live user plugin
+  `<config dir>/plugin/aperture-policy.ts` preserves foreign plugin files and
+  refuses symlinked/non-regular/foreign files: `tool.execute.before` posts
+  tool id/args to /decide and sets output.cancel plus throws fail-closed on
+  deny/hold/unreachable errors (script catches all errors; external plugin
+  rejection fails the call); `session.userQuery.pre` posts visible user query
+  text to /scan-prompt, cancels credential-shaped prompts before the model
+  step without echo, and fails open on outage by design. `--pure`/MIMOCODE_PURE
+  skips external plugins; Node builds and MIMOCODE_ONLY_CONFIG_DIR_PLUGINS
+  require MIMOCODE_CONFIG_DIR; project plugins are not modified and no managed
+  scope is invented. MiMo Code now declares parser-backed + live + pre-action
+  coverage (52 surfaces, 52 parser-backed forensic, 43 live-capable, 43
+  pre-action)
 
 ## v0.13.0
 
