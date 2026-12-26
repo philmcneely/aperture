@@ -848,6 +848,40 @@ each released version.
   scope is invented. MiMo Code now declares parser-backed + live + pre-action
   coverage (52 surfaces, 52 parser-backed forensic, 43 live-capable, 43
   pre-action)
+- Letta Code endpoint depth: added Letta Code local-backend transcript forensic
+  parser and live user settings hook adapter. Reads
+  `${LETTA_LOCAL_BACKEND_DIR:-${LETTA_CONFIG_DIR:-$HOME/.letta}/lc-local-backend}/conversations/`
+  (absolute LETTA_CONFIG_DIR honored; relative value rejected like host;
+  LETTA_HOME ignored; Letta Cloud/API conversations and client memory-reflection
+  transcripts not decoded), parsing conversation.json bounds/model/subagent
+  markers, current/legacy manifest formats, and messages.jsonl user/assistant/
+  toolResult messages with text/thinking/toolCall/toolResult parts and strict
+  root-human prompt gating excluding compaction summaries and injected
+  system-reminder/task-notification/system-alert/skill wrappers, image/audio/
+  video payloads, assistant text/reasoning, tool contents/output, subagent/
+  agent-free prompts, and raw JSONL. Tool calls emit classified call/result
+  actions with native callIDs, bash alias normalization, web fetch/agent
+  mapping, ApplyPatch path extraction, error exit 1, bash exit-code text
+  fallback (foreground success 0), and derived durations; duplicate snapshots
+  use latest; assistant usage turns preserve fresh input/output plus cache
+  counters with per-message tool-call counts and zero-token rollup fallback;
+  child conversations carry SubAgentId without guessing ParentSessionId;
+  symlinks refused and malformed manifests/rows/JSONL diagnostics content-free.
+  Live marker command hooks in `<config dir>/settings.json` (default
+  ~/.letta/settings.json; absolute LETTA_CONFIG_DIR honored) preserve foreign
+  settings/hooks and refuse malformed/non-object/non-array/symlinked artifacts:
+  PreToolUse sets matcher `*`, timeout 10000 ms, quiet true, extracts commands/
+  cmd/path/ApplyPatch targets, posts to /decide, exits silently on allow, and
+  writes deny/hold/unreachable reasons to stderr plus exit 2 (script-level
+  errors fail closed; host timeout/crash/non-2 fail open; project
+  hooks.disabled:true disables hooks); UserPromptSubmit posts prompt text to
+  /scan-prompt, blocks credential-shaped prompts with stderr pattern names and
+  vault-push guidance without echo, and fails open on outage by design. Hooks
+  are deprecated upstream but functional; Mods are not used (fail open on
+  handler errors); project .letta settings require trust and are not modified;
+  no managed scope is invented. Letta Code now declares parser-backed + live +
+  pre-action coverage (53 surfaces, 53 parser-backed forensic, 44 live-capable,
+  44 pre-action)
 
 ## v0.13.0
 

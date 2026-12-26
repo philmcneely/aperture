@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
   "summary": {
-    "surfaces": 52,
-    "forensic": 52,
-    "live": 43,
-    "preAction": 43,
+    "surfaces": 53,
+    "forensic": 53,
+    "live": 44,
+    "preAction": 44,
     "managed": 8,
     "verified": 5,
-    "unverified": 47,
+    "unverified": 48,
     "deferred": 0,
     "unsupported": 9
   },
@@ -1913,6 +1913,49 @@
       ],
       "notes": [
         "Reads MiMo Code's OpenCode-lineage SQLite session store at <MIMOCODE_HOME>/data/mimocode.db when MIMOCODE_HOME is an absolute path, otherwise ${XDG_DATA_HOME:-~/.local/share}/mimocode/mimocode.db (MIMOCODE_DB may override absolute/relative/:memory:; relative MIMOCODE_HOME is rejected like the host), through bounded WAL-safe snapshots with symlink/non-regular refusal. Parses session rows (id, parent_id child lineage, millisecond created/updated bounds), message JSON (user/assistant roles, model providerID/modelID, fresh input/output and cache read/cache write token counters, summary/provenance envelopes) and part JSON (text, reasoning, tool callID/tool/state input/output/error/metadata/time, file/step/compaction/checkpoint and other structured parts). Prompt-secret scanning is limited to genuine human user text in root sessions (parent_id empty): non-synthetic, non-ignored text parts on user messages with no provenance or summary envelope; internal background agents (title/summary/compaction/checkpoint-writer/dream/distill/reflection/init/recall/memory), child-session prompts, file/image/audio payloads, assistant text, reasoning, tool input/output/errors and raw DB payloads are never prompt-scanned or emitted as prompt text. Tool parts become classified actions with native callID dedupe (shell/exec mapped to bash, websearch to egress fetch, actor to agent, apply_patch file paths extracted); completed/error states emit paired result actions preserving bash metadata.exit, error exit 1, text exit-code fallback, and start/end durations while pending/running parts emit call-only actions. Assistant messages with token counters become turns preserving the store's fresh input plus cache read/write counters (MiMo already subtracts cache from input) and per-message tool-call counts; sessions without usage emit zero-token session_rollup; child sessions carry SubAgentId/ParentSessionId. Malformed rows and snapshot/query failures emit content-free diagnostics. Live user-scope plugin <config dir>/plugin/aperture-policy.ts (default ~/.config/mimocode/plugin; absolute MIMOCODE_HOME -> <home>/config; XDG_CONFIG_HOME and explicit absolute MIMOCODE_CONFIG_DIR honored; preserves foreign plugin files and refuses symlinked/non-regular paths or foreign aperture-policy.ts): registers tool.execute.before and session.userQuery.pre. tool.execute.before posts tool id/args (shell -lc arrays reduced, path/apply_patch targets) to /decide and sets output.cancel plus throws on deny/hold/unreachable errors (script catches all errors to fail closed; external plugin rejection fails the call). session.userQuery.pre posts visible user query text to /scan-prompt, cancels before the model step with output.cancel/cancelReason without echoing on credential shapes, and fails open on endpoint outage/errors by design. Host --pure/MIMOCODE_PURE skips external plugins; Node builds and MIMOCODE_ONLY_CONFIG_DIR_PLUGINS only load plugins under MIMOCODE_CONFIG_DIR; file hook directories are not used (they fail open and circuit-break); project .mimocode plugins are not modified; no managed scope is invented. Windows paths unverified."
+      ]
+    },
+    {
+      "agent": "letta-code",
+      "forensic": true,
+      "liveCapture": true,
+      "preAction": true,
+      "managed": false,
+      "enforcement": "trust-gated",
+      "os": [
+        "darwin",
+        "linux",
+        "windows"
+      ],
+      "osVerification": {
+        "darwin": "unverified",
+        "linux": "unverified",
+        "windows": "unverified"
+      },
+      "verification": "unverified",
+      "labels": [
+        "parser-backed",
+        "live",
+        "enforceable",
+        "trust-gated",
+        "unverified",
+        "windows-unverified"
+      ],
+      "hookAdapter": "letta",
+      "adapters": [
+        "letta-code"
+      ],
+      "pathBundles": [
+        "letta-code.sessions"
+      ],
+      "trustGates": [
+        "explicit local hook install or MDM staging",
+        "0600 local token file (no bearer token in agent config)",
+        "loopback decision endpoint",
+        "ML-DSA-65 signed policy bundle"
+      ],
+      "notes": [
+        "Reads Letta Code local-backend conversation transcripts under ${LETTA_LOCAL_BACKEND_DIR:-${LETTA_CONFIG_DIR:-$HOME/.letta}/lc-local-backend}/conversations/ (absolute LETTA_CONFIG_DIR honored; relative LETTA_CONFIG_DIR is rejected like the host; LETTA_HOME is ignored for local backend). Each conversation has conversation.json (id, agent_id, created/updated bounds, model, subagent/agent-free markers), manifest.json (schema_version 2 pi-session-entry-jsonl or legacy schema_version 1 pi-ai-message-jsonl with provider_stack pi-ai; missing manifest sniffs row shape), and messages.jsonl (session header, message entries, compaction entries, or bare legacy LocalMessage rows). Parses user/assistant/toolResult messages with text/thinking/image/audio/video parts, provider/model/responseModel, fresh input/output plus cache read/cache write usage counters (pi-ai input excludes cache; cache separate), toolCall callIDs/names/arguments, toolResult toolCallId/toolName/isError/content, and ignores compaction summaries, assistant text/reasoning, tool outputs, and raw payloads. Prompt-secret scanning is limited to genuine human user text in root conversations (not is_subagent/parent_agent_id/agent_free): text parts only, excluding compaction summaries and leading runtime-injected <system-reminder>/<task-notification>/<system-alert>/skill wrappers; image/audio/video/file payloads, assistant text/reasoning, tool arguments' file contents, tool results/outputs, compaction summaries, subagent/agent-free prompts, and raw JSONL are never prompt-scanned or emitted as prompt text. Tool calls become classified actions with native callID dedupe (Bash/ExecCommand/WriteStdin/KillBash/BashOutput/shell aliases normalized to bash, web_search/WebFetch to egress fetch, Handoff/agent messaging to agent, ApplyPatch inputs extract the first affected path) and toolResult messages pair by toolCallId preserving bash exit-code text fallback (foreground success 0, background unknown), error exit 1, and derived call-to-result durations; duplicate message-id snapshots use the latest snapshot. Assistant token messages become usage turns with per-message tool-call counts; sessions without usage emit a zero-token session_rollup; child subagent conversations carry SubAgentId (parent_agent_id is an agent id, not a conversation id, so ParentSessionId is not guessed). Append-only transcript history is read as recorded; symlinked/non-regular artifacts and roots are refused and malformed manifests/rows/JSONL emit content-free diagnostics. Live user-scope marker command hooks in <config dir>/settings.json (default ~/.letta/settings.json; absolute LETTA_CONFIG_DIR honored; preserves foreign settings/hooks; refuses malformed JSON/non-object hooks/non-array events/symlinked or non-regular files): PreToolUse uses matcher \"*\", timeout 10000 ms, quiet true, extracts command strings or arrays (shell -lc reduced), cmd forms, path/file_paths targets and ApplyPatch file paths, posts to /decide, exits 0 silently on allow, writes deny/hold/unreachable reasons to stderr and exits 2 (script/endpoint errors fail closed), while host timeout/crash/non-2 hook errors fail open; UserPromptSubmit posts visible prompt text to /scan-prompt, writes credential-shape patterns plus vault-push guidance to stderr without echoing the prompt and exits 2, and fails open on endpoint outage/errors by design. Hooks are deprecated upstream but functional in current hosts; project .letta/settings.json and settings.local.json require workspace trust and are not modified (project hooks.disabled:true disables hooks); Mods are not used (fail open on handler errors); Letta Cloud/API conversations and the client-side memory-reflection transcripts/ cache are not decoded; no managed scope is invented; Windows paths unverified."
       ]
     },
     {

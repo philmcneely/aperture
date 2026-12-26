@@ -93,6 +93,7 @@ modification. The first install preserves the preexisting config as
 | `codewhale` | `$CODEWHALE_HOME/config.toml` (default `~/.codewhale/config.toml`; legacy `~/.deepseek/config.toml` fallback; `CODEWHALE_CONFIG_PATH`/`DEEPSEEK_CONFIG_PATH` respected) | `tool_call_before`, `message_submit` | no | Managed marker block preserving foreign TOML; enables `[hooks].enabled` and refuses malformed/ambiguous hooks config; `tool_call_before` sets `background:false` + `continue_on_error:false` (host timeouts/spawn failures fail closed) and prints `decision: deny` JSON on deny/hold/unreachable while staying silent on allow; `message_submit` blocks credential-shaped stdin text with structured reason JSON + exit 2 without echoing and fails open on outage by design; operator hooks fire only in the interactive TUI, Runtime API threads (`tool_call_before`), ACP foreground tool gate, and `codewhale exec --hooks` (`tool_call_before` only), never see sub-agent tool calls, and project `.codewhale/hooks.toml` requires workspace trust + `/hooks approve` |
 | `open-interpreter` | `$INTERPRETER_HOME/hooks.json` (default `~/.openinterpreter/hooks.json`; Codex-format) | `PreToolUse`, `UserPromptSubmit` | no | Codex-format nested hooks requiring interactive trust review (`/hooks`); `INTERPRETER_HOME` is used verbatim and `CODEX_HOME` is ignored; preserves foreign hooks/config and refuses malformed JSON, non-object `hooks`, non-array event values, or symlinked/non-regular files; `PreToolUse` sets `matcher:"*"` + `onFailure:"block"` (honored on current main; release 0.0.71 has no host fail-closed switch), posts tool name/command strings or arrays (`-lc` reduced)/path targets to `/decide`, prints nested `permissionDecision: deny` JSON on deny/hold/unreachable while printing `{}` on allow, and exits 2 with non-empty stderr on script/endpoint errors (script-level errors fail closed; host timeout/crash behavior is release-dependent); `UserPromptSubmit` blocks credential-shaped prompts with `decision:"block"` without echoing and fails open on outage by design; project `.openinterpreter` hooks require project trust and are not modified; shared `/etc/codex` system hooks are not claimed |
 | `mimo` | `<config dir>/plugin/aperture-policy.ts` (default `~/.config/mimocode/plugin`; absolute `MIMOCODE_HOME` -> `<home>/config`, `XDG_CONFIG_HOME` / explicit absolute `MIMOCODE_CONFIG_DIR` aware) | `tool.execute.before`, `session.userQuery.pre` | no | TypeScript plugin auto-loaded by MiMo Code from the user config `plugin/` directory (trusted in-process code); preserves foreign plugin files and refuses symlinked/non-regular paths or a foreign `aperture-policy.ts`. `tool.execute.before` posts tool id/args (shell `-lc` arrays reduced, path/apply_patch targets) to `/decide`, sets `output.cancel` + `cancelReason` and throws on deny/hold/unreachable errors so external-plugin rejections fail the call (script catches all errors to fail closed); `session.userQuery.pre` posts visible user query text to `/scan-prompt`, cancels before each model step with `output.cancel`/`cancelReason` without echo on credential shapes, and fails open on outage/errors by design; `--pure`/`MIMOCODE_PURE` skips external plugins, Node builds and `MIMOCODE_ONLY_CONFIG_DIR_PLUGINS` only load plugins under `MIMOCODE_CONFIG_DIR`, file hooks under `hook(s)/` are not installed (fail-open/rollback/circuit-break), and project `.mimocode` plugins are not modified |
+| `letta` | `~/.letta/settings.json` (absolute `LETTA_CONFIG_DIR` honored; relative path rejected by host) | `PreToolUse`, `UserPromptSubmit` | no | Marker-identified command hooks in user `settings.json`; upstream marks harness hooks deprecated (replacement Mods are not used: they fail open on handler errors and lack this synchronous prompt-submission gate); preserves foreign settings/hooks and creates a one-time `<settings>.aperture.bak`; refuses malformed JSON, non-object `hooks`, non-array `PreToolUse`/`UserPromptSubmit` values, or symlinked/non-regular files. `PreToolUse` sets matcher `*`, timeout 10000 ms, quiet true, extracts command strings or arrays (`-lc` reduced), `cmd` forms, `file_path`/`file_paths` targets and `ApplyPatch` file paths, posts to `/decide`, exits silently 0 on allow, writes deny/hold/unreachable reason to stderr and exits 2 (script/endpoint errors fail closed), while host timeout/crash/non-2 hook errors fail open; `UserPromptSubmit` posts visible prompt text to `/scan-prompt`, writes credential-shape patterns plus vault-push guidance to stderr without echoing the prompt and exits 2, and fails open on endpoint outage/errors by design; project `.letta/settings.json` and `settings.local.json` require workspace trust and are not modified, but project `hooks.disabled: true` disables hooks; no managed scope is invented |
 | `trae` | `${TRAECLI_HOME:-${TRAE_HOME:-~/.trae}/cli}/hooks.json` (Codex-format) | `PreToolUse`, `UserPromptSubmit` | no | Codex-format nested hooks requiring interactive startup trust review (`/hooks`); preserves foreign hooks/config and refuses malformed JSON; `PreToolUse` sets `matcher:"*"` + `onFailure:"block"` (Codex-compatible; script exits 2 on endpoint errors; host timeout/crash fail-open limit unverified) and prints nested `permissionDecision: deny` JSON on deny/hold/unreachable while printing `{}` on allow; `UserPromptSubmit` blocks credential-shaped prompts with `decision:"block"` without echoing and fails open on outage by design; Trae IDE `~/.trae/hooks.json` and the IDE SQLCipher store are not managed/decoded |
 | `jcode` | `$JCODE_HOME/config.toml` (default `~/.jcode/config.toml`) + `<jcode home>/hooks/aperture_pre_tool.py` | `pre_tool` | no | Marker-managed `[hooks] pre_tool` entry plus Python hook script; preserves foreign TOML and refuses malformed/ambiguous config or an existing foreign `pre_tool`; jcode executes hooks directly without a shell, passing `JCODE_HOOK_TOOL_NAME` and tool input JSON on stdin; script prints nested `permissionDecision: deny` JSON on deny/hold/unreachable and script-level errors fail closed, while host timeout/spawn/crash fails open by design; `JCODE_HOOK_PRE_TOOL` env override wins; no prompt-secret gate because jcode has no synchronous prompt-submission hook |
 | `minimax` | `<data dir>/hooks.json` (default `~/.minimax/hooks.json`; `MINIMAX_DATA_DIR`/`MAVIS_DATA_DIR`/`MINIMAX_PROFILE` aware) + `<data dir>/hooks/aperture-decision-hook-{pre-tool,prompt}.py` | `PreToolUse`, `UserPromptSubmit` | no | Nested hook groups plus Python scripts; preserves foreign hooks/config and refuses malformed JSON or non-regular files; enables the top-level scope only when no foreign hooks are present (disabled scope with foreign hooks refused unchanged); PreToolUse prints nested `hookSpecificOutput.permissionDecision: deny` JSON on deny/hold/unreachable and script errors fail closed while host timeout/spawn/crash fails open by design; UserPromptSubmit blocks credential-shaped prompts with `decision: block` without echo and fails open on outage by design |
@@ -115,7 +116,7 @@ because Copilot covers CLI and VS Code). OpenCode, Cline, Kimi, OpenClaw, Pi,
 Goose, Droid, Kiro, OpenHands, Amp, Kilo, Cline IDE, Crush, Auggie, Devin,
 Junie, Grok Build, Antigravity, Muse Code, Hermes, ZCode, Vibe, CodeBuddy,
 CodeWhale, Trae CLI, jcode, MiniMax Code, iFlow CLI, Freehand, Tau, Open
-Interpreter, MiMo Code, Qoder, and omp intentionally do not invent a managed path; use
+Interpreter, MiMo Code, Letta Code, Qoder, and omp intentionally do not invent a managed path; use
 their documented user configuration or staging mechanism.
 
 Plugin/extension adapters (`amp`, `kilo`, `openclaw`, `pi`, `goose`) use their
@@ -138,8 +139,10 @@ preserving foreign settings/hooks; the Tau adapter owns only
 marker-identified entries in `$INTERPRETER_HOME/hooks.json`, preserving foreign
 hooks/config; the MiMo Code adapter owns only
 `<config dir>/plugin/aperture-policy.ts`, preserving foreign plugin files; the
-Goose adapter owns `plugin.json` and `hooks/hooks.json`; malformed or foreign
-managed artifacts are refused.
+Letta Code adapter owns only marker-identified entries in user
+`settings.json`, preserving foreign settings/hooks; the Goose adapter owns
+`plugin.json` and `hooks/hooks.json`; malformed or foreign managed artifacts
+are refused.
 
 ## Host trust and limits
 
@@ -346,6 +349,30 @@ managed artifacts are refused.
   intentionally not installed because they roll back and fail open on errors
   with a circuit breaker. Project `.mimocode` plugins are not modified and no
   managed scope is invented. Windows paths are unverified.
+- Letta Code reads user hooks from `~/.letta/settings.json` (absolute
+  `LETTA_CONFIG_DIR` relocates the config dir; a relative value is rejected by
+  the host). Upstream marks harness hooks deprecated but current hosts still
+  load them; the replacement Mods are not used because mod handlers fail open
+  and do not provide this synchronous prompt-submission gate. The adapter
+  preserves foreign settings/hooks and refuses malformed JSON, non-object
+  `hooks`, non-array `PreToolUse`/`UserPromptSubmit` values, or
+  symlinked/non-regular files. `PreToolUse` registers matcher `*` with
+  `timeout: 10000` (milliseconds) and `quiet: true`, reads
+  `tool_name`/`tool_input` (command strings or arrays with shell `-lc` reduced,
+  `cmd` forms, `file_path`/`file_paths` targets, and `ApplyPatch` file paths),
+  posts to `/decide`, exits silently 0 on allow, and writes the deny/hold or
+  endpoint-unreachable reason to stderr and exits 2. The script catches all
+  errors to fail closed, and Letta treats exit 2 as blocking; host timeout,
+  crash, or other non-2 exits fail open, and a project `.letta/settings.json`
+  or `.letta/settings.local.json` with `hooks.disabled: true` disables hooks.
+  Project settings require workspace trust and are not modified.
+  `UserPromptSubmit` posts visible prompt text to `/scan-prompt`, writes
+  credential-shape patterns plus vault-push guidance to stderr without echoing
+  the prompt, exits 2, and fails open on endpoint outage/errors by design.
+  Existing Letta Code sessions may need a restart to reload `settings.json`.
+  Letta Cloud/API conversations and the client-side memory-reflection
+  transcripts cache are not decoded. No managed scope is invented. Windows
+  paths are unverified.
 - Trae CLI reads Codex-format hooks from
   `${TRAECLI_HOME:-${TRAE_HOME:-~/.trae}/cli}/hooks.json` (`TRAECLI_HOME`
   relocates the `cli` directory directly; `TRAE_HOME` relocates the Trae home
@@ -565,7 +592,7 @@ managed artifacts are refused.
   extension, Pi, OpenClaw, Factory Droid, Kiro, OpenHands, Amp, Junie, Grok
   Build, Antigravity, Muse Code, Hermes, ZCode, Mistral Vibe, CodeBuddy Code,
   Qoder, omp, CodeWhale, Trae CLI, MiniMax Code, iFlow CLI, Tau, Open
-  Interpreter, and MiMo Code (CodeWhale `message_submit` fires only in the interactive TUI; Trae CLI hooks require
+  Interpreter, MiMo Code, and Letta Code (CodeWhale `message_submit` fires only in the interactive TUI; Trae CLI hooks require
   startup trust; MiniMax Code requires an enabled user hook scope; iFlow CLI
   hooks live in `~/.iflow/settings.json` and project `.iflow/settings.json`
   hooks require workspace trust; Tau's extension must stay enabled and also
@@ -573,7 +600,9 @@ managed artifacts are refused.
   require interactive trust review `/hooks` and its project hooks require
   project trust and are not modified; MiMo Code requires its Bun plugin host to
   load user plugins outside `--pure`/`MIMOCODE_ONLY_CONFIG_DIR_PLUGINS` and
-  project `.mimocode` plugins are not modified). They scan prompts
+  project `.mimocode` plugins are not modified; Letta Code hooks are deprecated
+  upstream, project `.letta` settings require trust and are not modified, and
+  project `hooks.disabled: true` disables hooks). They scan prompts
   locally through the loopback `/scan-prompt` endpoint and block
   credential-shaped submissions without echoing the prompt; all of them
   deliberately fail open when the local endpoint is unreachable so a dead

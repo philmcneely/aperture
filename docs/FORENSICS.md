@@ -406,6 +406,45 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   without usage emit a zero-token `session_rollup`; child sessions carry
   `SubAgentId`/`ParentSessionId`. Malformed rows and snapshot/query failures
   emit content-free diagnostics.
+- Letta Code reads local-backend conversation transcripts under
+  `${LETTA_LOCAL_BACKEND_DIR:-${LETTA_CONFIG_DIR:-$HOME/.letta}/lc-local-backend}/conversations/`.
+  An absolute `LETTA_CONFIG_DIR` overrides the default `~/.letta` config dir;
+  a relative value is rejected like the host, and legacy `LETTA_HOME` is not a
+  local-backend override. Letta Cloud/API server-side conversations and the
+  client-side memory-reflection `transcripts/` cache are not decoded. Each
+  conversation directory has `conversation.json` (id, agent_id,
+  created/updated/last-message bounds, model, `is_subagent`,
+  `parent_agent_id`, `agent_free`), `manifest.json` (`schema_version` 2
+  `pi-session-entry-jsonl` or legacy `schema_version` 1
+  `pi-ai-message-jsonl`, both with `provider_stack: pi-ai`; a missing manifest
+  sniffs the row shape), and `messages.jsonl` (session header, message
+  entries, compaction entries, or bare legacy message rows). Parses
+  user/assistant/toolResult messages with text/thinking/image/audio/video
+  parts, provider/model/responseModel, fresh input/output plus separate cache
+  read/write usage counters (Letta's pi-ai input excludes cache), toolCall
+  callIDs/names/arguments, and toolResult callID/toolName/isError/content.
+  Prompt-secret scanning is limited to genuine human user text in root
+  conversations (excluding `is_subagent`, `parent_agent_id`, and `agent_free`
+  sessions): text parts only, excluding compaction summaries and leading
+  runtime-injected `<system-reminder>`, `<task-notification>`,
+  `<system-alert>`, and skill wrappers; image/audio/video/file payloads,
+  assistant text/reasoning, tool arguments' file contents, tool
+  results/outputs, compaction summaries, subagent/agent-free prompts, and raw
+  JSONL payloads are never prompt-scanned or emitted as prompt text. Tool
+  calls become classified actions with native callID dedupe
+  (`Bash`/`ExecCommand`/`WriteStdin`/`KillBash`/`BashOutput`/shell aliases
+  normalize to bash, `web_search`/`WebFetch` to an egress fetch,
+  `Handoff`/agent messaging to agent, and `ApplyPatch` inputs extract the
+  first affected path); toolResult messages pair by `toolCallId` preserving
+  bash exit-code text fallback, foreground-success exit 0 (background
+  unknown), error exit 1, and derived call-to-result durations. Duplicate
+  message-id snapshots use the latest snapshot; append-only history is
+  audited as recorded. Assistant token messages become usage turns with
+  per-message tool-call counts; sessions without usage emit a zero-token
+  `session_rollup`. Child subagent conversations carry `SubAgentId`
+  (`parent_agent_id` is an agent id, not a conversation id, so
+  `ParentSessionId` is not guessed). Symlinked/non-regular artifacts and roots
+  are refused; malformed manifests/rows/JSONL emit content-free diagnostics.
 - Trae CLI (traex / traecli 2.0) reads Codex-family rollout JSONL under
   `${TRAECLI_HOME:-${TRAE_HOME:-~/.trae}/cli}/sessions/YYYY/MM/DD` plus
   `archived_sessions/` (`TRAECLI_HOME` overrides the `cli` directory;

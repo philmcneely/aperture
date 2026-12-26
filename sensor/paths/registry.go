@@ -270,6 +270,15 @@ var KnownPaths = []Bundle{
 		),
 	},
 
+	// ── Letta Code ───────────────────────────────────────────────────
+	{
+		Slug: "letta-code.sessions", Description: "Letta Code local-backend conversation transcripts (JSONL)",
+		Kind: JSONLDir,
+		Candidates: all(
+			"{env:LETTA_LOCAL_BACKEND_DIR|{env:LETTA_CONFIG_DIR|{home}/.letta}/lc-local-backend}/conversations",
+		),
+	},
+
 	// ── MiniMax Code ─────────────────────────────────────────────────
 	{
 		Slug: "minimax.sessions", Description: "MiniMax Code v2 session history (dated session dirs with canonical messages.jsonl; legacy mavis root fallback)",

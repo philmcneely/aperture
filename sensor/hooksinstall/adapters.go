@@ -565,6 +565,21 @@ var allAdapters = []Adapter{
 	},
 	&adapterDef{
 		info: AdapterInfo{
+			ID: "letta", Name: "Letta Code", Agents: []string{"letta-code"},
+			Events: []string{"PreToolUse", "UserPromptSubmit"}, Scopes: scopesFor("letta"),
+			Notes: []string{"Writes marker-identified command hooks to <config dir>/settings.json (default ~/.letta/settings.json; absolute LETTA_CONFIG_DIR honored; relative LETTA_CONFIG_DIR is rejected by the host). Preserves foreign settings and hooks, creates a one-time <settings>.aperture.bak, and refuses malformed JSON, non-object hooks, non-array PreToolUse/UserPromptSubmit values, or symlinked/non-regular files. Upstream marks harness hooks deprecated (replacement Mods are not used: mods fail open on handler errors and do not provide this synchronous prompt gate). PreToolUse uses matcher \"*\" with timeout 10000 ms + quiet and posts tool name/args (command strings or arrays with shell -lc reduced, cmd forms, path targets, apply_patch file paths) to /decide; on allow it exits silently 0, on deny/hold it writes the reason to stderr and exits 2, and script/endpoint errors also exit 2 with stderr (fail closed). Letta treats only exit 2 as blocking; host timeout/crash/non-2 hook errors fail open and a project .letta/settings.json or settings.local.json hooks.disabled:true disables hooks (project settings require workspace trust and are not modified). UserPromptSubmit posts prompt text to /scan-prompt, writes credential-shape patterns plus vault-push guidance to stderr without echoing the prompt and exits 2, and fails open on endpoint outage/errors by design. No managed scope is invented; Windows paths unverified."},
+		},
+		userPath:     func(home string) string { return lettaSettingsPath(home) },
+		managedPaths: map[string]string{},
+		needsPython:  true,
+		install: func(path string, opts InstallOptions) (bool, error) {
+			return installLettaOpt(path, opts.Endpoint, opts.TokenFile, opts.DryRun)
+		},
+		uninstall: func(path string) error { return UninstallLetta(path) },
+		status:    func(path string) (bool, []string, error) { return lettaStatus(path) },
+	},
+	&adapterDef{
+		info: AdapterInfo{
 			ID: "trae", Name: "Trae CLI", Agents: []string{"trae"},
 			Events: []string{"PreToolUse", "UserPromptSubmit"}, Scopes: scopesFor("trae"),
 			Notes: []string{"Writes Codex-format hooks to ${TRAECLI_HOME:-${TRAE_HOME:-~/.trae}/cli}/hooks.json (user scope); preserves foreign hooks/config and refuses malformed JSON. Trae CLI requires interactive hook trust review at startup (/hooks). PreToolUse uses matcher \"*\" and onFailure:block (Codex-compatible; script exits 2 on endpoint errors; host timeout/crash fail-open limit unverified) and prints nested permissionDecision:deny JSON on deny/hold/unreachable while printing {} on allow. UserPromptSubmit blocks credential-shaped prompts with decision:block without echoing and fails open on endpoint outage by design. Trae IDE hooks (~/.trae/hooks.json) and the IDE SQLCipher store are not managed/decoded."},
