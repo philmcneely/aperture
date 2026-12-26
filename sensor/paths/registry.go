@@ -279,6 +279,26 @@ var KnownPaths = []Bundle{
 		),
 	},
 
+	// ── Reasonix ─────────────────────────────────────────────────────
+	{
+		Slug: "reasonix.sessions", Description: "Reasonix session transcripts, per-project sessions, and subagents",
+		Kind: ConfigDir,
+		Candidates: map[OS][]string{
+			Darwin: {
+				"{env:REASONIX_STATE_HOME|{env:REASONIX_HOME|{home}/.reasonix}}/sessions",
+				"{env:REASONIX_STATE_HOME|{env:REASONIX_HOME|{home}/.reasonix}}/projects",
+			},
+			Linux: {
+				"{env:REASONIX_STATE_HOME|{env:REASONIX_HOME|{home}/.reasonix}}/sessions",
+				"{env:REASONIX_STATE_HOME|{env:REASONIX_HOME|{home}/.reasonix}}/projects",
+			},
+			Win32: {
+				"{env:REASONIX_STATE_HOME|{env:REASONIX_HOME|{appdata}/reasonix}}/sessions",
+				"{env:REASONIX_STATE_HOME|{env:REASONIX_HOME|{appdata}/reasonix}}/projects",
+			},
+		},
+	},
+
 	// ── MiniMax Code ─────────────────────────────────────────────────
 	{
 		Slug: "minimax.sessions", Description: "MiniMax Code v2 session history (dated session dirs with canonical messages.jsonl; legacy mavis root fallback)",

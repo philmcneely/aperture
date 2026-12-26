@@ -445,6 +445,50 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   (`parent_agent_id` is an agent id, not a conversation id, so
   `ParentSessionId` is not guessed). Symlinked/non-regular artifacts and roots
   are refused; malformed manifests/rows/JSONL emit content-free diagnostics.
+- Reasonix reads session transcripts under the state root
+  (`REASONIX_STATE_HOME` when expanded/absolute, otherwise `REASONIX_HOME`
+  expanded/absolute; Unix default `~/.reasonix`, Windows default
+  `%APPDATA%/reasonix` with `%USERPROFILE%/AppData/Roaming/reasonix`
+  fallback): `<state>/sessions/`, per-project
+  `<state>/projects/<slug>/sessions/`, and persisted subagent
+  `<sessions>/subagents/<ref>.jsonl` transcripts with `<ref>.meta.json`
+  sidecars. Upstream Reasonix is archived/discontinued (final release
+  v2.61.0, 2026-11-12); this adapter decodes the final local format.
+  `<session>.events.jsonl` is authoritative when present, replaying native
+  `replace`/`append` records (schemas 1, 3, 4, and 5) or legacy schema 2
+  message DAGs (selected-head materialization with patch, redaction,
+  system-override, fork, rewind, select, and retire markers; unknown entry
+  types and foreign/future logs fall back to the primary transcript with
+  content-free diagnostics). When no usable event log exists,
+  `<session>.jsonl` is read as one `provider.Message` JSON per line.
+  `<session>.jsonl.meta` branch metadata supplies id/created/updated/model and
+  superseded version snapshots are skipped. Prompt-secret scanning is limited
+  to genuine human user text in root sessions: it prefers `raw_content`,
+  excludes `host_authored` and `origin: "host"` rows, strips leading
+  transient blocks from `TransientUserBlockTags`, executor handoff wrappers,
+  trailing delivery-runtime/execution-policy/memory-recall blocks, plan-mode
+  markers, synthetic host turns, and mid-turn host notices;
+  subagent/compaction prompts, assistant text/reasoning, images, tool
+  arguments' file contents, tool results/outputs, and raw JSONL payloads are
+  never prompt-scanned or emitted as prompt text. Assistant `tool_calls`
+  become classified actions with native `tool_call_id` pairing (shell aliases
+  normalize to bash, web/browser tools to an egress fetch, task/fleet tools
+  to agent, and command/argv/path/edits inputs are extracted from raw JSON
+  string arguments); tool results preserve structured `tool_execution` exit
+  codes/durations and `tool_failure` error state, bash exit-code text
+  fallback, foreground-success exit 0, error exit 1, background results
+  without invented exit codes, and derived call-to-result durations. Messages
+  carry no per-turn usage, so sessions emit one aggregate `session_rollup`
+  turn from `<session>.jsonl.telemetry.json` (usage report version 1; fresh
+  input = `promptTokens - cacheHitTokens`, cache read = `cacheHitTokens`,
+  cache write = 0, output = `completionTokens`) or a zero-token fallback;
+  daily global `stats/YYYY-MM-DD.jsonl` files lack session ids and are not
+  used. Subagents carry `SubAgentId` and `ParentSessionId` from their
+  metadata `parentSession` stem, and their prompts are never scanned. The
+  archive directory, legacy flat `subagent-*.jsonl` files, frontend
+  wire/turn/context sidecars, and malformed/foreign event logs are not
+  decoded; symlinked/non-regular artifacts and roots are refused and
+  malformed artifacts emit content-free diagnostics.
 - Trae CLI (traex / traecli 2.0) reads Codex-family rollout JSONL under
   `${TRAECLI_HOME:-${TRAE_HOME:-~/.trae}/cli}/sessions/YYYY/MM/DD` plus
   `archived_sessions/` (`TRAECLI_HOME` overrides the `cli` directory;

@@ -580,6 +580,21 @@ var allAdapters = []Adapter{
 	},
 	&adapterDef{
 		info: AdapterInfo{
+			ID: "reasonix", Name: "Reasonix", Agents: []string{"reasonix"},
+			Events: []string{"PreToolUse", "UserPromptSubmit"}, Scopes: scopesFor("reasonix"),
+			Notes: []string{"Writes marker-identified flat command hooks to <Reasonix home>/settings.json (default ~/.reasonix/settings.json; Windows %APPDATA%/reasonix; REASONIX_HOME expanded/absolute override; REASONIX_STATE_HOME moves session state only, not global settings). Upstream Reasonix is archived/discontinued (final v2.61.0, 2026-11-12). Preserves foreign settings/hooks and creates a one-time <settings>.aperture.bak; refuses malformed JSON, non-object hooks, non-array PreToolUse/UserPromptSubmit values, or symlinked/non-regular files. PreToolUse uses match \"*\", timeout 5000 ms, and shell-safe base64-wrapped inline Python (POSIX sh and Windows cmd.exe); reads toolName/toolArgs (command strings or arrays with -lc reduced, cmd forms, path/file_paths/edits targets), posts to /decide, exits silently 0 on allow, writes deny/hold/unreachable reasons to stderr and exits 2 (script/endpoint errors fail closed). Reasonix blocks on exit 2 for gating events and treats timeouts/spawn errors as blocking, while other non-2 exits including shell exit 127 (missing python/script) warn/pass. UserPromptSubmit posts prompt text to /scan-prompt, writes credential-shape patterns plus vault-push guidance to stderr without echoing the prompt and exits 2, and fails open on endpoint outage/errors by design. Project .reasonix/settings.json hooks require `reasonix trust` and are not modified; no managed scope is invented; Windows paths unverified."},
+		},
+		userPath:     func(home string) string { return reasonixSettingsPath(home) },
+		managedPaths: map[string]string{},
+		needsPython:  true,
+		install: func(path string, opts InstallOptions) (bool, error) {
+			return installReasonixOpt(path, opts.Endpoint, opts.TokenFile, opts.DryRun)
+		},
+		uninstall: func(path string) error { return UninstallReasonix(path) },
+		status:    func(path string) (bool, []string, error) { return reasonixStatus(path) },
+	},
+	&adapterDef{
+		info: AdapterInfo{
 			ID: "trae", Name: "Trae CLI", Agents: []string{"trae"},
 			Events: []string{"PreToolUse", "UserPromptSubmit"}, Scopes: scopesFor("trae"),
 			Notes: []string{"Writes Codex-format hooks to ${TRAECLI_HOME:-${TRAE_HOME:-~/.trae}/cli}/hooks.json (user scope); preserves foreign hooks/config and refuses malformed JSON. Trae CLI requires interactive hook trust review at startup (/hooks). PreToolUse uses matcher \"*\" and onFailure:block (Codex-compatible; script exits 2 on endpoint errors; host timeout/crash fail-open limit unverified) and prints nested permissionDecision:deny JSON on deny/hold/unreachable while printing {} on allow. UserPromptSubmit blocks credential-shaped prompts with decision:block without echoing and fails open on endpoint outage by design. Trae IDE hooks (~/.trae/hooks.json) and the IDE SQLCipher store are not managed/decoded."},
