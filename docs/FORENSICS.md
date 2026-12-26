@@ -1169,3 +1169,32 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   parse limits emit content-free diagnostics. Aider remains forensic-only
   with live capture unsupported and no hook adapter claimed; Windows paths
   are unverified.
+- Cursor IDE reads `state.vscdb` `cursorDiskKV` `composerData:<uuid>` spines
+  and `bubbleId:<composer>:<bubble>` message bodies through bounded WAL-safe
+  `sqlitesafe` snapshots, keyed range scans, SQL value-length limits, and
+  symlink/non-regular refusal. `fullConversationHeadersOnly` is authoritative
+  for message order; legacy inline `conversation` arrays/maps remain supported
+  as fallback. `subagentInfo.parentComposerId` supplies
+  `ParentSessionId`/`SubAgentId` lineage (child actions carry `SubAgentId`),
+  and `gitWorktree.branchName`/`createdOnBranch` supplies `GitBranch`; titles,
+  summaries, workspace URIs, and raw rows are never emitted. Prompt-secret
+  scanning is limited to genuine human user bubble `text` in root sessions;
+  attachments/context, `richText`, images, hidden/tool/thinking bubbles,
+  subagent prompts, assistant text/reasoning, and raw JSON payloads are never
+  scanned or emitted as prompts. Assistant response bubbles emit zero-cache
+  turns with per-bubble/composer model provider/slug inference and
+  `tokenCount` input/output counters (sparse zeros remain zero; no cache
+  counters invented); thinking-only and tool-only bubbles emit actions rather
+  than model turns, and sessions without turns emit a zero-token
+  `session_rollup` with tool-call count. `toolFormerData` calls become
+  classified actions with native call IDs and safe scalar inputs only
+  (commands, paths, queries/patterns/URLs/names; file contents, edit
+  hunks/diffs, patches, prompts, and tool output excluded), paired
+  call/result actions by call ID with structured `exitCode`/`exitCodeV2`,
+  bash foreground completed 0 / errors+rejections 1 / exit-code text
+  fallback, no invented exit codes for cancelled/timeout/background
+  acknowledgements, and durations derived only from explicit `timingInfo`
+  bounds. Missing `cursorDiskKV` schema, unreadable stores, malformed
+  composer/bubble rows, oversize limits, and parse limits emit content-free
+  diagnostics. Cursor IDE retains its live/pre-action hooks; Windows
+  globalStorage paths are unverified.
