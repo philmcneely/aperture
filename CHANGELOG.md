@@ -1237,6 +1237,28 @@ each released version.
   pre-action; ChatGPT desktop remains forensic-only with live capture
   unsupported and no hook adapter claimed.
 
+- Aider forensic depth: rewrote the analytics adapter around
+  `${AIDER_ANALYTICS_LOG:-~/.aider/analytics.jsonl}` with symlink/non-regular
+  refusal and content-free diagnostics. Groups events by Aider's process
+  lifecycle (`launched`, `cli session`/`gui session`, `message_send`,
+  `exit`) into sessions with launch/exit bounds, dropping empty launches and
+  preserving per-turn model changes; logs without lifecycle markers retain
+  the legacy hourly per-model bucket fallback. `message_send` events emit
+  zero-cache usage turns with `main_model` provider/slug inference and
+  `prompt_tokens`/`completion_tokens` counters; `total_tokens`-only records
+  are never split into invented counters and `cost`/`total_cost` metadata is
+  ignored. `command_run` shell events become call-only Bash `command.exec`
+  actions with empty input because Aider does not record command text, with
+  no invented exit codes or durations. The analytics log intentionally
+  contains no prompt text, file contents, or shell arguments, so
+  prompt-secret scanning does not apply; chat/input history defaults are
+  project-local and LLM history is raw opt-in dumps, neither of which is
+  parsed. Malformed JSONL lines/events, symlink refusals, read errors, and
+  parse limits emit content-free diagnostics. Coverage counts remain 56
+  surfaces, 56 parser-backed forensic, 47 live-capable, 47 pre-action; Aider
+  remains forensic-only with live capture unsupported and no hook adapter
+  claimed.
+
 ## v0.13.0
 
 - Operational readiness doctor: validates tokens, ports, keypairs, Postgres

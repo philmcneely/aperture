@@ -595,8 +595,8 @@ var KnownPaths = []Bundle{
 
 	// ── Aider (opt-in analytics log) ─────────────────────────────────
 	{
-		Slug: "aider.analytics", Description: "Aider analytics JSONL (message_send events; opt-in)",
-		Kind: JSONLFile, Candidates: all("{home}/.aider/analytics.jsonl"),
+		Slug: "aider.analytics", Description: "Aider opt-in analytics JSONL (lifecycle, message_send, command_run)",
+		Kind: JSONLFile, Candidates: all("{env:AIDER_ANALYTICS_LOG|{home}/.aider/analytics.jsonl}"),
 	},
 
 	// ── Warp terminal (agent mode) ───────────────────────────────────
