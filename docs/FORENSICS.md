@@ -1149,3 +1149,23 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   schema, symlink refusals, and parse limits emit content-free diagnostics.
   ChatGPT desktop remains forensic-only with live capture unsupported and no
   hook adapter claimed; Windows/Linux GUI paths are unverified.
+- Aider reads the opt-in analytics JSONL at
+  `${AIDER_ANALYTICS_LOG:-~/.aider/analytics.jsonl}` with symlink/non-regular
+  refusal and content-free diagnostics. Events are grouped by Aider's process
+  lifecycle (`launched`, `cli session`/`gui session`, `message_send`,
+  `exit`) into sessions with launch/exit bounds, dropping empty launches and
+  preserving per-turn model changes; logs without lifecycle markers retain
+  the legacy hourly per-model bucket fallback. `message_send` events emit
+  zero-cache usage turns with `main_model` provider/slug inference and
+  `prompt_tokens`/`completion_tokens` counters; `total_tokens`-only records
+  are never split into invented counters and `cost`/`total_cost` metadata is
+  ignored. `command_run` shell events become call-only Bash `command.exec`
+  actions with empty input because Aider does not record command text, with
+  no invented exit codes or durations. The analytics log intentionally
+  contains no prompt text, file contents, or shell arguments, so
+  prompt-secret scanning does not apply; chat/input history defaults are
+  project-local and LLM history is raw opt-in dumps, neither of which is
+  parsed. Malformed JSONL lines/events, symlink refusals, read errors, and
+  parse limits emit content-free diagnostics. Aider remains forensic-only
+  with live capture unsupported and no hook adapter claimed; Windows paths
+  are unverified.
