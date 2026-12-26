@@ -38,6 +38,11 @@ func TestReadFileBoundedZstdAndLimits(t *testing.T) {
 	if got, err := ReadFileBounded(compressed, 1024); err != nil || string(got) != `{"hello":"compressed"}` {
 		t.Fatalf("zstd read: %q %v", got, err)
 	}
+	compressedZstd := filepath.Join(dir, "doc.json.zstd")
+	writeZstd(t, compressedZstd, []byte(`{"hello":"compressed-zstd"}`))
+	if got, err := ReadFileBounded(compressedZstd, 1024); err != nil || string(got) != `{"hello":"compressed-zstd"}` {
+		t.Fatalf("zstd suffix read: %q %v", got, err)
+	}
 	if _, err := ReadFileBounded(compressed, 4); err == nil {
 		t.Fatal("oversized decompressed file must be rejected")
 	}

@@ -50,6 +50,7 @@ import (
 	"github.com/aperture-security/aperture/sensor/sources/crush"
 	"github.com/aperture-security/aperture/sensor/sources/cursor"
 	"github.com/aperture-security/aperture/sensor/sources/cursorcli"
+	"github.com/aperture-security/aperture/sensor/sources/deepseekharness"
 	"github.com/aperture-security/aperture/sensor/sources/devincli"
 	"github.com/aperture-security/aperture/sensor/sources/factorydroid"
 	"github.com/aperture-security/aperture/sensor/sources/finaladapters"
@@ -248,6 +249,7 @@ var adapters = []sources.Adapter{
 	openinterpreter.Adapter{},
 	lettacode.Adapter{},
 	reasonix.Adapter{},
+	deepseekharness.Adapter{},
 	mimocode.Adapter{},
 	tau.Adapter{},
 	qoder.Adapter{},

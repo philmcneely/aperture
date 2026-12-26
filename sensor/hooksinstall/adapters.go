@@ -580,6 +580,20 @@ var allAdapters = []Adapter{
 	},
 	&adapterDef{
 		info: AdapterInfo{
+			ID: "dsh", Name: "DeepSeek Harness", Agents: []string{"deepseek-harness"},
+			Events: []string{"tools/pre-execute", "agent/pre-step"}, Scopes: scopesFor("dsh"),
+			Notes: []string{"Writes a marker-managed insert row to <DSH_HOME>/cordis.patch.yml (default ~/.dsh/cordis.patch.yml; DSH_HOME trimmed, tilde-expanded, and relative paths absolutized; the home patch applies across profiles) plus local Cordis plugin <config dir>/hooks/aperture-policy.mjs. Preserves foreign YAML/comments/!!js expressions and creates one-time backups; refuses malformed YAML, non-array top-level patches, non-mapping patch entries, non-array insert values, conflicting aperture-policy rows, foreign plugin files, or symlinked/non-regular files/directories. Native plugin registers tools/pre-execute (PreToolUse) and agent/pre-step (UserPromptSubmit): tools/pre-execute extracts bash/pwsh/shell command strings or argv (-c reduced), cmd forms, path/file_paths/edits/apply_patch targets, posts to /decide, calls next() on allow, and returns a deny decision with the deny/hold/unreachable reason on deny/hold/unreachable errors (script/endpoint errors fail closed). Host-level plugin load/missing-file/loader errors may leave the gate inactive (fail open) because no host fail-closed switch is documented. agent/pre-step scans only direct human user messages (source.kind user, text blocks only) through /scan-prompt, returns reject on credential-shaped prompts without echoing them, and fails open on endpoint outage/errors by design. Profile patches, --patch overlays, project configs, and managed scopes are not modified; no managed scope is invented; Windows paths unverified."},
+		},
+		userPath:     func(home string) string { return dshPatchPath(home) },
+		managedPaths: map[string]string{},
+		install: func(path string, opts InstallOptions) (bool, error) {
+			return installDshOpt(path, opts.Endpoint, opts.TokenFile, opts.DryRun)
+		},
+		uninstall: func(path string) error { return UninstallDsh(path) },
+		status:    func(path string) (bool, []string, error) { return dshStatus(path) },
+	},
+	&adapterDef{
+		info: AdapterInfo{
 			ID: "reasonix", Name: "Reasonix", Agents: []string{"reasonix"},
 			Events: []string{"PreToolUse", "UserPromptSubmit"}, Scopes: scopesFor("reasonix"),
 			Notes: []string{"Writes marker-identified flat command hooks to <Reasonix home>/settings.json (default ~/.reasonix/settings.json; Windows %APPDATA%/reasonix; REASONIX_HOME expanded/absolute override; REASONIX_STATE_HOME moves session state only, not global settings). Upstream Reasonix is archived/discontinued (final v2.61.0, 2026-11-12). Preserves foreign settings/hooks and creates a one-time <settings>.aperture.bak; refuses malformed JSON, non-object hooks, non-array PreToolUse/UserPromptSubmit values, or symlinked/non-regular files. PreToolUse uses match \"*\", timeout 5000 ms, and shell-safe base64-wrapped inline Python (POSIX sh and Windows cmd.exe); reads toolName/toolArgs (command strings or arrays with -lc reduced, cmd forms, path/file_paths/edits targets), posts to /decide, exits silently 0 on allow, writes deny/hold/unreachable reasons to stderr and exits 2 (script/endpoint errors fail closed). Reasonix blocks on exit 2 for gating events and treats timeouts/spawn errors as blocking, while other non-2 exits including shell exit 127 (missing python/script) warn/pass. UserPromptSubmit posts prompt text to /scan-prompt, writes credential-shape patterns plus vault-push guidance to stderr without echoing the prompt and exits 2, and fails open on endpoint outage/errors by design. Project .reasonix/settings.json hooks require `reasonix trust` and are not modified; no managed scope is invented; Windows paths unverified."},

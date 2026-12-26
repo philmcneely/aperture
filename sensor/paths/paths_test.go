@@ -506,6 +506,45 @@ func TestReasonixSessionsRegistryCandidates(t *testing.T) {
 	}
 }
 
+func TestDeepSeekHarnessSessionsRegistryCandidates(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("DSH_HOME", "")
+	b := Find("deepseek-harness.sessions")
+	if b == nil {
+		t.Fatal("deepseek-harness.sessions bundle missing")
+	}
+	normalize := func(got string, o OS) string {
+		if o == Win32 {
+			if strings.Contains(got, "/") {
+				t.Fatalf("win32 deepseek-harness path has forward slash: %q", got)
+			}
+			return strings.ReplaceAll(got, `\`, "/")
+		}
+		return filepath.ToSlash(got)
+	}
+	wantDefault := filepath.Join(home, ".dsh", "sessions")
+	for _, o := range []OS{Darwin, Linux, Win32} {
+		if got := ExpandFor(b.Candidates[o][0], o); normalize(got, o) != filepath.ToSlash(wantDefault) {
+			t.Fatalf("%s default deepseek-harness sessions=%q want %q", o, got, wantDefault)
+		}
+	}
+	custom := filepath.Join(home, "custom-dsh")
+	t.Setenv("DSH_HOME", custom)
+	for _, o := range []OS{Darwin, Linux, Win32} {
+		if got := ExpandFor(b.Candidates[o][0], o); normalize(got, o) != filepath.ToSlash(filepath.Join(custom, "sessions")) {
+			t.Fatalf("%s DSH_HOME deepseek-harness sessions=%q", o, got)
+		}
+	}
+	t.Setenv("DSH_HOME", "   ")
+	for _, o := range []OS{Darwin, Linux, Win32} {
+		if got := ExpandFor(b.Candidates[o][0], o); normalize(got, o) != filepath.ToSlash(wantDefault) {
+			t.Fatalf("%s whitespace DSH_HOME deepseek-harness sessions=%q", o, got)
+		}
+	}
+}
+
 func TestMinimaxSessionsRegistryCandidates(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)

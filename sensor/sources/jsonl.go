@@ -70,7 +70,7 @@ func ReadFileBounded(path string, maxBytes int64) ([]byte, error) {
 	if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
 		return nil, fmt.Errorf("%s: not a regular file", filepath.Base(path))
 	}
-	if strings.HasSuffix(strings.ToLower(path), ".zst") {
+	if strings.HasSuffix(strings.ToLower(path), ".zst") || strings.HasSuffix(strings.ToLower(path), ".zstd") {
 		compressedLimit := maxBytes + 1024*1024
 		if compressedLimit > maxZstdCompressedBytes {
 			compressedLimit = maxZstdCompressedBytes
@@ -125,7 +125,7 @@ func EachLine(path string, fn func(map[string]any) bool) error {
 // (malformed-line/read-error counts only — no content or paths). `.zst`
 // JSONL artifacts are decompressed with a hard decompressed-size bound.
 func EachLineWithDiagnostics(path string, diag *Diagnostics, fn func(map[string]any) bool) error {
-	if strings.HasSuffix(strings.ToLower(path), ".zst") {
+	if strings.HasSuffix(strings.ToLower(path), ".zst") || strings.HasSuffix(strings.ToLower(path), ".zstd") {
 		data, err := ReadFileBounded(path, MaxZstdJSONLBytes)
 		if err != nil {
 			diag.AddCount("zstd-decode-failed", 1, "compressed JSONL artifact skipped")

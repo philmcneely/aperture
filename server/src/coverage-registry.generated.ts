@@ -44,13 +44,13 @@ export const COVERAGE_NOTES: string[] = [
 ];
 
 export const COVERAGE_SUMMARY: CoverageSummary = {
-  "surfaces": 54,
-  "forensic": 54,
-  "live": 45,
-  "preAction": 45,
+  "surfaces": 55,
+  "forensic": 55,
+  "live": 46,
+  "preAction": 46,
   "managed": 8,
   "verified": 5,
-  "unverified": 49,
+  "unverified": 50,
   "deferred": 0,
   "unsupported": 9
 };
@@ -2037,6 +2037,49 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
     ],
     "notes": [
       "Upstream Reasonix is archived/discontinued (final release v2.61.0, 2026-11-12); this adapter decodes the final local format. Reads session transcripts under the state root (REASONIX_STATE_HOME when expanded/absolute, otherwise REASONIX_HOME expanded/absolute on Unix ~/.reasonix and Windows %APPDATA%/reasonix with %USERPROFILE%/AppData/Roaming/reasonix fallback): \u003cstate\u003e/sessions/, per-project \u003cstate\u003e/projects/\u003cslug\u003e/sessions/, and persisted subagent \u003csessions\u003e/subagents/\u003cref\u003e.jsonl transcripts with \u003cref\u003e.meta.json sidecars. Each root session has authoritative \u003csession\u003e.events.jsonl replay using native replace/append records (schemas 1, 3, 4, 5) or the legacy schema 2 message DAG (selected-head materialization with patch/redact/system/fork/rewind/select/retire markers); when the event log is absent or unsupported, \u003csession\u003e.jsonl is read as one provider.Message JSON per line. \u003csession\u003e.jsonl.meta branch metadata supplies id/created/updated/model and superseded versions are skipped. Prompt-secret scanning is limited to genuine human user text in root sessions: prefers raw_content, excludes host_authored/origin=host rows, strips leading TransientUserBlockTags blocks, Reasonix executor handoff wrappers, trailing delivery-runtime/execution-policy/memory-recall blocks, plan-mode markers, synthetic host turns, and mid-turn host notices; subagent/compaction prompts, assistant text/reasoning, images, tool arguments' file contents, tool results/outputs, and raw JSONL payloads are never prompt-scanned or emitted as prompt text. Assistant tool_calls become classified actions with native tool_call_id pairing (shell aliases normalize to bash, web/browser tools to egress fetch, task/fleet tools to agent, command/argv/path/edits inputs extracted); tool results preserve structured tool_execution exit codes/durations and tool_failure error state, bash exit-code text fallback, foreground-success exit 0, error exit 1, background results without invented exit codes, and derived call-to-result durations. Messages carry no per-turn usage, so sessions emit one aggregate session_rollup turn from \u003csession\u003e.jsonl.telemetry.json (usage report version 1; fresh input = promptTokens - cacheHitTokens, cache read = cacheHitTokens, cache write = 0, output = completionTokens) or a zero-token fallback; global daily stats JSONL has no session ids and is not used. Subagents carry SubAgentId and ParentSessionId from their metadata parentSession stem, and their prompts are never scanned. The archive state directory, legacy flat subagent-*.jsonl files, frontend wire/turn/context sidecars, and malformed/foreign event logs (diagnosed with content-free diagnostics) are not decoded; symlinked/non-regular artifacts and roots are refused. Live user-scope flat command hooks in \u003cReasonix home\u003e/settings.json (default ~/.reasonix/settings.json; REASONIX_HOME expanded/absolute override; REASONIX_STATE_HOME does not move settings; preserves foreign settings/hooks and creates a one-time \u003csettings\u003e.aperture.bak; refuses malformed JSON/non-object hooks/non-array PreToolUse/UserPromptSubmit values/symlinked or non-regular files): PreToolUse uses match \"*\", timeout 5000 ms, and marker-identified shell-safe base64-wrapped inline Python (POSIX sh and Windows cmd.exe), extracts toolName/toolArgs commands or argv (-lc reduced), cmd forms, path/edits targets, posts to /decide, exits 0 silently on allow, writes deny/hold/unreachable reasons to stderr and exits 2 (script/endpoint errors fail closed); Reasonix blocks on exit 2 for PreToolUse/UserPromptSubmit and treats timeouts/spawn errors as blocking on gating events, while other non-2 exits including shell exit 127 (missing python/script) warn/pass. UserPromptSubmit posts prompt text to /scan-prompt, writes credential-shape patterns plus vault-push guidance to stderr without echoing the prompt and exits 2, and fails open on endpoint outage/errors by design. Project .reasonix/settings.json hooks require reasonix trust and are not modified; no managed scope is invented; Windows paths unverified."
+    ]
+  },
+  {
+    "agent": "deepseek-harness",
+    "forensic": true,
+    "liveCapture": true,
+    "preAction": true,
+    "managed": false,
+    "enforcement": "trust-gated",
+    "os": [
+      "darwin",
+      "linux",
+      "windows"
+    ],
+    "osVerification": {
+      "darwin": "unverified",
+      "linux": "unverified",
+      "windows": "unverified"
+    },
+    "verification": "unverified",
+    "labels": [
+      "parser-backed",
+      "live",
+      "enforceable",
+      "trust-gated",
+      "unverified",
+      "windows-unverified"
+    ],
+    "hookAdapter": "dsh",
+    "adapters": [
+      "deepseek-harness"
+    ],
+    "pathBundles": [
+      "deepseek-harness.sessions"
+    ],
+    "trustGates": [
+      "explicit local hook install or MDM staging",
+      "0600 local token file (no bearer token in agent config)",
+      "loopback decision endpoint",
+      "ML-DSA-65 signed policy bundle"
+    ],
+    "notes": [
+      "Reads DeepSeek Harness (dsh) local session logs under \u003cDSH_HOME\u003e/sessions/ (DSH_HOME trimmed, tilde-expanded, and relative paths absolutized; default ~/.dsh on every platform) in \u003cproject-dir\u003e/\u003cencoded-session-id\u003e/ directories. Each session directory selects the numerically highest canonical generation session.jsonl[.zstd] (v0) or session.vN.jsonl[.zstd] (vN); current writer format is v4, default physical encoding is checksummed concatenated Zstandard frames, raw JSONL is supported, and future header versions are refused. Parses the header (version, id, createdAt, cwd, parentSession, origin, delegationDepth, agentPreset) and the user/message, assistant/message, tool/call, tool/result, job/settled, request/header, request/context, and model/selection event subset; released v0-v3 logs are read best-effort for that subset including v3 wrapped tool-result blocks, while packed historical assistant-delta rows, full host format migrations, and unrelated log-only events are not replayed. Prompt-secret scanning is limited to genuine human user text in root sessions: only user/message events whose source.kind is user, only text content blocks (images/files excluded), with leading \u003csystem-reminder\u003e wrappers stripped; runtime-context/hooks/plugin/compaction/other host-injected sources, queued agent/inbox/spliced prompts, subagent sessions (origin=subagent or delegationDepth\u003e0), inherited fork history before session/end-seed inherited markers, assistant text/reasoning, tool arguments' file contents, tool results/outputs, and raw JSONL payloads are never prompt-scanned or emitted as prompt text. Assistant messages carrying usage become turns preserving the host's disjoint input/output plus cache read/cache write counters and per-message tool-call counts; sessions without usage emit a zero-token session_rollup. Tool calls become classified actions with native tool_call_id pairing (bash/pwsh/shell aliases normalize to bash, web search/fetch to egress fetch, subagent/fleet tools to agent, command/argv/path/file_paths/edits/apply_patch inputs extracted); job/settled completion supplies exit codes/durations for foreground jobs, bash [exit code: N] text is a fallback, foreground-success bash invents exit 0, errors use exit 1, background acknowledgements invent no exit code, and call-to-result durations are derived when needed. Subagent children carry SubAgentId and ParentSessionId from header origin/parentSession/delegationDepth and their prompts are never scanned. Symlinked/non-regular roots, project/session directories, and logs are refused; malformed headers, future versions, malformed JSONL lines/events, and unreadable/oversize logs emit content-free diagnostics. Live user-scope hook installation writes local Cordis plugin \u003cDSH_HOME\u003e/hooks/aperture-policy.mjs plus a marker-managed insert row in \u003cDSH_HOME\u003e/cordis.patch.yml (default ~/.dsh/cordis.patch.yml; the home patch applies across profiles; preserves foreign YAML/comments/!!js expressions and creates one-time backups; refuses malformed YAML, non-array top-level patches, non-mapping patch entries, non-array insert values, conflicting aperture-policy rows/names, foreign plugin files, or symlinked/non-regular files/directories). The in-process plugin registers tools/pre-execute (PreToolUse semantics) and agent/pre-step (UserPromptSubmit semantics): tools/pre-execute extracts bash/pwsh/shell command strings or argv (-c reduced), cmd forms, path/file_paths/edits/apply_patch targets, posts to /decide, delegates on allow, and returns a deny decision with the deny/hold/unreachable reason on deny/hold/endpoint failure (hold carries STEP_UP guidance; script/endpoint errors fail closed), while host-level plugin load/missing-file/loader errors may leave the gate inactive (fail open) because DSH documents no host fail-closed switch. agent/pre-step scans only direct human user messages (source.kind user, text blocks only) through /scan-prompt, returns reject for credential-shaped prompts without echoing them, and fails open on endpoint outage/errors by design. Profile patches, --patch overlays, and project configs are not modified; no managed scope is invented; Windows paths unverified."
     ]
   },
   {

@@ -489,6 +489,49 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   wire/turn/context sidecars, and malformed/foreign event logs are not
   decoded; symlinked/non-regular artifacts and roots are refused and
   malformed artifacts emit content-free diagnostics.
+- DeepSeek Harness (`dsh`) reads local session logs under `<DSH_HOME>/sessions/`
+  (`DSH_HOME` trimmed, tilde-expanded, and relative paths absolutized;
+  default `~/.dsh` on every platform) in
+  `<project-dir>/<encoded-session-id>/` directories. Each session directory
+  selects the numerically highest canonical generation `session.jsonl[.zstd]`
+  (v0) or `session.vN.jsonl[.zstd]` (vN); current writer format is v4, the
+  default physical encoding is checksummed concatenated Zstandard frames, raw
+  JSONL is supported, and future header versions are refused. The first line
+  is the session header (`type:"session"`, version, id, createdAt, optional
+  cwd/parentSession/origin/delegationDepth/agentPreset) and remaining lines
+  are append-only event envelopes (`type`, `seq`, `time`, `data`, optional
+  `surfaceOp`/`sourceEventSeqs`/`ignorable`). The adapter parses the
+  `user/message`, `assistant/message`, `tool/call`, `tool/result`,
+  `job/settled`, `request/header`, `request/context`, and `model/selection`
+  event subset; released v0-v3 logs are read best-effort for that subset
+  including v3 wrapped `tool-result` blocks, while packed historical
+  assistant-delta rows, full host format-migration semantics, and unrelated
+  log-only events are not replayed. Prompt-secret scanning is limited to
+  genuine human user text in root sessions: only `user/message` events whose
+  `source.kind` is `user`, only `text` content blocks (images/files excluded),
+  with leading `<system-reminder>` wrappers stripped; `runtime-context`,
+  hooks, plugin, compaction, other host-injected sources, queued
+  `agent/inbox/spliced` prompts, subagent sessions
+  (`origin:"subagent"` or `delegationDepth > 0`), inherited fork history before
+  a tagged `session/end-seed { inherited: true }` marker, assistant
+  text/reasoning, tool arguments' file contents, tool results/outputs, and raw
+  JSONL payloads are never prompt-scanned or emitted as prompt text.
+  `assistant/message` events carrying `usage` become turns preserving the
+  host's disjoint input/output plus cache read/cache write counters and
+  per-message tool-call counts; sessions without usage emit a zero-token
+  `session_rollup`. `tool/call` events become classified actions with native
+  `tool_call_id` pairing (bash/pwsh/shell aliases normalize to bash, web
+  search/fetch to an egress fetch, subagent/fleet tools to agent, and
+  command/argv/path/`file_paths`/`edits`/apply_patch inputs are extracted);
+  `job/settled` completion supplies exit codes/durations for foreground jobs,
+  bash `[exit code: N]` text is a fallback, foreground-success bash emits
+  exit 0, errors use exit 1, background acknowledgements invent no exit code,
+  and call-to-result durations are derived when needed. Subagent children
+  carry `SubAgentId` and `ParentSessionId` from header
+  `origin`/`parentSession`/`delegationDepth` and their prompts are never
+  scanned. Symlinked/non-regular roots, project/session directories, and logs
+  are refused; malformed headers, future versions, malformed JSONL lines or
+  events, and unreadable/oversize logs emit content-free diagnostics.
 - Trae CLI (traex / traecli 2.0) reads Codex-family rollout JSONL under
   `${TRAECLI_HOME:-${TRAE_HOME:-~/.trae}/cli}/sessions/YYYY/MM/DD` plus
   `archived_sessions/` (`TRAECLI_HOME` overrides the `cli` directory;

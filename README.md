@@ -220,7 +220,7 @@ Common production additions:
 Supported hook targets: `claude`, `codex`, `gemini`, `opencode`, `cursor`
 (shared IDE/Cursor CLI config), `copilot` (shared CLI/VS Code config), `windsurf`, `qwen`, `cline`, `cline-ide`,
 `kimi`, `openclaw`, `pi`, `goose`, `droid`, `kiro`, `openhands`, `amp`,
-`kilo`, `crush`, `auggie`, `devin`, `junie`, `grok`, `antigravity`, `muse`, `hermes`, `zcode`, `vibe`, `codebuddy`, `codewhale`, `trae`, `jcode`, `minimax`, `iflow`, `freehand`, `tau`, `open-interpreter`, `mimo`, `letta`, `reasonix`, `qoder`, and `omp` (43 adapters). Seven adapters support `--scope managed`
+`kilo`, `crush`, `auggie`, `devin`, `junie`, `grok`, `antigravity`, `muse`, `hermes`, `zcode`, `vibe`, `codebuddy`, `codewhale`, `trae`, `jcode`, `minimax`, `iflow`, `freehand`, `tau`, `open-interpreter`, `mimo`, `letta`, `reasonix`, `dsh`, `qoder`, and `omp` (44 adapters). Seven adapters support `--scope managed`
 policy paths, covering eight managed-capable surfaces. Hooks read a per-user
 `0600` token file (`~/.aperture/enforce.token` by default) — raw tokens are
 never embedded in agent configuration. `--dry-run`, `--settings`,
@@ -232,7 +232,10 @@ hooks run; MiMo Code loads user plugin files from its config dir under Bun and
 deprecated upstream but functional in `~/.letta/settings.json`; Reasonix is
 archived upstream (final v2.61.0) and uses flat native hooks in
 `<Reasonix home>/settings.json` (project `.reasonix/settings.json` hooks require
-`reasonix trust` and are not modified); Gemini CLI and Kimi Code CLI hosts treat hook crashes as warnings/fail-open (our scripts exit
+`reasonix trust` and are not modified); DeepSeek Harness loads a local Cordis
+plugin via `<DSH_HOME>/cordis.patch.yml` (preserves foreign YAML/comments/`!!js`
+expressions; project/profile patches and `--patch` overlays are not modified;
+host-level plugin load/missing-file errors can leave the gate inactive); Gemini CLI and Kimi Code CLI hosts treat hook crashes as warnings/fail-open (our scripts exit
 2 on reachable errors); the OpenCode plugin supports both v1 and v2 plugin
 APIs; OpenClaw, Pi, Amp, and Kilo plugins fail closed for tool calls, and
 Crush hooks use `on_error: deny` plus fail-closed exit codes, Auggie
@@ -257,7 +260,10 @@ only exit 2 as blocking, so timeout/crash/non-2 errors fail open), Reasonix
 `PreToolUse` writes the deny/hold/unreachable reason to stderr and exits 2
 (script/endpoint errors fail closed; the host blocks on exit 2 and treats
 timeouts/spawn errors as blocking on gating events, while other non-2 exits
-including shell exit 127 warn/pass), MiMo Code plugin `tool.execute.before` sets
+including shell exit 127 warn/pass), DeepSeek Harness plugin
+`tools/pre-execute` returns a deny decision with the deny/hold/unreachable
+reason (hold carries STEP_UP guidance; script/endpoint errors fail closed;
+host-level plugin load errors may leave the gate inactive), MiMo Code plugin `tool.execute.before` sets
 `output.cancel` and throws on deny/hold/unreachable (script-level errors fail
 closed; external plugin rejection fails the call), jcode `pre_tool` prints
 nested deny JSON (script-level errors fail closed; host timeout/spawn/crash
@@ -276,7 +282,9 @@ credential-shaped prompts before the model step and fails open on outage,
 Letta Code `UserPromptSubmit` writes credential-shape patterns plus vault
 guidance to stderr and exits 2 without echoing the prompt while failing open on
 outage, Reasonix `UserPromptSubmit` does the same with flat native hooks and
-fails open on endpoint outage by design, and omp `tool_call` returns `block: true` with
+fails open on endpoint outage by design, DeepSeek Harness plugin
+`agent/pre-step` scans direct human user messages and rejects credential-shaped
+prompts without echo while failing open on outage, and omp `tool_call` returns `block: true` with
 failing tool_call handlers also blocked by the host (host
 execution failures/timeouts remain fail-open where the host lacks a
 fail-closed setting). Prompt-secret prevention hooks are installed for Claude
@@ -284,7 +292,7 @@ Code, Codex, Gemini CLI, Cursor, Qwen Code, Windsurf, Kimi Code CLI, Cline CLI,
 Cline IDE extension, Pi, OpenClaw, Factory Droid, Kiro, OpenHands, Amp, Junie,
 Grok Build, Antigravity, Muse Code, Hermes, ZCode, Mistral Vibe, CodeBuddy
 Code, Qoder, omp, CodeWhale, Trae CLI, MiniMax Code, iFlow CLI, Tau, Open
-Interpreter, MiMo Code, Letta Code, and Reasonix (OpenClaw requires conversation access approval; omp input interception covers interactive/RPC
+Interpreter, MiMo Code, Letta Code, Reasonix, and DeepSeek Harness (OpenClaw requires conversation access approval; omp input interception covers interactive/RPC
 submission, not print/ACP; CodeWhale `message_submit` fires only in the
 interactive TUI and `tool_call_before` does not see sub-agent tool calls; Trae
 CLI hooks require startup trust and Trae IDE hooks are not managed; MiniMax
@@ -306,7 +314,11 @@ because they fail open on handler errors; Reasonix is archived upstream, uses
 flat native user hooks in `<Reasonix home>/settings.json`, its project
 `.reasonix/settings.json` hooks require `reasonix trust` and are not modified,
 and its host blocks timeout/spawn errors but treats other non-2 exits
-(including shell exit 127) as warnings); jcode and Freehand expose no synchronous
+(including shell exit 127) as warnings; DeepSeek Harness uses an in-process
+Cordis plugin mounted by `<DSH_HOME>/cordis.patch.yml` plus
+`<DSH_HOME>/hooks/aperture-policy.mjs`, scans only direct `source.kind:"user"`
+messages, and host-level plugin load/missing-file errors may leave the gate
+inactive); jcode and Freehand expose no synchronous
 prompt-submission hook, so no prompt gate is claimed); they fail open on
 endpoint outage by design.
 
