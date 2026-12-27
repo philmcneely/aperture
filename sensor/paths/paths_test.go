@@ -85,6 +85,8 @@ func TestAllWindowsCandidatesExpandCleanly(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
+	t.Setenv("VSCODE_APPDATA", "")
+	t.Setenv("VSCODE_AGENT_FOLDER", "")
 	checked := 0
 	winHome := strings.ReplaceAll(home, "/", "\\")
 	for _, b := range KnownPaths {
@@ -411,6 +413,106 @@ func TestOpenInterpreterSessionsRegistryCandidates(t *testing.T) {
 		if got := ExpandFor(b.Candidates[o][1], o); normalize(got, o) != filepath.ToSlash(filepath.Join(custom, "archived_sessions")) {
 			t.Fatalf("%s INTERPRETER_HOME archived=%q", o, got)
 		}
+	}
+}
+
+func TestVSCodeRegistryCandidates(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("VSCODE_APPDATA", "")
+	t.Setenv("VSCODE_AGENT_FOLDER", "")
+	t.Setenv("XDG_CONFIG_HOME", "")
+	b := Find("vscode.workspaceStorage")
+	if b == nil {
+		t.Fatal("vscode.workspaceStorage bundle missing")
+	}
+	normalize := func(path string, o OS) string {
+		if o == Win32 {
+			if strings.Contains(path, "/") {
+				t.Fatalf("win32 vscode path has forward slash: %q", path)
+			}
+			path = strings.ReplaceAll(path, `\`, "/")
+		}
+		return filepath.ToSlash(path)
+	}
+	contains := func(list []string, want string) bool {
+		for _, item := range list {
+			if item == want {
+				return true
+			}
+		}
+		return false
+	}
+	for _, o := range []OS{Darwin, Linux, Win32} {
+		var expanded []string
+		for _, tmpl := range b.Candidates[o] {
+			expanded = append(expanded, normalize(ExpandFor(tmpl, o), o))
+		}
+		appsup := normalize(ExpandFor("{appsup}", o), o)
+		for _, editor := range []string{"Code", "Code - Insiders", "VSCodium"} {
+			want := filepath.ToSlash(filepath.Join(appsup, editor, "User", "workspaceStorage"))
+			if !contains(expanded, want) {
+				t.Fatalf("%s default %s workspaceStorage missing: %v", o, editor, expanded)
+			}
+		}
+		homeForOS := home
+		if o == Win32 {
+			homeForOS = strings.ReplaceAll(home, "/", `\`)
+		}
+		wantServer := filepath.ToSlash(filepath.Join(normalize(homeForOS, o), ".vscode-server", "data", "User", "workspaceStorage"))
+		if !contains(expanded, wantServer) {
+			t.Fatalf("%s default vscode-server path missing: %v", o, expanded)
+		}
+	}
+	appDataOverride := filepath.Join(home, "custom-appdata")
+	t.Setenv("VSCODE_APPDATA", appDataOverride)
+	t.Setenv("VSCODE_AGENT_FOLDER", "")
+	for _, o := range []OS{Darwin, Linux, Win32} {
+		var expanded []string
+		for _, tmpl := range b.Candidates[o] {
+			expanded = append(expanded, normalize(ExpandFor(tmpl, o), o))
+		}
+		for _, editor := range []string{"Code", "Code - Insiders", "VSCodium"} {
+			want := filepath.ToSlash(filepath.Join(appDataOverride, editor, "User", "workspaceStorage"))
+			if !contains(expanded, want) {
+				t.Fatalf("%s VSCODE_APPDATA %s path missing: %v", o, editor, expanded)
+			}
+		}
+	}
+	agentOverride := filepath.Join(home, "custom-agent")
+	t.Setenv("VSCODE_APPDATA", "")
+	t.Setenv("VSCODE_AGENT_FOLDER", agentOverride)
+	for _, o := range []OS{Darwin, Linux, Win32} {
+		var expanded []string
+		for _, tmpl := range b.Candidates[o] {
+			expanded = append(expanded, normalize(ExpandFor(tmpl, o), o))
+		}
+		want := filepath.ToSlash(filepath.Join(agentOverride, "data", "User", "workspaceStorage"))
+		if !contains(expanded, want) {
+			t.Fatalf("%s VSCODE_AGENT_FOLDER path missing: %v", o, expanded)
+		}
+	}
+	xdg := filepath.Join(home, "xdg-config")
+	t.Setenv("VSCODE_AGENT_FOLDER", "")
+	t.Setenv("XDG_CONFIG_HOME", xdg)
+	linuxExpanded := []string{}
+	for _, tmpl := range b.Candidates[Linux] {
+		linuxExpanded = append(linuxExpanded, normalize(ExpandFor(tmpl, Linux), Linux))
+	}
+	for _, editor := range []string{"Code", "Code - Insiders", "VSCodium"} {
+		want := filepath.ToSlash(filepath.Join(xdg, editor, "User", "workspaceStorage"))
+		if !contains(linuxExpanded, want) {
+			t.Fatalf("linux XDG_CONFIG_HOME %s path missing: %v", editor, linuxExpanded)
+		}
+	}
+	darwinCode := normalize(ExpandFor(b.Candidates[Darwin][0], Darwin), Darwin)
+	if strings.Contains(darwinCode, "xdg-config") {
+		t.Fatalf("darwin must ignore XDG_CONFIG_HOME: %s", darwinCode)
+	}
+	winCode := normalize(ExpandFor(b.Candidates[Win32][0], Win32), Win32)
+	if strings.Contains(winCode, "xdg-config") {
+		t.Fatalf("win32 must ignore XDG_CONFIG_HOME: %s", winCode)
 	}
 }
 
