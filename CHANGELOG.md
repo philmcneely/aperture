@@ -1259,6 +1259,37 @@ each released version.
   remains forensic-only with live capture unsupported and no hook adapter
   claimed.
 
+- Cursor IDE forensic depth: expanded the Cursor `state.vscdb` adapter from
+  Phase-1 composer metadata/turn shells to full `cursorDiskKV` conversation
+  parsing. Composer `composerData:<uuid>` spines now drive keyed bubble range
+  reads (`bubbleId:<composer>:<bubble>`) with SQL length bounds, safe-keyed
+  scans for huge stores, symlink/non-regular refusal, and content-free
+  diagnostics (missing `cursorDiskKV` schema, unreadable store, malformed
+  composer/bubble rows, parse limits). `fullConversationHeadersOnly` is
+  authoritative for message order; legacy inline `conversation` arrays/maps
+  remain supported as fallback. `subagentInfo.parentComposerId` supplies
+  `ParentSessionId`/`SubAgentId` lineage (child action `SubAgentId`), and
+  `gitWorktree.branchName`/`createdOnBranch` supplies `GitBranch`.
+  Prompt-secret scanning is limited to genuine human user bubble `text` in
+  root sessions; attachments/context, `richText`, images, tool/thinking
+  bubbles, subagent prompts, assistant text/reasoning, and raw JSON are never
+  scanned or emitted. Assistant response bubbles emit zero-cache turns with
+  per-bubble/composer model provider/slug inference and `tokenCount`
+  input/output counters (sparse zeros remain zero; no cache counters
+  invented); thinking-only and tool-only bubbles emit actions rather than
+  model turns, and sessions without turns emit a zero-token
+  `session_rollup` with tool-call count. `toolFormerData` calls become
+  classified actions with native call IDs and safe scalar inputs only
+  (commands, paths, queries/patterns/URLs/names; file contents, edit
+  hunks/diffs, patches, prompts, and tool output excluded), paired
+  call/result actions by call ID with structured `exitCode`/`exitCodeV2`,
+  bash foreground completed 0 / errors+rejections 1 / exit-code text
+  fallback, no invented exit codes for cancelled/timeout/background
+  acknowledgements, and durations derived only from explicit `timingInfo`
+  bounds. Coverage counts remain 56 surfaces, 56 parser-backed forensic, 47
+  live-capable, 47 pre-action; Cursor retains its live/pre-action hooks and
+  Windows IDE globalStorage path remains unverified.
+
 ## v0.13.0
 
 - Operational readiness doctor: validates tokens, ports, keypairs, Postgres

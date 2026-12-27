@@ -123,7 +123,7 @@ var KnownPaths = []Bundle{
 		Candidates: all("{home}/.cursor/ai-tracking/ai-code-tracking.db"),
 	},
 	{
-		Slug: "cursor.globalStorage", Description: "Cursor IDE global state DB (composer chats)",
+		Slug: "cursor.globalStorage", Description: "Cursor IDE global state DB (composer spines + bubbleId message/tool bodies)",
 		Kind: SQLiteDB, FullDiskAccess: true,
 		Candidates: map[OS][]string{
 			Darwin: {"{appsup}/Cursor/User/globalStorage/state.vscdb"},
