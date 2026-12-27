@@ -1259,3 +1259,34 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   read failures, symlink refusals, and parse limits emit content-free
   diagnostics. Copilot CLI retains its live/pre-action hooks; Windows session
   files remain unprobed on a real host.
+- Qwen Code reads ChatRecord JSONL under
+  `${QWEN_HOME:-~/.qwen}/projects/<sanitized-cwd>/chats` (including
+  `archive/` and `subagents/<parentSessionId>/agent-<agentId>.jsonl`) plus
+  legacy `tmp/*/chats` roots, excluding `*.ledger.jsonl` sidecars, refusing
+  symlinked/non-regular artifacts, and emitting content-free diagnostics. It
+  parses record `uuid`/`parentUuid`/`sessionId`/`timestamp`/`type`/`subtype`/
+  `gitBranch`/`message`/`usageMetadata`/`model`/`toolCallResult`, tolerating
+  unknown future subtypes and ignoring system telemetry/compression/snapshot
+  records. Prompt-secret scanning is limited to visible non-thought text
+  parts of root `user` records; thought/inlineData/fileData parts,
+  `tool_result` functionResponse records, assistant text, tool arguments,
+  tool outputs, system records, and subagent prompts are never scanned or
+  emitted. Assistant `usageMetadata` emits turns preserving Gemini/Qwen
+  semantics (fresh input = `promptTokenCount - cachedContentTokenCount`
+  clamped; output = `candidatesTokenCount + thoughtsTokenCount`; cache read
+  preserved; no invented cache writes) with model/provider inference and
+  per-record `functionCall` counts. `functionCall` parts become classified
+  actions with native call IDs and safe scalar inputs only (commands, paths,
+  URLs, queries/patterns/names; file contents, edit hunks, patches, prompts,
+  and output excluded), paired with `tool_result` `functionResponse` parts by
+  `toolCallResult.callId`, functionResponse id, or tool-name/order fallback,
+  parsing structured exit codes and shell/prefix exit-code text fallback in
+  memory, foreground success 0, error/failed/denied results 1, no invented
+  exit codes for cancelled/background/timeout acknowledgements, preserving
+  explicit `durationMs`, and deriving durations only from explicit call/result
+  record timestamps. Subagent transcript files become child sessions with
+  `ParentSessionId`/`SubAgentId` lineage (child action `SubAgentId`) and child
+  prompts are never scanned. Sessions without usage emit a zero-token
+  `session_rollup` with tool-call count. Malformed JSONL/records, read
+  failures, symlink refusals, and parse limits emit content-free diagnostics.
+  Qwen Code retains its live hooks and managed staging.
