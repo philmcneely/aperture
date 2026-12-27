@@ -3,7 +3,6 @@ package finaladapters
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/aperture-security/aperture/sensor/contract"
@@ -26,34 +25,6 @@ func validate(t *testing.T, s contract.Session) {
 	}); err != nil {
 		t.Fatal("schema:", err)
 	}
-}
-
-func TestQwenCacheSplitAndPromptScan(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("USERPROFILE", home)
-	dir := filepath.Join(home, ".qwen", "projects", "proj1", "chats")
-	os.MkdirAll(dir, 0o755)
-	secret := "ghp_" + strings.Repeat("Q", 36)
-	body := strings.Join([]string{
-		`{"sessionId":"qw-1","uuid":"u1","type":"user","timestamp":"2026-12-01T10:00:00Z","gitBranch":"main","message":{"role":"user","parts":[{"text":"key ` + secret + `"}]}}`,
-		`{"sessionId":"qw-1","uuid":"u2","type":"assistant","timestamp":"2026-12-01T10:00:05Z","model":"qwen3-coder","usageMetadata":{"promptTokenCount":1000,"cachedContentTokenCount":800,"candidatesTokenCount":100,"thoughtsTokenCount":20}}`,
-	}, "\n")
-	os.WriteFile(filepath.Join(dir, "qw-1.jsonl"), []byte(body), 0o600)
-
-	sessions, err := Qwen{}.Scan(sources.ScanOpts{Attribution: attr()})
-	if err != nil || len(sessions) != 1 {
-		t.Fatalf("scan: %v %d", err, len(sessions))
-	}
-	s := sessions[0]
-	tu := s.Turns[0]
-	if tu.InputTokens != 200 || tu.CacheReadTokens != 800 || tu.OutputTokens != 120 {
-		t.Fatalf("cache/thoughts split wrong: %+v", tu)
-	}
-	if s.GitBranch != "main" || len(s.PromptSecrets) == 0 {
-		t.Fatalf("attribution/prompt scan: %+v", s)
-	}
-	validate(t, s)
 }
 
 func TestKiroSessions(t *testing.T) {

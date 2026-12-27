@@ -1,6 +1,6 @@
-// Package finaladapters completes the coverage plan: Qwen Code,
-// Kiro, OpenHands. Same conventions: read-only, bounded, prompt-secret
-// scanning on user text, degrade-with-skip on malformed data.
+// Package finaladapters completes the coverage plan: Kiro and OpenHands.
+// Same conventions: read-only, bounded, prompt-secret scanning on user text,
+// degrade-with-skip on malformed data.
 package finaladapters
 
 import (
@@ -15,113 +15,6 @@ import (
 	"github.com/aperture-security/aperture/sensor/redact"
 	"github.com/aperture-security/aperture/sensor/sources"
 )
-
-// ── Qwen Code (~/.qwen/projects/<id>/chats/*.jsonl, legacy tmp/) ───────
-
-type Qwen struct{}
-
-func (Qwen) Slug() string { return "qwen-code" }
-func (Qwen) Discover() bool {
-	return paths.Resolve("qwen-code.chats") != ""
-}
-
-func (Qwen) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
-	var files []string
-	for _, root := range paths.ResolveAll("qwen-code.chats") {
-		files = append(files, sources.WalkJSONL(root, false, 1000)...)
-	}
-	bySession := map[string]*contract.Session{}
-	promptsBySession := map[string]*sources.PromptScanner{}
-	var order []string
-
-	for _, fp := range files {
-		if sources.FileMTimeMS(fp) < opts.SinceMillis {
-			continue
-		}
-		_ = sources.EachLineWithDiagnostics(fp, opts.Diagnostics, func(m map[string]any) bool {
-			sid := sources.Str(m, "sessionId")
-			if sid == "" {
-				return true
-			}
-			sess, ok := bySession[sid]
-			if !ok {
-				sess = &contract.Session{
-					SessionID:         sources.SessionID("qwen-code", sid),
-					ExternalSessionID: redact.Cap(sid, 200),
-					Attribution:       opts.Attribution,
-					GitBranch:         redact.Cap(sources.Str(m, "gitBranch"), 250),
-					Turns:             []contract.Turn{},
-					Actions:           []contract.ActionEvent{},
-				}
-				bySession[sid] = sess
-				promptsBySession[sid] = sources.NewPromptScanner()
-				order = append(order, sid)
-			}
-			ts := sources.NormalizeTS(m["timestamp"])
-			if ts != "" {
-				if sess.StartedAt == "" {
-					sess.StartedAt = ts
-				}
-				sess.EndedAt = ts
-			}
-			msg := sources.Sub(m, "message")
-			switch sources.Str(m, "type") {
-			case "user":
-				if msg != nil {
-					promptsBySession[sid].ScanText(partsText(msg["parts"]))
-				}
-			case "assistant":
-				usage := sources.Sub(m, "usageMetadata")
-				if usage == nil {
-					return true
-				}
-				in := sources.Num(usage, "promptTokenCount")
-				cached := sources.Num(usage, "cachedContentTokenCount")
-				if in >= cached {
-					in -= cached
-				}
-				out := sources.Num(usage, "candidatesTokenCount") + sources.Num(usage, "thoughtsTokenCount")
-				sess.Turns = append(sess.Turns, contract.Turn{
-					TurnID:          redact.Cap(sources.Str(m, "uuid"), 200),
-					TS:              ts,
-					ModelSlug:       sources.Str(m, "model"),
-					InputTokens:     in,
-					OutputTokens:    out,
-					CacheReadTokens: cached,
-				})
-			}
-			return true
-		})
-	}
-	var out []contract.Session
-	for _, sid := range order {
-		sess := bySession[sid]
-		if len(sess.Turns) == 0 || sess.StartedAt == "" {
-			continue
-		}
-		sess.PromptSecrets = promptsBySession[sid].Hits()
-		out = append(out, *sess)
-	}
-	return out, nil
-}
-
-// partsText flattens genai parts [{text}] for prompt scanning.
-func partsText(parts any) string {
-	arr, ok := parts.([]any)
-	if !ok {
-		return ""
-	}
-	var b strings.Builder
-	for _, p := range arr {
-		if m, ok := p.(map[string]any); ok {
-			if s, ok := m["text"].(string); ok {
-				b.WriteString(s)
-				b.WriteString("\n")
-			}
-		}
-	}
-	return b.String()
-}
 
 // ── Kiro (globalStorage/kiro.kiroagent/workspace-sessions) ─────────────
 

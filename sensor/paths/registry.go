@@ -531,8 +531,11 @@ var KnownPaths = []Bundle{
 
 	// ── Qwen Code / Kiro / OpenHands ─────────────────────────────────
 	{
-		Slug: "qwen-code.chats", Description: "Qwen Code session JSONL (projects + legacy tmp roots)",
-		Kind: ConfigDir, Candidates: all("{home}/.qwen/projects", "{home}/.qwen/tmp"),
+		Slug: "qwen-code.chats", Description: "Qwen Code ChatRecord JSONL (projects chats/archive/subagents + legacy tmp; QWEN_HOME)",
+		Kind: ConfigDir, Candidates: all(
+			"{env:QWEN_HOME|{home}/.qwen}/projects",
+			"{env:QWEN_HOME|{home}/.qwen}/tmp",
+		),
 	},
 	{
 		Slug: "kiro.sessions", Description: "Kiro IDE per-workspace chat sessions",

@@ -77,6 +77,7 @@ import (
 	"github.com/aperture-security/aperture/sensor/sources/paseo"
 	"github.com/aperture-security/aperture/sensor/sources/pi"
 	"github.com/aperture-security/aperture/sensor/sources/qoder"
+	"github.com/aperture-security/aperture/sensor/sources/qwen"
 	"github.com/aperture-security/aperture/sensor/sources/reasonix"
 	"github.com/aperture-security/aperture/sensor/sources/roofamily"
 	"github.com/aperture-security/aperture/sensor/sources/tau"
@@ -224,7 +225,7 @@ var adapters = []sources.Adapter{
 	continuedev.Adapter{},
 	amp.Adapter{},
 	lmstudio.Adapter{},
-	finaladapters.Qwen{},
+	qwen.Adapter{},
 	finaladapters.Kiro{},
 	finaladapters.OpenHands{},
 	pi.Adapter{},
