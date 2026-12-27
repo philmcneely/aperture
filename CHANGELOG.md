@@ -1573,6 +1573,38 @@ each released version.
   live-capable, 47 pre-action; OpenCode retains its live/pre-action plugin
   support and Windows SQLite paths remain unprobed.
 
+- Gemini CLI forensic depth: reads chat recordings under
+  `${GEMINI_CLI_HOME:-~/.gemini}/tmp/<project>/chats` and sandbox
+  `~/.cache/.gemini/tmp` (nested subagent transcripts, `.jsonl.zst`/
+  `.jsonl.zstd`, legacy `.json`/`.json.zst`/`.json.zstd`; JSONL preferred over
+  duplicate legacy JSON), with symlink/non-regular refusal and content-free
+  diagnostics. Accumulates repeated message records by id (latest line wins,
+  first position preserved) and handles `$rewindTo`, `$patch` content/toolCalls/
+  removeIds/orderIds, `$set` metadata/messages, repeated header metadata, and
+  legacy `message_update` token backfill. Prompt-secret scanning is limited to
+  genuine human user text in root sessions: visible text parts on user messages
+  without `functionResponse` carriers; thought parts, `displayContent`,
+  `/`/`?` and `<session_context>`/`<hook_context>` harness messages, assistant
+  content/thoughts, tool arguments/outputs, subagent prompts, and raw JSONL/
+  JSON are never prompt-scanned or emitted. Token summaries fold tool-use
+  prompt tokens into input and thoughts into output (fresh input =
+  `input + tool - cached` clamped; cached read preserved) with provider
+  inference and per-message tool-call counts; sessions without usage emit a
+  zero-token `session_rollup` with tool-call count. Tool calls from
+  `functionCall` parts and `toolCalls` metadata merge/dedupe by id with
+  native/synthetic call IDs and safe scalar inputs only (commands, paths,
+  patterns, URLs/queries, questions, skill names, safe MCP scalars;
+  `apply_patch` header path only; never prompts, file contents, edit hunks/
+  patches, or outputs), paired with `functionResponse` parts and
+  `toolCalls.result`/status/timestamp. Results preserve structured exit codes,
+  status-error/denied/rejected 1, shell foreground success 0, in-memory
+  exit-code text fallback, cancelled/timeout/background acknowledgements
+  without invented exits, explicit durations over timestamp deltas, and never
+  emit output. Subagent metadata/path lineage supplies `ParentSessionId`/
+  `SubAgentId` (child actions carry `SubAgentId`). Coverage counts remain 56
+  surfaces, 56 parser-backed forensic, 47 live-capable, 47 pre-action; Gemini
+  CLI retains its live/pre-action hooks and Windows home dotdir verification.
+
 ## v0.13.0
 
 - Operational readiness doctor: validates tokens, ports, keypairs, Postgres
