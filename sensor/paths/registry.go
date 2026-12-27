@@ -547,7 +547,7 @@ var KnownPaths = []Bundle{
 		},
 	},
 	{
-		Slug: "openhands.conversations", Description: "OpenHands V1 conversations (base_state + events)",
+		Slug: "openhands.conversations", Description: "OpenHands conversations (events/*.json action/observation/metric streams)",
 		Kind: ConfigDir, Candidates: all("{home}/.openhands/conversations"),
 	},
 

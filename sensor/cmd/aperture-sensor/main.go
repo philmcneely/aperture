@@ -73,6 +73,7 @@ import (
 	"github.com/aperture-security/aperture/sensor/sources/omp"
 	"github.com/aperture-security/aperture/sensor/sources/openclaw"
 	"github.com/aperture-security/aperture/sensor/sources/opencode"
+	"github.com/aperture-security/aperture/sensor/sources/openhands"
 	"github.com/aperture-security/aperture/sensor/sources/openinterpreter"
 	"github.com/aperture-security/aperture/sensor/sources/paseo"
 	"github.com/aperture-security/aperture/sensor/sources/pi"
@@ -227,7 +228,7 @@ var adapters = []sources.Adapter{
 	lmstudio.Adapter{},
 	qwen.Adapter{},
 	finaladapters.Kiro{},
-	finaladapters.OpenHands{},
+	openhands.Adapter{},
 	pi.Adapter{},
 	crush.Adapter{},
 	openclaw.Adapter{},
