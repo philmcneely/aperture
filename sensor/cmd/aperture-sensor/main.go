@@ -38,6 +38,7 @@ import (
 	"github.com/aperture-security/aperture/sensor/ship"
 	"github.com/aperture-security/aperture/sensor/sources"
 	"github.com/aperture-security/aperture/sensor/sources/aider"
+	"github.com/aperture-security/aperture/sensor/sources/amp"
 	"github.com/aperture-security/aperture/sensor/sources/antigravity"
 	"github.com/aperture-security/aperture/sensor/sources/auggie"
 	"github.com/aperture-security/aperture/sensor/sources/chatgptdesktop"
@@ -78,7 +79,6 @@ import (
 	"github.com/aperture-security/aperture/sensor/sources/qoder"
 	"github.com/aperture-security/aperture/sensor/sources/reasonix"
 	"github.com/aperture-security/aperture/sensor/sources/roofamily"
-	"github.com/aperture-security/aperture/sensor/sources/smalladapters"
 	"github.com/aperture-security/aperture/sensor/sources/tau"
 	"github.com/aperture-security/aperture/sensor/sources/trae"
 	"github.com/aperture-security/aperture/sensor/sources/vibe"
@@ -222,7 +222,7 @@ var adapters = []sources.Adapter{
 	roofamily.Adapter{},
 	cursorcli.Adapter{},
 	continuedev.Adapter{},
-	smalladapters.Amp{},
+	amp.Adapter{},
 	lmstudio.Adapter{},
 	finaladapters.Qwen{},
 	finaladapters.Kiro{},
