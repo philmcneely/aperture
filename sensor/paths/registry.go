@@ -145,19 +145,19 @@ var KnownPaths = []Bundle{
 
 	// ── OpenCode ─────────────────────────────────────────────────────
 	{
-		Slug: "opencode.db", Description: "OpenCode session SQLite (current storage backend)",
-		Kind: SQLiteDB, Candidates: all("{home}/.local/share/opencode/opencode.db"),
+		Slug: "opencode.db", Description: "OpenCode session SQLite (current storage backend; XDG_DATA_HOME/OPENCODE_DB aware)",
+		Kind: SQLiteDB, Candidates: all("{env:XDG_DATA_HOME|{home}/.local/share}/opencode/opencode.db"),
 	},
 	{
 		Slug: "opencode.storage", Description: "OpenCode legacy JSON storage (session/message/part tree)",
-		Kind: ConfigDir, Candidates: all("{home}/.local/share/opencode/storage"),
+		Kind: ConfigDir, Candidates: all("{env:XDG_DATA_HOME|{home}/.local/share}/opencode/storage"),
 	},
 	{
 		Slug: "opencode.config", Description: "OpenCode config (agents, MCP, permissions)",
 		Kind: JSONFile,
 		Candidates: map[OS][]string{
-			Darwin: {"{home}/.config/opencode/opencode.json", "{home}/.config/opencode/opencode.jsonc"},
-			Linux:  {"{home}/.config/opencode/opencode.json", "{home}/.config/opencode/opencode.jsonc"},
+			Darwin: {"{env:XDG_CONFIG_HOME|{home}/.config}/opencode/opencode.json", "{env:XDG_CONFIG_HOME|{home}/.config}/opencode/opencode.jsonc"},
+			Linux:  {"{env:XDG_CONFIG_HOME|{home}/.config}/opencode/opencode.json", "{env:XDG_CONFIG_HOME|{home}/.config}/opencode/opencode.jsonc"},
 			Win32:  {"{home}/.config/opencode/opencode.json", "{appdata}/opencode/opencode.json"}, // NEW win
 		},
 	},
