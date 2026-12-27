@@ -135,8 +135,13 @@ var KnownPaths = []Bundle{
 		},
 	},
 	{
-		Slug: "cursor.chats", Description: "Cursor CLI per-chat SQLite blob stores",
-		Kind: ConfigDir, Candidates: all("{home}/.cursor/chats"),
+		Slug: "cursor.chats", Description: "Cursor CLI per-chat SQLite blob stores (CURSOR_CONFIG_DIR/XDG aware; Win32 avoids XDG)",
+		Kind: ConfigDir,
+		Candidates: map[OS][]string{
+			Darwin: {"{env:CURSOR_CONFIG_DIR|{home}/.cursor}/chats", "{env:XDG_CONFIG_HOME|{home}/.cursor}/cursor/chats"},
+			Linux:  {"{env:CURSOR_CONFIG_DIR|{home}/.cursor}/chats", "{env:XDG_CONFIG_HOME|{home}/.cursor}/cursor/chats"},
+			Win32:  {"{env:CURSOR_CONFIG_DIR|{home}/.cursor}/chats"},
+		},
 	},
 	{
 		Slug: "cursor.mcp", Description: "Cursor MCP server declarations",

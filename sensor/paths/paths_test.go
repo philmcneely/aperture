@@ -87,6 +87,7 @@ func TestAllWindowsCandidatesExpandCleanly(t *testing.T) {
 	t.Setenv("USERPROFILE", home)
 	t.Setenv("VSCODE_APPDATA", "")
 	t.Setenv("VSCODE_AGENT_FOLDER", "")
+	t.Setenv("CURSOR_CONFIG_DIR", "")
 	checked := 0
 	winHome := strings.ReplaceAll(home, "/", "\\")
 	for _, b := range KnownPaths {
@@ -106,6 +107,53 @@ func TestAllWindowsCandidatesExpandCleanly(t *testing.T) {
 	}
 	if checked < 40 {
 		t.Fatalf("expected broad windows candidate coverage, checked %d", checked)
+	}
+}
+
+func TestCursorChatsRegistryCandidates(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("CURSOR_CONFIG_DIR", "")
+	t.Setenv("XDG_CONFIG_HOME", "")
+	b := Find("cursor.chats")
+	if b == nil {
+		t.Fatal("cursor.chats bundle missing")
+	}
+	normalize := func(got string, o OS) string {
+		if o == Win32 {
+			if strings.Contains(got, "/") {
+				t.Fatalf("win32 cursor chats path has forward slash: %q", got)
+			}
+			return strings.ReplaceAll(got, `\`, "/")
+		}
+		return filepath.ToSlash(got)
+	}
+	wantDefault := filepath.Join(home, ".cursor", "chats")
+	for _, o := range []OS{Darwin, Linux, Win32} {
+		if got := ExpandFor(b.Candidates[o][0], o); normalize(got, o) != filepath.ToSlash(wantDefault) {
+			t.Fatalf("%s default cursor chats=%q want %q", o, got, wantDefault)
+		}
+	}
+	custom := filepath.Join(home, "custom-cursor")
+	t.Setenv("CURSOR_CONFIG_DIR", custom)
+	wantCustom := filepath.Join(custom, "chats")
+	for _, o := range []OS{Darwin, Linux, Win32} {
+		if got := ExpandFor(b.Candidates[o][0], o); normalize(got, o) != filepath.ToSlash(wantCustom) {
+			t.Fatalf("%s CURSOR_CONFIG_DIR cursor chats=%q want %q", o, got, wantCustom)
+		}
+	}
+	t.Setenv("CURSOR_CONFIG_DIR", "")
+	xdg := filepath.Join(home, "custom-xdg")
+	t.Setenv("XDG_CONFIG_HOME", xdg)
+	wantXDG := filepath.Join(xdg, "cursor", "chats")
+	for _, o := range []OS{Darwin, Linux} {
+		if got := ExpandFor(b.Candidates[o][1], o); normalize(got, o) != filepath.ToSlash(wantXDG) {
+			t.Fatalf("%s XDG cursor chats=%q want %q", o, got, wantXDG)
+		}
+	}
+	if len(b.Candidates[Win32]) != 1 || strings.Contains(b.Candidates[Win32][0], "XDG_CONFIG_HOME") {
+		t.Fatalf("win32 cursor chats must not use XDG override: %v", b.Candidates[Win32])
 	}
 }
 

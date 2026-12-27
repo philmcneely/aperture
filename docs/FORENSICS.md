@@ -1436,6 +1436,43 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   composer/bubble rows, oversize limits, and parse limits emit content-free
   diagnostics. Cursor IDE retains its live/pre-action hooks; Windows
   globalStorage paths are unverified.
+- Cursor CLI/background-agent reads SQLite chat stores at
+  `chats/<workspace-md5>/<chat-id>/store.db` and
+  `acp-sessions/<session-id>/store.db` (optional `meta.json` sidecar) through
+  bounded WAL-safe `sqlitesafe` snapshots. The config root honors an absolute
+  `CURSOR_CONFIG_DIR`, then Unix `$XDG_CONFIG_HOME/cursor` when present, then
+  `~/.cursor` (Windows stays on `~/.cursor`). `meta` key `0` is hex JSON
+  (`agentId`, `latestRootBlobId`, `createdAt`, `lastUsedModel`,
+  `subagentInfo`), and `blobs(id, data)` is a content-addressed DAG walked
+  from `latestRootBlobId`: field 1 JSON prompt-message ids, field 13/11
+  compaction summary archives, and field 8 legacy protobuf turns/user/step
+  blobs; dead/stale roots and unreferenced blobs are never scanned, with a
+  bounded legacy flat-JSON-store fallback when no root id is recorded.
+  Prompt-secret scanning is limited to visible human root-session text:
+  `<user_query>` blocks or non-context legacy user text after stripping
+  `<user_info>`/`<rules>`/`<git_status>`/`<attached_files>`/`<system_reminder>`
+  style context wrappers; summaries, `requestContextCompleteness` context
+  messages, simulated user messages, system/assistant text, reasoning, tool
+  arguments/results, subagent metadata child stores (`ParentSessionId`/
+  `SubAgentId`, child actions carry `SubAgentId`), and raw blob JSON are never
+  prompt-scanned or emitted. Assistant prompt messages emit zero-token turns
+  with part/message/meta model provider/slug inference and per-message
+  tool-call counts; tool-call parts (`Shell`, `Read`, `Write`, `StrReplace`,
+  `Delete`, `Grep`, `Glob`, `LS`, `SemanticSearch`, `ReadLints`, `WebFetch`,
+  `WebSearch`, `Task`, `AskQuestion`, MCP names) become classified actions
+  with native call IDs and safe scalar inputs only (commands, paths,
+  patterns/queries/URLs/descriptions, safe MCP scalars; never file contents,
+  replacement strings, prompts, or outputs), paired with `role=tool`
+  `tool-result` messages by `toolCallId` using structured `highLevel` outputs,
+  exit-code text fallback, shell success 0 / errors+denials 1 /
+  cancelled/timeout/background acknowledgements without invented exits,
+  explicit durations, and `experimental_content` fallback text. Prompt
+  timestamps (`<timestamp>Weekday, Mon D, YYYY, H:MM AM/PM (UTC±H[:MM])`) set
+  turn/action/session bounds when valid. Symlink/non-regular config roots,
+  workspace/chat dirs, stores, and sidecars are refused; missing schema,
+  malformed meta/sidecar/root/blob blobs, missing root/blob references, open
+  failures, and parse limits emit content-free diagnostics. Cursor CLI
+  retains the shared Cursor hook adapter and Windows paths remain unverified.
 - Amp reads local thread JSON documents under
   `${AMP_THREADS_DIR:-${XDG_DATA_HOME:-~/.local/share}/amp/threads}` (Windows
   localappdata/appdata roots) with bounded `.json`/`.json.zst`/`.json.zstd`
