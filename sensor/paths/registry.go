@@ -164,8 +164,11 @@ var KnownPaths = []Bundle{
 
 	// ── Gemini CLI ───────────────────────────────────────────────────
 	{
-		Slug: "gemini-cli.chats", Description: "Gemini CLI per-project chat sessions (JSON/JSONL)",
-		Kind: ConfigDir, Candidates: all("{home}/.gemini/tmp"),
+		Slug: "gemini-cli.chats", Description: "Gemini CLI per-project chat sessions (JSON/JSONL; GEMINI_CLI_HOME aware)",
+		Kind: ConfigDir, Candidates: all(
+			"{env:GEMINI_CLI_HOME|{home}}/.gemini/tmp",
+			"{home}/.cache/.gemini/tmp",
+		),
 	},
 	// ── Antigravity (CLI / desktop app / IDE) ────────────────────────
 	{
@@ -180,7 +183,7 @@ var KnownPaths = []Bundle{
 	},
 	{
 		Slug: "gemini-cli.settings", Description: "Gemini CLI settings (MCP servers, hooks)",
-		Kind: JSONFile, Candidates: all("{home}/.gemini/settings.json"),
+		Kind: JSONFile, Candidates: all("{env:GEMINI_CLI_HOME|{home}}/.gemini/settings.json"),
 	},
 
 	// ── GitHub Copilot CLI ───────────────────────────────────────────

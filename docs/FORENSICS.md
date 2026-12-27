@@ -171,6 +171,38 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   `ToolBlockUpdatedEvent` toolType classification. Assistant markdown/result
   blocks, tool output, and changed file contents are never prompt-scanned or
   emitted; malformed JSONL/index lines produce content-free diagnostics.
+- Gemini CLI reads per-project chat recordings under
+  `${GEMINI_CLI_HOME:-~/.gemini}/tmp/<project>/chats` and the sandbox runtime
+  root `~/.cache/.gemini/tmp` (including nested subagent transcripts, bounded
+  `.jsonl.zst`/`.jsonl.zstd` and legacy `.json`/`.json.zst`/`.json.zstd`
+  variants; JSONL preferred over duplicate legacy JSON), with symlink/
+  non-regular refusal and content-free diagnostics. Repeated message records
+  are accumulated by id (latest line wins, first position preserved);
+  `$rewindTo`, `$patch` content/toolCalls/removeIds/orderIds, `$set`
+  metadata/messages, repeated header metadata, and legacy
+  `message_update` token backfill are handled. Prompt-secret scanning is
+  limited to genuine human user text in root sessions: visible text parts on
+  user messages without `functionResponse` carriers, excluding thought parts,
+  `displayContent`, `/`/`?` and `<session_context>`/`<hook_context>` harness
+  messages, assistant content/thoughts, tool arguments/outputs, subagent
+  prompts, and raw JSON/JSONL. Token summaries fold tool-use prompt tokens
+  into input and thoughts into output (fresh input =
+  `input + tool - cached` clamped; cached read preserved) with provider
+  inference and per-message tool-call counts; sessions without usage emit a
+  zero-token `session_rollup` with tool-call count. Tool calls from
+  `functionCall` content parts and `toolCalls` metadata merge/dedupe by id
+  with native/synthetic call IDs and safe scalar inputs only (commands, paths,
+  patterns, URLs/queries, questions, skill names, safe MCP scalars;
+  `apply_patch` header path only; never prompts, file contents, edit
+  hunks/patches, or outputs), pairing with `functionResponse` parts and
+  `toolCalls.result`/status/timestamp. Results preserve structured exit codes,
+  status-error/denied/rejected exit 1, shell foreground success 0, in-memory
+  exit-code text fallback, cancelled/timeout/background acknowledgements
+  without invented exits, explicit durations over call-to-result timestamp
+  deltas, and never emit output. Subagent metadata/path lineage supplies
+  `ParentSessionId`/`SubAgentId` (child actions carry `SubAgentId`). Malformed
+  JSONL/JSON/records, compressed/read failures, symlink refusals, and parse
+  limits emit content-free diagnostics.
 - Antigravity reads CLI/desktop/IDE/backup brain transcripts under
   `~/.gemini/{antigravity-cli,antigravity,antigravity-ide,antigravity-backup}/brain/<conversation-id>/.system_generated/logs/`
   through the `antigravity.brain` path bundle. For each conversation it

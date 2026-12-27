@@ -414,6 +414,48 @@ func TestOpenInterpreterSessionsRegistryCandidates(t *testing.T) {
 	}
 }
 
+func TestGeminiCLIRegistryCandidates(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("GEMINI_CLI_HOME", "")
+	normalize := func(got string, o OS) string {
+		if o == Win32 {
+			if strings.Contains(got, "/") {
+				t.Fatalf("win32 gemini path has forward slash: %q", got)
+			}
+			return strings.ReplaceAll(got, `\`, "/")
+		}
+		return filepath.ToSlash(got)
+	}
+	chats := Find("gemini-cli.chats")
+	settings := Find("gemini-cli.settings")
+	if chats == nil || settings == nil {
+		t.Fatal("gemini-cli path bundles missing")
+	}
+	for _, o := range []OS{Darwin, Linux, Win32} {
+		if got, want := normalize(ExpandFor(chats.Candidates[o][0], o), o), filepath.ToSlash(filepath.Join(home, ".gemini", "tmp")); got != want {
+			t.Fatalf("%s default gemini chats=%q want %q", o, got, want)
+		}
+		if got, want := normalize(ExpandFor(chats.Candidates[o][1], o), o), filepath.ToSlash(filepath.Join(home, ".cache", ".gemini", "tmp")); got != want {
+			t.Fatalf("%s sandbox gemini chats=%q want %q", o, got, want)
+		}
+		if got, want := normalize(ExpandFor(settings.Candidates[o][0], o), o), filepath.ToSlash(filepath.Join(home, ".gemini", "settings.json")); got != want {
+			t.Fatalf("%s default gemini settings=%q want %q", o, got, want)
+		}
+	}
+	custom := filepath.Join(home, "gemini-home")
+	t.Setenv("GEMINI_CLI_HOME", custom)
+	for _, o := range []OS{Darwin, Linux, Win32} {
+		if got, want := normalize(ExpandFor(chats.Candidates[o][0], o), o), filepath.ToSlash(filepath.Join(custom, ".gemini", "tmp")); got != want {
+			t.Fatalf("%s GEMINI_CLI_HOME chats=%q want %q", o, got, want)
+		}
+		if got, want := normalize(ExpandFor(settings.Candidates[o][0], o), o), filepath.ToSlash(filepath.Join(custom, ".gemini", "settings.json")); got != want {
+			t.Fatalf("%s GEMINI_CLI_HOME settings=%q want %q", o, got, want)
+		}
+	}
+}
+
 func TestOpenCodeRegistryCandidates(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
