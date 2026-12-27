@@ -416,6 +416,77 @@ func TestOpenInterpreterSessionsRegistryCandidates(t *testing.T) {
 	}
 }
 
+func TestGooseRegistryCandidates(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("XDG_DATA_HOME", "")
+	t.Setenv("GOOSE_PATH_ROOT", "")
+	b := Find("goose.sessions")
+	if b == nil {
+		t.Fatal("goose.sessions bundle missing")
+	}
+	normalize := func(path string, o OS) string {
+		if o == Win32 {
+			if strings.Contains(path, "/") {
+				t.Fatalf("win32 goose path has forward slash: %q", path)
+			}
+			path = strings.ReplaceAll(path, `\`, "/")
+		}
+		return filepath.ToSlash(path)
+	}
+	contains := func(list []string, want string) bool {
+		for _, item := range list {
+			if item == want {
+				return true
+			}
+		}
+		return false
+	}
+	for _, o := range []OS{Darwin, Linux, Win32} {
+		var expanded []string
+		for _, tmpl := range b.Candidates[o] {
+			expanded = append(expanded, normalize(ExpandFor(tmpl, o), o))
+		}
+		var wantDefault string
+		if o == Win32 {
+			appdata := normalize(ExpandFor("{appdata}", o), o)
+			wantDefault = filepath.ToSlash(filepath.Join(appdata, "Block", "goose", "data", "sessions"))
+		} else {
+			wantDefault = filepath.ToSlash(filepath.Join(home, ".local", "share", "goose", "sessions"))
+		}
+		if got := expanded[0]; got != wantDefault {
+			t.Fatalf("%s default goose path=%q want %q", o, got, wantDefault)
+		}
+	}
+	xdg := filepath.Join(home, "xdg-data")
+	t.Setenv("XDG_DATA_HOME", xdg)
+	for _, o := range []OS{Darwin, Linux} {
+		if got, want := normalize(ExpandFor(b.Candidates[o][0], o), o), filepath.ToSlash(filepath.Join(xdg, "goose", "sessions")); got != want {
+			t.Fatalf("%s XDG goose path=%q want %q", o, got, want)
+		}
+	}
+	if got := normalize(ExpandFor(b.Candidates[Win32][0], Win32), Win32); strings.Contains(got, "xdg-data") {
+		t.Fatalf("win32 must ignore XDG_DATA_HOME: %s", got)
+	}
+	root := filepath.Join(home, "goose-root")
+	t.Setenv("XDG_DATA_HOME", "")
+	t.Setenv("GOOSE_PATH_ROOT", root)
+	wantRoot := filepath.ToSlash(filepath.Join(root, "data", "sessions"))
+	for _, o := range []OS{Darwin, Linux} {
+		var expanded []string
+		for _, tmpl := range b.Candidates[o] {
+			expanded = append(expanded, normalize(ExpandFor(tmpl, o), o))
+		}
+		if !contains(expanded, wantRoot) {
+			t.Fatalf("%s GOOSE_PATH_ROOT path missing: %v", o, expanded)
+		}
+	}
+	if got := normalize(ExpandFor(b.Candidates[Win32][0], Win32), Win32); got != wantRoot {
+		t.Fatalf("win32 GOOSE_PATH_ROOT=%q want %q", got, wantRoot)
+	}
+}
+
 func TestVSCodeRegistryCandidates(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)

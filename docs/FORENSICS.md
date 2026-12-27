@@ -775,6 +775,51 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   functions have no callers in Continue's tool or prompt execution paths and
   are not fired by the current host, so live capture and pre-action
   enforcement are not claimed.
+- Goose reads the SQLite `sessions.db` store through bounded WAL-safe
+  snapshots (dynamic `sessions`/`messages`/`usage_ledger` columns across schema
+  versions) plus legacy per-session JSONL (`.jsonl`/`.jsonl.zst`/`.jsonl.zstd`;
+  database sessions win over duplicate legacy ids) under an absolute
+  `GOOSE_PATH_ROOT` (`<root>/data/sessions`), Unix
+  `${XDG_DATA_HOME:-~/.local/share}/goose/sessions`, and Windows
+  `%APPDATA%/Block/goose/data/sessions`, with bounded discovery, symlink/
+  non-regular refusal, and content-free diagnostics. Parses session metadata
+  (`provider_name`, `model_config_json`, `parent_session_id`,
+  `session_type` `sub_agent`, `created_at`/`updated_at`, accumulated token
+  columns), content blocks (`text`, `toolRequest`/`toolCall` compatibility,
+  `toolResponse`/`toolResult`, `thinking`/`redactedThinking`, `image`/
+  `document`, `systemNotification`/`error`, ignored
+  `toolConfirmationRequest`/`actionRequired`), and legacy message shapes.
+  Prompt-secret scanning is limited to visible human user text in root
+  sessions: user text blocks with `userVisible`/`agentVisible` not false,
+  without `turnContext`/`compactionSummary` flags and with user audience
+  allowed; child/subagent prompts, hidden/agent-only text, compaction
+  summaries, turn-context events, assistant text, thinking/reasoning, images/
+  documents, `actionRequired`/`toolConfirmationRequest` payloads, tool
+  arguments/outputs, and raw JSON/SQLite payloads are never prompt-scanned or
+  emitted. Tool calls preserve native ids and raw tool names with safe scalar
+  inputs only (`developer__shell` command, write/edit/tree/read paths,
+  `read_image` path/url, web fetch/search URL/query, `apply_patch` header path,
+  MCP safe scalars; never file contents, before/after edits, patch bodies,
+  prompts, or outputs); `toolResponse`/`toolResult` blocks pair by id with
+  structured `structuredContent` exit code/`timed_out`/duration, result
+  wrapper error/`isError`, in-memory `Command exited with code`/`Exit code`
+  text fallback, declined/denied exit 1, shell foreground success 0, errors
+  exit 1, cancelled/background/timeout acknowledgements without invented exit
+  codes, explicit duration over message-timestamp deltas, duplicate response
+  dedupe, and child-action `SubAgentId`. Usage prefers `usage_ledger`
+  per-provider-call rows (per-row model, fresh input =
+  `input_tokens - cache_read_tokens - cache_write_tokens` clamped, cache
+  read/write preserved, output preserved), falling back to assistant
+  `metadata_json.usage` with `inference` provider/resolved model and
+  per-message tool-call counts, then session aggregate columns as a
+  `session_rollup`; sessions with messages but no usage emit a zero-token
+  `session_rollup` with tool-call count. Child/subagent sessions carry
+  `ParentSessionId`/`SubAgentId` lineage and their prompts are never scanned.
+  Malformed rows/content/metadata/usage/tool calls, SQLite/read failures,
+  symlink refusals, and parse limits emit content-free diagnostics. Goose
+  retains its live PreToolUse hook plugin; host `UserPromptSubmit` is
+  observation-only so prompt-secret blocking is unavailable; Windows desktop
+  paths remain unverified.
 - Zed reads agent-panel threads from the `threads` SQLite store
   (`threads.db` path bundle per OS) through bounded WAL-safe snapshots with
   dynamic column discovery (`id`, `updated_at`, created_at, parent_id and
