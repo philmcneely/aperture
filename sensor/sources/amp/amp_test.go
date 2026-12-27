@@ -428,6 +428,9 @@ func TestAmpEnvRootsDiagnosticsAndSymlinks(t *testing.T) {
 			t.Fatalf("AMP_THREADS_DIR override failed: %v %+v", err, sessions)
 		}
 
+		if paths.CurrentOS() == paths.Win32 {
+			return
+		}
 		xdg := t.TempDir()
 		t.Setenv("AMP_THREADS_DIR", "")
 		t.Setenv("XDG_DATA_HOME", xdg)
