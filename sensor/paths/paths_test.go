@@ -414,6 +414,56 @@ func TestOpenInterpreterSessionsRegistryCandidates(t *testing.T) {
 	}
 }
 
+func TestOpenCodeRegistryCandidates(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("XDG_DATA_HOME", "")
+	t.Setenv("XDG_CONFIG_HOME", "")
+	normalize := func(got string, o OS) string {
+		if o == Win32 {
+			if strings.Contains(got, "/") {
+				t.Fatalf("win32 opencode path has forward slash: %q", got)
+			}
+			return strings.ReplaceAll(got, `\`, "/")
+		}
+		return filepath.ToSlash(got)
+	}
+	db := Find("opencode.db")
+	storage := Find("opencode.storage")
+	cfg := Find("opencode.config")
+	if db == nil || storage == nil || cfg == nil {
+		t.Fatal("opencode path bundles missing")
+	}
+	for _, o := range []OS{Darwin, Linux, Win32} {
+		if got, want := normalize(ExpandFor(db.Candidates[o][0], o), o), filepath.ToSlash(filepath.Join(home, ".local", "share", "opencode", "opencode.db")); got != want {
+			t.Fatalf("%s default opencode.db=%q want %q", o, got, want)
+		}
+		if got, want := normalize(ExpandFor(storage.Candidates[o][0], o), o), filepath.ToSlash(filepath.Join(home, ".local", "share", "opencode", "storage")); got != want {
+			t.Fatalf("%s default opencode.storage=%q want %q", o, got, want)
+		}
+	}
+	customData := filepath.Join(home, "xdg-data")
+	customConfig := filepath.Join(home, "xdg-config")
+	t.Setenv("XDG_DATA_HOME", customData)
+	t.Setenv("XDG_CONFIG_HOME", customConfig)
+	for _, o := range []OS{Darwin, Linux, Win32} {
+		if got, want := normalize(ExpandFor(db.Candidates[o][0], o), o), filepath.ToSlash(filepath.Join(customData, "opencode", "opencode.db")); got != want {
+			t.Fatalf("%s XDG opencode.db=%q want %q", o, got, want)
+		}
+		if got, want := normalize(ExpandFor(storage.Candidates[o][0], o), o), filepath.ToSlash(filepath.Join(customData, "opencode", "storage")); got != want {
+			t.Fatalf("%s XDG opencode.storage=%q want %q", o, got, want)
+		}
+		wantCfg := filepath.Join(customConfig, "opencode", "opencode.json")
+		if o == Win32 {
+			wantCfg = filepath.Join(home, ".config", "opencode", "opencode.json")
+		}
+		if got, want := normalize(ExpandFor(cfg.Candidates[o][0], o), o), filepath.ToSlash(wantCfg); got != want {
+			t.Fatalf("%s opencode.config=%q want %q", o, got, want)
+		}
+	}
+}
+
 func TestMimoCodeDBRegistryCandidates(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)

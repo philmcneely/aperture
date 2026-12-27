@@ -1540,6 +1540,39 @@ each released version.
   live-capable, 47 pre-action; Codex retains its live/pre-action hooks and
   Windows CLI paths remain partially verified.
 
+- OpenCode forensic depth: reads the SQLite store under
+  `${XDG_DATA_HOME:-~/.local/share}/opencode` (honoring `OPENCODE_DB`
+  absolute/relative/`:memory:` and channel database names) plus legacy
+  `storage/` JSON trees (`session/<project>/<id>.json`,
+  `message/<session>/<id>.json`, `part/<message>/<id>.json`; database
+  sessions win over legacy duplicates) through bounded WAL-safe snapshots,
+  bounded traversal, symlink/non-regular refusal, and content-free
+  diagnostics. Supports v1 `session`/`message`/`part` and v2
+  `session_v2`/`session_message` tables (v2 preferred when populated, with
+  dynamic column projections). Prompt-secret scanning is limited to genuine
+  human user text parts in root sessions: non-summary/non-internal-agent
+  user messages and non-synthetic/non-ignored text parts (v2 user message
+  text); synthetic/ignored/system/skill text, files/attachments, internal
+  agents, compaction summaries, assistant text/reasoning, subtask prompts,
+  tool arguments/outputs, child-session prompts, and raw DB/JSON payloads are
+  never prompt-scanned or emitted. Assistant message token counters emit
+  usage turns preserving OpenCode's disjoint counters (fresh input, output +
+  reasoning folded into output, cache read/write) with per-message tool-call
+  counts and step-finish token fallback; sessions without usage emit a
+  zero-token `session_rollup` using session aggregate counters when no
+  per-message turns exist. Tool parts become classified actions with native
+  call IDs and safe scalar inputs only (commands, paths, patterns,
+  URLs/queries, task description/subagent type, question text, skill names,
+  safe MCP scalars; `apply_patch` header path only; never prompts, file
+  contents, edit hunks/patches, messages, or outputs), paired call/results
+  for completed/error states with metadata exit codes, status-error exit 1,
+  shell output exit-code text fallback, and state start/end durations
+  (pending/running call-only). Parent/child sessions emit with
+  `ParentSessionId`/`SubAgentId` lineage and child actions carry `SubAgentId`.
+  Coverage counts remain 56 surfaces, 56 parser-backed forensic, 47
+  live-capable, 47 pre-action; OpenCode retains its live/pre-action plugin
+  support and Windows SQLite paths remain unprobed.
+
 ## v0.13.0
 
 - Operational readiness doctor: validates tokens, ports, keypairs, Postgres

@@ -418,6 +418,38 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   without usage emit a zero-token `session_rollup` with model/tool-call
   metadata. Symlinked/non-regular rollouts and roots are refused; malformed
   JSONL/entries emit content-free diagnostics.
+- OpenCode reads its SQLite store at
+  `${XDG_DATA_HOME:-~/.local/share}/opencode/opencode.db`
+  (`XDG_DATA_HOME` absolute overrides, `OPENCODE_DB` absolute/relative/
+  `:memory:`, and non-standard `OPENCODE_CHANNEL` database names are honored)
+  plus the legacy `storage/` JSON trees (`session/<project>/<id>.json`,
+  `message/<session>/<id>.json`, `part/<message>/<id>.json`; database
+  sessions win over legacy duplicates) through bounded WAL-safe snapshots,
+  bounded recursive traversal, symlink/non-regular refusal, and content-free
+  diagnostics. Both v1 `session`/`message`/`part` tables and v2
+  `session_v2`/`session_message` tables are supported (v2 preferred when
+  populated, with dynamic column projections). Prompt-secret scanning is
+  limited to genuine human user text parts in root sessions: non-summary,
+  non-internal-agent user messages and non-synthetic, non-ignored text parts
+  (v2 user message text). Synthetic/ignored/system/skill text, file and
+  attachment payloads, internal agents, compaction summaries, assistant text,
+  reasoning, subtask prompts, tool arguments/outputs, child-session prompts,
+  and raw DB/JSON payloads are never prompt-scanned or emitted. Assistant
+  message token counters become usage turns preserving OpenCode's disjoint
+  counters (fresh input, output + reasoning folded into output, cache
+  read/write) with per-message tool-call counts and step-finish token
+  fallback; sessions without usage emit a zero-token `session_rollup` using
+  session aggregate counters when no per-message turns exist. Tool parts
+  become classified actions with native call IDs and safe scalar inputs only
+  (commands, paths, patterns, URLs/queries, task description/subagent type,
+  question text, skill names, safe MCP scalars; `apply_patch` header path
+  only; never prompts, file contents, edit hunks/patches, messages, or
+  outputs), paired call/results for completed/error states with metadata exit
+  codes, status-error exit 1, shell output exit-code text fallback, and
+  state start/end durations (pending/running parts remain call-only).
+  Parent/child sessions emit with `ParentSessionId`/`SubAgentId` lineage and
+  child actions carry `SubAgentId`. Malformed rows/JSON, snapshot/query
+  failures, symlink refusals, and parse limits emit content-free diagnostics.
 - MiMo Code reads its OpenCode-lineage SQLite store at
   `<MIMOCODE_HOME>/data/mimocode.db` when `MIMOCODE_HOME` is an absolute path,
   otherwise `${XDG_DATA_HOME:-~/.local/share}/mimocode/mimocode.db`
