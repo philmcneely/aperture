@@ -554,12 +554,15 @@ var KnownPaths = []Bundle{
 		Kind: ConfigDir, Candidates: all("{env:CONTINUE_GLOBAL_DIR|{home}/.continue}/sessions"),
 	},
 	{
-		Slug: "amp.threads", Description: "Amp thread JSON store (T-<uuid>.json)",
+		Slug: "amp.threads", Description: "Amp local thread JSON store (T-<uuid>.json, AMP_THREADS_DIR/XDG roots)",
 		Kind: ConfigDir,
 		Candidates: map[OS][]string{
-			Darwin: {"{home}/.local/share/amp/threads"},
-			Linux:  {"{home}/.local/share/amp/threads"},
-			Win32:  {"{localappdata}/amp/threads", "{appdata}/amp/threads"},
+			Darwin: {"{env:AMP_THREADS_DIR|{env:XDG_DATA_HOME|{home}/.local/share}/amp/threads}"},
+			Linux:  {"{env:AMP_THREADS_DIR|{env:XDG_DATA_HOME|{home}/.local/share}/amp/threads}"},
+			Win32: {
+				"{env:AMP_THREADS_DIR|{localappdata}/amp/threads}",
+				"{env:AMP_THREADS_DIR|{appdata}/amp/threads}",
+			},
 		},
 	},
 	{

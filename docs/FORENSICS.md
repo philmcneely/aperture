@@ -1198,3 +1198,29 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   composer/bubble rows, oversize limits, and parse limits emit content-free
   diagnostics. Cursor IDE retains its live/pre-action hooks; Windows
   globalStorage paths are unverified.
+- Amp reads local thread JSON documents under
+  `${AMP_THREADS_DIR:-${XDG_DATA_HOME:-~/.local/share}/amp/threads}` (Windows
+  localappdata/appdata roots) with bounded `.json`/`.json.zst`/`.json.zstd`
+  variants, symlink/non-regular refusal, and content-free diagnostics. It
+  parses Anthropic-style content blocks across legacy/current schema eras:
+  user text blocks or legacy string content for prompt-secret scanning only
+  in non-tool-result user messages; `tool_use` blocks into classified actions
+  with native call IDs and safe scalar inputs only (commands, workdirs, paths,
+  patterns/queries/URLs/names; file contents, edit hunks, prompts, and tool
+  output excluded); following `tool_result` blocks paired by `toolUseID` with
+  structured `exitCode`/`exitCodeV2`, bash foreground completed 0 /
+  error+rejected 1 / exit-code text fallback, no invented exit codes for
+  cancelled/timeout/background acknowledgements, and durations derived only
+  when call/result messages both carry explicit timestamps. Thinking/
+  redacted-thinking/image/assistant text blocks, titles, env/raw JSON, and
+  tool payloads are never prompt-scanned or emitted as prompts. Assistant
+  usage preserves stored input/output/cache read/cache write counters with
+  model/provider inference and per-turn tool-call counts; `usageLedger.events`
+  is only an aggregate fallback when assistant messages carry no usage (never
+  double-counted), and sessions without usage emit a zero-token
+  `session_rollup` with tool-call count. `env.initial` repository `ref`
+  supplies `GitBranch`; `relationships` handoff/fork child roles supply
+  `ParentSessionId`/`SubAgentId` lineage (child action `SubAgentId`) and child
+  prompts are never scanned. Malformed JSON/messages, compressed/read
+  failures, symlink refusals, and parse limits emit content-free diagnostics.
+  Amp retains its live/pre-action plugin; Windows paths are unverified.
