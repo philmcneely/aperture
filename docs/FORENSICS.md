@@ -1290,3 +1290,30 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   `session_rollup` with tool-call count. Malformed JSONL/records, read
   failures, symlink refusals, and parse limits emit content-free diagnostics.
   Qwen Code retains its live hooks and managed staging.
+- OpenHands reads event-sourced conversation directories under
+  `~/.openhands/conversations/<id>/events/*.json(.zst)` in filename sequence
+  order, with bounded event reads, naive-UTC/RFC3339 timestamp
+  normalization, symlink/non-regular refusal, and content-free diagnostics.
+  `MessageEvent` prompt text is scanned only for genuine human
+  `source=user` content; agent/environment/synthetic framework messages,
+  images/attachments, system prompts, condensation summaries,
+  thoughts/reasoning, and raw JSON are never prompt-scanned or emitted.
+  `ActionEvent` tool calls become classified actions with native call IDs
+  and safe scalar inputs only (`TerminalAction` commands -> bash,
+  `FileEditorAction` read/write/edit path without `file_text`/`old_str`/
+  `new_str`, `MCPToolAction` safe server/tool names, `DelegateAction` ->
+  agent; `ThinkAction`/`FinishAction`/`TaskTrackerAction` skipped).
+  `ObservationEvent`/`UserRejectObservation`/`AgentErrorEvent` pair by
+  `tool_call_id`/`action_id`/`tool_name` with structured
+  observation/metadata/extras exit codes, in-memory exit-code text fallback,
+  foreground shell success 0, errors/denials/rejections 1,
+  timeout/cancelled acknowledgements without invented exit codes, and
+  durations derived only from explicit action/observation timestamps;
+  observation outputs are never emitted. `ConversationStateUpdateEvent`
+  `usage_to_metrics.<component>` `token_usages` (or latest event
+  `llm_metrics` snapshot, else `accumulated_token_usage` rollup) become turns
+  preserving prompt/completion/cache read/cache write counters with fresh
+  input = `prompt_tokens - cache_read_tokens - cache_write_tokens` clamped
+  and `reasoning_tokens` never double-added; sessions without metrics emit a
+  zero-token `session_rollup` with tool-call count. OpenHands retains its
+  live/pre-action hooks.
