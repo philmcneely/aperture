@@ -1320,6 +1320,43 @@ each released version.
   live-capable, 47 pre-action; Amp retains its live/pre-action plugin and
   Windows paths remain unverified.
 
+- Copilot CLI forensic depth: expanded the GitHub Copilot CLI adapter across
+  `${COPILOT_HOME:-~/.copilot}/session-state` session directories
+  (`events.jsonl` plus rotated `events.*.jsonl`/`.jsonl.zst` parts) and legacy
+  flat `<session-id>.jsonl` logs, with symlink/non-regular refusal and
+  content-free diagnostics. Parses `session.start` format version (future
+  versions refused), `startTime`/context branch/repository,
+  `session.resume`/`session.model_change`/`assistant.turn_start` model
+  updates, `assistant.message` `toolRequests` deduplicated against
+  `tool.execution_start`/`tool.user_requested`, and
+  `tool.execution_complete` pairing by `toolCallId`. Tool actions preserve
+  native tool names/IDs with safe scalar inputs only (commands, workdirs,
+  paths, URLs/queries/patterns/names; file contents, patches/diffs, prompts,
+  and tool output excluded), structured `shellExecution`/`shell_exit`/
+  `terminal` exit codes and in-memory exit-code text fallback, shell
+  foreground success 0, errors/denied/rejected 1, no invented exit codes for
+  cancelled/background/timeout acknowledgements, and durations from explicit
+  start/complete timestamps. Prompt-secret scanning is limited to genuine
+  human root `user.message` content (source absent/user, not autopilot
+  continuation; runtime-notice prefixes excluded); `transformedContent`,
+  attachments, skill/agent/command/schedule/autopilot sources, assistant
+  text/reasoning, system messages, tool arguments, and tool outputs are never
+  prompt-scanned or emitted. `session.usage_record` per-call usage is deduped
+  by accounting source+usage id/apiCallId/event id and emits turns with fresh
+  input = `inputTokens - cacheRead - cacheWrite` (clamped) while preserving
+  cache read/write and never double-adding `reasoningTokens`; fallback order
+  is the last cumulative `session.shutdown` `modelMetrics` snapshot (never
+  double-counted), `assistant.message.outputTokens` fallback turns, then a
+  zero-token `session_rollup` with tool-call count. Rotated-log replay
+  checkpoints, ephemeral records, and duplicate event IDs are skipped;
+  subagent-tagged records become child sessions with
+  `ParentSessionId`/`SubAgentId` lineage (child action `SubAgentId`) and child
+  prompts are never scanned. Malformed JSONL/events, unsupported versions,
+  read failures, symlink refusals, and parse limits emit content-free
+  diagnostics. Coverage counts remain 56 surfaces, 56 parser-backed forensic,
+  47 live-capable, 47 pre-action; Copilot CLI retains its live/pre-action
+  hooks and Windows session files remain unprobed on a real host.
+
 ## v0.13.0
 
 - Operational readiness doctor: validates tokens, ports, keypairs, Postgres
