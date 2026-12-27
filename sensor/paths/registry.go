@@ -30,8 +30,8 @@ func vscodeFamilyExtTasks(extIDs []string) map[OS][]string {
 var KnownPaths = []Bundle{
 	// ── Claude Code (CLI) ────────────────────────────────────────────
 	{
-		Slug: "claude-code.projects", Description: "Claude Code per-project session JSONL",
-		Kind: JSONLDir, Candidates: all("{home}/.claude/projects"),
+		Slug: "claude-code.projects", Description: "Claude Code per-project session JSONL and subagent transcripts",
+		Kind: JSONLDir, Candidates: all("{env:CLAUDE_CONFIG_DIR|{home}/.claude}/projects"),
 	},
 	{
 		Slug: "claude-code.history", Description: "Claude Code flat user-prompt history",

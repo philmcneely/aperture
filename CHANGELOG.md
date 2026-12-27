@@ -1459,6 +1459,45 @@ each released version.
   parser-backed forensic, 47 live-capable, 47 pre-action; Kiro retains its
   live/pre-action hooks and Windows GUI paths remain unverified.
 
+- Claude Code forensic depth: reads `${CLAUDE_CONFIG_DIR:-~/.claude}/projects`
+  per-project transcripts (`<project>/<session>.jsonl`, `.jsonl.zst`/
+  `.jsonl.zstd`) with `.orphaned-*`/`.superseded-*` skipping and recursive
+  `<project>/<session>/subagents/**/agent-<agentId>.jsonl` discovery
+  (including `workflows/<workflow>/`, excluding `tool-results/`,
+  `mcp-tasks/`, metadata/journal files) using bounded traversal,
+  symlink/non-regular refusal, and content-free diagnostics. Anthropic
+  usage preserves fresh `input_tokens` with cache read/write counters;
+  streaming re-emissions dedupe by `requestId`/`uuid` with unique native
+  call-ID union and fullest-chunk replacement for ID-less calls; Bedrock
+  `msg_bdrk_*` detection is retained. Prompt-secret scanning is limited to
+  visible human user text in root sessions (string or `text` blocks, with
+  complete `<system-reminder>`/local-command blocks stripped and
+  task-notification/system prefixes excluded); `tool_result` carriers,
+  `toolUseResult`, `sourceToolAssistantUUID`/`sourceToolUseID`, `isMeta`,
+  `isCompactSummary`/`isVisibleInTranscriptOnly`, task notifications,
+  non-human origins, non `typed`/`queued` `promptSource`, sidechain lines,
+  subagent prompts, images, assistant text/thinking, tool arguments, and
+  tool outputs are never prompt-scanned or emitted. Tool calls become
+  classified actions with native call IDs and safe scalar inputs only
+  (`Bash` command, `Read`/`Write`/`Edit`/`MultiEdit`/`NotebookEdit` paths,
+  `Glob`/`Grep` patterns, `WebFetch` URL, `WebSearch` query,
+  `Task`/`Agent` description or subagent type without prompt,
+  `AskUserQuestion` question, `Skill` name, MCP safe scalars; never file
+  contents, edit hunks, patches, subagent prompts, or output). Results pair
+  by `tool_use_id` with structured `toolUseResult`
+  `exit_code`/`exitCode`/`interrupted`/`durationMs`/`totalDurationMs`/
+  status metadata and in-memory exit-code text fallback; explicit durations
+  win over call-to-result timestamp deltas, Bash foreground success 0,
+  errored/denied/rejected 1, interrupted/timeout/background acknowledgements
+  invent no exit code, and results never emit output. Subagent files become
+  child sessions with `ParentSessionId`/`SubAgentId` lineage (child actions
+  carry `SubAgentId`) and their prompts are never scanned; sidechain lines
+  in the main transcript are excluded. Sessions without usage turns emit a
+  zero-token `session_rollup` with tool-call count. Coverage counts remain
+  56 surfaces, 56 parser-backed forensic, 47 live-capable, 47 pre-action;
+  Claude Code retains its live/pre-action hooks and Windows CLI paths remain
+  unverified.
+
 ## v0.13.0
 
 - Operational readiness doctor: validates tokens, ports, keypairs, Postgres

@@ -1014,6 +1014,46 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   `tool.execute.before` hook adapter documented in `docs/HOOKS.md`; Roo has
   no live hook adapter and remains forensic-only with live capture
   unsupported.
+- Claude Code reads per-project transcripts from
+  `${CLAUDE_CONFIG_DIR:-~/.claude}/projects/<project>/<session>.jsonl`
+  (including `.jsonl.zst`/`.jsonl.zstd`; `.orphaned-*`/`.superseded-*`
+  set-aside transcripts skipped) and recursively discovers
+  `<project>/<session>/subagents/**/agent-<agentId>.jsonl` (including
+  `workflows/<workflow>/` nesting, skipping `tool-results/`, `mcp-tasks/`,
+  and metadata/journal files) with bounded traversal, symlink/non-regular
+  refusal, and content-free diagnostics. User/assistant lines parse
+  Anthropic usage with fresh `input_tokens` preserved alongside
+  `cache_read_input_tokens` and `cache_creation_input_tokens`; streaming
+  re-emissions are deduplicated by `requestId`/`uuid` with unique native
+  call-ID union and fullest-chunk replacement for ID-less calls, and
+  Bedrock `msg_bdrk_*` responses keep the `anthropic-bedrock` provider.
+  Prompt-secret scanning is limited to visible human user text in root
+  sessions (string or `text` blocks, with complete
+  `<system-reminder>`/local-command blocks stripped and task-notification/
+  system prefixes excluded); `tool_result` blocks, `toolUseResult`,
+  `sourceToolAssistantUUID`/`sourceToolUseID`, `isMeta`,
+  `isCompactSummary`/`isVisibleInTranscriptOnly`, task notifications,
+  non-human origins, non `typed`/`queued` `promptSource`, sidechain lines,
+  subagent prompts, images, assistant text/thinking, tool arguments, and
+  tool outputs are never prompt-scanned or emitted. Tool calls become
+  classified actions with native call IDs and safe scalar inputs only
+  (`Bash` command; `Read`/`Write`/`Edit`/`MultiEdit`/`NotebookEdit` paths;
+  `Glob`/`Grep` patterns; `WebFetch` URL; `WebSearch` query;
+  `Task`/`Agent` description or subagent type without prompt;
+  `AskUserQuestion` question; `Skill` name; MCP safe scalars; never file
+  contents, edit hunks, patches, subagent prompts, or output). Results pair
+  by `tool_use_id` with structured `toolUseResult`
+  `exit_code`/`exitCode`/`interrupted`/`durationMs`/`totalDurationMs`/
+  status fields and in-memory exit-code text fallback; explicit durations
+  win over call-to-result timestamp deltas, Bash foreground success emits
+  0, errored/denied/rejected results emit 1, and interrupted/timeout/
+  background acknowledgements invent no exit code; results never emit
+  output. Subagent files become child sessions with `ParentSessionId`/
+  `SubAgentId` lineage (child actions carry `SubAgentId`) and their prompts
+  are never scanned; sidechain lines in the main transcript are excluded.
+  Sessions without usage turns emit a zero-token `session_rollup` with the
+  tool-call count. Malformed JSONL, compressed/read failures, symlink
+  refusals, and parse limits emit content-free diagnostics.
 - Claude Desktop and Cowork share the `claude-desktop` adapter. It discovers
   Code-tab and Cowork manifests recursively under `claude-code-sessions` and
   `local-agent-mode-sessions` (`<account>/<org>/local_<uuid>.json`, plus
