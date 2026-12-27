@@ -1698,6 +1698,41 @@ each released version.
   (host UserPromptSubmit remains observation-only) and Windows desktop paths
   remain unverified.
 
+- Cursor CLI/background-agent forensic depth: reads content-addressed SQLite
+  chat stores at `chats/<workspace-md5>/<chat-id>/store.db` and
+  `acp-sessions/<session-id>/store.db` plus optional `meta.json` sidecars
+  through bounded WAL-safe `sqlitesafe` snapshots. Config root honors an
+  absolute `CURSOR_CONFIG_DIR`, then Unix `$XDG_CONFIG_HOME/cursor` when
+  present, then `~/.cursor` (Win32 avoids XDG). `meta` key `0` hex JSON
+  supplies `agentId`/`latestRootBlobId`/`createdAt`/`lastUsedModel`/
+  `subagentInfo`; the blob DAG is walked from `latestRootBlobId` (field 1
+  JSON prompt-message ids, field 13/11 compaction summary archives, field 8
+  legacy protobuf turns) instead of dead/stale blobs, with bounded legacy
+  flat-store fallback. Prompt-secret scanning is limited to visible human
+  root-session text (`<user_query>` blocks or non-context legacy user text
+  with injected `<user_info>`/`<rules>`/`<git_status>`/`<attached_files>`/
+  `<system_reminder>` context wrappers stripped); summaries,
+  `requestContextCompleteness` context messages, simulated user messages,
+  system/assistant text, reasoning, tool arguments/results, child/subagent
+  stores, and raw blob JSON are never prompt-scanned or emitted. Assistant
+  prompt messages emit zero-token turns with model/provider inference and
+  per-message tool-call counts; tool-call parts become classified actions
+  with native call IDs and safe scalar inputs only (commands, paths,
+  patterns/URLs/queries/descriptions, safe MCP scalars; never file contents,
+  replacement strings, prompts, or outputs), paired with `role=tool`
+  `tool-result` messages by `toolCallId` using structured `highLevel`
+  output, exit-code text fallback, shell success 0 / errors+denials 1 /
+  cancelled+timeout+background acknowledgements without invented exits,
+  explicit durations, and `experimental_content` fallback text. Prompt
+  `<timestamp>` values set turn/action/session bounds; subagent metadata
+  supplies `ParentSessionId`/`SubAgentId` with child-action lineage. Symlink/
+  non-regular artifacts are refused and missing schema, malformed meta/
+  sidecar/root/blob payloads, missing references, store open failures, and
+  parse limits emit content-free diagnostics. Coverage counts remain 56
+  surfaces, 56 parser-backed forensic, 47 live-capable, 47 pre-action;
+  Cursor CLI retains its shared Cursor hook adapter and Windows paths remain
+  unverified.
+
 ## v0.13.0
 
 - Operational readiness doctor: validates tokens, ports, keypairs, Postgres
