@@ -55,7 +55,6 @@ import (
 	"github.com/aperture-security/aperture/sensor/sources/deepseekharness"
 	"github.com/aperture-security/aperture/sensor/sources/devincli"
 	"github.com/aperture-security/aperture/sensor/sources/factorydroid"
-	"github.com/aperture-security/aperture/sensor/sources/finaladapters"
 	"github.com/aperture-security/aperture/sensor/sources/freehand"
 	"github.com/aperture-security/aperture/sensor/sources/geminicli"
 	"github.com/aperture-security/aperture/sensor/sources/goose"
@@ -65,6 +64,7 @@ import (
 	"github.com/aperture-security/aperture/sensor/sources/jcode"
 	"github.com/aperture-security/aperture/sensor/sources/junie"
 	"github.com/aperture-security/aperture/sensor/sources/kimicode"
+	"github.com/aperture-security/aperture/sensor/sources/kiro"
 	"github.com/aperture-security/aperture/sensor/sources/lettacode"
 	"github.com/aperture-security/aperture/sensor/sources/lmstudio"
 	"github.com/aperture-security/aperture/sensor/sources/mimocode"
@@ -227,7 +227,7 @@ var adapters = []sources.Adapter{
 	amp.Adapter{},
 	lmstudio.Adapter{},
 	qwen.Adapter{},
-	finaladapters.Kiro{},
+	kiro.Adapter{},
 	openhands.Adapter{},
 	pi.Adapter{},
 	crush.Adapter{},

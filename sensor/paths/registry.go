@@ -538,12 +538,16 @@ var KnownPaths = []Bundle{
 		),
 	},
 	{
-		Slug: "kiro.sessions", Description: "Kiro IDE per-workspace chat sessions",
+		Slug: "kiro.sessions", Description: "Kiro IDE per-workspace chat sessions + sibling execution logs",
 		Kind: ConfigDir,
 		Candidates: map[OS][]string{
 			Darwin: {"{appsup}/Kiro/User/globalStorage/kiro.kiroagent/workspace-sessions"},
-			Linux:  {"{appsup}/Kiro/User/globalStorage/kiro.kiroagent/workspace-sessions", "{appsup}/kiro/User/globalStorage/kiro.kiroagent/workspace-sessions"},
-			Win32:  {"{appdata}/Kiro/User/globalStorage/kiro.kiroagent/workspace-sessions"},
+			Linux: {
+				"{appsup}/Kiro/User/globalStorage/kiro.kiroagent/workspace-sessions",
+				"{appsup}/kiro/User/globalStorage/kiro.kiroagent/workspace-sessions",
+				"{home}/.kiro-server/data/User/globalStorage/kiro.kiroagent/workspace-sessions",
+			},
+			Win32: {"{appdata}/Kiro/User/globalStorage/kiro.kiroagent/workspace-sessions"},
 		},
 	},
 	{
