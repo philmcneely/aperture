@@ -585,26 +585,28 @@ var KnownPaths = []Bundle{
 
 	// ── VS Code family (Copilot Chat) ────────────────────────────────
 	{
-		Slug: "vscode.workspaceStorage", Description: "VS Code-family per-workspace storage (Copilot chatSessions)",
-		Kind: ConfigDir,
+		Slug:        "vscode.workspaceStorage",
+		Description: "VS Code-family per-workspace/global chat sessions (Copilot chatSessions, empty-window/transferred, transcripts; host env overrides)",
+		Kind:        ConfigDir,
 		Candidates: map[OS][]string{
 			Darwin: {
-				"{appsup}/Code/User/workspaceStorage",
-				"{appsup}/Code - Insiders/User/workspaceStorage",
-				"{appsup}/VSCodium/User/workspaceStorage",
-				"{home}/.vscode-server/data/User/workspaceStorage",
+				"{env:VSCODE_APPDATA|{appsup}}/Code/User/workspaceStorage",
+				"{env:VSCODE_APPDATA|{appsup}}/Code - Insiders/User/workspaceStorage",
+				"{env:VSCODE_APPDATA|{appsup}}/VSCodium/User/workspaceStorage",
+				"{env:VSCODE_AGENT_FOLDER|{home}/.vscode-server}/data/User/workspaceStorage",
 			},
 			Linux: {
-				"{home}/.vscode-server/data/User/workspaceStorage",
-				"{appsup}/Code/User/workspaceStorage",
-				"{appsup}/Code - Insiders/User/workspaceStorage",
-				"{appsup}/VSCodium/User/workspaceStorage",
+				"{env:VSCODE_AGENT_FOLDER|{home}/.vscode-server}/data/User/workspaceStorage",
+				"{env:VSCODE_APPDATA|{env:XDG_CONFIG_HOME|{appsup}}}/Code/User/workspaceStorage",
+				"{env:VSCODE_APPDATA|{env:XDG_CONFIG_HOME|{appsup}}}/Code - Insiders/User/workspaceStorage",
+				"{env:VSCODE_APPDATA|{env:XDG_CONFIG_HOME|{appsup}}}/VSCodium/User/workspaceStorage",
 			},
 			Win32: {
-				"{appdata}/Code/User/workspaceStorage",
+				"{env:VSCODE_APPDATA|{appdata}}/Code/User/workspaceStorage",
 				"{localappdata}/Code/User/workspaceStorage",
-				"{appdata}/Code - Insiders/User/workspaceStorage",
-				"{appdata}/VSCodium/User/workspaceStorage",
+				"{env:VSCODE_APPDATA|{appdata}}/Code - Insiders/User/workspaceStorage",
+				"{env:VSCODE_APPDATA|{appdata}}/VSCodium/User/workspaceStorage",
+				"{env:VSCODE_AGENT_FOLDER|{home}/.vscode-server}/data/User/workspaceStorage",
 			},
 		},
 	},

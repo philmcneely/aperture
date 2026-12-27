@@ -203,6 +203,54 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   `ParentSessionId`/`SubAgentId` (child actions carry `SubAgentId`). Malformed
   JSONL/JSON/records, compressed/read failures, symlink refusals, and parse
   limits emit content-free diagnostics.
+- VS Code/Copilot Chat reads VS Code-family chat storage under
+  `workspaceStorage` roots (Code, Code - Insiders, VSCodium, remote/server
+  data roots) plus sibling `globalStorage/emptyWindowChatSessions` and
+  `globalStorage/transferredChatSessions` and `workspaceStorage/no-workspace`,
+  honoring `VSCODE_APPDATA`, `VSCODE_AGENT_FOLDER`, and Linux
+  `XDG_CONFIG_HOME` (Win32 avoids XDG environment overrides), with bounded
+  recursive discovery, `.json`/`.jsonl`/`.json.zst`/`.json.zstd`/
+  `.jsonl.zst`/`.jsonl.zstd` variants (JSONL preferred over duplicate legacy
+  JSON per base), symlink/non-regular refusal, and content-free diagnostics.
+  Append-only CRDT logs are replayed (kind 0 initial root, kind 1 set
+  key-path, kind 2 push with optional `i` truncation before append, kind 3
+  delete preserving nil array slots) with malformed operation/line and
+  path/type guards; legacy snapshots are parsed directly. Optional
+  `GitHub.copilot-chat/transcripts` JSONL records (`session.start`,
+  `user.message`, `assistant.message`/`toolRequests`,
+  `tool.execution_start`, `tool.execution_complete`, `assistant.turn_end`)
+  are also parsed, with chatSessions winning over duplicate transcript ids.
+  Prompt-secret scanning is limited to visible human root prompt text:
+  request `message` string/text (or only `parts` with `kind:"text"`) and
+  transcript `user.message` content; system-initiated, hidden/request-hidden,
+  request-source-tagged, confirmation, and labelled synthetic requests are
+  excluded, as are variable/attachment values, thinking/assistant text, edit
+  groups, tool arguments/outputs, result metadata/errors/timings, and raw
+  JSON. Each request slot emits a turn with native `requestId` (fallback
+  `extId:index`), ms-precision `RFC3339Nano` timestamps, bounds from
+  `creationDate`/`lastMessageDate`/request/response/modelState timestamps or
+  file-mtime fallback, preserved `promptTokens`/`completionTokens` counters
+  (fallbacks `lastCallCompletionTokens`, `modelTotals`, `latestModelCall`,
+  `result.metadata`) with explicit cache read/write buckets only,
+  per-request tool-call counts, and `result.metadata.resolvedModel`-over-
+  `modelId` provider inference retaining raw slugs. Tool invocations
+  (`toolInvocationSerialized`/`toolInvocation`) become classified actions
+  with native `toolCallId`/raw `toolId` and safe scalar inputs only (executed
+  terminal `commandLine` `userEdited`/`toolEdited`/`original`, safe
+  tool-family/MCP keys, `apply_patch` header path; never invocation/past
+  text, file contents, edit hunks, prompts, or output), paired with result
+  actions for completed/terminal states carrying `terminalCommandState`
+  exit code/duration/timestamp, `resultDetails.isError`/`resultError`,
+  denied bool false/type 0 (type 5 skipped), in-memory exit-code text
+  fallback, shell foreground success 0, error/denied 1, no invented exits
+  for cancelled/timeout/background acknowledgements, explicit duration over
+  `startedAt`/`completedAt` deltas, dedupe by `toolCallId`, and
+  `subAgentInvocationId` action lineage. Transcript tools pair
+  `execution_start`/`execution_complete` by `toolCallId` and never emit
+  result/reasoning content. Malformed JSON/JSONL/CRDT operations/requests,
+  compressed/read failures, symlink refusals, and parse limits emit
+  content-free diagnostics. Copilot Chat retains its shared Copilot hook
+  adapter; Windows globalStorage paths remain unverified.
 - Antigravity reads CLI/desktop/IDE/backup brain transcripts under
   `~/.gemini/{antigravity-cli,antigravity,antigravity-ide,antigravity-backup}/brain/<conversation-id>/.system_generated/logs/`
   through the `antigravity.brain` path bundle. For each conversation it
