@@ -104,16 +104,19 @@ var KnownPaths = []Bundle{
 
 	// ── Codex CLI + Desktop ──────────────────────────────────────────
 	{
-		Slug: "codex.sessions", Description: "OpenAI Codex CLI/Desktop session rollouts",
-		Kind: JSONLDir, Candidates: all("{home}/.codex/sessions"),
+		Slug: "codex.sessions", Description: "OpenAI Codex CLI/Desktop rollout JSONL sessions plus archived sessions",
+		Kind: JSONLDir, Candidates: all(
+			"{env:CODEX_HOME|{home}/.codex}/sessions",
+			"{env:CODEX_HOME|{home}/.codex}/archived_sessions",
+		),
 	},
 	{
 		Slug: "codex.history", Description: "Codex CLI flat prompt history",
-		Kind: JSONLFile, Candidates: all("{home}/.codex/history.jsonl"),
+		Kind: JSONLFile, Candidates: all("{env:CODEX_HOME|{home}/.codex}/history.jsonl"),
 	},
 	{
 		Slug: "codex.config", Description: "Codex CLI config (MCP servers, profiles)",
-		Kind: JSONFile, Candidates: all("{home}/.codex/config.toml"),
+		Kind: JSONFile, Candidates: all("{env:CODEX_HOME|{home}/.codex}/config.toml"),
 	},
 
 	// ── Cursor (IDE + CLI) ───────────────────────────────────────────

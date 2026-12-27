@@ -324,6 +324,56 @@ func TestTauSessionsRegistryCandidates(t *testing.T) {
 	}
 }
 
+func TestCodexRegistryCandidates(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("CODEX_HOME", "")
+	b := Find("codex.sessions")
+	if b == nil {
+		t.Fatal("codex.sessions bundle missing")
+	}
+	normalize := func(got string, o OS) string {
+		if o == Win32 {
+			if strings.Contains(got, "/") {
+				t.Fatalf("win32 codex path has forward slash: %q", got)
+			}
+			return strings.ReplaceAll(got, `\`, "/")
+		}
+		return filepath.ToSlash(got)
+	}
+	wantSessions := filepath.Join(home, ".codex", "sessions")
+	wantArchived := filepath.Join(home, ".codex", "archived_sessions")
+	for _, o := range []OS{Darwin, Linux, Win32} {
+		if got := ExpandFor(b.Candidates[o][0], o); normalize(got, o) != filepath.ToSlash(wantSessions) {
+			t.Fatalf("%s default codex sessions=%q want %q", o, got, wantSessions)
+		}
+		if got := ExpandFor(b.Candidates[o][1], o); normalize(got, o) != filepath.ToSlash(wantArchived) {
+			t.Fatalf("%s default codex archived=%q want %q", o, got, wantArchived)
+		}
+	}
+	custom := filepath.Join(home, "custom-codex")
+	t.Setenv("CODEX_HOME", custom)
+	for _, o := range []OS{Darwin, Linux, Win32} {
+		if got := ExpandFor(b.Candidates[o][0], o); normalize(got, o) != filepath.ToSlash(filepath.Join(custom, "sessions")) {
+			t.Fatalf("%s CODEX_HOME sessions=%q", o, got)
+		}
+		if got := ExpandFor(b.Candidates[o][1], o); normalize(got, o) != filepath.ToSlash(filepath.Join(custom, "archived_sessions")) {
+			t.Fatalf("%s CODEX_HOME archived=%q", o, got)
+		}
+	}
+	for _, slug := range []string{"codex.history", "codex.config"} {
+		b := Find(slug)
+		if b == nil {
+			t.Fatalf("%s bundle missing", slug)
+		}
+		got := ExpandFor(b.Candidates[Linux][0], Linux)
+		if !strings.HasPrefix(filepath.ToSlash(got), filepath.ToSlash(custom)+"/") {
+			t.Fatalf("%s CODEX_HOME path wrong: %q", slug, got)
+		}
+	}
+}
+
 func TestOpenInterpreterSessionsRegistryCandidates(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
