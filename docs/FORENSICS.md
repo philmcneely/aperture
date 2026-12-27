@@ -1317,3 +1317,35 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   and `reasoning_tokens` never double-added; sessions without metrics emit a
   zero-token `session_rollup` with tool-call count. OpenHands retains its
   live/pre-action hooks.
+- Kiro IDE reads `workspace-sessions/<base64-workspace>/` session JSON
+  documents and sibling `sessions.json` indexes (`dateCreated` epoch-ms
+  string/`workspaceDirectory`) plus execution documents under sibling
+  `kiro.kiroagent/<profile>/<dir>/<execution-hash>`
+  (`executionId`/`chatSessionId`/`startTime`/`endTime`/`status`/`actions`),
+  with bounded traversal, Linux `.kiro-server` remote path candidate,
+  symlink/non-regular refusal, and content-free diagnostics. It parses
+  `selectedModel` with provider inference into zero-token assistant history
+  turns (`executionId` links supply per-turn timestamps and tool-call
+  counts; Kiro IDE persists no token counters locally and execution
+  `usageSummary` credits are never converted into tokens); sessions without
+  assistant entries emit a zero-token `session_rollup`. Prompt-secret
+  scanning is limited to visible non-image text blocks or legacy string
+  content of user history entries; `editorState`/`contextItems`,
+  `promptLogs` completions, assistant content, execution input prompt
+  replays, tool arguments' file contents/edit hunks, tool outputs, subagent
+  reports, and raw JSON are never prompt-scanned or emitted. Execution
+  actions become classified actions with native action IDs and safe scalar
+  inputs only (`runCommand` command, `readFiles`/`readCode` path(s),
+  `create`/`replace` path, `invokeSubAgent` description/name without prompt;
+  `say`/`model`/`subagent_response` skipped), with call-only actions for
+  `PendingAction`/`Accepted`/`Running` states and paired call/results for
+  terminal states with structured output `exitCode`/`exit_code` or in-memory
+  exit-code text fallback, shell foreground success 0,
+  failed/error/denied/rejected 1, cancelled/background/timeout
+  acknowledgements without invented exit codes, and durations from explicit
+  `emittedAt`/`endTime` timestamps. Sub-agent actions tagged with
+  `subExecutionId` become child sessions with `ParentSessionId`/`SubAgentId`
+  lineage (child action `SubAgentId`). Malformed session/execution JSON,
+  compressed/read failures, symlink refusals, and parse limits emit
+  content-free diagnostics. Kiro retains its live/pre-action hooks; Windows
+  GUI paths are unverified.

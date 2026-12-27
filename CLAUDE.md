@@ -13,7 +13,7 @@ sensor/    Go module (go 1.27) — endpoint sensor
              21 surfaces: claudecode/ codex/ cursor/ cursorcli/
              opencode/ geminicli/ copilotcli/ vscode/ roofamily/
              goose/ aider/ amp/ warp/ zed/ claudedesktop/ chatgptdesktop/
-             finaladapters/ (qwen, kiro, openhands)
+             qwen/ kiro/ openhands/
   vault/     Bitwarden/1Password migration — value: file → CLI stdin
              ONLY; Bitwarden MCP preferred when connected
   scan/      MCP / credential / inventory / hooks / skills scanners
