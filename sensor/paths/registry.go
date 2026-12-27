@@ -182,8 +182,8 @@ var KnownPaths = []Bundle{
 
 	// ── GitHub Copilot CLI ───────────────────────────────────────────
 	{
-		Slug: "copilot-cli.sessions", Description: "GitHub Copilot CLI session state (events.jsonl per session)",
-		Kind: ConfigDir, Candidates: all("{home}/.copilot/session-state"),
+		Slug: "copilot-cli.sessions", Description: "GitHub Copilot CLI session event logs (events.jsonl dirs + legacy flat logs; COPILOT_HOME)",
+		Kind: ConfigDir, Candidates: all("{env:COPILOT_HOME|{home}/.copilot}/session-state"),
 	},
 	{
 		Slug: "copilot-cli.mcp", Description: "GitHub Copilot CLI MCP config",
