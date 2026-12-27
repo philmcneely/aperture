@@ -228,7 +228,7 @@ func TestSQLiteSessionsRollupActionsPromptsAndLineage(t *testing.T) {
 	if root.StartedAt != "2026-12-01T10:00:00Z" || root.EndedAt != "2026-12-01T10:05:00Z" {
 		t.Fatalf("root times: %q -> %q", root.StartedAt, root.EndedAt)
 	}
-	if root.Turns[0].InputTokens != 1200 || root.Turns[0].OutputTokens != 300 ||
+	if root.Turns[0].InputTokens != 1125 || root.Turns[0].OutputTokens != 300 ||
 		root.Turns[0].CacheReadTokens != 50 || root.Turns[0].CacheWriteTokens != 25 {
 		t.Fatalf("root tokens: %+v", root.Turns[0])
 	}
@@ -238,7 +238,7 @@ func TestSQLiteSessionsRollupActionsPromptsAndLineage(t *testing.T) {
 	if root.Turns[0].ToolCallCount == nil || *root.Turns[0].ToolCallCount != 3 {
 		t.Fatalf("root tool count: %+v", root.Turns[0].ToolCallCount)
 	}
-	if len(root.Actions) != 3 {
+	if len(root.Actions) != 4 {
 		t.Fatalf("root actions: %+v", root.Actions)
 	}
 	shell := root.Actions[0]
@@ -247,14 +247,22 @@ func TestSQLiteSessionsRollupActionsPromptsAndLineage(t *testing.T) {
 		shell.TS != "2026-12-01T10:00:02Z" || shell.Seq != 0 {
 		t.Fatalf("shell action: %+v", shell)
 	}
-	write := root.Actions[1]
+	shellResult := root.Actions[1]
+	if shellResult.EventType != "command.result" || shellResult.ToolCallID != "call_shell_1" ||
+		shellResult.ToolName != "developer__shell" || shellResult.Seq != 1 ||
+		shellResult.ExitCode == nil || *shellResult.ExitCode != 0 ||
+		shellResult.DurationMS == nil || *shellResult.DurationMS != 1000 ||
+		shellResult.Input != "" {
+		t.Fatalf("shell result: %+v", shellResult)
+	}
+	write := root.Actions[2]
 	if write.ToolName != "developer__write" || write.Kind != "write" || write.ToolClass != "write" ||
-		write.TargetPath != filepath.Clean("/tmp/proj/notes.txt") || write.ToolCallID != "call_write_2" || write.Seq != 1 {
+		write.TargetPath != filepath.Clean("/tmp/proj/notes.txt") || write.ToolCallID != "call_write_2" || write.Seq != 2 {
 		t.Fatalf("write action: %+v", write)
 	}
-	fetch := root.Actions[2]
+	fetch := root.Actions[3]
 	if fetch.ToolName != "web__fetch" || fetch.Kind != "fetch" || fetch.ToolClass != "sensitive" ||
-		fetch.TargetHost != "example.com" || fetch.ToolCallID != "call_fetch_3" || fetch.Seq != 2 {
+		fetch.TargetHost != "example.com" || fetch.ToolCallID != "call_fetch_3" || fetch.Seq != 3 {
 		t.Fatalf("fetch action: %+v", fetch)
 	}
 	hasSignal := func(signals []string, want string) bool {

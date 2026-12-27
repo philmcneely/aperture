@@ -1657,6 +1657,47 @@ each released version.
   retains its shared Copilot hook adapter and Windows globalStorage paths
   remain unverified.
 
+- Goose forensic depth: reads the SQLite `sessions.db` store through bounded
+  WAL-safe snapshots (dynamic session/message/usage_ledger columns across
+  schema versions) plus legacy per-session JSONL
+  (`.jsonl`/`.jsonl.zst`/`.jsonl.zstd`; database sessions win over duplicate
+  legacy ids) under an absolute `GOOSE_PATH_ROOT` (`<root>/data/sessions`),
+  Unix `${XDG_DATA_HOME:-~/.local/share}/goose/sessions`, and Windows
+  `%APPDATA%/Block/goose/data/sessions`, with bounded discovery,
+  symlink/non-regular refusal, and content-free diagnostics. Parses session
+  metadata (provider/model config, parent lineage, `sub_agent` type,
+  created/updated bounds, accumulated token columns), content blocks (`text`,
+  `toolRequest`/`toolCall`, `toolResponse`/`toolResult`,
+  `thinking`/`redactedThinking`, images/documents, system notifications/
+  errors, ignored confirmation/actionRequired blocks), and legacy message
+  shapes. Prompt-secret scanning is limited to visible human user text in root
+  sessions: user text blocks with `userVisible`/`agentVisible` not false,
+  without `turnContext`/`compactionSummary` flags and with user audience
+  allowed; child prompts, hidden/agent-only text, compaction summaries,
+  turn-context events, assistant text, thinking, images/documents,
+  confirmation/actionRequired payloads, tool arguments/outputs, and raw
+  JSON/SQLite payloads are never prompt-scanned or emitted. Tool calls
+  preserve native ids and raw tool names with safe scalar inputs only
+  (commands, paths, URLs/queries, `apply_patch` header path, MCP safe scalars;
+  never file contents, edit before/after, patch bodies, prompts, or outputs);
+  tool responses pair by id with structured exit codes/`timed_out`/durations,
+  wrapper errors/`isError`, in-memory exit-code text fallback, declined/denied
+  exit 1, shell foreground success 0, errors 1, no invented exits for
+  cancelled/background/timeout, explicit durations over message timestamp
+  deltas, duplicate response dedupe, and child-action `SubAgentId`. Usage
+  prefers `usage_ledger` per-provider-call rows (per-row model, fresh input =
+  `input_tokens - cache_read_tokens - cache_write_tokens` clamped, cache
+  read/write preserved, output preserved), falling back to assistant
+  `metadata_json.usage` with inference provider/resolved model and
+  per-message tool-call counts, then session aggregate columns as a
+  `session_rollup`; sessions with messages but no usage emit a zero-token
+  `session_rollup` with tool-call count. Child/subagent sessions carry
+  `ParentSessionId`/`SubAgentId` lineage and child prompts are never scanned.
+  Coverage counts remain 56 surfaces, 56 parser-backed forensic, 47
+  live-capable, 47 pre-action; Goose retains its live PreToolUse hook plugin
+  (host UserPromptSubmit remains observation-only) and Windows desktop paths
+  remain unverified.
+
 ## v0.13.0
 
 - Operational readiness doctor: validates tokens, ports, keypairs, Postgres

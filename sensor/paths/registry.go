@@ -515,12 +515,21 @@ var KnownPaths = []Bundle{
 
 	// ── Goose (Block) ────────────────────────────────────────────────
 	{
-		Slug: "goose.sessions", Description: "Goose session store (sessions.db + legacy per-session JSONL)",
-		Kind: ConfigDir,
+		Slug:        "goose.sessions",
+		Description: "Goose session store (sessions.db + legacy per-session JSONL; GOOSE_PATH_ROOT/XDG_DATA_HOME aware)",
+		Kind:        ConfigDir,
 		Candidates: map[OS][]string{
-			Darwin: {"{home}/.local/share/goose/sessions"},
-			Linux:  {"{home}/.local/share/goose/sessions"},
-			Win32:  {"{appdata}/Block/goose/data/sessions"},
+			Darwin: {
+				"{env:XDG_DATA_HOME|{home}/.local/share}/goose/sessions",
+				"{env:GOOSE_PATH_ROOT|{home}/.local/share/goose}/data/sessions",
+			},
+			Linux: {
+				"{env:XDG_DATA_HOME|{home}/.local/share}/goose/sessions",
+				"{env:GOOSE_PATH_ROOT|{home}/.local/share/goose}/data/sessions",
+			},
+			Win32: {
+				"{env:GOOSE_PATH_ROOT|{appdata}/Block/goose}/data/sessions",
+			},
 		},
 	},
 
