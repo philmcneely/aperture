@@ -54,7 +54,7 @@ jobs:
             'reasonix',
             'droid',
             '@getpaseo/cli',
-            '@deepseek-ai/dsh',
+            '@deepseek-ai/dsh@0.4.0-rc.1',
             'devin'
           )
           foreach ($p in $packages) {

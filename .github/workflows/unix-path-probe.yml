@@ -51,7 +51,7 @@ jobs:
             'reasonix'
             'droid'
             '@getpaseo/cli'
-            '@deepseek-ai/dsh'
+            '@deepseek-ai/dsh@0.4.0-rc.1'
             'devin'
           )
           for p in "${packages[@]}"; do
@@ -203,7 +203,7 @@ jobs:
             'reasonix'
             'droid'
             '@getpaseo/cli'
-            '@deepseek-ai/dsh'
+            '@deepseek-ai/dsh@0.4.0-rc.1'
             'devin'
           )
           for p in "${packages[@]}"; do
