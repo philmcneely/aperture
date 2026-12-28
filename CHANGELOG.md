@@ -1967,6 +1967,19 @@ each released version.
   parser-backed, 49 live-capable, 49 pre-action, 10 managed, 5 verified / 51
   unverified, 7 unsupported live.
 
+- Additional CLI path probes: expanded `windows-probe.yml` and
+  `unix-path-probe.yml` with OpenClaw, Pi (`@mariozechner/pi-coding-agent`),
+  MiniMax Code (`@minimax-ai/code`), Reasonix, Factory Droid (`droid`),
+  Paseo (`@getpaseo/cli`), Devin CLI (`devin`), and pinned DeepSeek Harness
+  (`@deepseek-ai/dsh@0.4.0-rc.1`). Dec 2026 runs discovered the Pi
+  `.pi/agent/sessions` bundle and the Reasonix state root (`~/.reasonix`,
+  `%APPDATA%\reasonix`) on Linux, macOS, and Windows; registry OS
+  verification moved Pi and Reasonix to `partial` on all three platforms,
+  with notes and `docs/UNIX-PATHS.md`/`docs/WINDOWS-PATHS.md` updated.
+  OpenClaw, MiniMax Code, Factory Droid, Paseo, Devin CLI, DeepSeek Harness,
+  Qwen Code, Kimi Code, and Crush remained headless non-observations.
+  Overall summary counts remain unchanged.
+
 ## v0.13.0
 
 - Operational readiness doctor: validates tokens, ports, keypairs, Postgres
