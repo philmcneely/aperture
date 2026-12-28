@@ -1950,6 +1950,23 @@ each released version.
   mapping, managed paths, updated coverage counts, and remaining unsupported
   declarations.
 
+- Unix path verification: added `.github/workflows/unix-path-probe.yml`
+  (manual dispatch + Monday weekly; hosted Linux and self-hosted Apple Silicon
+  macOS, never on `pull_request`) using a clean temporary HOME, best-effort
+  npm CLI installs, bounded tree snapshots, sensor `paths` discovery, registry
+  diffing, and artifact upload. The Dec 2026 probe confirmed Auggie
+  (`~/.augment/sessions-v2`), CodeBuddy Code (`~/.codebuddy/projects`), and
+  MiMo Code (`~/.local/share/mimocode/mimocode.db` plus WAL/SHM and
+  config/cache/state) bundle discovery on both Linux and macOS, plus Amp,
+  iFlow CLI, Qoder CLI, Letta Code, OpenCode, and Copilot CLI data roots;
+  Qwen Code, Kimi Code, and Crush remained headless non-observations. Registry
+  OS verification now marks Auggie, iFlow CLI, Letta Code, and MiMo Code
+  `partial` on darwin/linux in addition to Windows, and `docs/UNIX-PATHS.md`
+  records the evidence and probe procedure (linked from README and
+  `docs/WINDOWS-PATHS.md`). Overall summary counts remain 56 surfaces, 56
+  parser-backed, 49 live-capable, 49 pre-action, 10 managed, 5 verified / 51
+  unverified, 7 unsupported live.
+
 ## v0.13.0
 
 - Operational readiness doctor: validates tokens, ports, keypairs, Postgres
