@@ -47,7 +47,12 @@ jobs:
             '@charmland/crush',
             '@letta-ai/letta-code',
             '@moonshot-ai/kimi-code',
-            '@mimo-ai/cli'
+            '@mimo-ai/cli',
+            'openclaw',
+            '@mariozechner/pi-coding-agent',
+            '@minimax-ai/code',
+            'reasonix',
+            'droid'
           )
           foreach ($p in $packages) {
             npm install -g $p 2>&1 | Out-Host
@@ -64,7 +69,8 @@ jobs:
           $cmds = @(
             'claude', 'codex', 'gemini', 'opencode', 'copilot',
             'qwen', 'auggie', 'amp', 'iflow', 'codebuddy', 'qodercli',
-            'crush', 'letta', 'kimi', 'mimo'
+            'crush', 'letta', 'kimi', 'mimo', 'openclaw', 'pi', 'mcode',
+            'reasonix', 'droid'
           )
           foreach ($c in $cmds) {
             $exe = Get-Command $c -ErrorAction SilentlyContinue
@@ -106,7 +112,10 @@ jobs:
             "$env:USERPROFILE\.config", "$env:USERPROFILE\.cache",
             "$env:LOCALAPPDATA\copilot", "$env:LOCALAPPDATA\amp",
             "$env:APPDATA\amp", "$env:LOCALAPPDATA\crush",
-            "$env:LOCALAPPDATA\mimocode"
+            "$env:LOCALAPPDATA\mimocode", "$env:USERPROFILE\.openclaw",
+            "$env:USERPROFILE\.pi", "$env:USERPROFILE\.minimax",
+            "$env:USERPROFILE\.mavis", "$env:USERPROFILE\.reasonix",
+            "$env:USERPROFILE\.factory"
           )
           $tree = @()
           foreach ($r in $roots) {

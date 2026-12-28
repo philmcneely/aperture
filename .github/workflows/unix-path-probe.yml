@@ -45,6 +45,11 @@ jobs:
             '@letta-ai/letta-code'
             '@moonshot-ai/kimi-code'
             '@mimo-ai/cli'
+            'openclaw'
+            '@mariozechner/pi-coding-agent'
+            '@minimax-ai/code'
+            'reasonix'
+            'droid'
           )
           for p in "${packages[@]}"; do
             if ! npm install -g "$p" >/dev/null 2>&1; then
@@ -68,6 +73,7 @@ jobs:
               "claude", "codex", "gemini", "opencode", "copilot",
               "qwen", "auggie", "amp", "iflow", "codebuddy", "qodercli",
               "crush", "letta", "kimi", "mimo",
+              "openclaw", "pi", "mcode", "reasonix", "droid",
           ]
           for cmd in cmds:
               path = shutil.which(cmd)
@@ -187,6 +193,11 @@ jobs:
             '@letta-ai/letta-code'
             '@moonshot-ai/kimi-code'
             '@mimo-ai/cli'
+            'openclaw'
+            '@mariozechner/pi-coding-agent'
+            '@minimax-ai/code'
+            'reasonix'
+            'droid'
           )
           for p in "${packages[@]}"; do
             if ! npm install -g "$p" >/dev/null 2>&1; then
@@ -210,6 +221,7 @@ jobs:
               "claude", "codex", "gemini", "opencode", "copilot",
               "qwen", "auggie", "amp", "iflow", "codebuddy", "qodercli",
               "crush", "letta", "kimi", "mimo",
+              "openclaw", "pi", "mcode", "reasonix", "droid",
           ]
           for cmd in cmds:
               path = shutil.which(cmd)
