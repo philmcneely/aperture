@@ -49,7 +49,9 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -69,6 +71,7 @@ const (
 	maxAgentRecordBytes   = 4 * 1024 * 1024
 	maxScopeDescriptorLen = 256 * 1024
 	maxRowChars           = 2 * 1024 * 1024
+	maxResultText         = 256 * 1024
 	maxDurationMS         = 31_536_000_000
 )
 
@@ -358,9 +361,35 @@ type paseoToolDetail struct {
 
 func (Adapter) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
 	diag := opts.Diagnostics
+	if diag == nil {
+		diag = sources.NewDiagnostics()
+	}
+	homeDir := paseoHomeDir()
 	dbPath := paseoDBPath()
-	if dbPath == "" {
+	if homeDir == "" || dbPath == "" {
 		return nil, nil
+	}
+	if homeInfo, err := os.Lstat(homeDir); err == nil {
+		if homeInfo.Mode()&os.ModeSymlink != 0 || !homeInfo.IsDir() {
+			diag.AddCount("unsafe-session-artifact", 1, "symlinked or non-regular Paseo home refused")
+			return nil, nil
+		}
+	} else if !os.IsNotExist(err) {
+		diag.AddCount("unreadable-directory", 1, "Paseo home could not be inspected")
+		return nil, nil
+	} else {
+		return nil, nil
+	}
+	for _, suffix := range []string{"-wal", "-shm"} {
+		if side, err := os.Lstat(dbPath + suffix); err == nil {
+			if side.Mode()&os.ModeSymlink != 0 || !side.Mode().IsRegular() {
+				diag.AddCount("unsafe-session-artifact", 1, "symlinked or non-regular Paseo database sidecar refused")
+				return nil, nil
+			}
+		} else if !os.IsNotExist(err) {
+			diag.AddCount("unreadable-directory", 1, "Paseo database sidecar could not be inspected")
+			return nil, nil
+		}
 	}
 	info, err := os.Lstat(dbPath)
 	if err != nil {
@@ -555,7 +584,7 @@ func readAgentRecord(db *sql.DB, cols map[string]bool, id string, diag *sources.
 		return rec
 	}
 	if !raw.Valid {
-		diag.AddCount("oversized-agent-record", 1, "Paseo agent record over size limit skipped")
+		diag.AddCount("parse-limit-reached", 1, "Paseo agent record over size limit skipped")
 		return rec
 	}
 	if err := json.Unmarshal([]byte(raw.String), &rec); err != nil {
@@ -636,6 +665,9 @@ func parseScope(
 	opts sources.ScanOpts,
 	diag *sources.Diagnostics,
 ) *contract.Session {
+	if diag == nil {
+		diag = sources.NewDiagnostics()
+	}
 	extID := redact.Cap(redact.Text(extKey), 200)
 	if extID == "" {
 		return nil
@@ -689,13 +721,13 @@ func parseScope(
 	for rows.Next() {
 		rowCount++
 		if rowCount > maxRowsPerScope {
-			diag.AddCount("event-limit-reached", 1, "additional Paseo timeline rows skipped")
+			diag.AddCount("parse-limit-reached", 1, "additional Paseo timeline rows skipped")
 			break
 		}
 		var seqStart int64
 		var seqEnd, retiredBy sql.NullInt64
-		var turnID, itemType, rawRow sql.NullString
-		if err := rows.Scan(&seqStart, &seqEnd, &retiredBy, &turnID, &itemType, &rawRow); err != nil {
+		var dbTurnID, itemType, rawRow sql.NullString
+		if err := rows.Scan(&seqStart, &seqEnd, &retiredBy, &dbTurnID, &itemType, &rawRow); err != nil {
 			malformedRows++
 			continue
 		}
@@ -708,6 +740,10 @@ func parseScope(
 			malformedRows++
 			continue
 		}
+		var rawMap map[string]any
+		_ = json.Unmarshal([]byte(rawRow.String), &rawMap)
+		rowTurnID := firstNonEmpty(row.TurnID, strings.TrimSpace(dbTurnID.String),
+			sources.Str(rawMap, "turnId"), sources.Str(rawMap, "turn_id"))
 		if types := strings.TrimSpace(itemType.String); types != "" && row.Item.Type != types {
 			malformedRows++
 			continue
@@ -730,9 +766,10 @@ func parseScope(
 			if row.Item.Text != "" || len(row.Item.Images) > 0 {
 				sawContent = true
 			}
-			if promptEligible && !row.Rejected && row.Item.Text != "" {
-				if text := stripLeadingSystemReminders(row.Item.Text); text != "" {
-					scanner.ScanText(text)
+			if promptEligible && !row.Rejected && row.Item.Text != "" && paseoPromptEligible(rawMap, row) {
+				if cleaned := strings.TrimSpace(stripPaseoReminders(row.Item.Text)); cleaned != "" &&
+					!strings.HasPrefix(cleaned, "<") && !isPaseoSystemText(cleaned) {
+					scanner.ScanText(cleaned)
 				}
 			}
 		case "assistant_message", "reasoning":
@@ -741,7 +778,7 @@ func parseScope(
 			sawContent = true
 		case "tool_call":
 			sawContent = true
-			emitToolCallRow(b, row, ts, tsMS)
+			emitToolCallRow(b, row, rawMap, ts, tsMS, rowTurnID)
 		}
 	}
 	if err := rows.Err(); err != nil {
@@ -751,7 +788,7 @@ func parseScope(
 		diag.AddCount("malformed-event-row", malformedRows, "malformed Paseo timeline events skipped")
 	}
 	if oversizedRows > 0 {
-		diag.AddCount("oversized-event-row", oversizedRows, "oversized Paseo timeline events skipped")
+		diag.AddCount("parse-limit-reached", oversizedRows, "oversized Paseo timeline events skipped")
 	}
 	if !sawContent && len(b.actions) == 0 && scanner.Hits() == nil {
 		return nil
@@ -759,7 +796,7 @@ func parseScope(
 
 	startMS := minPositive(baseStartMS, minEventMS, fallbackMS)
 	if startMS <= 0 {
-		diag.AddCount("malformed-session-timestamp", 1, "Paseo session timestamp missing")
+		diag.AddCount("malformed-event-row", 1, "Paseo session timestamp missing")
 		return nil
 	}
 	endMS := maxPositive(baseEndMS, maxEventMS, startMS)
@@ -808,18 +845,232 @@ func parseScope(
 	return sess
 }
 
-func stripLeadingSystemReminders(text string) string {
-	s := strings.TrimLeft(text, " \t\r\n")
-	for {
-		if !strings.HasPrefix(s, "<system-reminder>") {
-			return strings.TrimSpace(s)
+var paseoReminderBlocks = []string{
+	"system-reminder", "system_reminder", "system-notification", "system_notification",
+	"system-alert", "system_alert", "local-command", "local-command-stdout", "local-command-stderr",
+	"command-name", "command-message", "command-args", "environment_context",
+	"environment_details", "environment-details", "user_info", "rules", "git_status",
+	"attached_files", "memory", "context", "summary", "conversation_summary",
+	"agent_skills", "custom_subagents", "mcp", "repository_info", "project_layout",
+	"files", "folders", "external_links", "skill", "skills", "timestamp",
+}
+
+func paseoTruthy(v any) bool {
+	switch x := v.(type) {
+	case nil:
+		return false
+	case bool:
+		return x
+	case string:
+		s := strings.TrimSpace(x)
+		if s == "" || s == "0" || strings.EqualFold(s, "false") || strings.EqualFold(s, "null") {
+			return false
 		}
-		end := strings.Index(s, "</system-reminder>")
-		if end < 0 {
+		return true
+	case float64:
+		return x != 0
+	case int:
+		return x != 0
+	case int64:
+		return x != 0
+	case json.Number:
+		n, err := x.Int64()
+		return err == nil && n != 0
+	case map[string]any:
+		return len(x) > 0
+	case []any:
+		return len(x) > 0
+	}
+	return false
+}
+
+func paseoPromptMapEligible(m map[string]any) bool {
+	if m == nil {
+		return true
+	}
+	if v, exists := m["visibility"]; exists && v != nil {
+		if s, ok := v.(string); !ok || strings.TrimSpace(s) != "" {
+			return false
+		}
+	}
+	for _, key := range []string{
+		"hiddenFromUserViews", "hidden_from_user_views", "hidden", "is_hidden", "isHidden",
+		"synthetic", "is_synthetic", "isSynthetic", "auto_generated", "autoGenerated",
+		"is_auto", "isAuto", "is_automated", "isAutomated", "automated",
+		"rejected", "userRejected", "user_rejected",
+	} {
+		if paseoTruthy(m[key]) {
+			return false
+		}
+	}
+	for _, key := range []string{"isUserVisible", "is_user_visible", "isVisible", "is_visible"} {
+		if v, exists := m[key]; exists && v != nil && !paseoTruthy(v) {
+			return false
+		}
+	}
+	for _, key := range []string{"sender", "fromAgent", "from_agent"} {
+		if v, exists := m[key]; exists && v != nil {
+			return false
+		}
+	}
+	for _, key := range []string{"hookEventName", "hookStatus", "hook_event_name", "hook_status"} {
+		if strings.TrimSpace(sources.Str(m, key)) != "" {
+			return false
+		}
+	}
+	if source := strings.ToLower(strings.TrimSpace(sources.Str(m, "userMessageSource"))); source != "" {
+		switch source {
+		case "web", "desktop", "cli_tui", "cli_exec", "cli_acp", "slack", "jira", "linear",
+			"microsoft-teams", "google-chat", "sessions_api", "api", "sdk", "ios", "imessage":
+		default:
+			return false
+		}
+	}
+	for _, key := range []string{"metadata", "meta"} {
+		if sub := sources.Sub(m, key); sub != nil && !paseoPromptMapEligible(sub) {
+			return false
+		}
+	}
+	for _, key := range []string{"source", "sourceKind", "source_kind", "origin", "kind", "originKind"} {
+		if s := strings.ToLower(strings.TrimSpace(sources.Str(m, key))); s != "" {
+			switch s {
+			case "system", "automation", "automated", "scheduled", "hook", "tool", "subagent",
+				"agent", "synthetic", "background", "api", "sdk", "browser", "todo", "memory",
+				"context", "wiki", "readiness", "injected", "plugin", "runtime", "runtime-context",
+				"rules", "compaction", "fork", "assistant", "planner":
+				return false
+			}
+		}
+	}
+	if src := sources.Sub(m, "source"); src != nil {
+		if !paseoPromptMapEligible(src) {
+			return false
+		}
+	}
+	if author := sources.Sub(m, "author"); author != nil {
+		for _, key := range []string{"kind", "type", "role"} {
+			switch strings.ToLower(strings.TrimSpace(sources.Str(author, key))) {
+			case "agent", "assistant", "system", "subagent", "automation", "bot", "tool", "hook":
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func paseoPromptEligible(rawRow map[string]any, row paseoRow) bool {
+	if row.Rejected {
+		return false
+	}
+	if !paseoPromptMapEligible(rawRow) {
+		return false
+	}
+	if rawRow != nil {
+		if item := sources.Sub(rawRow, "item"); item != nil && !paseoPromptMapEligible(item) {
+			return false
+		}
+	}
+	return true
+}
+
+func stripPaseoReminders(text string) string {
+	s := text
+	for steps := 0; steps < 32; steps++ {
+		low := strings.ToLower(s)
+		trimmed := strings.TrimLeft(low, " \t\r\n")
+		if trimmed == "" {
 			return ""
 		}
-		s = strings.TrimLeft(s[end+len("</system-reminder>"):], " \t\r\n")
+		if strings.HasPrefix(trimmed, "[request interrupted") {
+			return ""
+		}
+		offset := len(low) - len(trimmed)
+		bestIdx := -1
+		bestName := ""
+		for _, name := range paseoReminderBlocks {
+			open := "<" + name
+			idx := strings.Index(low[offset:], open)
+			if idx < 0 {
+				continue
+			}
+			idx += offset
+			after := idx + len(open)
+			if after < len(low) {
+				c := low[after]
+				if c != '>' && c != ' ' && c != '\t' && c != '\r' && c != '\n' {
+					continue
+				}
+			}
+			if bestIdx < 0 || idx < bestIdx {
+				bestIdx = idx
+				bestName = name
+			}
+		}
+		if bestIdx < 0 {
+			return strings.TrimSpace(s)
+		}
+		gtRel := strings.Index(low[bestIdx:], ">")
+		if gtRel < 0 {
+			return strings.TrimSpace(s[:bestIdx])
+		}
+		gt := bestIdx + gtRel
+		closeNeedle := "</" + bestName
+		closeRel := strings.Index(low[gt+1:], closeNeedle)
+		if closeRel < 0 {
+			return strings.TrimSpace(s[:bestIdx])
+		}
+		closeAbs := gt + 1 + closeRel + len(closeNeedle)
+		gt2 := strings.Index(low[closeAbs:], ">")
+		if gt2 < 0 {
+			return strings.TrimSpace(s[:bestIdx])
+		}
+		s = s[:bestIdx] + " " + s[closeAbs+gt2+1:]
 	}
+	return strings.TrimSpace(s)
+}
+
+func isPaseoSystemText(text string) bool {
+	trimmed := strings.ToLower(strings.TrimSpace(text))
+	if trimmed == "" {
+		return true
+	}
+	for _, prefix := range []string{"<system-reminder", "<system_reminder", "<local-command", "[request interrupted"} {
+		if strings.HasPrefix(trimmed, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+// ── action builder ──────────────────────────────────────────────────
+
+type paseoOutcomeResult struct {
+	exitCode   *int
+	duration   *int64
+	decision   string
+	emitResult bool
+}
+
+type toolCallSpec struct {
+	toolName   string
+	normalized string
+	input      string
+	callID     string
+	turnID     string
+	status     string
+	ts         string
+	outcome    paseoOutcomeResult
+}
+
+type paseoCallState struct {
+	toolName      string
+	normalized    string
+	kind          string
+	class         string
+	callID        string
+	turnID        string
+	ts            string
+	emittedResult bool
 }
 
 type actionBuilder struct {
@@ -829,20 +1080,10 @@ type actionBuilder struct {
 	diag          *sources.Diagnostics
 	actions       []contract.ActionEvent
 	seq           int
+	callSeq       int
 	toolCalls     int
 	limitReported bool
-}
-
-type toolCallSpec struct {
-	toolName   string
-	normalized string
-	input      string
-	callID     string
-	status     string
-	ts         string
-	hasExit    bool
-	exit       int
-	durationMS int64
+	seenCalls     map[string]*paseoCallState
 }
 
 func (b *actionBuilder) ensureCapacity() bool {
@@ -850,7 +1091,9 @@ func (b *actionBuilder) ensureCapacity() bool {
 		return true
 	}
 	if !b.limitReported {
-		b.diag.AddCount("action-limit-reached", 1, "additional Paseo actions skipped")
+		if b.diag != nil {
+			b.diag.AddCount("parse-limit-reached", 1, "additional Paseo actions skipped")
+		}
 		b.limitReported = true
 	}
 	return false
@@ -861,20 +1104,39 @@ func (b *actionBuilder) sourceRef() *contract.SourceRef {
 }
 
 func (b *actionBuilder) emit(spec toolCallSpec) {
-	b.toolCalls++
-	if !b.ensureCapacity() {
-		return
-	}
 	callID := strings.TrimSpace(spec.callID)
 	if callID == "" {
-		callID = "paseo:call:" + strconv.Itoa(b.toolCalls)
+		b.callSeq++
+		callID = "paseo:call:" + strconv.Itoa(b.callSeq)
 	}
 	callID = redact.Cap(redact.Text(callID), 200)
+	key := strings.ToLower(strings.TrimSpace(callID))
+	if b.seenCalls == nil {
+		b.seenCalls = map[string]*paseoCallState{}
+	}
+	if state, ok := b.seenCalls[key]; ok {
+		if state.emittedResult || !spec.outcome.emitResult {
+			return
+		}
+		b.emitResult(state, spec.outcome, spec.ts)
+		return
+	}
+	b.toolCalls++
 	toolName := redact.Cap(redact.Text(spec.toolName), 200)
 	if toolName == "" {
 		toolName = redact.Cap(redact.Text(spec.normalized), 200)
 	}
 	kind, class, input, signals := sources.Classify(spec.normalized, spec.input)
+	state := &paseoCallState{
+		toolName: toolName, normalized: spec.normalized, kind: kind, class: class,
+		callID: callID, turnID: spec.turnID, ts: spec.ts,
+	}
+	// Reserve the key even if the action cap prevents emitting the call.
+	b.seenCalls[key] = state
+	if !b.ensureCapacity() {
+		state.emittedResult = true
+		return
+	}
 	call := contract.ActionEvent{
 		EventID:     sources.EventID(b.sessionID, "events", b.seq),
 		SessionID:   b.sessionID,
@@ -891,6 +1153,10 @@ func (b *actionBuilder) emit(spec toolCallSpec) {
 		Confidence:  "high",
 		SourceRef:   b.sourceRef(),
 	}
+	if spec.turnID = strings.TrimSpace(spec.turnID); spec.turnID != "" {
+		call.TurnID = redact.Cap(redact.Text(spec.turnID), 200)
+		state.turnID = spec.turnID
+	}
 	if b.subAgentID != "" {
 		call.SubAgentID = redact.Cap(redact.Text(b.subAgentID), 200)
 	}
@@ -902,52 +1168,77 @@ func (b *actionBuilder) emit(spec toolCallSpec) {
 	}
 	b.actions = append(b.actions, call)
 	b.seq++
+	if spec.outcome.emitResult {
+		b.emitResult(state, spec.outcome, spec.ts)
+	}
+}
 
-	status := strings.ToLower(strings.TrimSpace(spec.status))
-	if status != "completed" && status != "failed" && status != "canceled" {
+func (b *actionBuilder) emitResult(state *paseoCallState, outcome paseoOutcomeResult, ts string) {
+	if state == nil || state.emittedResult {
 		return
 	}
 	if !b.ensureCapacity() {
+		state.emittedResult = true
 		return
 	}
 	eventType := "tool.result"
-	if kind == "bash" {
+	if state.kind == "bash" {
 		eventType = "command.result"
 	}
 	result := contract.ActionEvent{
 		EventID:    sources.EventID(b.sessionID, "events", b.seq),
 		SessionID:  b.sessionID,
 		Seq:        b.seq,
-		TS:         spec.ts,
-		ToolName:   toolName,
-		Kind:       kind,
-		ToolClass:  class,
+		TS:         ts,
+		ToolName:   state.toolName,
+		Kind:       state.kind,
+		ToolClass:  state.class,
 		EventType:  eventType,
-		ToolCallID: callID,
+		ToolCallID: state.callID,
 		SourceType: "artifact",
 		Confidence: "high",
 		SourceRef:  b.sourceRef(),
+		Decision:   outcome.decision,
+	}
+	if state.turnID != "" {
+		result.TurnID = redact.Cap(redact.Text(state.turnID), 200)
 	}
 	if b.subAgentID != "" {
 		result.SubAgentID = redact.Cap(redact.Text(b.subAgentID), 200)
 	}
-	if spec.hasExit {
-		v := spec.exit
-		result.ExitCode = &v
+	if outcome.exitCode != nil {
+		v := clampPaseoInt32(*outcome.exitCode)
+		if v != nil {
+			result.ExitCode = v
+		}
 	}
-	if spec.durationMS > 0 && spec.durationMS <= maxDurationMS {
-		v := spec.durationMS
+	if outcome.duration != nil && *outcome.duration >= 0 && *outcome.duration <= maxDurationMS {
+		v := *outcome.duration
 		result.DurationMS = &v
 	}
 	b.actions = append(b.actions, result)
+	state.emittedResult = true
 	b.seq++
 }
 
-func emitToolCallRow(b *actionBuilder, row paseoRow, ts string, tsMS int64) {
-	item := row.Item
-	if strings.TrimSpace(item.Status) == "" && strings.TrimSpace(item.CallID) == "" {
-		// Still record the row as an action; fields degrade to unknown tool.
+func clampPaseoInt32(v int) *int {
+	if v < math.MinInt32 || v > math.MaxInt32 {
+		return nil
 	}
+	cv := v
+	return &cv
+}
+
+func paseoMapAt(arr []any, index int) map[string]any {
+	if index < 0 || index >= len(arr) {
+		return nil
+	}
+	m, _ := arr[index].(map[string]any)
+	return m
+}
+
+func emitToolCallRow(b *actionBuilder, row paseoRow, rawMap map[string]any, ts string, tsMS int64, turnID string) {
+	item := row.Item
 	var detail paseoToolDetail
 	detailParsed := false
 	if len(item.Detail) > 0 && string(item.Detail) != "null" {
@@ -958,6 +1249,11 @@ func emitToolCallRow(b *actionBuilder, row paseoRow, ts string, tsMS int64) {
 	if !detailParsed {
 		detail = paseoToolDetail{Type: "unknown"}
 	}
+	var detailRaw map[string]any
+	if len(item.Detail) > 0 && string(item.Detail) != "null" {
+		_ = json.Unmarshal(item.Detail, &detailRaw)
+	}
+	itemRaw := sources.Sub(rawMap, "item")
 	detailType := strings.ToLower(strings.TrimSpace(detail.Type))
 	if detailType == "" {
 		detailType = "unknown"
@@ -971,22 +1267,24 @@ func emitToolCallRow(b *actionBuilder, row paseoRow, ts string, tsMS int64) {
 		rawName = firstNonEmpty(detailType, "tool")
 	}
 	if detailType == "worktree_setup" && len(detail.Commands) > 0 {
+		var rawCommands []any
+		if detailRaw != nil {
+			rawCommands, _ = detailRaw["commands"].([]any)
+		}
 		for index, command := range detail.Commands {
 			cmdStatus := strings.ToLower(strings.TrimSpace(command.Status))
-			hasExit := false
-			exitCode := 0
-			if command.ExitCode != nil {
-				hasExit = true
-				exitCode = *command.ExitCode
+			cmdRaw := paseoMapAt(rawCommands, index)
+			var cmdDuration *int64
+			if command.DurationMs != nil {
+				v := *command.DurationMs
+				cmdDuration = &v
 			}
-			if cmdStatus == "failed" && !hasExit {
-				hasExit = true
-				exitCode = 1
-			}
-			duration := int64(0)
-			if command.DurationMs != nil && *command.DurationMs > 0 {
-				duration = *command.DurationMs
-			}
+			cmdText := command.Log
+			outcome := inspectPaseoOutcome(paseoOutcomeInput{
+				status: cmdStatus, normalizedName: "bash", tsMS: tsMS, text: cmdText,
+				explicitExit: command.ExitCode, durationMS: cmdDuration,
+				maps: []map[string]any{cmdRaw},
+			})
 			suffix := command.Index
 			if suffix <= 0 {
 				suffix = index + 1
@@ -1001,56 +1299,31 @@ func emitToolCallRow(b *actionBuilder, row paseoRow, ts string, tsMS int64) {
 				normalized: "bash",
 				input:      command.Command,
 				callID:     callID,
+				turnID:     turnID,
 				status:     cmdStatus,
 				ts:         ts,
-				hasExit:    hasExit,
-				exit:       exitCode,
-				durationMS: duration,
+				outcome:    outcome,
 			})
 		}
 		return
 	}
 
 	normalizedName := paseoToolNormalizedName(detailType, detail, rawName, item.MCP)
-	input := paseoToolInput(detailType, detail)
-	callID := strings.TrimSpace(item.CallID)
-	if callID == "" {
-		callID = fmt.Sprintf("paseo:call:%d", b.toolCalls+1)
-	}
-
-	hasExit := false
-	exit := 0
-	isError := status == "failed" || status == "canceled"
-	if detailType == "shell" {
-		if detail.ExitCode != nil {
-			hasExit, exit = true, *detail.ExitCode
-		} else if code, ok := lastExitCode(detail.Output); ok {
-			hasExit, exit = true, code
-		}
-	}
-	if isError && !hasExit {
-		hasExit, exit = true, 1
-	}
-	duration := int64(0)
-	if detail.DurationMs != nil && *detail.DurationMs > 0 {
-		duration = *detail.DurationMs
-	} else if detail.DurationSeconds != nil && *detail.DurationSeconds > 0 {
-		ms := math.Round(*detail.DurationSeconds * 1000)
-		if ms > 0 && ms <= maxDurationMS {
-			duration = int64(ms)
-		}
-	}
-	_ = tsMS
+	input := paseoToolInput(detailType, detail, normalizedName, rawName, detailRaw, itemRaw, rawMap)
+	outcome := inspectPaseoOutcome(paseoOutcomeInput{
+		status: status, normalizedName: normalizedName, tsMS: tsMS, text: detail.Output,
+		explicitExit: detail.ExitCode, durationMS: detail.DurationMs, durationSeconds: detail.DurationSeconds,
+		maps: []map[string]any{rawMap, itemRaw, detailRaw},
+	})
 	b.emit(toolCallSpec{
 		toolName:   rawName,
 		normalized: normalizedName,
 		input:      input,
-		callID:     callID,
+		callID:     item.CallID,
+		turnID:     turnID,
 		status:     status,
 		ts:         ts,
-		hasExit:    hasExit,
-		exit:       exit,
-		durationMS: duration,
+		outcome:    outcome,
 	})
 }
 
@@ -1091,15 +1364,195 @@ func paseoToolNormalizedName(detailType string, detail paseoToolDetail, rawName 
 	}
 }
 
-func paseoToolInput(detailType string, detail paseoToolDetail) string {
+// ── safe scalar inputs ──────────────────────────────────────────────
+
+var paseoMCPInputKeys = []string{
+	"query", "queries", "search_term", "searchTerm", "path", "paths", "file_path",
+	"filePath", "url", "uri", "pattern", "patterns", "regex", "glob", "description",
+	"name", "id", "target", "command", "cmd", "cwd", "workdir", "directory", "mode",
+	"title", "server", "serverName", "tool", "tool_name", "toolName", "resource",
+	"resource_uri", "operation", "skill",
+}
+
+var paseoSafeInputKeys = []string{
+	"path", "paths", "file_path", "filePath", "absolute_path", "absolutePath",
+	"notebook_path", "notebookPath", "target_file", "targetFile", "source_path",
+	"destination_path", "url", "uri", "query", "queries", "pattern", "patterns",
+	"regex", "glob", "glob_pattern", "globPattern", "filePattern", "include",
+	"search_term", "searchTerm", "description", "title", "name", "id", "target",
+	"agent_type", "agentType", "subagent_type", "subagentType", "task_id", "taskId",
+	"capability", "skill", "mode", "operation", "server", "serverName", "tool",
+	"tool_name", "toolName", "resource", "resource_uri",
+}
+
+var paseoCommandKeys = []string{"command", "cmd", "commandLine", "command_line", "shell_command", "argv", "script"}
+
+func paseoStringScalar(v any) string {
+	switch x := v.(type) {
+	case string:
+		return strings.TrimSpace(x)
+	case float64:
+		if math.IsNaN(x) || math.IsInf(x, 0) || x != math.Trunc(x) {
+			return ""
+		}
+		return strconv.FormatInt(int64(x), 10)
+	case int:
+		return strconv.Itoa(x)
+	case int64:
+		return strconv.FormatInt(x, 10)
+	case json.Number:
+		return strings.TrimSpace(x.String())
+	case []any:
+		for _, item := range x {
+			if s := paseoStringScalar(item); s != "" {
+				return s
+			}
+		}
+	}
+	return ""
+}
+
+func paseoArgsMap(v any) (map[string]any, string) {
+	switch x := v.(type) {
+	case map[string]any:
+		return x, ""
+	case json.RawMessage:
+		return paseoArgsMap(string(x))
+	case string:
+		trimmed := strings.TrimSpace(x)
+		if trimmed == "" {
+			return nil, ""
+		}
+		if strings.HasPrefix(trimmed, `"`) {
+			var decoded string
+			if json.Unmarshal([]byte(trimmed), &decoded) == nil {
+				return paseoArgsMap(decoded)
+			}
+		}
+		if strings.HasPrefix(trimmed, "{") || strings.HasPrefix(trimmed, "[") {
+			var parsed any
+			if json.Unmarshal([]byte(trimmed), &parsed) == nil {
+				if m, ok := parsed.(map[string]any); ok {
+					return m, ""
+				}
+				if s, ok := parsed.(string); ok {
+					return nil, strings.TrimSpace(s)
+				}
+				return nil, ""
+			}
+			return nil, ""
+		}
+		return nil, trimmed
+	}
+	return nil, ""
+}
+
+func paseoQuestionValue(v any) string {
+	switch x := v.(type) {
+	case string:
+		return strings.TrimSpace(x)
+	case []any:
+		for _, item := range x {
+			if s := paseoQuestionValue(item); s != "" {
+				return s
+			}
+		}
+	case map[string]any:
+		for _, key := range []string{"question", "header", "title", "text", "name", "description"} {
+			if s := paseoQuestionValue(x[key]); s != "" {
+				return s
+			}
+		}
+	}
+	return ""
+}
+
+func paseoQuestionInput(args map[string]any) string {
+	for _, key := range []string{"questions", "questionnaire"} {
+		if s := paseoQuestionValue(args[key]); s != "" {
+			return s
+		}
+	}
+	for _, key := range []string{"question", "title", "name", "description"} {
+		if s := paseoStringScalar(args[key]); s != "" {
+			return s
+		}
+	}
+	return ""
+}
+
+func paseoMCPInput(args map[string]any) string {
+	for _, container := range []string{"arguments", "args", "params", "input"} {
+		if nested, _ := paseoArgsMap(args[container]); nested != nil {
+			for _, key := range paseoMCPInputKeys {
+				if s := paseoStringScalar(nested[key]); s != "" {
+					return s
+				}
+			}
+		}
+	}
+	for _, key := range paseoMCPInputKeys {
+		if s := paseoStringScalar(args[key]); s != "" {
+			return s
+		}
+	}
+	return ""
+}
+
+func paseoHasPrefixLower(s, prefix string) bool {
+	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(s)), prefix)
+}
+
+func paseoToolInput(detailType string, detail paseoToolDetail, normalizedName, rawName string, detailRaw, itemRaw, rawRow map[string]any) string {
+	lowerNorm := strings.ToLower(strings.TrimSpace(normalizedName))
+	lowerRaw := strings.ToLower(strings.TrimSpace(rawName))
+	if strings.Contains(lowerRaw, "patch") || strings.Contains(lowerNorm, "patch") {
+		if s := paseoToolInputFromArgs(normalizedName, rawName, detail.Input); s != "" {
+			return s
+		}
+		if p := strings.TrimSpace(detail.FilePath); p != "" {
+			return p
+		}
+	}
+	isMCP := strings.HasPrefix(lowerNorm, "mcp") || strings.HasPrefix(lowerRaw, "mcp") || strings.Contains(lowerRaw, "mcptool")
+	if isMCP {
+		if detail.Input != nil {
+			if args, _ := paseoArgsMap(detail.Input); args != nil {
+				if s := paseoMCPInput(args); s != "" {
+					return s
+				}
+			}
+		}
+		if detail.Query != "" {
+			return strings.TrimSpace(detail.Query)
+		}
+		if detail.FilePath != "" {
+			return strings.TrimSpace(detail.FilePath)
+		}
+		if detail.URL != "" {
+			return strings.TrimSpace(detail.URL)
+		}
+		if detail.Description != "" {
+			return strings.TrimSpace(detail.Description)
+		}
+		return ""
+	}
 	switch detailType {
 	case "shell":
 		return strings.TrimSpace(detail.Command)
 	case "read", "edit", "write":
-		return strings.TrimSpace(detail.FilePath)
+		if p := strings.TrimSpace(detail.FilePath); p != "" {
+			return p
+		}
+		for _, path := range detail.FilePaths {
+			if strings.TrimSpace(path) != "" {
+				return strings.TrimSpace(path)
+			}
+		}
+		return ""
 	case "search":
-		if strings.TrimSpace(detail.Query) != "" {
-			return strings.TrimSpace(detail.Query)
+		if q := strings.TrimSpace(detail.Query); q != "" {
+			return q
 		}
 		for _, path := range detail.FilePaths {
 			if strings.TrimSpace(path) != "" {
@@ -1108,129 +1561,138 @@ func paseoToolInput(detailType string, detail paseoToolDetail) string {
 		}
 		return ""
 	case "fetch":
-		return firstNonEmpty(detail.URL, detail.Prompt)
+		return strings.TrimSpace(detail.URL)
 	case "sub_agent":
 		return firstNonEmpty(detail.Description, detail.SubAgentType, detail.ChildSessionID)
 	case "worktree_setup":
 		return firstNonEmpty(detail.BranchName, detail.WorktreePath)
 	case "plain_text":
-		return firstNonEmpty(detail.Label, detail.Text)
+		return strings.TrimSpace(detail.Label)
 	case "plan":
-		return detail.Text
-	case "unknown":
-		return inputFromRawArgs(detail.Input)
+		return strings.TrimSpace(detail.Label)
 	default:
-		return inputFromRawArgs(detail.Input)
+		return paseoToolInputFromArgs(normalizedName, rawName, detail.Input)
 	}
 }
 
-func inputFromRawArgs(raw json.RawMessage) string {
+func paseoToolInputFromArgs(normalizedName, rawName string, raw json.RawMessage) string {
 	trimmed := strings.TrimSpace(string(raw))
 	if trimmed == "" || trimmed == "null" {
 		return ""
 	}
-	var obj map[string]any
-	if err := json.Unmarshal([]byte(trimmed), &obj); err == nil && obj != nil {
-		return toolInputFromArgs(obj)
+	lower := strings.ToLower(strings.TrimSpace(rawName))
+	norm := strings.ToLower(strings.TrimSpace(normalizedName))
+	args, rawString := paseoArgsMap(string(raw))
+	isMCP := strings.HasPrefix(norm, "mcp") || strings.HasPrefix(lower, "mcp") || strings.Contains(lower, "mcptool")
+	if isMCP {
+		if args != nil {
+			return paseoMCPInput(args)
+		}
+		return ""
 	}
-	var str string
-	if err := json.Unmarshal([]byte(trimmed), &str); err == nil {
-		if inner := strings.TrimSpace(str); strings.HasPrefix(inner, "{") {
-			if err := json.Unmarshal([]byte(inner), &obj); err == nil && obj != nil {
-				return toolInputFromArgs(obj)
+	isPatch := lower == "apply_patch" || lower == "applypatch" || lower == "patch" || strings.Contains(lower, "patch")
+	if isPatch {
+		if args != nil {
+			for _, key := range []string{"path", "file_path", "filePath"} {
+				if s := paseoStringScalar(args[key]); s != "" {
+					return s
+				}
 			}
+			for _, key := range []string{"input", "patch", "patch_text", "patchText", "diff"} {
+				if s, ok := args[key].(string); ok {
+					if p := extractPatchPath(s); p != "" {
+						return p
+					}
+				}
+			}
+			return ""
 		}
-		return strings.TrimSpace(str)
+		return extractPatchPath(rawString)
 	}
-	return ""
-}
-
-func toolInputFromArgs(obj map[string]any) string {
-	candidates := []map[string]any{}
-	if op, ok := obj["operation"].(map[string]any); ok && op != nil {
-		candidates = append(candidates, op)
-	}
-	candidates = append(candidates, obj)
-	for _, key := range []string{"input", "args"} {
-		if inner, ok := obj[key].(map[string]any); ok && inner != nil {
-			candidates = append(candidates, inner)
+	isQuestion := strings.Contains(lower, "question") || strings.Contains(lower, "ask") ||
+		strings.Contains(norm, "question") || strings.Contains(norm, "ask")
+	if isQuestion && args != nil {
+		if s := paseoQuestionInput(args); s != "" {
+			return s
 		}
 	}
-	for _, m := range candidates {
-		for _, key := range []string{"command", "cmd", "script", "commandLine", "command_line", "shell_command"} {
-			if s := commandValue(m[key]); s != "" {
+	isShell := norm == "bash" || lower == "bash" || lower == "shell" || lower == "run_command" ||
+		lower == "runcommand" || lower == "exec" || lower == "exec_command" || lower == "terminal"
+	if args == nil {
+		if rawString == "" {
+			return ""
+		}
+		if isShell {
+			return rawString
+		}
+		switch norm {
+		case "read", "grep", "glob", "search", "webfetch", "web_fetch", "fetchurl", "fetch", "websearch":
+			return rawString
+		default:
+			return ""
+		}
+	}
+	if isShell {
+		for _, key := range paseoCommandKeys {
+			if s := paseoCommandValue(args[key]); s != "" {
 				return s
 			}
 		}
-		for _, key := range []string{"file_path", "filePath", "absolute_path", "path", "notebook_path", "target_file", "source_path", "destination_path"} {
-			if s, ok := m[key].(string); ok && strings.TrimSpace(s) != "" {
-				return strings.TrimSpace(s)
+		return ""
+	}
+	get := func(keys ...string) string {
+		for _, key := range keys {
+			if s := paseoStringScalar(args[key]); s != "" {
+				return s
 			}
 		}
-		for _, key := range []string{"paths", "file_paths", "files"} {
-			if arr, ok := m[key].([]any); ok {
-				for _, item := range arr {
-					if s, ok := item.(string); ok && strings.TrimSpace(s) != "" {
-						return strings.TrimSpace(s)
-					}
-					if entry, ok := item.(map[string]any); ok {
-						for _, pk := range []string{"file_path", "filePath", "path"} {
-							if s, ok := entry[pk].(string); ok && strings.TrimSpace(s) != "" {
-								return strings.TrimSpace(s)
-							}
-						}
-					}
-				}
-			}
+		return ""
+	}
+	switch norm {
+	case "read", "write", "edit":
+		return get("path", "paths", "file_path", "filePath", "absolute_path", "absolutePath", "notebook_path", "notebookPath", "target_file", "targetFile")
+	case "grep", "search":
+		return get("pattern", "patterns", "query", "queries", "regex", "path", "directory", "target_directory")
+	case "glob":
+		return get("glob_pattern", "globPattern", "pattern", "glob", "path", "directory")
+	case "webfetch", "web_fetch", "fetchurl", "websearch":
+		if strings.Contains(lower, "search") {
+			return get("search_term", "searchTerm", "query", "queries", "url", "uri")
 		}
-		if edits, ok := m["edits"].([]any); ok {
-			for _, item := range edits {
-				if entry, ok := item.(map[string]any); ok {
-					for _, pk := range []string{"file_path", "filePath", "path"} {
-						if s, ok := entry[pk].(string); ok && strings.TrimSpace(s) != "" {
-							return strings.TrimSpace(s)
-						}
-					}
-				}
-			}
-		}
-		for _, key := range []string{"patch", "patch_text"} {
-			if s, ok := m[key].(string); ok && strings.TrimSpace(s) != "" {
-				if p := extractPatchPath(s); p != "" {
-					return p
-				}
-			}
-		}
-		for _, key := range []string{"url", "uri", "query", "queries", "pattern", "summary", "description", "prompt", "message", "title", "name", "tool", "capability"} {
-			switch v := m[key].(type) {
-			case string:
-				if strings.TrimSpace(v) != "" {
-					return strings.TrimSpace(v)
-				}
-			case []any:
-				for _, item := range v {
-					if s, ok := item.(string); ok && strings.TrimSpace(s) != "" {
-						return strings.TrimSpace(s)
-					}
-				}
-			}
+		return get("url", "uri", "query", "queries")
+	case "subagent", "task", "agent":
+		return get("description", "name", "title", "agent_type", "agentType", "subagent_type", "subagentType", "task_id", "taskId")
+	}
+	for _, key := range paseoSafeInputKeys {
+		if s := paseoStringScalar(args[key]); s != "" {
+			return s
 		}
 	}
 	return ""
 }
 
-func commandValue(v any) string {
+func paseoCommandValue(v any) string {
 	switch c := v.(type) {
 	case string:
 		return strings.TrimSpace(c)
 	case []any:
 		var parts []string
 		for _, raw := range c {
-			s, ok := raw.(string)
-			if !ok {
+			switch item := raw.(type) {
+			case string:
+				parts = append(parts, item)
+			case map[string]any:
+				if s := firstNonEmpty(sources.Str(item, "value"), sources.Str(item, "text"), sources.Str(item, "command")); s != "" {
+					parts = append(parts, s)
+				} else {
+					return ""
+				}
+			default:
 				return ""
 			}
-			parts = append(parts, s)
+		}
+		if len(parts) == 0 {
+			return ""
 		}
 		if len(parts) >= 3 {
 			for i := 1; i < len(parts)-1; i++ {
@@ -1247,7 +1709,7 @@ func commandValue(v any) string {
 
 func extractPatchPath(text string) string {
 	for _, line := range strings.Split(text, "\n") {
-		for _, prefix := range []string{"*** Add File: ", "*** Update File: ", "*** Delete File: ", "*** Move to: "} {
+		for _, prefix := range []string{"*** Add File: ", "*** Update File: ", "*** Delete File: ", "*** Move to: ", "*** Move to File: "} {
 			if strings.HasPrefix(line, prefix) {
 				if p := strings.TrimSpace(strings.TrimPrefix(line, prefix)); p != "" {
 					return p
@@ -1258,27 +1720,558 @@ func extractPatchPath(text string) string {
 	return ""
 }
 
-func lastExitCode(text string) (int, bool) {
+// ── outcome inspection ──────────────────────────────────────────────
+
+type paseoOutcomeState struct {
+	explicitExit     *int
+	explicitDuration *int64
+	hasError         bool
+	denied           bool
+	timedOut         bool
+	cancelled        bool
+	background       bool
+	inProgress       bool
+	ack              bool
+	success          bool
+	metaStartMS      int64
+	metaFinishMS     int64
+}
+
+type paseoOutcomeInput struct {
+	status          string
+	normalizedName  string
+	tsMS            int64
+	text            string
+	explicitExit    *int
+	durationMS      *int64
+	durationSeconds *float64
+	maps            []map[string]any
+}
+
+func paseoStatusString(raw any) string {
+	switch x := raw.(type) {
+	case string:
+		return strings.TrimSpace(x)
+	case map[string]any:
+		for _, key := range []string{"status", "state", "value", "name", "type"} {
+			if s := strings.TrimSpace(sources.Str(x, key)); s != "" {
+				return s
+			}
+		}
+	}
+	return ""
+}
+
+func (o *paseoOutcomeState) applyStatusString(s string) {
+	l := strings.ToLower(strings.TrimSpace(s))
+	if l == "" {
+		return
+	}
+	switch {
+	case strings.Contains(l, "denied"), strings.Contains(l, "rejected"), strings.Contains(l, "declined"):
+		o.denied = true
+	case strings.Contains(l, "cancel"), strings.Contains(l, "interrupt"), strings.Contains(l, "abort"):
+		o.cancelled = true
+	case strings.Contains(l, "timeout"), strings.Contains(l, "timed_out"), strings.Contains(l, "timedout"):
+		o.timedOut = true
+	case strings.Contains(l, "background"), strings.Contains(l, "async"):
+		o.background = true
+	case strings.Contains(l, "acknowledg"), l == "ack":
+		o.ack = true
+	case strings.Contains(l, "error"), strings.Contains(l, "fail"):
+		o.hasError = true
+	case strings.Contains(l, "in_progress"), strings.Contains(l, "in-progress"), strings.Contains(l, "inprogress"),
+		strings.Contains(l, "running"), strings.Contains(l, "pending"), strings.Contains(l, "queued"),
+		strings.Contains(l, "waiting"), strings.Contains(l, "started"):
+		o.inProgress = true
+	case strings.Contains(l, "done"), strings.Contains(l, "complete"), strings.Contains(l, "success"),
+		strings.Contains(l, "succeed"), strings.Contains(l, "accept"), strings.Contains(l, "approve"), l == "ok":
+		o.success = true
+	}
+}
+
+func paseoInt64(v any) (int64, bool) {
+	switch n := v.(type) {
+	case float64:
+		if math.IsNaN(n) || math.IsInf(n, 0) || n != math.Trunc(n) || n < math.MinInt64 || n > math.MaxInt64 {
+			return 0, false
+		}
+		return int64(n), true
+	case int:
+		return int64(n), true
+	case int64:
+		return n, true
+	case json.Number:
+		i, err := n.Int64()
+		return i, err == nil
+	case string:
+		s := strings.TrimSpace(n)
+		if i, err := strconv.ParseInt(s, 10, 64); err == nil {
+			return i, true
+		}
+		if f, err := strconv.ParseFloat(s, 64); err == nil && !math.IsNaN(f) && !math.IsInf(f, 0) && f == math.Trunc(f) {
+			return int64(f), true
+		}
+	}
+	return 0, false
+}
+
+func paseoFloat(v any) (float64, bool) {
+	switch n := v.(type) {
+	case float64:
+		return n, !math.IsNaN(n) && !math.IsInf(n, 0)
+	case int:
+		return float64(n), true
+	case int64:
+		return float64(n), true
+	case json.Number:
+		f, err := n.Float64()
+		return f, err == nil && !math.IsNaN(f) && !math.IsInf(f, 0)
+	case string:
+		f, err := strconv.ParseFloat(strings.TrimSpace(n), 64)
+		return f, err == nil && !math.IsNaN(f) && !math.IsInf(f, 0)
+	}
+	return 0, false
+}
+
+func paseoTimeMS(v any) int64 {
+	switch x := v.(type) {
+	case string:
+		s := strings.TrimSpace(x)
+		if s == "" {
+			return 0
+		}
+		if tm, err := time.Parse(time.RFC3339Nano, s); err == nil {
+			return tm.UnixMilli()
+		}
+		if f, err := strconv.ParseFloat(s, 64); err == nil {
+			if f > 1e11 {
+				return int64(math.Round(f))
+			}
+			if f > 0 {
+				return int64(math.Round(f * 1000))
+			}
+		}
+	case float64:
+		if x > 1e11 {
+			return int64(math.Round(x))
+		}
+		if x > 0 {
+			return int64(math.Round(x * 1000))
+		}
+	case int:
+		if x > 0 {
+			return int64(x)
+		}
+	case int64:
+		if x > 0 {
+			return x
+		}
+	case json.Number:
+		if f, err := x.Float64(); err == nil {
+			return paseoTimeMS(f)
+		}
+	}
+	return 0
+}
+
+func paseoSkipOutcomeKey(norm string) bool {
+	switch norm {
+	case "content", "input", "arguments", "args", "prompt", "text", "old", "new",
+		"oldstring", "newstring", "oldtext", "newtext", "stdout", "stderr", "log",
+		"patch", "diff", "output", "result", "commands":
+		return true
+	}
+	return false
+}
+
+func applyPaseoOutcomeMap(m map[string]any, o *paseoOutcomeState, depth int) {
+	if m == nil || o == nil || depth > 6 {
+		return
+	}
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		raw := m[k]
+		norm := strings.NewReplacer("_", "", "-", "").Replace(strings.ToLower(strings.TrimSpace(k)))
+		if strings.HasPrefix(norm, "elapsed") {
+			if strings.Contains(norm, "second") {
+				if f, ok := paseoFloat(raw); ok && f >= 0 {
+					if ms := int64(math.Round(f * 1000)); ms >= 0 && ms <= maxDurationMS {
+						dv := ms
+						o.explicitDuration = &dv
+					}
+				}
+			} else if n, ok := paseoInt64(raw); ok && n >= 0 && n <= maxDurationMS {
+				dv := n
+				o.explicitDuration = &dv
+			} else if f, ok := paseoFloat(raw); ok && f >= 0 {
+				if ms := int64(math.Round(f)); ms >= 0 && ms <= maxDurationMS {
+					dv := ms
+					o.explicitDuration = &dv
+				}
+			}
+			continue
+		}
+		switch norm {
+		case "exitcode", "exitstatus", "returncode", "exit":
+			if n, ok := paseoInt64(raw); ok && n >= math.MinInt32 && n <= math.MaxInt32 {
+				cv := int(n)
+				o.explicitExit = &cv
+			}
+		case "durationms", "duration", "elapsedms", "elapsed", "totaldurationms", "latencyms":
+			if n, ok := paseoInt64(raw); ok && n >= 0 && n <= maxDurationMS {
+				dv := n
+				o.explicitDuration = &dv
+			}
+		case "durationseconds", "elapsedseconds", "walltimeseconds", "walltime":
+			if f, ok := paseoFloat(raw); ok && f >= 0 {
+				ms := int64(math.Round(f * 1000))
+				if ms >= 0 && ms <= maxDurationMS {
+					dv := ms
+					o.explicitDuration = &dv
+				}
+			}
+		case "iserror", "haserror":
+			if paseoTruthy(raw) {
+				o.hasError = true
+			}
+		case "error":
+			if paseoTruthy(raw) || sources.Sub(m, k) != nil {
+				o.hasError = true
+			}
+		case "success":
+			if b, ok := raw.(bool); ok {
+				if !b {
+					o.hasError = true
+				} else {
+					o.success = true
+				}
+			}
+		case "userrejected", "rejected", "declined", "denied", "permissiondenied":
+			if paseoTruthy(raw) || sources.Sub(m, k) != nil {
+				o.denied = true
+			}
+		case "cancelled", "canceled", "interrupted", "aborted":
+			if paseoTruthy(raw) {
+				o.cancelled = true
+			}
+		case "timedout", "timeout":
+			if paseoTruthy(raw) || sources.Sub(m, k) != nil {
+				o.timedOut = true
+			}
+		case "background", "isbackground", "backgrounded", "runinbackground":
+			if paseoTruthy(raw) {
+				o.background = true
+			}
+		case "inprogress", "running":
+			if paseoTruthy(raw) {
+				o.inProgress = true
+			}
+		case "acknowledgementtype", "acknowledgmenttype", "acktype":
+			if s := paseoStatusString(raw); s != "" {
+				o.ack = true
+				o.applyStatusString(s)
+			}
+		case "status", "outcome", "state":
+			if s := paseoStatusString(raw); s != "" {
+				o.applyStatusString(s)
+			}
+		case "code", "name", "reason":
+			if s, ok := raw.(string); ok {
+				l := strings.ToLower(s)
+				if strings.Contains(l, "denied") || strings.Contains(l, "deny") ||
+					strings.Contains(l, "rejected") || strings.Contains(l, "declined") {
+					o.denied = true
+				}
+				if strings.Contains(l, "timedout") || strings.Contains(l, "timed_out") || strings.Contains(l, "timeout") {
+					o.timedOut = true
+				}
+				if strings.Contains(l, "cancel") || strings.Contains(l, "abort") || strings.Contains(l, "interrupt") {
+					o.cancelled = true
+				}
+			}
+		case "startedat", "starttime", "startedatms", "startms", "starttimems", "starttimestamp", "start":
+			if ms := paseoTimeMS(raw); ms > 0 {
+				o.metaStartMS = ms
+			}
+		case "finishedat", "endtime", "finishedatms", "endms", "completedat", "completedatms",
+			"finishedtimems", "endtimems", "endtimestamp", "finished":
+			if ms := paseoTimeMS(raw); ms > 0 {
+				o.metaFinishMS = ms
+			}
+		}
+		if depth >= 6 || paseoSkipOutcomeKey(norm) {
+			continue
+		}
+		switch v := raw.(type) {
+		case map[string]any:
+			applyPaseoOutcomeMap(v, o, depth+1)
+		case []any:
+			for _, item := range v {
+				if sub, ok := item.(map[string]any); ok {
+					applyPaseoOutcomeMap(sub, o, depth+1)
+				}
+			}
+		}
+	}
+}
+
+func paseoOutcomeText(base map[string]any, extra string, startMS, finishMS *int64) string {
+	var b strings.Builder
+	if extra != "" {
+		b.WriteString(extra)
+		if b.Len() >= maxResultText {
+			return b.String()[:maxResultText]
+		}
+		b.WriteByte('\n')
+	}
+	var appendText func(v any, depth int)
+	appendText = func(v any, depth int) {
+		if v == nil || depth > 5 || b.Len() >= maxResultText {
+			return
+		}
+		switch x := v.(type) {
+		case string:
+			if x != "" {
+				if b.Len() > 0 {
+					b.WriteByte('\n')
+				}
+				b.WriteString(x)
+			}
+		case map[string]any:
+			for _, key := range []string{"error", "error_message", "errorMessage", "message", "reason", "detail", "stderr", "stdout"} {
+				if val, exists := x[key]; exists {
+					appendText(val, depth+1)
+					if b.Len() >= maxResultText {
+						return
+					}
+				}
+			}
+		}
+	}
+	if base != nil {
+		for _, key := range []string{"error", "error_message", "errorMessage", "message", "stderr", "stdout", "result"} {
+			if val, exists := base[key]; exists {
+				appendText(val, 0)
+				if b.Len() >= maxResultText {
+					return b.String()[:maxResultText]
+				}
+			}
+		}
+	}
+	if startMS != nil || finishMS != nil {
+		_ = startMS
+		_ = finishMS
+	}
+	if b.Len() > maxResultText {
+		return b.String()[:maxResultText]
+	}
+	return b.String()
+}
+
+func inspectPaseoOutcome(in paseoOutcomeInput) paseoOutcomeResult {
+	var st paseoOutcomeState
+	if in.explicitExit != nil {
+		v := *in.explicitExit
+		st.explicitExit = &v
+	}
+	if in.durationMS != nil && *in.durationMS >= 0 && *in.durationMS <= maxDurationMS {
+		v := *in.durationMS
+		st.explicitDuration = &v
+	}
+	if in.durationSeconds != nil && *in.durationSeconds >= 0 {
+		ms := int64(math.Round(*in.durationSeconds * 1000))
+		if ms >= 0 && ms <= maxDurationMS {
+			st.explicitDuration = &ms
+		}
+	}
+	for _, m := range in.maps {
+		applyPaseoOutcomeMap(m, &st, 0)
+	}
+	var textBuilder strings.Builder
+	textBuilder.WriteString(in.text)
+	for _, m := range in.maps {
+		if extra := paseoOutcomeText(m, "", nil, nil); extra != "" {
+			if textBuilder.Len() >= maxResultText {
+				break
+			}
+			textBuilder.WriteByte('\n')
+			remaining := maxResultText - textBuilder.Len()
+			if len(extra) > remaining {
+				extra = extra[:remaining]
+			}
+			textBuilder.WriteString(extra)
+		}
+	}
+	text := textBuilder.String()
+	if len(text) > maxResultText {
+		text = text[:maxResultText]
+	}
+	if trimmed := strings.TrimSpace(text); strings.HasPrefix(trimmed, "{") {
+		var obj map[string]any
+		if json.Unmarshal([]byte(trimmed), &obj) == nil && obj != nil {
+			applyPaseoOutcomeMap(obj, &st, 0)
+		}
+	}
+	if strings.TrimSpace(in.status) != "" {
+		st.applyStatusString(in.status)
+	}
+	lower := strings.ToLower(text)
+	for _, marker := range []string{
+		"the user has declined", "user declined", "declined by user", "the user has rejected",
+		"user rejected", "rejected by user", "permission denied", "denied by user",
+		"denied by the user", "the user has denied", "user denied", "request was rejected",
+		"user denied permission",
+	} {
+		if strings.Contains(lower, marker) {
+			st.denied = true
+			break
+		}
+	}
+	for _, marker := range []string{"command timed out", "timed out after", "operation timed out", "deadline exceeded", "timeout:", "timed out", "timeout"} {
+		if strings.Contains(lower, marker) {
+			st.timedOut = true
+			break
+		}
+	}
+	for _, marker := range []string{
+		"command was aborted before completion", "command aborted", "operation aborted",
+		"command cancelled", "command canceled", "was cancelled", "was canceled", "interrupted",
+		"cancelled", "canceled", "aborted",
+	} {
+		if strings.Contains(lower, marker) {
+			st.cancelled = true
+			break
+		}
+	}
+	for _, marker := range []string{"background shell started", "moved to background", "running in background", "backgrounded", "background job", "in background"} {
+		if strings.Contains(lower, marker) {
+			st.background = true
+			break
+		}
+	}
+	for _, marker := range []string{"still running", "in progress", "acknowledg", "command accepted", "job started", "pending", "queued", "waiting"} {
+		if strings.Contains(lower, marker) {
+			if strings.Contains(lower, "acknowledg") || strings.Contains(lower, "accepted") || strings.Contains(lower, "started") {
+				st.ack = true
+			} else {
+				st.inProgress = true
+			}
+			break
+		}
+	}
+	normalizedLower := strings.ToLower(strings.TrimSpace(in.normalizedName))
+	kind, _, _, _ := sources.Classify(normalizedLower, "")
+	isBash := kind == "bash"
+	var exit *int
+	if st.explicitExit != nil {
+		if v := clampPaseoInt32(*st.explicitExit); v != nil {
+			exit = v
+		}
+	} else if st.denied {
+		v := 1
+		exit = &v
+	} else if st.timedOut || st.cancelled || st.background || st.inProgress || st.ack {
+		exit = nil
+	} else if isBash {
+		if code, ok := paseoExitCodeFromText(text); ok {
+			v := code
+			exit = &v
+		} else if paseoNoExitAcknowledgement(lower) {
+			exit = nil
+		} else if st.hasError {
+			v := 1
+			exit = &v
+		} else if st.success || strings.TrimSpace(in.status) == "" {
+			v := 0
+			exit = &v
+		}
+	} else if st.hasError {
+		v := 1
+		exit = &v
+	}
+	duration := st.explicitDuration
+	if duration == nil && st.metaStartMS > 0 {
+		finish := st.metaFinishMS
+		if finish <= 0 {
+			finish = in.tsMS
+		}
+		if finish > st.metaStartMS && finish-st.metaStartMS <= maxDurationMS {
+			d := finish - st.metaStartMS
+			duration = &d
+		}
+	}
+	decision := ""
+	if st.denied {
+		decision = "deny"
+	}
+	terminal := false
+	switch strings.ToLower(strings.TrimSpace(in.status)) {
+	case "completed", "complete", "success", "succeeded", "ok", "done", "finished",
+		"failed", "failure", "error", "canceled", "cancelled", "aborted", "interrupted",
+		"timeout", "timed_out", "timedout", "denied", "rejected", "declined",
+		"background", "backgrounded", "acknowledged", "acknowledgement", "ack", "accepted", "stopped",
+		"in_progress", "in-progress", "inprogress":
+		terminal = true
+	}
+	emitResult := terminal || st.denied || st.timedOut || st.cancelled || st.background ||
+		st.hasError || st.ack || st.success || st.explicitExit != nil || st.explicitDuration != nil
+	return paseoOutcomeResult{exitCode: exit, duration: duration, decision: decision, emitResult: emitResult}
+}
+
+func paseoNoExitAcknowledgement(lower string) bool {
+	if lower == "" {
+		return false
+	}
+	for _, marker := range []string{
+		"command running in background", "background shell started", "running in background",
+		"moved to background", "timed out", "command timed out", "timeout", "timed_out",
+		"terminated by signal", "command was aborted before completion", "command aborted",
+		"operation aborted", "interrupted", "canceled", "cancelled", "deadline exceeded",
+		"terminated without an exit code", "exit code is undefined", "exit status is unknown",
+		"exit code: <undefined", "exit status: <undefined", "exit code: undefined",
+		"exit status: undefined", "took longer than expected", "unknown exit code",
+		"in progress", "still running", "acknowledg", "command accepted",
+	} {
+		if strings.Contains(lower, marker) {
+			return true
+		}
+	}
+	return false
+}
+
+var paseoExitCodeRe = regexp.MustCompile(`(?i)(?:Command exited with code|Process exited with code|Command exited with status|Exit code|Exit status|exited with (?:exit )?(?:code|status)|failed with (?:exit )?code|exit code is)\s*[:=]?\s*(-?\d+)`)
+
+func paseoExitCodeFromText(text string) (int, bool) {
 	if text == "" {
 		return 0, false
 	}
-	needle := "exit code:"
-	lower := strings.ToLower(text)
-	idx := strings.LastIndex(lower, needle)
-	if idx < 0 {
-		return 0, false
+	matches := paseoExitCodeRe.FindAllStringSubmatch(text, -1)
+	if len(matches) > 0 {
+		last := matches[len(matches)-1]
+		if len(last) == 2 {
+			if code, err := strconv.Atoi(strings.TrimSpace(last[1])); err == nil &&
+				code >= math.MinInt32 && code <= math.MaxInt32 {
+				return code, true
+			}
+		}
 	}
-	rest := strings.TrimSpace(text[idx+len(needle):])
-	end := 0
-	for end < len(rest) && (rest[end] == '-' || (rest[end] >= '0' && rest[end] <= '9')) {
-		end++
+	trimmed := strings.TrimSpace(text)
+	if strings.HasPrefix(trimmed, "{") {
+		var obj map[string]any
+		if json.Unmarshal([]byte(trimmed), &obj) == nil && obj != nil {
+			for _, key := range []string{"exit_code", "exitCode", "exit_status", "exitStatus", "returncode", "returnCode", "exit"} {
+				if raw, ok := obj[key]; ok && raw != nil {
+					if n, ok := paseoInt64(raw); ok && n >= math.MinInt32 && n <= math.MaxInt32 {
+						return int(n), true
+					}
+				}
+			}
+		}
 	}
-	if end == 0 {
-		return 0, false
-	}
-	code, err := strconv.Atoi(rest[:end])
-	if err != nil || code < math.MinInt32 || code > math.MaxInt32 {
-		return 0, false
-	}
-	return code, true
+	return 0, false
 }

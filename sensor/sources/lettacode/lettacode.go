@@ -25,9 +25,17 @@
 // Assistant messages with token counters become usage turns preserving
 // input/output plus cache read/write counters (Letta's pi-ai input counter is
 // fresh; cache reads/writes are separate) and per-message tool-call counts.
-// Assistant toolCall blocks become classified actions with native call IDs;
-// toolResult messages pair by toolCallId with error exit 1, bash exit-code
-// text parsing (or success 0 for foreground bash), and derived durations.
+// Assistant toolCall blocks become classified actions with native or
+// synthesized deduped call IDs, message TurnID/SubAgentId provenance, and safe
+// scalar inputs only (commands/argv reduced for shell -lc, paths/URIs,
+// patterns/queries/URLs, descriptions, AskUser questions, patch header paths,
+// safe MCP scalars; never file contents, edit old/new strings, prompts,
+// metadata bodies, summaries, or outputs). ToolResult messages pair by
+// toolCallId with structured exit/duration/status/error/denial/cancellation/
+// timeout/background/acknowledgement metadata, bash exit-code text/JSON
+// fallback, foreground success 0, errors/denials 1, Decision deny on denials,
+// explicit durations over timestamp deltas, and no invented exits for
+// cancelled/timeout/background/in-progress/acknowledgement states.
 // Bash/exec_command/write_stdin shell aliases normalize to bash, web search to
 // an egress fetch, and ApplyPatch inputs extract the first affected path.
 // Sessions without usage emit a zero-token session_rollup; child subagent
@@ -35,7 +43,7 @@
 // conversation id, so ParentSessionId is not guessed). Append-only transcript
 // history is read as recorded; duplicate message snapshots use the latest
 // snapshot. Symlinked/non-regular artifacts are refused and malformed
-// manifests/rows/JSONL emit content-free diagnostics.
+// manifests/rows/JSONL and parse limits emit content-free diagnostics.
 package lettacode
 
 import (
@@ -45,6 +53,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -65,8 +74,51 @@ const (
 	maxActions             = 5000
 	maxConversationBytes   = 2 * 1024 * 1024
 	maxManifestBytes       = 1 * 1024 * 1024
+	maxTranscriptBytes     = 128 * 1024 * 1024
 	maxTranscriptLineBytes = 32 * 1024 * 1024
 	maxDurationMS          = 31_536_000_000
+	maxResultText          = 256 * 1024
+)
+
+var (
+	reminderBlocks = []string{
+		"system-reminder", "system_reminder", "system-notification", "system_notification",
+		"system_alert", "system-alert", "local-command", "local-command-stdout",
+		"local-command-stderr", "command-name", "command-message", "command-args",
+		"environment_details", "environment-details", "user_info", "rules",
+		"git_status", "attached_files", "memory", "context", "summary",
+		"conversation_summary", "agent_skills", "custom_subagents", "mcp",
+		"repository_info", "project_layout", "files", "folders", "external_links",
+		"skill", "skills", "skill-content", "skill_content", "timestamp",
+		"task-notification", "task_notification", "compaction-summary",
+		"user_rules", "workspace_layout", "active_file", "current_file",
+		"cascade_rules", "cursor_rules", "additional_data", "ide_state",
+		"open_files", "workspace", "warnings", "attachments", "attachment",
+		"images", "image", "documents", "document", "user_context",
+		"project_context", "context_files", "rules_applied", "relevant_memories",
+		"memories", "memories_applied",
+	}
+
+	genericSafeInputKeys = []string{
+		"command", "cmd", "script", "argv", "commandLine", "command_line", "shell_command",
+		"working_directory", "workingDirectory", "cwd", "workdir", "directory", "dir",
+		"path", "paths", "file_path", "filePath", "absolute_path", "absolutePath",
+		"notebook_path", "target_file", "targetFile", "source_path", "destination_path",
+		"url", "uri", "query", "queries", "pattern", "patterns", "regex", "search_term",
+		"searchTerm", "glob", "include", "description", "name", "id", "target",
+		"agent_type", "agentType", "subagent_type", "subagentType", "server",
+		"serverName", "tool", "tool_name", "toolName", "resource", "resource_uri",
+		"skill", "mode", "operation", "question", "questionnaire", "task_id", "taskId",
+	}
+
+	mcpSafeKeys = []string{
+		"query", "queries", "search_term", "searchTerm", "path", "paths", "file_path",
+		"filePath", "url", "uri", "pattern", "patterns", "regex", "glob", "description",
+		"name", "id", "title", "target", "command", "cmd", "cwd", "workdir", "directory",
+		"mode", "server", "serverName", "tool", "tool_name", "toolName", "resource",
+		"resource_uri", "operation", "skill", "document_id", "documentId", "domain",
+		"question", "questionnaire", "task_id", "taskId",
+	}
 )
 
 // Adapter implements sources.Adapter.
@@ -149,7 +201,7 @@ func (Adapter) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
 	var out []contract.Session
 	for _, entry := range entries {
 		if len(out) >= maxSessions {
-			opts.Diagnostics.AddCount("session-limit-reached", 1, "additional Letta Code sessions skipped")
+			opts.Diagnostics.AddCount("parse-limit-reached", 1, "additional Letta Code sessions skipped")
 			break
 		}
 		dir := filepath.Join(root, entry.Name())
@@ -198,6 +250,9 @@ type conversationRecord struct {
 	Summary       string   `json:"summary"`
 	Model         string   `json:"model"`
 	Hidden        bool     `json:"hidden"`
+	Visibility    string   `json:"visibility"`
+	Synthetic     bool     `json:"synthetic"`
+	AutoGenerated bool     `json:"auto_generated"`
 	IsSubagent    bool     `json:"is_subagent"`
 	ParentAgentID string   `json:"parent_agent_id"`
 	AgentFree     bool     `json:"agent_free"`
@@ -253,6 +308,34 @@ type rawMessage struct {
 	ToolCallID    string `json:"toolCallId"`
 	ToolName      string `json:"toolName"`
 	IsError       bool   `json:"isError"`
+
+	Hidden                   bool            `json:"hidden"`
+	IsHidden                 bool            `json:"isHidden"`
+	HiddenFromUserViews      bool            `json:"hiddenFromUserViews"`
+	HiddenFromUserViewsSnake bool            `json:"hidden_from_user_views"`
+	Visibility               string          `json:"visibility"`
+	Synthetic                bool            `json:"synthetic"`
+	IsSynthetic              bool            `json:"isSynthetic"`
+	IsSyntheticSnake         bool            `json:"is_synthetic"`
+	AutoGenerated            bool            `json:"auto_generated"`
+	AutoGeneratedCamel       bool            `json:"autoGenerated"`
+	IsAuto                   bool            `json:"isAuto"`
+	IsAutoSnake              bool            `json:"is_auto"`
+	IsAutomated              bool            `json:"isAutomated"`
+	IsAutomatedSnake         bool            `json:"is_automated"`
+	Sender                   json.RawMessage `json:"sender"`
+	HookEventName            string          `json:"hookEventName"`
+	HookStatus               string          `json:"hookStatus"`
+	UserMessageSource        string          `json:"userMessageSource"`
+	Source                   string          `json:"source"`
+	HostAuthored             bool            `json:"host_authored"`
+	Origin                   json.RawMessage `json:"origin"`
+	CustomType               string          `json:"customType"`
+	CustomTypeSnake          string          `json:"custom_type"`
+	IsUserVisible            *bool           `json:"isUserVisible"`
+	IsUserVisibleSnake       *bool           `json:"is_user_visible"`
+	IsVisible                *bool           `json:"isVisible"`
+	IsVisibleSnake           *bool           `json:"is_visible"`
 }
 
 type rawUse struct {
@@ -297,12 +380,19 @@ type compactMessage struct {
 	cacheWrite    int64
 	toolCalls     []toolCallPart
 
-	toolCallID    string
-	toolName      string
-	isError       bool
-	resultExit    int
-	resultHasExit bool
-	resultBG      bool
+	toolCallID       string
+	toolName         string
+	isError          bool
+	explicitExit     *int
+	explicitDuration *int64
+	resultExit       int
+	resultHasExit    bool
+	resultBG         bool
+	resultDenied     bool
+	resultTimedOut   bool
+	resultCancelled  bool
+	resultInProgress bool
+	resultAck        bool
 }
 
 func parseISOMs(value string) int64 {
@@ -397,6 +487,10 @@ func parseConversation(dir string, opts sources.ScanOpts) *contract.Session {
 		diag.AddCount("unsafe-session-artifact", 1, "symlinked or non-regular Letta Code transcript refused")
 		return nil
 	}
+	if info.Size() > maxTranscriptBytes {
+		diag.AddCount("parse-limit-reached", 1, "Letta Code transcript exceeds size limit")
+		return nil
+	}
 	if format == formatUnknown {
 		format = sniffTranscriptFormat(messagesPath)
 		if format == formatUnknown {
@@ -436,6 +530,9 @@ func parseConversation(dir string, opts sources.ScanOpts) *contract.Session {
 	startMS := minPositive(parseISOMs(conv.CreatedAt), read.headerMS, read.minTS, manifestCreatedMS)
 	endMS := maxPositive(parseISOMs(conv.LastMessageAt), parseISOMs(conv.UpdatedAt), read.maxTS)
 	if startMS <= 0 {
+		startMS = info.ModTime().UnixMilli()
+	}
+	if startMS <= 0 {
 		diag.AddCount("malformed-session-header", 1, "Letta Code conversation timestamp missing")
 		return nil
 	}
@@ -451,7 +548,8 @@ func parseConversation(dir string, opts sources.ScanOpts) *contract.Session {
 	startedAt, endedAt := msToTS(startMS), msToTS(endMS)
 
 	isChild := conv.IsSubagent || strings.TrimSpace(conv.ParentAgentID) != "" || conv.AgentFree
-	promptEligible := !isChild
+	promptEligible := !isChild && !conv.Hidden && strings.TrimSpace(conv.Visibility) == "" &&
+		!conv.Synthetic && !conv.AutoGenerated
 	subAgentID := ""
 	if conv.IsSubagent || strings.TrimSpace(conv.ParentAgentID) != "" {
 		subAgentID = extID
@@ -463,6 +561,7 @@ func parseConversation(dir string, opts sources.ScanOpts) *contract.Session {
 		sessionID:  sessionID,
 		sourcePath: messagesPath,
 		subAgentID: subAgentID,
+		diag:       diag,
 	}
 	var turns []contract.Turn
 	sawContent := false
@@ -485,9 +584,18 @@ func parseConversation(dir string, opts sources.ScanOpts) *contract.Session {
 				sawContent = true
 			}
 			if msg.toolCallID == "" {
+				b.addResult("", pendingResult{})
 				continue
 			}
-			b.addResult(msg.toolCallID, msg.isError, msg.resultHasExit, msg.resultExit, msg.resultBG, msg.tsMS, msToTS(msg.tsMS))
+			b.addResult(msg.toolCallID, pendingResult{
+				isError: msg.isError, explicitExit: msg.explicitExit,
+				hasExit: msg.resultHasExit, exit: msg.resultExit,
+				denied: msg.resultDenied, timedOut: msg.resultTimedOut,
+				cancelled: msg.resultCancelled, inProgress: msg.resultInProgress,
+				ack: msg.resultAck, background: msg.resultBG,
+				explicitDuration: msg.explicitDuration,
+				tsMS:             msg.tsMS, ts: msToTS(msg.tsMS),
+			})
 			continue
 		}
 		// assistant message
@@ -519,11 +627,11 @@ func parseConversation(dir string, opts sources.ScanOpts) *contract.Session {
 					ToolCallCount:    &tc,
 				})
 			} else {
-				diag.AddCount("turn-limit-reached", 1, "additional Letta Code usage turns skipped")
+				diag.AddCount("parse-limit-reached", 1, "additional Letta Code usage turns skipped")
 			}
 		}
 		for _, call := range msg.toolCalls {
-			b.addCall(call.name, call.id, call.input, msg.tsMS, msToTS(msg.tsMS))
+			b.addCall(call.name, call.id, call.input, msg.id, msg.tsMS, msToTS(msg.tsMS))
 		}
 	}
 
@@ -575,6 +683,10 @@ func readArtifact(path string, maxBytes int64, diag *sources.Diagnostics, kind, 
 	}
 	if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
 		diag.AddCount("unsafe-session-artifact", 1, "symlinked or non-regular Letta Code transcript artifact refused")
+		return nil, false
+	}
+	if info.Size() > maxBytes {
+		diag.AddCount("parse-limit-reached", 1, "Letta Code transcript artifact exceeds size limit")
 		return nil, false
 	}
 	data, err := sources.ReadFileBounded(path, maxBytes)
@@ -718,7 +830,7 @@ func readTranscript(path string, format transcriptFormat, fallbackMS int64, diag
 		diag.AddCount("malformed-message-row", malformedMessages, "malformed Letta Code message rows skipped")
 	}
 	if limitHit {
-		diag.AddCount("message-limit-reached", 1, "additional Letta Code transcript entries skipped")
+		diag.AddCount("parse-limit-reached", 1, "additional Letta Code transcript entries skipped")
 	}
 	res.messages = order
 	if res.minTS == math.MaxInt64 {
@@ -766,11 +878,13 @@ func parseRawMessage(raw []byte, entryTS, fallbackMS int64) (*compactMessage, bo
 	case "user":
 		texts, present := parseUserContent(rm.Content)
 		msg.present = present
-		if !msg.fromCompaction {
+		if !msg.fromCompaction && lettaPromptMessageEligible(rm) {
 			for _, text := range texts {
-				if cleaned := stripLeadingReminderBlocks(text); cleaned != "" {
-					msg.userTexts = append(msg.userTexts, cleaned)
+				cleaned := strings.TrimSpace(stripReminderBlocks(text))
+				if cleaned == "" || strings.HasPrefix(cleaned, "<") {
+					continue
 				}
+				msg.userTexts = append(msg.userTexts, cleaned)
 			}
 		}
 	case "assistant":
@@ -786,9 +900,60 @@ func parseRawMessage(raw []byte, entryTS, fallbackMS int64) (*compactMessage, bo
 		msg.present = present
 		msg.toolCallID = strings.TrimSpace(rm.ToolCallID)
 		msg.toolName = strings.TrimSpace(rm.ToolName)
-		msg.isError = rm.IsError
-		if isBackgroundResultText(text) {
-			msg.resultBG = true
+		var rawMap map[string]any
+		if json.Unmarshal(raw, &rawMap) != nil {
+			rawMap = nil
+		}
+		out := scanLettaOutcome(rawMap)
+		msg.isError = rm.IsError || out.hasError
+		msg.explicitExit = out.explicitExit
+		msg.explicitDuration = out.explicitDuration
+		msg.resultDenied = out.denied
+		msg.resultTimedOut = out.timedOut
+		msg.resultCancelled = out.cancelled
+		msg.resultInProgress = out.inProgress
+		msg.resultAck = out.acknowledgement
+		msg.resultBG = out.background
+		if len(text) > maxResultText {
+			text = text[:maxResultText]
+		}
+		lower := strings.ToLower(text)
+		for _, marker := range []string{
+			"the user has declined", "user declined", "declined by user", "the user has rejected",
+			"user rejected", "rejected by user", "permission denied", "denied by user",
+			"user denied", "request was rejected", "user denied permission",
+		} {
+			if strings.Contains(lower, marker) {
+				msg.resultDenied = true
+				break
+			}
+		}
+		for _, marker := range []string{"command timed out", "timed out after", "operation timed out", "deadline exceeded", "timeout:"} {
+			if strings.Contains(lower, marker) {
+				msg.resultTimedOut = true
+				break
+			}
+		}
+		for _, marker := range []string{
+			"command was aborted before completion", "command aborted", "operation aborted",
+			"command cancelled", "command canceled", "was cancelled", "was canceled", "interrupted",
+		} {
+			if strings.Contains(lower, marker) {
+				msg.resultCancelled = true
+				break
+			}
+		}
+		for _, marker := range []string{"command running in background", "background shell started", "moved to background", "running in background", "backgrounded"} {
+			if strings.Contains(lower, marker) {
+				msg.resultBG = true
+				break
+			}
+		}
+		for _, marker := range []string{"exit code is undefined", "exit status is unknown", "unknown exit code", "terminated without an exit code"} {
+			if strings.Contains(lower, marker) {
+				msg.resultAck = true
+				break
+			}
 		}
 		if code, ok := lastExitCode(text); ok {
 			msg.resultExit = code
@@ -796,6 +961,70 @@ func parseRawMessage(raw []byte, entryTS, fallbackMS int64) (*compactMessage, bo
 		}
 	}
 	return msg, true
+}
+
+func lettaPromptMessageEligible(rm rawMessage) bool {
+	if rm.Hidden || rm.IsHidden || rm.HiddenFromUserViews || rm.HiddenFromUserViewsSnake ||
+		strings.TrimSpace(rm.Visibility) != "" ||
+		rm.Synthetic || rm.IsSynthetic || rm.IsSyntheticSnake ||
+		rm.AutoGenerated || rm.AutoGeneratedCamel || rm.IsAuto || rm.IsAutoSnake ||
+		rm.IsAutomated || rm.IsAutomatedSnake ||
+		rm.HostAuthored || hasSenderValue(rm.Sender) ||
+		strings.TrimSpace(rm.HookEventName) != "" || strings.TrimSpace(rm.HookStatus) != "" ||
+		strings.TrimSpace(rm.CustomType) != "" || strings.TrimSpace(rm.CustomTypeSnake) != "" {
+		return false
+	}
+	if (rm.IsUserVisible != nil && !*rm.IsUserVisible) ||
+		(rm.IsUserVisibleSnake != nil && !*rm.IsUserVisibleSnake) ||
+		(rm.IsVisible != nil && !*rm.IsVisible) ||
+		(rm.IsVisibleSnake != nil && !*rm.IsVisibleSnake) {
+		return false
+	}
+	if source := strings.ToLower(strings.TrimSpace(rm.UserMessageSource)); source != "" {
+		switch source {
+		case "web", "desktop", "cli_tui", "cli_exec", "cli_acp", "slack", "jira", "linear",
+			"microsoft-teams", "google-chat", "sessions_api", "api", "sdk", "ios", "imessage":
+		default:
+			return false
+		}
+	}
+	if source := strings.ToLower(strings.TrimSpace(rm.Source)); source != "" {
+		switch source {
+		case "system", "automation", "automated", "scheduled", "hook", "tool", "subagent",
+			"agent", "synthetic", "background", "api", "sdk", "browser", "todo", "memory",
+			"context", "wiki", "readiness", "injected":
+			return false
+		}
+	}
+	if origin := lettaOrigin(rm.Origin); origin == "host" || origin == "system" {
+		return false
+	}
+	return true
+}
+
+func hasSenderValue(raw json.RawMessage) bool {
+	s := strings.TrimSpace(string(raw))
+	return s != "" && s != "null" && s != "{}" && s != "[]" && s != `""`
+}
+
+func lettaOrigin(raw json.RawMessage) string {
+	trimmed := strings.TrimSpace(string(raw))
+	if trimmed == "" || trimmed == "null" {
+		return ""
+	}
+	var s string
+	if json.Unmarshal(raw, &s) == nil {
+		return strings.ToLower(strings.TrimSpace(s))
+	}
+	var obj map[string]any
+	if json.Unmarshal(raw, &obj) == nil {
+		for _, key := range []string{"source", "kind", "origin"} {
+			if v, ok := obj[key].(string); ok && strings.TrimSpace(v) != "" {
+				return strings.ToLower(strings.TrimSpace(v))
+			}
+		}
+	}
+	return ""
 }
 
 func parseUserContent(raw json.RawMessage) ([]string, bool) {
@@ -908,34 +1137,51 @@ func parseResultContent(raw json.RawMessage) (string, bool) {
 	return b.String(), present
 }
 
-var reminderBlocks = []struct{ open, close string }{
-	{"<system-reminder>", "</system-reminder>"},
-	{"<task-notification>", "</task-notification>"},
-	{"<system-alert>", "</system-alert>"},
-	{"<skill-content>", "</skill-content>"},
-	{"<skill_content>", "</skill_content>"},
-}
-
-func stripLeadingReminderBlocks(text string) string {
-	s := strings.TrimLeft(text, " \t\r\n")
-	for {
-		stripped := false
-		for _, tag := range reminderBlocks {
-			if !strings.HasPrefix(s, tag.open) {
+func stripReminderBlocks(text string) string {
+	s := text
+	for steps := 0; steps < 32; steps++ {
+		low := strings.ToLower(s)
+		bestIdx := -1
+		bestName := ""
+		for _, name := range reminderBlocks {
+			open := "<" + name
+			idx := strings.Index(low, open)
+			if idx < 0 {
 				continue
 			}
-			end := strings.Index(s, tag.close)
-			if end < 0 {
-				return ""
+			after := idx + len(open)
+			if after < len(low) {
+				c := low[after]
+				if c != '>' && c != ' ' && c != '\t' && c != '\r' && c != '\n' {
+					continue
+				}
 			}
-			s = strings.TrimLeft(s[end+len(tag.close):], " \t\r\n")
-			stripped = true
-			break
+			if bestIdx < 0 || idx < bestIdx {
+				bestIdx = idx
+				bestName = name
+			}
 		}
-		if !stripped {
-			return s
+		if bestIdx < 0 {
+			return strings.TrimSpace(s)
 		}
+		gtRel := strings.Index(low[bestIdx:], ">")
+		if gtRel < 0 {
+			return strings.TrimSpace(s[:bestIdx])
+		}
+		gt := bestIdx + gtRel
+		closeNeedle := "</" + bestName
+		closeRel := strings.Index(low[gt+1:], closeNeedle)
+		if closeRel < 0 {
+			return strings.TrimSpace(s[:bestIdx])
+		}
+		closeAbs := gt + 1 + closeRel + len(closeNeedle)
+		gt2 := strings.Index(low[closeAbs:], ">")
+		if gt2 < 0 {
+			return strings.TrimSpace(s[:bestIdx])
+		}
+		s = s[:bestIdx] + " " + s[closeAbs+gt2+1:]
 	}
+	return strings.TrimSpace(s)
 }
 
 func toolInputFromArgs(name string, raw json.RawMessage) string {
@@ -943,70 +1189,298 @@ func toolInputFromArgs(name string, raw json.RawMessage) string {
 	if trimmed == "" || trimmed == "null" {
 		return ""
 	}
-	var obj map[string]any
-	if err := json.Unmarshal(raw, &obj); err != nil || obj == nil {
-		var s string
-		if json.Unmarshal(raw, &s) == nil {
-			s = strings.TrimSpace(s)
-			if strings.HasPrefix(s, "{") {
-				var nested map[string]any
-				if json.Unmarshal([]byte(s), &nested) == nil && nested != nil {
-					obj = nested
+	var rawAny any
+	if err := json.Unmarshal(raw, &rawAny); err != nil {
+		return ""
+	}
+	m, rawString := lettaArgsMap(rawAny)
+	lower := strings.ToLower(strings.TrimSpace(name))
+	norm := strings.ToLower(classifyToolName(name))
+	isMCP := lower == "mcp" || strings.HasPrefix(lower, "mcp:") || strings.HasPrefix(lower, "mcp__") ||
+		strings.HasPrefix(lower, "mcp_") || strings.Contains(lower, "mcptool") || strings.HasPrefix(lower, "getmcptools")
+	if isMCP {
+		if len(m) == 0 {
+			return ""
+		}
+		for _, obj := range lettaCandidates(m) {
+			for _, key := range mcpSafeKeys {
+				if s := lettaScalar(obj[key]); s != "" {
+					return s
+				}
+			}
+			for _, container := range []string{"arguments", "argumentsJson", "args", "params", "parameters", "input", "operation"} {
+				if nested, _ := lettaArgsMap(obj[container]); len(nested) > 0 {
+					for _, key := range mcpSafeKeys {
+						if s := lettaScalar(nested[key]); s != "" {
+							return s
+						}
+					}
 				}
 			}
 		}
-	}
-	if obj == nil {
 		return ""
 	}
-	candidates := []map[string]any{obj}
-	if op, ok := obj["operation"].(map[string]any); ok {
-		candidates = append([]map[string]any{op}, candidates...)
-	}
-	lowerName := strings.ToLower(name)
-	for _, m := range candidates {
-		for _, key := range []string{"command", "cmd", "commandLine", "command_line", "shell_command"} {
-			if s := commandValue(m[key]); s != "" {
-				return s
-			}
+	isPatch := strings.Contains(lower, "patch") || norm == "apply_patch"
+	if len(m) == 0 {
+		if rawString == "" {
+			return ""
 		}
-		if strings.Contains(lowerName, "patch") {
-			for _, key := range []string{"input", "patch", "patch_text"} {
-				if s, ok := m[key].(string); ok && s != "" {
+		if isPatch {
+			return extractPatchPath(rawString)
+		}
+		switch {
+		case isCommandToolName(lower, norm), isReadToolName(lower, norm), isSearchToolName(lower, norm),
+			isWebToolName(lower, norm):
+			return rawString
+		default:
+			return ""
+		}
+	}
+	if isPatch {
+		for _, obj := range lettaCandidates(m) {
+			if p := lettaFirstScalar(obj, "path", "file_path", "filePath", "absolute_path", "absolutePath"); p != "" {
+				return p
+			}
+			for _, key := range []string{"input", "patch", "patch_text", "patchText", "patch_content", "patchContent", "diff"} {
+				if s, ok := obj[key].(string); ok && s != "" {
 					if p := extractPatchPath(s); p != "" {
 						return p
 					}
 				}
 			}
 		}
-		for _, key := range []string{"file_path", "filePath", "absolute_path", "path", "notebook_path", "target_file"} {
-			if s, ok := m[key].(string); ok && strings.TrimSpace(s) != "" {
-				return strings.TrimSpace(s)
+		return ""
+	}
+	if isCommandToolName(lower, norm) {
+		for _, obj := range lettaCandidates(m) {
+			if s := lettaCommandInput(obj); s != "" {
+				return s
 			}
 		}
-		for _, key := range []string{"file_paths", "paths"} {
-			if arr, ok := m[key].([]any); ok {
-				for _, item := range arr {
-					if s, ok := item.(string); ok && strings.TrimSpace(s) != "" {
-						return strings.TrimSpace(s)
+		return ""
+	}
+	if norm == "subagent_agent" || isTaskToolName(lower, norm) {
+		return lettaFirstCandidates(lettaCandidates(m), "description", "name", "title", "agent_type", "agentType",
+			"subagent_type", "subagentType", "task_id", "taskId")
+	}
+	if strings.Contains(lower, "ask") || strings.Contains(lower, "question") {
+		if s := lettaFirstCandidates(lettaCandidates(m), "questionnaire", "question", "title", "name", "description"); s != "" {
+			return s
+		}
+	}
+	switch {
+	case isWebToolName(lower, norm):
+		queryFirst := strings.Contains(lower, "search")
+		for _, obj := range lettaCandidates(m) {
+			if queryFirst {
+				if s := lettaFirstScalar(obj, "query", "queries", "search_term", "searchTerm", "url", "uri"); s != "" {
+					return s
+				}
+			} else {
+				if s := lettaFirstScalar(obj, "url", "uri", "query", "queries"); s != "" {
+					return s
+				}
+			}
+		}
+	case isSearchToolName(lower, norm):
+		for _, obj := range lettaCandidates(m) {
+			if s := lettaFirstScalar(obj, "query", "queries", "pattern", "patterns", "regex",
+				"search_term", "searchTerm", "glob", "include"); s != "" {
+				return s
+			}
+			if s := lettaFirstScalar(obj, "path", "paths", "file_path", "filePath", "absolute_path",
+				"absolutePath", "directory", "dir", "cwd", "workdir"); s != "" {
+				return s
+			}
+		}
+	case isReadToolName(lower, norm), norm == "write", norm == "edit":
+		for _, obj := range lettaCandidates(m) {
+			if s := lettaFirstScalar(obj, "file_path", "filePath", "absolute_path", "absolutePath",
+				"path", "paths", "notebook_path", "target_file", "targetFile", "source_path",
+				"destination_path", "directory", "dir", "uri", "url"); s != "" {
+				return s
+			}
+			for _, key := range []string{"edits", "files", "file_paths"} {
+				if arr, ok := obj[key].([]any); ok {
+					for _, item := range arr {
+						if edit, ok := item.(map[string]any); ok {
+							if s := lettaFirstScalar(edit, "path", "file_path", "filePath", "target_file"); s != "" {
+								return s
+							}
+						} else if s := lettaScalar(item); s != "" {
+							return s
+						}
 					}
 				}
 			}
 		}
-		for _, key := range []string{"url", "uri", "query", "queries", "pattern", "summary", "description", "prompt", "message", "title"} {
-			switch v := m[key].(type) {
-			case string:
-				if strings.TrimSpace(v) != "" {
-					return strings.TrimSpace(v)
-				}
-			case []any:
-				for _, item := range v {
-					if s, ok := item.(string); ok && strings.TrimSpace(s) != "" {
-						return strings.TrimSpace(s)
-					}
-				}
+	default:
+		for _, obj := range lettaCandidates(m) {
+			if s := lettaFirstScalar(obj, genericSafeInputKeys...); s != "" {
+				return s
 			}
 		}
+	}
+	return ""
+}
+
+func lettaArgsMap(v any) (map[string]any, string) {
+	switch x := v.(type) {
+	case map[string]any:
+		return x, ""
+	case string:
+		raw := strings.TrimSpace(x)
+		if raw == "" {
+			return nil, ""
+		}
+		if strings.HasPrefix(raw, "{") || strings.HasPrefix(raw, "[") || strings.HasPrefix(raw, "\"") {
+			var parsed any
+			if json.Unmarshal([]byte(raw), &parsed) == nil {
+				if m, ok := parsed.(map[string]any); ok {
+					return m, ""
+				}
+				if s, ok := parsed.(string); ok {
+					if strings.HasPrefix(strings.TrimSpace(s), "{") {
+						var nested map[string]any
+						if json.Unmarshal([]byte(strings.TrimSpace(s)), &nested) == nil && nested != nil {
+							return nested, ""
+						}
+					}
+					return nil, strings.TrimSpace(s)
+				}
+				return nil, ""
+			}
+			return nil, ""
+		}
+		return nil, raw
+	}
+	return nil, ""
+}
+
+func lettaScalar(v any) string {
+	switch x := v.(type) {
+	case string:
+		return strings.TrimSpace(x)
+	case float64:
+		if math.IsNaN(x) || math.IsInf(x, 0) || x != math.Trunc(x) {
+			return ""
+		}
+		return strconv.FormatInt(int64(x), 10)
+	case int:
+		return strconv.Itoa(x)
+	case int64:
+		return strconv.FormatInt(x, 10)
+	case json.Number:
+		return strings.TrimSpace(x.String())
+	case []any:
+		for _, item := range x {
+			if s := lettaScalar(item); s != "" {
+				return s
+			}
+		}
+	}
+	return ""
+}
+
+func lettaFirstScalar(m map[string]any, keys ...string) string {
+	if m == nil {
+		return ""
+	}
+	for _, key := range keys {
+		if v, ok := m[key]; ok && v != nil {
+			if s := lettaScalar(v); s != "" {
+				return s
+			}
+		}
+	}
+	return ""
+}
+
+func lettaCandidates(m map[string]any) []map[string]any {
+	if m == nil {
+		return nil
+	}
+	var out []map[string]any
+	add := func(v any) {
+		if sub, _ := lettaArgsMap(v); len(sub) > 0 {
+			out = append(out, sub)
+		}
+	}
+	add(m["operation"])
+	out = append(out, m)
+	add(m["input"])
+	add(m["args"])
+	add(m["arguments"])
+	return out
+}
+
+func lettaFirstCandidates(candidates []map[string]any, keys ...string) string {
+	for _, obj := range candidates {
+		if s := lettaFirstScalar(obj, keys...); s != "" {
+			return s
+		}
+	}
+	return ""
+}
+
+func isCommandToolName(lower, norm string) bool {
+	return norm == "bash" || strings.Contains(lower, "bash") || strings.Contains(lower, "shell") ||
+		strings.Contains(lower, "terminal") || lower == "execute" || lower == "exec" ||
+		strings.Contains(lower, "command") || strings.Contains(lower, "script") ||
+		strings.Contains(lower, "write_stdin")
+}
+
+func isReadToolName(lower, norm string) bool {
+	return norm == "read" || strings.Contains(lower, "read") || lower == "view" || lower == "cat"
+}
+
+func isSearchToolName(lower, norm string) bool {
+	return norm == "search" || strings.Contains(lower, "search") || strings.Contains(lower, "grep") ||
+		strings.Contains(lower, "glob") || strings.Contains(lower, "find") || lower == "ls" ||
+		strings.Contains(lower, "list")
+}
+
+func isWebToolName(lower, norm string) bool {
+	return norm == "web_fetch" || strings.Contains(lower, "fetch") || strings.Contains(lower, "web") ||
+		strings.Contains(lower, "http") || strings.Contains(lower, "browser") || lower == "curl"
+}
+
+func isTaskToolName(lower, norm string) bool {
+	return norm == "subagent_agent" || strings.Contains(lower, "task") || strings.Contains(lower, "agent") ||
+		strings.Contains(lower, "subagent") || strings.Contains(lower, "delegate") || lower == "handoff"
+}
+
+func lettaCommandInput(m map[string]any) string {
+	if s := lettaFirstScalar(m, "command_line", "commandLine", "cmd", "shell_command", "shellCommand"); s != "" {
+		return s
+	}
+	if v, ok := m["command"]; ok && v != nil {
+		base := commandValue(v)
+		if base != "" {
+			if arr, ok := m["args"].([]any); ok && len(arr) > 0 {
+				tokens := []string{base}
+				for _, raw := range arr {
+					if s := lettaScalar(raw); s != "" {
+						tokens = append(tokens, s)
+					} else {
+						return base
+					}
+				}
+				if reduced := reduceShellInvocation(tokens); reduced != "" {
+					return reduced
+				}
+				return strings.Join(tokens, " ")
+			}
+			return base
+		}
+	}
+	if v, ok := m["argv"]; ok && v != nil {
+		if s := commandValue(v); s != "" {
+			return s
+		}
+	}
+	if s := lettaFirstScalar(m, "script", "command_text", "commandText"); s != "" {
+		return s
 	}
 	return ""
 }
@@ -1018,21 +1492,47 @@ func commandValue(v any) string {
 	case []any:
 		var parts []string
 		for _, raw := range c {
-			s, ok := raw.(string)
-			if !ok {
+			switch item := raw.(type) {
+			case string:
+				parts = append(parts, item)
+			case map[string]any:
+				if s := firstNonEmpty(sources.Str(item, "value"), sources.Str(item, "text"), sources.Str(item, "command")); s != "" {
+					parts = append(parts, s)
+				} else {
+					return ""
+				}
+			default:
 				return ""
 			}
-			parts = append(parts, s)
+		}
+		if len(parts) == 0 {
+			return ""
 		}
 		if len(parts) >= 3 {
-			for i := 1; i < len(parts)-1; i++ {
-				p := strings.TrimSpace(parts[i])
-				if strings.HasPrefix(p, "-") && strings.Contains(strings.ToLower(p), "c") {
-					return strings.Join(parts[i+1:], " ")
-				}
+			if reduced := reduceShellInvocation(parts); reduced != "" {
+				return reduced
 			}
 		}
 		return strings.Join(parts, " ")
+	}
+	return ""
+}
+
+func reduceShellInvocation(parts []string) string {
+	if len(parts) < 3 {
+		return ""
+	}
+	base := strings.ToLower(filepath.Base(strings.TrimSpace(parts[0])))
+	switch base {
+	case "bash", "sh", "zsh", "fish", "dash", "ksh":
+	default:
+		return ""
+	}
+	for i := 1; i < len(parts)-1; i++ {
+		p := strings.TrimSpace(parts[i])
+		if strings.HasPrefix(p, "-") && strings.Contains(strings.ToLower(p), "c") {
+			return strings.Join(parts[i+1:], " ")
+		}
 	}
 	return ""
 }
@@ -1056,11 +1556,248 @@ func isBackgroundResultText(text string) bool {
 		strings.Contains(text, "Foreground command moved to background")
 }
 
+type lettaOutcome struct {
+	explicitExit     *int
+	explicitDuration *int64
+	hasError         bool
+	denied           bool
+	timedOut         bool
+	cancelled        bool
+	background       bool
+	inProgress       bool
+	acknowledgement  bool
+}
+
+func scanLettaOutcome(raw map[string]any) lettaOutcome {
+	var out lettaOutcome
+	var walk func(any, int)
+	truthy := func(v any) bool {
+		switch x := v.(type) {
+		case nil:
+			return false
+		case bool:
+			return x
+		case float64:
+			return x != 0 && !math.IsNaN(x)
+		case int:
+			return x != 0
+		case int64:
+			return x != 0
+		case string:
+			s := strings.TrimSpace(x)
+			return s != "" && s != "0" && !strings.EqualFold(s, "false") && !strings.EqualFold(s, "null")
+		case map[string]any:
+			return len(x) > 0
+		case []any:
+			return len(x) > 0
+		}
+		return false
+	}
+	applyStatus := func(s string) {
+		l := strings.ToLower(strings.TrimSpace(s))
+		if l == "" {
+			return
+		}
+		switch {
+		case strings.Contains(l, "denied"), strings.Contains(l, "rejected"), strings.Contains(l, "declined"):
+			out.denied = true
+		case strings.Contains(l, "cancel"), strings.Contains(l, "interrupt"), strings.Contains(l, "abort"):
+			out.cancelled = true
+		case strings.Contains(l, "timeout"), strings.Contains(l, "timed_out"), strings.Contains(l, "timedout"):
+			out.timedOut = true
+		case strings.Contains(l, "background"), strings.Contains(l, "async"):
+			out.background = true
+		case strings.Contains(l, "error"), strings.Contains(l, "fail"):
+			out.hasError = true
+		case strings.Contains(l, "in_progress"), strings.Contains(l, "in-progress"),
+			strings.Contains(l, "running"), strings.Contains(l, "pending"),
+			strings.Contains(l, "queued"), strings.Contains(l, "waiting"), strings.Contains(l, "progress"),
+			strings.Contains(l, "started"):
+			out.inProgress = true
+		}
+	}
+	walk = func(v any, depth int) {
+		if v == nil || depth > 6 {
+			return
+		}
+		switch x := v.(type) {
+		case map[string]any:
+			keys := make([]string, 0, len(x))
+			for key := range x {
+				keys = append(keys, key)
+			}
+			sort.Strings(keys)
+			for _, key := range keys {
+				rawVal := x[key]
+				lower := strings.ToLower(key)
+				switch lower {
+				case "content", "output", "stdout", "stderr", "text", "diff", "patch",
+					"oldtext", "newtext", "old_string", "new_string", "fulloutputpath", "prompt", "body":
+					continue
+				}
+				switch lower {
+				case "exit", "exitcode", "exit_code", "exitstatus", "exit_status", "returncode", "return_code":
+					if n, ok := signedInt(rawVal); ok && n >= math.MinInt32 && n <= math.MaxInt32 {
+						code := int(n)
+						out.explicitExit = &code
+					}
+				case "durationms", "duration_ms", "duration", "elapsedms", "elapsed_ms", "elapsed", "totaldurationms", "latency_ms", "latencyms":
+					if n, ok := signedInt(rawVal); ok && n >= 0 && n <= maxDurationMS {
+						ms := n
+						out.explicitDuration = &ms
+					}
+				case "durationseconds", "duration_seconds", "elapsedseconds", "elapsed_seconds", "wall_time_seconds", "walltimeseconds":
+					if f, ok := floatValue(rawVal); ok && f >= 0 {
+						ms := int64(math.Round(f * 1000))
+						if ms >= 0 && ms <= maxDurationMS {
+							v := ms
+							out.explicitDuration = &v
+						}
+					}
+				case "timedout", "timed_out":
+					if truthy(rawVal) {
+						out.timedOut = true
+					}
+				case "timeout":
+					if truthy(rawVal) || mapValue(rawVal) != nil {
+						out.timedOut = true
+					}
+				case "cancelled", "canceled", "aborted", "interrupted":
+					if truthy(rawVal) || mapValue(rawVal) != nil {
+						out.cancelled = true
+					}
+				case "background", "isbackground", "is_background", "backgrounded", "run_in_background":
+					if truthy(rawVal) {
+						out.background = true
+					}
+				case "denied", "rejected", "user_rejected", "userrejected", "permissiondenied", "permission_denied":
+					if truthy(rawVal) || mapValue(rawVal) != nil {
+						out.denied = true
+					}
+				case "error", "failure", "spawnerror", "spawn_error":
+					if truthy(rawVal) || mapValue(rawVal) != nil {
+						out.hasError = true
+					}
+				case "iserror", "is_error":
+					if truthy(rawVal) {
+						out.hasError = true
+					}
+				case "success":
+					if b, ok := rawVal.(bool); ok && !b {
+						out.hasError = true
+					}
+				case "status", "outcome", "state":
+					if s := statusValue(rawVal); s != "" {
+						applyStatus(s)
+					}
+				case "acknowledgement_type", "acknowledgementtype", "acknowledgment_type", "acknowledgmenttype":
+					out.acknowledgement = true
+					if s := statusValue(rawVal); s != "" {
+						applyStatus(s)
+					}
+				}
+				switch rawVal.(type) {
+				case map[string]any, []any:
+					walk(rawVal, depth+1)
+				}
+			}
+		case []any:
+			for _, item := range x {
+				walk(item, depth+1)
+			}
+		}
+	}
+	walk(raw, 0)
+	return out
+}
+
+func statusValue(v any) string {
+	switch x := v.(type) {
+	case string:
+		return strings.TrimSpace(x)
+	case map[string]any:
+		for _, key := range []string{"status", "state", "value", "name", "type"} {
+			if s, ok := x[key].(string); ok && strings.TrimSpace(s) != "" {
+				return strings.TrimSpace(s)
+			}
+		}
+	}
+	return ""
+}
+
+func mapValue(v any) map[string]any {
+	if m, ok := v.(map[string]any); ok {
+		return m
+	}
+	return nil
+}
+
+func floatValue(v any) (float64, bool) {
+	switch n := v.(type) {
+	case float64:
+		return n, !math.IsNaN(n) && !math.IsInf(n, 0)
+	case int:
+		return float64(n), true
+	case int64:
+		return float64(n), true
+	case json.Number:
+		f, err := n.Float64()
+		return f, err == nil && !math.IsNaN(f) && !math.IsInf(f, 0)
+	case string:
+		f, err := strconv.ParseFloat(strings.TrimSpace(n), 64)
+		return f, err == nil && !math.IsNaN(f) && !math.IsInf(f, 0)
+	}
+	return 0, false
+}
+
+func signedInt(v any) (int64, bool) {
+	switch n := v.(type) {
+	case float64:
+		if math.IsNaN(n) || math.IsInf(n, 0) || n != math.Trunc(n) || n < math.MinInt64 || n > math.MaxInt64 {
+			return 0, false
+		}
+		return int64(n), true
+	case int:
+		return int64(n), true
+	case int64:
+		return n, true
+	case json.Number:
+		i, err := n.Int64()
+		return i, err == nil
+	case string:
+		s := strings.TrimSpace(n)
+		if s == "" {
+			return 0, false
+		}
+		if i, err := strconv.ParseInt(s, 10, 64); err == nil {
+			return i, true
+		}
+		if f, err := strconv.ParseFloat(s, 64); err == nil {
+			if math.IsNaN(f) || math.IsInf(f, 0) || f != math.Trunc(f) || f < math.MinInt64 || f > math.MaxInt64 {
+				return 0, false
+			}
+			return int64(f), true
+		}
+	}
+	return 0, false
+}
+
 func lastExitCode(text string) (int, bool) {
-	if text == "" {
+	raw := strings.TrimSpace(text)
+	if raw == "" {
 		return 0, false
 	}
-	matches := exitCodeRe.FindAllStringSubmatch(text, -1)
+	var obj map[string]any
+	if strings.HasPrefix(raw, "{") && json.Unmarshal([]byte(raw), &obj) == nil && obj != nil {
+		for _, key := range []string{"exit", "exitCode", "exit_code", "exitStatus", "exit_status", "returncode", "returnCode"} {
+			if v, ok := obj[key]; ok {
+				if n, ok := signedInt(v); ok && n >= math.MinInt32 && n <= math.MaxInt32 {
+					return int(n), true
+				}
+			}
+		}
+	}
+	matches := exitCodeRe.FindAllStringSubmatch(raw, -1)
 	if len(matches) == 0 {
 		return 0, false
 	}
@@ -1080,22 +1817,31 @@ type actionMeta struct {
 	kind   string
 	class  string
 	callID string
+	turnID string
 	tsMS   int64
 }
 
 type pendingResult struct {
-	isError    bool
-	hasExit    bool
-	exit       int
-	background bool
-	tsMS       int64
-	ts         string
+	isError          bool
+	explicitExit     *int
+	hasExit          bool
+	exit             int
+	denied           bool
+	timedOut         bool
+	cancelled        bool
+	background       bool
+	inProgress       bool
+	ack              bool
+	explicitDuration *int64
+	tsMS             int64
+	ts               string
 }
 
 type actionBuilder struct {
 	sessionID  string
 	sourcePath string
 	subAgentID string
+	diag       *sources.Diagnostics
 	actions    []contract.ActionEvent
 	seq        int
 	callSeq    int
@@ -1106,10 +1852,13 @@ type actionBuilder struct {
 	resultSeen map[string]bool
 }
 
-func (b *actionBuilder) addCall(name, rawCallID, rawInput string, tsMS int64, ts string) (string, bool) {
+func (b *actionBuilder) addCall(name, rawCallID, rawInput, turnID string, tsMS int64, ts string) (string, bool) {
 	b.callSeq++
 	name = strings.TrimSpace(name)
 	if name == "" {
+		if b.diag != nil {
+			b.diag.AddCount("malformed-tool-call", 1, "Letta Code tool call missing name skipped")
+		}
 		return "", false
 	}
 	callID := strings.TrimSpace(rawCallID)
@@ -1130,7 +1879,7 @@ func (b *actionBuilder) addCall(name, rawCallID, rawInput string, tsMS int64, ts
 	}
 	normalized := classifyToolName(name)
 	kind, class, input, signals := sources.Classify(normalized, rawInput)
-	meta := actionMeta{tool: name, kind: kind, class: class, callID: callID, tsMS: tsMS}
+	meta := actionMeta{tool: name, kind: kind, class: class, callID: callID, turnID: turnID, tsMS: tsMS}
 	b.calls[key] = meta
 	if ts == "" {
 		ts = msToTS(tsMS)
@@ -1139,6 +1888,7 @@ func (b *actionBuilder) addCall(name, rawCallID, rawInput string, tsMS int64, ts
 		action := contract.ActionEvent{
 			EventID:     sources.EventID(b.sessionID, "messages", b.seq),
 			SessionID:   b.sessionID,
+			TurnID:      redact.Cap(redact.Text(turnID), 200),
 			Seq:         b.seq,
 			TS:          ts,
 			ToolName:    redact.Cap(redact.Text(name), 200),
@@ -1163,6 +1913,8 @@ func (b *actionBuilder) addCall(name, rawCallID, rawInput string, tsMS int64, ts
 		}
 		b.actions = append(b.actions, action)
 		b.seq++
+	} else if b.diag != nil {
+		b.diag.AddCount("parse-limit-reached", 1, "additional Letta Code actions skipped")
 	}
 	if pending, ok := b.pending[key]; ok {
 		delete(b.pending, key)
@@ -1171,9 +1923,12 @@ func (b *actionBuilder) addCall(name, rawCallID, rawInput string, tsMS int64, ts
 	return callID, true
 }
 
-func (b *actionBuilder) addResult(callID string, isError, hasExit bool, exit int, background bool, tsMS int64, ts string) {
+func (b *actionBuilder) addResult(callID string, rr pendingResult) {
 	callID = strings.TrimSpace(callID)
 	if callID == "" {
+		if b.diag != nil {
+			b.diag.AddCount("malformed-tool-result", 1, "Letta Code tool result missing call id skipped")
+		}
 		return
 	}
 	key := strings.ToLower(callID)
@@ -1183,7 +1938,6 @@ func (b *actionBuilder) addResult(callID string, isError, hasExit bool, exit int
 	if b.resultSeen[key] {
 		return
 	}
-	rr := pendingResult{isError: isError, hasExit: hasExit, exit: exit, background: background, tsMS: tsMS, ts: ts}
 	meta, ok := b.calls[key]
 	if !ok {
 		if b.pending == nil {
@@ -1206,6 +1960,9 @@ func (b *actionBuilder) emitResult(meta actionMeta, key string, rr pendingResult
 	}
 	b.resultSeen[key] = true
 	if len(b.actions) >= maxActions {
+		if b.diag != nil {
+			b.diag.AddCount("parse-limit-reached", 1, "additional Letta Code actions skipped")
+		}
 		return
 	}
 	ts := rr.ts
@@ -1222,6 +1979,7 @@ func (b *actionBuilder) emitResult(meta actionMeta, key string, rr pendingResult
 	action := contract.ActionEvent{
 		EventID:    sources.EventID(b.sessionID, "messages", b.seq),
 		SessionID:  b.sessionID,
+		TurnID:     redact.Cap(redact.Text(meta.turnID), 200),
 		Seq:        b.seq,
 		TS:         ts,
 		ToolName:   redact.Cap(redact.Text(meta.tool), 200),
@@ -1238,20 +1996,37 @@ func (b *actionBuilder) emitResult(meta actionMeta, key string, rr pendingResult
 	}
 	var exitCode *int
 	switch {
-	case rr.hasExit && meta.kind == "bash":
-		v := rr.exit
+	case rr.explicitExit != nil && *rr.explicitExit >= math.MinInt32 && *rr.explicitExit <= math.MaxInt32:
+		v := *rr.explicitExit
 		exitCode = &v
-	case rr.isError:
+	case rr.denied:
 		v := 1
 		exitCode = &v
-	case meta.kind == "bash" && !rr.background:
-		v := 0
+		action.Decision = "deny"
+	case rr.timedOut || rr.cancelled || rr.background || rr.inProgress || rr.ack:
+		exitCode = nil
+	case meta.kind == "bash":
+		if rr.hasExit && rr.exit >= math.MinInt32 && rr.exit <= math.MaxInt32 {
+			v := rr.exit
+			exitCode = &v
+		} else if rr.isError {
+			v := 1
+			exitCode = &v
+		} else {
+			v := 0
+			exitCode = &v
+		}
+	case rr.isError:
+		v := 1
 		exitCode = &v
 	}
 	if exitCode != nil {
 		action.ExitCode = exitCode
 	}
-	if meta.tsMS > 0 && rr.tsMS > meta.tsMS {
+	if rr.explicitDuration != nil && *rr.explicitDuration >= 0 && *rr.explicitDuration <= maxDurationMS {
+		v := *rr.explicitDuration
+		action.DurationMS = &v
+	} else if meta.tsMS > 0 && rr.tsMS > meta.tsMS {
 		if ms := rr.tsMS - meta.tsMS; ms > 0 && ms <= maxDurationMS {
 			action.DurationMS = &ms
 		}
@@ -1261,17 +2036,55 @@ func (b *actionBuilder) emitResult(meta actionMeta, key string, rr pendingResult
 }
 
 func classifyToolName(name string) string {
-	switch strings.ToLower(strings.TrimSpace(name)) {
+	trimmed := strings.TrimSpace(name)
+	lower := strings.ToLower(trimmed)
+	if lower == "" {
+		return ""
+	}
+	if lower == "mcp" || strings.HasPrefix(lower, "mcp:") || strings.HasPrefix(lower, "mcp__") ||
+		strings.HasPrefix(lower, "mcp_") || strings.Contains(lower, "mcptool") || strings.HasPrefix(lower, "getmcptools") {
+		if lower == "mcp" {
+			return "mcp"
+		}
+		rest := lower
+		switch {
+		case strings.HasPrefix(rest, "mcp:"):
+			rest = strings.TrimPrefix(rest, "mcp:")
+		case strings.HasPrefix(rest, "mcp__"):
+			rest = strings.TrimPrefix(rest, "mcp__")
+		case strings.HasPrefix(rest, "mcp_"):
+			rest = strings.TrimPrefix(rest, "mcp_")
+		}
+		rest = strings.NewReplacer("/", "__", ":", "__", ".", "__", "-", "_").Replace(rest)
+		rest = strings.TrimLeft(rest, "_")
+		if rest == "" {
+			return "mcp"
+		}
+		return "mcp__" + rest
+	}
+	switch lower {
 	case "bash", "exec_command", "execcommand", "write_stdin", "writestdin",
 		"kill_bash", "killbash", "bashoutput", "bash_output", "shell",
 		"shell_command", "shellcommand", "local_shell", "local_shell_call":
 		return "bash"
-	case "web_search", "websearch", "webfetch", "web_fetch", "fetch_webpage":
+	case "web_search", "websearch", "webfetch", "web_fetch", "fetch_webpage",
+		"fetch", "fetch_url", "fetchurl", "read_url_content", "x_search", "xsearch":
 		return "web_fetch"
-	case "handoff", "list_agents", "listagents", "send_agent_message", "sendagentmessage":
+	case "handoff", "list_agents", "listagents", "send_agent_message", "sendagentmessage",
+		"task", "agent", "subagent", "delegate", "spawn_agent":
 		return "subagent_agent"
+	case "read", "read_file", "view", "cat", "readlints", "read_lints":
+		return "read"
+	case "write", "write_file", "create", "create_file":
+		return "write"
+	case "edit", "edit_file", "multiedit", "multi_edit", "str_replace", "strreplace", "delete":
+		return "edit"
+	case "apply_patch", "applypatch", "patch":
+		return "apply_patch"
+	case "grep", "search", "glob", "find", "ls", "list", "list_dir", "list_files":
+		return "search"
 	}
-	return name
+	return trimmed
 }
 
 func splitModelHandle(handle string) (string, string) {

@@ -342,7 +342,7 @@ func TestOpenInterpreterRolloutForensicsAndPromptGating(t *testing.T) {
 		t.Fatalf("local shell call wrong: %+v", a[6])
 	}
 	if a[7].Seq != 7 || a[7].TS != "2026-12-25T10:00:09.5Z" || a[7].EventType != "command.result" ||
-		a[7].ToolCallID != "call_local" || a[7].ExitCode != nil ||
+		a[7].ToolCallID != "call_local" || a[7].ExitCode == nil || *a[7].ExitCode != 0 ||
 		a[7].DurationMS == nil || *a[7].DurationMS != 500 {
 		t.Fatalf("local shell result wrong: %+v", a[7])
 	}
@@ -467,7 +467,7 @@ func TestOpenInterpreterTokenUsageRecordAndSubagentLineage(t *testing.T) {
 	}
 	s := sessions[0]
 	if s.SubAgentID != "child-1" || s.ParentSessionID != sources.SessionID(slug, "parent-1") ||
-		s.GitBranch != "feature/child" || len(s.PromptSecrets) != 1 {
+		s.GitBranch != "feature/child" || len(s.PromptSecrets) != 0 {
 		t.Fatalf("lineage/prompt wrong: %+v", s)
 	}
 	if len(s.Turns) != 2 {

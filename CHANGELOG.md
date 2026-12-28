@@ -1865,6 +1865,45 @@ each released version.
   Windsurf retains its live Cascade hook adapter and Windows paths remain
   unverified.
 
+- Remaining endpoint forensic-depth pass (27 adapters in one slice):
+  Kimi Code, OpenClaw, ZCode, Antigravity, Auggie (1.x shared Pi wrapper +
+  legacy 0.x JSON), Devin CLI, Junie, Grok Build, Muse Code, Hermes, Open
+  Interpreter, CodeBuddy, CodeWhale, Qoder, Mistral Vibe, DeepSeek Harness,
+  Paseo, Trae CLI, oh-my-pi (omp wrapper), MiniMax Code, iFlow CLI, jcode,
+  Freehand, MiMo Code, Letta Code, Reasonix, and Tau. Each adapter now has
+  bounded discovery/read limits with content-free parse-limit/malformed
+  diagnostics and symlink/non-regular artifact refusal (`unsafe-*-artifact`
+  or the adapter's established `unsafe-session-artifact`), with
+  SQLite stores kept on bounded WAL-safe `sqlitesafe` snapshots and
+  diagnostics capped within the 12-kind collector budget. Prompt-secret
+  scanning is restricted to visible human prompts in root sessions,
+  excluding hidden/visibility/synthetic/auto flags, hooks, sender/inter-agent/
+  subagent records, rules/context/attachments/images, assistant/reasoning,
+  tool arguments/results/metadata/output, raw JSON, and injected
+  reminder/XML wrapper blocks (leading and embedded). Tool calls now carry
+  native/synthesized deduped call IDs, artifact provenance (`SourceType`,
+  `Confidence`, `SourceRef`), `TurnID`, `EventType`, and safe scalar-only
+  inputs (shell `-lc`/argv reduction, paths/URIs, patterns/queries/URLs
+  without prompts, descriptions, AskUser questions, patch header paths, and
+  nested MCP safe scalars; never file contents, code/edit old-new strings,
+  prompts, summaries, request bodies, metadata, or outputs). Call/result
+  pairing deduplicates and skips orphan results; outcomes parse structured
+  exit/duration/status/error/denial/acknowledgement metadata plus bash
+  exit-code text/JSON fallback, including foreground bash success 0,
+  errors/denials 1, `Decision: deny`, no invented exits for cancelled/
+  timeout/background/in-progress/acknowledgements, explicit durations over
+  positive timestamp deltas, and child `SubAgentId`/parent lineage where the
+  format records it. Timestamps preserve `RFC3339Nano` fractional precision
+  with min/max bounds and file/DB mtime fallback; usage/model/turn semantics
+  and existing parser contracts remain intact. Each adapter adds a
+  `forensic_depth_test.go` covering prompt gating, safe inputs/no raw secret
+  leakage, structured outcomes, provenance/dedupe/lineage, symlink/limit/
+  malformed diagnostics, fractional timestamps, and schema v2 validation.
+  Coverage counts remain 56 surfaces, 56 parser-backed forensic, 47
+  live-capable, 47 pre-action, 8 managed, 5 verified / 51 unverified, 9
+  unsupported; live hooks and Windows path verification are unchanged in
+  this slice.
+
 ## v0.13.0
 
 - Operational readiness doctor: validates tokens, ports, keypairs, Postgres

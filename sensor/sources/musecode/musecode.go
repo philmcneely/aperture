@@ -21,6 +21,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -37,8 +38,29 @@ const (
 	maxSessions     = 2000
 	maxActions      = 5000
 	maxTurns        = 2000
+	maxLogBytes     = 64 * 1024 * 1024
+	maxLogLines     = 200_000
+	maxResultText   = 256 * 1024
 	maxDurationMS   = 31_536_000_000
 	maxSubagentDeep = 8
+)
+
+var (
+	exitCodeRe  = regexp.MustCompile(`(?i)(?:Exit code|Exit status|Command exited with code|Command failed with (?:exit )?code|Process exited with code|failed with (?:exit )?code|exited with (?:exit )?(?:code|status)|exited with (?:non-zero )?status(?: code)?|exit code is)\s*[:=]?\s*(-?\d+)`)
+	patchFileRe = regexp.MustCompile(`(?m)^\*\*\* (?:Add|Update|Delete|Move to)(?: File)?: (.+?)\s*$`)
+
+	reminderBlocks = []string{
+		"system-reminder", "system_reminder", "system-notification", "system_notification",
+		"system_alert", "system-alert", "local-command", "local-command-stdout",
+		"local-command-stderr", "command-name", "command-message", "command-args",
+		"environment_details", "environment-details", "environment_context", "user_info",
+		"rules", "git_status", "attached_files", "memory", "memories", "context",
+		"summary", "conversation_summary", "agent_skills", "custom_subagents", "mcp",
+		"repository_info", "project_layout", "files", "folders", "external_links",
+		"skill", "skills", "timestamp", "user_rules", "workspace_layout", "active_file",
+		"current_file", "additional_data", "ide_state", "open_files", "workspace", "warnings",
+		"task-notification",
+	}
 )
 
 // Adapter implements sources.Adapter.
@@ -46,9 +68,19 @@ type Adapter struct{}
 
 func (Adapter) Slug() string { return slug }
 
-func (Adapter) Discover() bool { return paths.Resolve("muse.sessions") != "" }
+func (Adapter) Discover() bool {
+	for _, root := range paths.ResolveAll("muse.sessions") {
+		if realDir(root) {
+			return true
+		}
+	}
+	return false
+}
 
 func (Adapter) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
+	if opts.Diagnostics == nil {
+		opts.Diagnostics = sources.NewDiagnostics()
+	}
 	var out []contract.Session
 	seen := map[string]bool{}
 	count := 0
@@ -59,59 +91,132 @@ func (Adapter) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
 }
 
 func scanRoot(root string, opts sources.ScanOpts, seen map[string]bool, out *[]contract.Session, count *int) {
+	info, err := os.Lstat(root)
+	if err != nil {
+		if !os.IsNotExist(err) {
+			opts.Diagnostics.AddCount("unreadable-directory", 1, "muse sessions root could not be inspected")
+		}
+		return
+	}
+	if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
+		opts.Diagnostics.AddCount("unsafe-musecode-artifact", 1, "symlinked or non-regular muse sessions root refused")
+		return
+	}
 	years, err := os.ReadDir(root)
 	if err != nil {
+		opts.Diagnostics.AddCount("unreadable-directory", 1, "muse sessions root could not be read")
 		return
 	}
 	for _, year := range years {
-		if !year.Type().IsDir() || !isDigits(year.Name(), 4) {
+		if strings.HasPrefix(year.Name(), ".") {
 			continue
 		}
 		yearDir := filepath.Join(root, year.Name())
+		yinfo, err := os.Lstat(yearDir)
+		if err != nil {
+			if !os.IsNotExist(err) {
+				opts.Diagnostics.AddCount("unreadable-file", 1, "muse year directory could not be inspected")
+			}
+			continue
+		}
+		if yinfo.Mode()&os.ModeSymlink != 0 {
+			opts.Diagnostics.AddCount("unsafe-musecode-artifact", 1, "symlinked muse year directory refused")
+			continue
+		}
+		if !yinfo.IsDir() || !isDigits(year.Name(), 4) {
+			continue
+		}
 		months, err := os.ReadDir(yearDir)
 		if err != nil {
+			opts.Diagnostics.AddCount("unreadable-directory", 1, "muse year directory could not be read")
 			continue
 		}
 		for _, month := range months {
-			if !month.Type().IsDir() || !isDigits(month.Name(), 2) {
+			if strings.HasPrefix(month.Name(), ".") {
 				continue
 			}
 			monthDir := filepath.Join(yearDir, month.Name())
+			minfo, err := os.Lstat(monthDir)
+			if err != nil {
+				if !os.IsNotExist(err) {
+					opts.Diagnostics.AddCount("unreadable-file", 1, "muse month directory could not be inspected")
+				}
+				continue
+			}
+			if minfo.Mode()&os.ModeSymlink != 0 {
+				opts.Diagnostics.AddCount("unsafe-musecode-artifact", 1, "symlinked muse month directory refused")
+				continue
+			}
+			if !minfo.IsDir() || !isDigits(month.Name(), 2) {
+				continue
+			}
 			days, err := os.ReadDir(monthDir)
 			if err != nil {
+				opts.Diagnostics.AddCount("unreadable-directory", 1, "muse month directory could not be read")
 				continue
 			}
 			for _, day := range days {
-				if !day.Type().IsDir() || !isDigits(day.Name(), 2) {
+				if strings.HasPrefix(day.Name(), ".") {
 					continue
 				}
 				dayDir := filepath.Join(monthDir, day.Name())
+				dinfo, err := os.Lstat(dayDir)
+				if err != nil {
+					if !os.IsNotExist(err) {
+						opts.Diagnostics.AddCount("unreadable-file", 1, "muse day directory could not be inspected")
+					}
+					continue
+				}
+				if dinfo.Mode()&os.ModeSymlink != 0 {
+					opts.Diagnostics.AddCount("unsafe-musecode-artifact", 1, "symlinked muse day directory refused")
+					continue
+				}
+				if !dinfo.IsDir() || !isDigits(day.Name(), 2) {
+					continue
+				}
 				sessionDirs, err := os.ReadDir(dayDir)
 				if err != nil {
+					opts.Diagnostics.AddCount("unreadable-directory", 1, "muse day directory could not be read")
 					continue
 				}
 				for _, sessionDir := range sessionDirs {
-					if !sessionDir.Type().IsDir() {
-						continue
-					}
 					externalID := strings.TrimSpace(sessionDir.Name())
 					if externalID == "" || strings.HasPrefix(externalID, ".") {
 						continue
 					}
+					dir := filepath.Join(dayDir, externalID)
+					sinfo, err := os.Lstat(dir)
+					if err != nil {
+						if !os.IsNotExist(err) {
+							opts.Diagnostics.AddCount("unreadable-file", 1, "muse session directory could not be inspected")
+						}
+						continue
+					}
+					if sinfo.Mode()&os.ModeSymlink != 0 {
+						opts.Diagnostics.AddCount("unsafe-musecode-artifact", 1, "symlinked muse session directory refused")
+						continue
+					}
+					if !sinfo.IsDir() {
+						continue
+					}
 					if *count >= maxSessions {
 						opts.Diagnostics.AddCount("session-limit-reached", 1, "additional muse sessions skipped")
+						opts.Diagnostics.AddCount("parse-limit-reached", 1, "additional muse sessions skipped")
 						return
 					}
 					*count++
-					dir := filepath.Join(dayDir, externalID)
 					logPath := filepath.Join(dir, "session.jsonl")
-					if regularFile(logPath) {
-						key := strings.ToLower(externalID)
-						if !seen[key] {
-							sess := parseSessionLog(logPath, externalID, "", opts)
-							if sess != nil && !beforeSince(sess, opts.SinceMillis) {
-								seen[key] = true
-								*out = append(*out, *sess)
+					if info, ok := inspectMuseLog(logPath, opts.Diagnostics); ok {
+						if info.Size() > maxLogBytes {
+							opts.Diagnostics.AddCount("parse-limit-reached", 1, "muse session log exceeds size limit")
+						} else {
+							key := strings.ToLower(externalID)
+							if !seen[key] {
+								sess := parseSessionLog(logPath, externalID, "", opts)
+								if sess != nil && !beforeSince(sess, opts.SinceMillis) {
+									seen[key] = true
+									*out = append(*out, *sess)
+								}
 							}
 						}
 					}
@@ -122,40 +227,87 @@ func scanRoot(root string, opts sources.ScanOpts, seen map[string]bool, out *[]c
 	}
 }
 
+func inspectMuseLog(logPath string, diag *sources.Diagnostics) (os.FileInfo, bool) {
+	info, err := os.Lstat(logPath)
+	if err != nil {
+		if !os.IsNotExist(err) {
+			diag.AddCount("unreadable-file", 1, "muse session log could not be inspected")
+		}
+		return nil, false
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		diag.AddCount("unsafe-musecode-artifact", 1, "symlinked muse session log refused")
+		return nil, false
+	}
+	if !info.Mode().IsRegular() {
+		diag.AddCount("unsafe-musecode-artifact", 1, "non-regular muse session log refused")
+		return nil, false
+	}
+	return info, true
+}
+
 func scanSubagents(parentDir, parentExternalID string, opts sources.ScanOpts, seen map[string]bool, out *[]contract.Session, count *int, depth int) {
+	subRoot := filepath.Join(parentDir, "subagent")
 	if depth > maxSubagentDeep {
+		if _, err := os.Lstat(subRoot); err == nil {
+			opts.Diagnostics.AddCount("parse-limit-reached", 1, "muse subagent nesting limit reached")
+		}
 		return
 	}
-	subRoot := filepath.Join(parentDir, "subagent")
-	if !realDir(subRoot) {
+	sinfo, err := os.Lstat(subRoot)
+	if err != nil {
+		if !os.IsNotExist(err) {
+			opts.Diagnostics.AddCount("unreadable-file", 1, "muse subagent directory could not be inspected")
+		}
+		return
+	}
+	if sinfo.Mode()&os.ModeSymlink != 0 || !sinfo.IsDir() {
+		opts.Diagnostics.AddCount("unsafe-musecode-artifact", 1, "symlinked or non-regular muse subagent directory refused")
 		return
 	}
 	entries, err := os.ReadDir(subRoot)
 	if err != nil {
+		opts.Diagnostics.AddCount("unreadable-directory", 1, "muse subagent directory could not be read")
 		return
 	}
 	for _, entry := range entries {
-		if !entry.Type().IsDir() {
-			continue
-		}
 		childID := strings.TrimSpace(entry.Name())
 		if childID == "" || strings.HasPrefix(childID, ".") {
 			continue
 		}
 		childDir := filepath.Join(subRoot, childID)
-		logPath := filepath.Join(childDir, "session.jsonl")
-		if regularFile(logPath) {
-			if *count >= maxSessions {
-				opts.Diagnostics.AddCount("session-limit-reached", 1, "additional muse sessions skipped")
-				return
+		cinfo, err := os.Lstat(childDir)
+		if err != nil {
+			if !os.IsNotExist(err) {
+				opts.Diagnostics.AddCount("unreadable-file", 1, "muse subagent session directory could not be inspected")
 			}
-			*count++
-			key := strings.ToLower(childID)
-			if !seen[key] {
-				sess := parseSessionLog(logPath, childID, parentExternalID, opts)
-				if sess != nil && !beforeSince(sess, opts.SinceMillis) {
-					seen[key] = true
-					*out = append(*out, *sess)
+			continue
+		}
+		if cinfo.Mode()&os.ModeSymlink != 0 {
+			opts.Diagnostics.AddCount("unsafe-musecode-artifact", 1, "symlinked muse subagent session directory refused")
+			continue
+		}
+		if !cinfo.IsDir() {
+			continue
+		}
+		logPath := filepath.Join(childDir, "session.jsonl")
+		if info, ok := inspectMuseLog(logPath, opts.Diagnostics); ok {
+			if info.Size() > maxLogBytes {
+				opts.Diagnostics.AddCount("parse-limit-reached", 1, "muse session log exceeds size limit")
+			} else {
+				if *count >= maxSessions {
+					opts.Diagnostics.AddCount("session-limit-reached", 1, "additional muse sessions skipped")
+					opts.Diagnostics.AddCount("parse-limit-reached", 1, "additional muse sessions skipped")
+					return
+				}
+				*count++
+				key := strings.ToLower(childID)
+				if !seen[key] {
+					sess := parseSessionLog(logPath, childID, parentExternalID, opts)
+					if sess != nil && !beforeSince(sess, opts.SinceMillis) {
+						seen[key] = true
+						*out = append(*out, *sess)
+					}
 				}
 			}
 		}
@@ -186,12 +338,40 @@ func realDir(path string) bool {
 }
 
 func parseSessionLog(logPath, externalID, parentExternalID string, opts sources.ScanOpts) *contract.Session {
+	if opts.Diagnostics == nil {
+		opts.Diagnostics = sources.NewDiagnostics()
+	}
+	info, err := os.Lstat(logPath)
+	if err != nil {
+		if !os.IsNotExist(err) {
+			opts.Diagnostics.AddCount("unreadable-file", 1, "muse session log could not be inspected")
+		}
+		return nil
+	}
+	if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
+		opts.Diagnostics.AddCount("unsafe-musecode-artifact", 1, "symlinked or non-regular muse session log refused")
+		return nil
+	}
+	if info.Size() > maxLogBytes {
+		opts.Diagnostics.AddCount("parse-limit-reached", 1, "muse session log exceeds size limit")
+		return nil
+	}
 	fileTS := ""
 	if ms := sources.FileMTimeMS(logPath); ms > 0 {
-		fileTS = time.UnixMilli(ms).UTC().Format(time.RFC3339)
+		fileTS = time.UnixMilli(ms).UTC().Format(time.RFC3339Nano)
 	}
-	p := newSessionParser(externalID, parentExternalID, fileTS, opts)
+	p := newSessionParser(externalID, parentExternalID, fileTS, logPath, opts)
+	lineCount := 0
+	limitReported := false
 	_ = sources.EachLineWithDiagnostics(logPath, opts.Diagnostics, func(rec map[string]any) bool {
+		if lineCount >= maxLogLines {
+			if !limitReported {
+				limitReported = true
+				opts.Diagnostics.AddCount("parse-limit-reached", 1, "additional muse session log records skipped")
+			}
+			return false
+		}
+		lineCount++
 		p.consume(rec)
 		return true
 	})
@@ -208,8 +388,17 @@ type museCall struct {
 	kind      string
 	class     string
 	callID    string
+	turnID    string
 	startedAt time.Time
 	hasStart  bool
+}
+
+type musePendingResult struct {
+	maps       []map[string]any
+	text       string
+	recordTime time.Time
+	eventTS    string
+	turnID     string
 }
 
 type sessionParser struct {
@@ -217,6 +406,7 @@ type sessionParser struct {
 	diag          *sources.Diagnostics
 	sessionID     string
 	extID         string
+	sourcePath    string
 	parentExtID   string
 	subAgentID    string
 	scanPrompts   bool
@@ -225,6 +415,9 @@ type sessionParser struct {
 	turns         []contract.Turn
 	actions       []contract.ActionEvent
 	calls         map[string]museCall
+	pending       map[string]musePendingResult
+	seenCalls     map[string]bool
+	seenResults   map[string]bool
 	lastCall      museCall
 	effectStarts  map[string]time.Time
 	runModels     map[string]museModel
@@ -244,13 +437,19 @@ type sessionParser struct {
 	lastTS        string
 	lineSeq       int
 	seq           int
+	callSeq       int
 	toolCalls     int
+	actionLimit   bool
+	turnLimit     bool
 	sawContent    bool
 	sawEnvelope   bool
 	sawFrame      bool
 }
 
-func newSessionParser(externalID, parentExternalID, fileTS string, opts sources.ScanOpts) *sessionParser {
+func newSessionParser(externalID, parentExternalID, fileTS, sourcePath string, opts sources.ScanOpts) *sessionParser {
+	if opts.Diagnostics == nil {
+		opts.Diagnostics = sources.NewDiagnostics()
+	}
 	subAgentID := ""
 	if parentExternalID != "" {
 		subAgentID = externalID
@@ -260,12 +459,16 @@ func newSessionParser(externalID, parentExternalID, fileTS string, opts sources.
 		diag:         opts.Diagnostics,
 		sessionID:    sources.SessionID(slug, externalID),
 		extID:        externalID,
+		sourcePath:   sourcePath,
 		parentExtID:  parentExternalID,
 		subAgentID:   subAgentID,
 		scanPrompts:  parentExternalID == "",
 		fileTS:       fileTS,
 		prompts:      sources.NewPromptScanner(),
 		calls:        map[string]museCall{},
+		pending:      map[string]musePendingResult{},
+		seenCalls:    map[string]bool{},
+		seenResults:  map[string]bool{},
 		effectStarts: map[string]time.Time{},
 		runModels:    map[string]museModel{},
 		reviewModels: map[string]museModel{},
@@ -319,7 +522,7 @@ func (p *sessionParser) consume(rec map[string]any) {
 	case "runtime.session":
 		switch payloadKind {
 		case "run":
-			p.consumeRun(payload, recordTime, eventTS, recID, seq)
+			p.consumeRun(payload, rec, recordTime, eventTS, recID, seq)
 		case "approval":
 			p.consumeApproval(payload, recordTime, eventTS, recID, seq)
 		}
@@ -328,7 +531,8 @@ func (p *sessionParser) consume(rec map[string]any) {
 		callID := firstNonEmpty(strings.TrimSpace(sources.Str(record, "command_id")), strings.TrimSpace(sources.Str(record, "call_id")))
 		commandText := firstNonEmpty(strings.TrimSpace(sources.Str(record, "command_text")), strings.TrimSpace(sources.Str(record, "command")))
 		if commandText != "" {
-			p.addCall("user_shell", callID, commandText, recordTime, eventTS)
+			turnID := firstNonEmpty(strings.TrimSpace(sources.Str(record, "id")), recID)
+			p.addCall("user_shell", callID, commandText, recordTime, eventTS, turnID)
 		}
 	case "user_shell.result":
 		record := factRecord(payload)
@@ -337,23 +541,12 @@ func (p *sessionParser) consume(rec map[string]any) {
 			strings.TrimSpace(sources.Str(record, "call_id")),
 			strings.TrimSpace(sources.Str(record, "tool_call_id")),
 		)
-		var exit *int
-		if code, ok := museSignedInt(record["exit_code"]); ok {
-			v := code
-			exit = &v
-		}
 		text := firstNonEmpty(
 			strings.TrimSpace(sources.Str(record, "visible_output")),
 			strings.TrimSpace(sources.Str(record, "output")),
 			strings.TrimSpace(sources.Str(record, "text")),
 		)
-		if exit == nil {
-			if code, ok := museExitCodeFromText(text); ok {
-				v := code
-				exit = &v
-			}
-		}
-		p.addResult(callID, "user_shell", exit, recordTime, eventTS)
+		p.addResult(callID, "user_shell", []map[string]any{record}, text, recordTime, eventTS, recID)
 	}
 }
 
@@ -363,7 +556,7 @@ func (p *sessionParser) observeRecordTime(rec map[string]any) (time.Time, string
 		return time.Time{}, "", false
 	}
 	t := time.Unix(us/1_000_000, (us%1_000_000)*1000).UTC()
-	ts := t.Format(time.RFC3339)
+	ts := t.Format(time.RFC3339Nano)
 	if !p.hasTS || t.Before(p.startTime) {
 		p.startTime = t
 	}
@@ -445,7 +638,7 @@ func (p *sessionParser) consumeReconfigure(payload map[string]any) {
 	}
 }
 
-func (p *sessionParser) consumeRun(payload map[string]any, recordTime time.Time, eventTS, recID string, seq int64) {
+func (p *sessionParser) consumeRun(payload, rec map[string]any, recordTime time.Time, eventTS, recID string, seq int64) {
 	runID := strings.TrimSpace(sources.Str(payload, "run_id"))
 	ev := sources.Sub(payload, "event")
 	if ev == nil {
@@ -458,8 +651,8 @@ func (p *sessionParser) consumeRun(payload map[string]any, recordTime time.Time,
 			return
 		}
 		p.sawContent = true
-		if p.scanPrompts && !isSystemText(prompt) {
-			p.prompts.ScanText(prompt)
+		if promptEligibleMuse(payload, ev, rec) {
+			p.scanPromptText(prompt)
 		}
 	case "inbox_item_queued":
 		source := sources.Sub(ev, "source")
@@ -476,8 +669,8 @@ func (p *sessionParser) consumeRun(payload map[string]any, recordTime time.Time,
 			return
 		}
 		p.sawContent = true
-		if p.scanPrompts && !isSystemText(prompt) {
-			p.prompts.ScanText(prompt)
+		if promptEligibleMuse(payload, ev, body, source, rec) {
+			p.scanPromptText(prompt)
 		}
 	case "assistant_message_committed":
 		if strings.TrimSpace(sources.Str(ev, "text")) != "" {
@@ -486,34 +679,32 @@ func (p *sessionParser) consumeRun(payload map[string]any, recordTime time.Time,
 	case "model_completed", "automated_review_completed":
 		p.consumeInference(ev, runID, recID, seq, recordTime, eventTS)
 	case "assistant_tool_calls_committed":
-		p.consumeToolCalls(ev, recordTime, eventTS)
+		turnID := firstNonEmpty(strings.TrimSpace(sources.Str(ev, "message_id")), recID)
+		p.consumeToolCalls(ev, recordTime, eventTS, turnID)
 	case "tool_result_batch_committed":
-		p.consumeResultsArray(ev["results"], recordTime, eventTS)
+		p.consumeResultsArray(ev["results"], recordTime, eventTS, recID)
 	case "tool_result", "tool_result_committed":
-		p.consumeSingleResult(ev, recordTime, eventTS)
+		p.consumeSingleResult(ev, recordTime, eventTS, recID)
 	case "tool_results_committed":
 		if arr, ok := ev["results"].([]any); ok {
-			p.consumeResultsArray(arr, recordTime, eventTS)
+			p.consumeResultsArray(arr, recordTime, eventTS, recID)
 		} else {
-			p.consumeSingleResult(ev, recordTime, eventTS)
+			p.consumeSingleResult(ev, recordTime, eventTS, recID)
 		}
 	case "provider_tool_call_completed":
 		callID := firstNonEmpty(strings.TrimSpace(sources.Str(ev, "call_id")), strings.TrimSpace(sources.Str(ev, "id")))
-		if callID == "" {
-			callID = fmt.Sprintf("muse:call:%d", p.seq)
-		}
 		name := firstNonEmpty(
 			strings.TrimSpace(sources.Str(ev, "name")),
 			strings.TrimSpace(sources.Str(ev, "tool_name")),
 			"provider_tool",
 		)
-		p.addCall(name, callID, museToolInput(firstValue(ev, "action", "args", "input"), name), recordTime, eventTS)
-		var exit *int
-		if code, ok := museExitCodeFromEvent(ev); ok {
-			v := code
-			exit = &v
-		}
-		p.addResult(callID, name, exit, recordTime, eventTS)
+		p.addCall(name, callID, museToolInput(firstValue(ev, "action", "args", "input"), name), recordTime, eventTS, recID)
+		text := firstNonEmpty(
+			strings.TrimSpace(sources.Str(ev, "text")),
+			strings.TrimSpace(sources.Str(ev, "output")),
+			strings.TrimSpace(sources.Str(ev, "result")),
+		)
+		p.addResult(callID, name, []map[string]any{ev}, text, recordTime, eventTS, recID)
 	}
 }
 
@@ -621,6 +812,10 @@ func (p *sessionParser) consumeInference(ev map[string]any, runID, recID string,
 	}
 	p.seenTurnIDs[turnID] = true
 	if len(p.turns) >= maxTurns {
+		if !p.turnLimit {
+			p.turnLimit = true
+			p.diag.AddCount("parse-limit-reached", 1, "additional muse turns skipped")
+		}
 		last := &p.turns[len(p.turns)-1]
 		last.InputTokens += input
 		last.OutputTokens += output
@@ -640,7 +835,22 @@ func (p *sessionParser) consumeInference(ev map[string]any, runID, recID string,
 	})
 }
 
-func (p *sessionParser) consumeToolCalls(ev map[string]any, recordTime time.Time, eventTS string) {
+func (p *sessionParser) sourceRef() *contract.SourceRef {
+	if strings.TrimSpace(p.sourcePath) == "" {
+		return nil
+	}
+	return &contract.SourceRef{SourcePath: redact.Cap(p.sourcePath, 1024)}
+}
+
+func (p *sessionParser) reportActionLimit() {
+	if p.actionLimit {
+		return
+	}
+	p.actionLimit = true
+	p.diag.AddCount("parse-limit-reached", 1, "additional muse actions skipped")
+}
+
+func (p *sessionParser) consumeToolCalls(ev map[string]any, recordTime time.Time, eventTS, turnID string) {
 	raw, exists := ev["tool_calls"]
 	if !exists || raw == nil {
 		return
@@ -665,11 +875,11 @@ func (p *sessionParser) consumeToolCalls(ev map[string]any, recordTime time.Time
 			strings.TrimSpace(sources.Str(call, "call_id")),
 			strings.TrimSpace(sources.Str(call, "id")),
 		)
-		p.addCall(name, callID, museToolInput(call["args"], name), recordTime, eventTS)
+		p.addCall(name, callID, museToolInput(call["args"], name), recordTime, eventTS, turnID)
 	}
 }
 
-func (p *sessionParser) consumeResultsArray(raw any, recordTime time.Time, eventTS string) {
+func (p *sessionParser) consumeResultsArray(raw any, recordTime time.Time, eventTS, turnID string) {
 	if raw == nil {
 		return
 	}
@@ -688,131 +898,539 @@ func (p *sessionParser) consumeResultsArray(raw any, recordTime time.Time, event
 			strings.TrimSpace(sources.Str(result, "tool_call_id")),
 			strings.TrimSpace(sources.Str(result, "call_id")),
 		)
-		var exit *int
-		if code, ok := museExitCodeFromEvent(result); ok {
-			v := code
-			exit = &v
-		}
-		p.addResult(callID, "", exit, recordTime, eventTS)
+		text := firstNonEmpty(
+			museStringValue(result["text"]),
+			museStringValue(result["output"]),
+			museStringValue(result["visible_output"]),
+		)
+		p.addResult(callID, "", []map[string]any{result}, text, recordTime, eventTS, turnID)
 	}
 }
 
-func (p *sessionParser) consumeSingleResult(ev map[string]any, recordTime time.Time, eventTS string) {
+func (p *sessionParser) consumeSingleResult(ev map[string]any, recordTime time.Time, eventTS, turnID string) {
 	callID := firstNonEmpty(
 		strings.TrimSpace(sources.Str(ev, "tool_call_id")),
 		strings.TrimSpace(sources.Str(ev, "call_id")),
 	)
-	var exit *int
-	if code, ok := museExitCodeFromEvent(ev); ok {
-		v := code
-		exit = &v
-	}
-	p.addResult(callID, "", exit, recordTime, eventTS)
+	text := firstNonEmpty(
+		museStringValue(ev["text"]),
+		museStringValue(ev["output"]),
+		museStringValue(ev["visible_output"]),
+	)
+	p.addResult(callID, "", []map[string]any{ev}, text, recordTime, eventTS, turnID)
 }
 
-func (p *sessionParser) addCall(name, callID, rawInput string, recordTime time.Time, eventTS string) {
+func (p *sessionParser) addCall(name, callID, rawInput string, recordTime time.Time, eventTS, turnID string) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return
 	}
 	callID = strings.TrimSpace(callID)
 	if callID == "" {
-		callID = fmt.Sprintf("muse:call:%d", p.seq)
+		for attempts := 0; attempts < 1_000_000; attempts++ {
+			p.callSeq++
+			callID = fmt.Sprintf("muse:call:%d", p.callSeq)
+			if !p.seenCalls[strings.ToLower(callID)] {
+				break
+			}
+		}
 	}
+	key := strings.ToLower(callID)
+	if p.seenCalls[key] {
+		return
+	}
+	p.seenCalls[key] = true
 	kind, class, input, signals := sources.Classify(classifyToolName(name), rawInput)
 	meta := museCall{
-		name: name, kind: kind, class: class, callID: callID,
+		name: name, kind: kind, class: class, callID: callID, turnID: turnID,
 		startedAt: recordTime, hasStart: !recordTime.IsZero(),
 	}
-	p.calls[callID] = meta
+	p.calls[key] = meta
 	p.lastCall = meta
 	p.toolCalls++
 	p.sawContent = true
 	if len(p.actions) >= maxActions {
+		p.reportActionLimit()
+	} else {
+		a := contract.ActionEvent{
+			EventID:     sources.EventID(p.sessionID, "transcript", p.seq),
+			SessionID:   p.sessionID,
+			TurnID:      redact.Cap(redact.Text(turnID), 200),
+			Seq:         p.seq,
+			TS:          eventTS,
+			ToolName:    redact.Cap(name, 200),
+			Kind:        kind,
+			ToolClass:   class,
+			Input:       input,
+			RiskSignals: signals,
+			EventType:   contract.DefaultEventType(kind),
+			ToolCallID:  redact.Cap(callID, 200),
+			SourceType:  "artifact",
+			Confidence:  "high",
+			SourceRef:   p.sourceRef(),
+		}
+		if p.subAgentID != "" {
+			a.SubAgentID = redact.Cap(p.subAgentID, 200)
+		}
+		if kind == "fetch" {
+			a.TargetHost = sources.TargetHost(input)
+		}
+		if kind == "read" || kind == "edit" || kind == "write" {
+			a.TargetPath = sources.TargetPath(input)
+		}
+		p.actions = append(p.actions, a)
+		p.seq++
+	}
+	if pending, ok := p.pending[key]; ok {
+		delete(p.pending, key)
+		p.emitResult(meta, key, pending)
+	}
+}
+
+func (p *sessionParser) addResult(callID, fallbackName string, maps []map[string]any, text string, recordTime time.Time, eventTS, turnID string) {
+	callID = strings.TrimSpace(callID)
+	if callID == "" {
 		return
 	}
+	key := strings.ToLower(callID)
+	if p.seenResults[key] {
+		return
+	}
+	if len(text) > maxResultText {
+		text = text[:maxResultText]
+	}
+	pending := musePendingResult{maps: maps, text: text, recordTime: recordTime, eventTS: eventTS, turnID: turnID}
+	if meta, ok := p.calls[key]; ok {
+		p.emitResult(meta, key, pending)
+		return
+	}
+	if _, exists := p.pending[key]; !exists {
+		p.pending[key] = pending
+	}
+}
+
+func (p *sessionParser) emitResult(meta museCall, key string, result musePendingResult) {
+	if p.seenResults[key] {
+		return
+	}
+	p.seenResults[key] = true
+	p.sawContent = true
+	if len(p.actions) >= maxActions {
+		p.reportActionLimit()
+		return
+	}
+	out := inspectMuseOutcome(result.maps, result.text)
+	text := result.text
+	if out.markerText != "" {
+		if text != "" {
+			text += "\n" + out.markerText
+		} else {
+			text = out.markerText
+		}
+	}
+	if len(text) > maxResultText {
+		text = text[:maxResultText]
+	}
+	lower := strings.ToLower(text)
+	if museContainsAny(lower, []string{
+		"the user has declined", "user declined", "declined by user", "declined by the user",
+		"the user has rejected", "user rejected", "rejected by user", "rejected by the user",
+		"permission denied", "denied by user", "denied by the user", "user denied",
+		"request was rejected", "user denied permission",
+	}) {
+		out.denied = true
+	}
+	if museContainsAny(lower, []string{"command timed out", "timed out after", "operation timed out", "deadline exceeded", "timeout:"}) {
+		out.timedOut = true
+	}
+	if museContainsAny(lower, []string{
+		"command was aborted before completion", "command aborted", "operation aborted",
+		"command cancelled", "command canceled", "was cancelled", "was canceled", "interrupted",
+	}) {
+		out.cancelled = true
+	}
+	if museContainsAny(lower, []string{"background shell started", "moved to background", "running in background", "backgrounded", "command running in background"}) {
+		out.background = true
+	}
+	decision := out.decision
+	if out.denied {
+		decision = "deny"
+	}
+	exit := computeMuseExit(meta.kind, out, text)
+	eventType := "tool.result"
+	if meta.kind == "bash" {
+		eventType = "command.result"
+	}
+	turnID := firstNonEmpty(meta.turnID, result.turnID)
 	a := contract.ActionEvent{
-		EventID:     sources.EventID(p.sessionID, "transcript", p.seq),
-		SessionID:   p.sessionID,
-		Seq:         p.seq,
-		TS:          eventTS,
-		ToolName:    redact.Cap(name, 200),
-		Kind:        kind,
-		ToolClass:   class,
-		Input:       input,
-		RiskSignals: signals,
-		EventType:   contract.DefaultEventType(kind),
-		ToolCallID:  redact.Cap(callID, 200),
+		EventID:    sources.EventID(p.sessionID, "transcript", p.seq),
+		SessionID:  p.sessionID,
+		TurnID:     redact.Cap(redact.Text(turnID), 200),
+		Seq:        p.seq,
+		TS:         result.eventTS,
+		ToolName:   redact.Cap(meta.name, 200),
+		Kind:       meta.kind,
+		ToolClass:  meta.class,
+		EventType:  eventType,
+		ToolCallID: redact.Cap(meta.callID, 200),
+		SourceType: "artifact",
+		Confidence: "high",
+		SourceRef:  p.sourceRef(),
+		Decision:   decision,
 	}
 	if p.subAgentID != "" {
 		a.SubAgentID = redact.Cap(p.subAgentID, 200)
 	}
-	if kind == "fetch" {
-		a.TargetHost = sources.TargetHost(input)
+	if out.explicitDuration != nil && *out.explicitDuration >= 0 && *out.explicitDuration <= maxDurationMS {
+		v := *out.explicitDuration
+		a.DurationMS = &v
+	} else {
+		start, hasStart := meta.startedAt, meta.hasStart
+		if effectStart, ok := p.effectStarts[meta.callID]; ok {
+			start, hasStart = effectStart, true
+		}
+		if hasStart && !result.recordTime.IsZero() && result.recordTime.After(start) {
+			ms := result.recordTime.Sub(start).Milliseconds()
+			if ms > 0 && ms <= maxDurationMS {
+				v := ms
+				a.DurationMS = &v
+			}
+		}
 	}
-	if kind == "read" || kind == "edit" || kind == "write" {
-		a.TargetPath = sources.TargetPath(input)
+	if exit != nil {
+		v := *exit
+		a.ExitCode = &v
 	}
 	p.actions = append(p.actions, a)
 	p.seq++
 }
 
-func (p *sessionParser) addResult(callID, fallbackName string, exitCode *int, recordTime time.Time, eventTS string) {
-	callID = strings.TrimSpace(callID)
-	meta, ok := p.calls[callID]
-	if !ok {
-		if callID == "" && p.lastCall.name != "" {
-			meta = p.lastCall
-		} else {
-			name := strings.TrimSpace(fallbackName)
-			if name == "" {
-				name = "tool"
-			}
-			kind, class, _, _ := sources.Classify(classifyToolName(name), "")
-			meta = museCall{name: name, kind: kind, class: class, callID: callID}
-		}
+type museOutcome struct {
+	explicitExit     *int
+	explicitDuration *int64
+	decision         string
+	denied           bool
+	timedOut         bool
+	cancelled        bool
+	background       bool
+	inProgress       bool
+	acknowledgement  bool
+	hasError         bool
+	completed        bool
+	markerText       string
+}
+
+func inspectMuseOutcome(maps []map[string]any, text string) museOutcome {
+	out := museOutcome{}
+	for _, m := range maps {
+		inspectMuseOutcomeMap(m, &out, 0)
 	}
-	p.sawContent = true
-	if len(p.actions) >= maxActions {
+	if text != "" {
+		appendMuseMarker(&out, text)
+	}
+	return out
+}
+
+func appendMuseMarker(out *museOutcome, text string) {
+	if text == "" {
 		return
 	}
-	eventType := "tool.result"
-	if meta.kind == "bash" {
-		eventType = "command.result"
+	if out.markerText == "" {
+		if len(text) > maxResultText {
+			text = text[:maxResultText]
+		}
+		out.markerText = text
+		return
 	}
-	a := contract.ActionEvent{
-		EventID:   sources.EventID(p.sessionID, "transcript", p.seq),
-		SessionID: p.sessionID,
-		Seq:       p.seq,
-		TS:        eventTS,
-		ToolName:  redact.Cap(meta.name, 200),
-		Kind:      meta.kind,
-		ToolClass: meta.class,
-		EventType: eventType,
+	merged := out.markerText + "\n" + text
+	if len(merged) > maxResultText {
+		merged = merged[:maxResultText]
 	}
-	if meta.callID != "" {
-		a.ToolCallID = redact.Cap(meta.callID, 200)
+	out.markerText = merged
+}
+
+func inspectMuseOutcomeMap(m map[string]any, out *museOutcome, depth int) {
+	if m == nil || depth > 5 {
+		return
 	}
-	if p.subAgentID != "" {
-		a.SubAgentID = redact.Cap(p.subAgentID, 200)
-	}
-	start, hasStart := meta.startedAt, meta.hasStart
-	if effectStart, ok := p.effectStarts[meta.callID]; ok {
-		start, hasStart = effectStart, true
-	}
-	if hasStart && !recordTime.IsZero() && !recordTime.Before(start) {
-		ms := recordTime.Sub(start).Milliseconds()
-		if ms >= 0 && ms <= maxDurationMS {
-			v := ms
-			a.DurationMS = &v
+	for key, raw := range m {
+		lk := strings.ToLower(strings.TrimSpace(key))
+		switch lk {
+		case "diff", "patch", "old_string", "new_string", "oldtext", "newtext", "code",
+			"code_content", "new_content", "original_content", "prompt", "arguments", "args",
+			"command", "cmd", "raw", "reason":
+			continue
+		case "text", "output", "visible_output", "result", "stdout", "stderr", "message":
+			if s := museStringValue(raw); s != "" {
+				appendMuseMarker(out, s)
+				trimmed := strings.TrimSpace(s)
+				if strings.HasPrefix(trimmed, "{") && len(trimmed) <= maxResultText {
+					var nested map[string]any
+					if json.Unmarshal([]byte(trimmed), &nested) == nil && nested != nil {
+						inspectMuseOutcomeMap(nested, out, depth+1)
+					}
+				}
+			}
+			continue
+		}
+		switch lk {
+		case "exit_code", "exitcode", "exitstatus", "exit_status", "returncode", "return_code", "exit":
+			if n, ok := museSignedInt(raw); ok {
+				cv := n
+				out.explicitExit = &cv
+			}
+		case "duration_ms", "durationms", "elapsed_ms", "elapsedms", "elapsed_time_ms", "elapsedtimems",
+			"elapsed", "total_duration_ms", "totaldurationms", "duration":
+			if f, ok := museFloat(raw); ok && f >= 0 && f <= float64(maxDurationMS) {
+				dv := int64(math.Round(f))
+				out.explicitDuration = &dv
+			}
+		case "duration_seconds", "durationseconds", "elapsed_seconds", "elapsedseconds", "wall_time_seconds", "walltimeseconds":
+			if f, ok := museFloat(raw); ok && f >= 0 {
+				ms := int64(math.Round(f * 1000))
+				if ms >= 0 && ms <= maxDurationMS {
+					out.explicitDuration = &ms
+				}
+			}
+		case "status", "outcome", "state", "terminal_status", "terminalstatus":
+			status := ""
+			if s, ok := raw.(string); ok {
+				status = strings.ToLower(strings.TrimSpace(s))
+			} else if sm := museMap(raw); sm != nil {
+				if s, ok := sm["status"].(string); ok {
+					status = strings.ToLower(strings.TrimSpace(s))
+				}
+			}
+			switch status {
+			case "denied", "rejected", "declined", "blocked", "permission_denied":
+				out.denied = true
+				out.decision = "deny"
+			case "cancelled", "canceled", "interrupted", "aborted":
+				out.cancelled = true
+			case "timeout", "timed_out", "timedout":
+				out.timedOut = true
+			case "background", "backgrounded":
+				out.background = true
+			case "in_progress", "in-progress", "running", "pending", "pending_approval", "queued", "started", "waiting", "awaiting_approval", "acknowledged":
+				out.inProgress = true
+			case "error", "failed", "failure":
+				out.hasError = true
+			case "completed", "succeeded", "success", "done":
+				out.completed = true
+			}
+		case "is_error", "iserror", "error", "failure":
+			if truthyValue(raw) || museMap(raw) != nil {
+				out.hasError = true
+			}
+			if s, ok := raw.(string); ok && s != "" {
+				appendMuseMarker(out, s)
+			}
+		case "success":
+			if b, ok := raw.(bool); ok && !b {
+				out.hasError = true
+			}
+		case "user_rejected", "userrejected", "user_denied", "userdenied", "denied", "rejected", "permission_denied", "permissiondenied":
+			if truthyValue(raw) || museMap(raw) != nil {
+				out.denied = true
+				out.decision = "deny"
+			}
+		case "cancelled", "canceled", "interrupted", "aborted":
+			if truthyValue(raw) || museMap(raw) != nil {
+				out.cancelled = true
+			}
+		case "timed_out", "timedout", "timeout":
+			if truthyValue(raw) || museMap(raw) != nil {
+				out.timedOut = true
+			}
+		case "background", "is_background", "isbackground", "backgrounded", "runinbackground", "run_in_background":
+			if truthyValue(raw) {
+				out.background = true
+			}
+		case "acknowledgement_type", "acknowledgment_type", "acknowledgementtype", "acknowledgmenttype":
+			if strings.TrimSpace(museStringValue(raw)) != "" {
+				out.acknowledgement = true
+			}
+		case "acknowledgement", "acknowledgment":
+			if truthyValue(raw) || museMap(raw) != nil {
+				out.acknowledgement = true
+			}
+		case "in_progress", "inprogress", "pending":
+			if truthyValue(raw) {
+				out.inProgress = true
+			}
+		case "metadata", "tool_user_result", "tooluseresult", "tool_result", "toolresult":
+			inspectMuseOutcomeContainer(raw, out, depth+1)
+		default:
+			if nested := museMap(raw); nested != nil {
+				inspectMuseOutcomeMap(nested, out, depth+1)
+			}
 		}
 	}
-	if exitCode != nil {
-		v := *exitCode
-		a.ExitCode = &v
+}
+
+func inspectMuseOutcomeContainer(v any, out *museOutcome, depth int) {
+	if v == nil || depth > 5 {
+		return
 	}
-	p.actions = append(p.actions, a)
-	p.seq++
+	switch t := v.(type) {
+	case map[string]any:
+		inspectMuseOutcomeMap(t, out, depth)
+	case string:
+		raw := strings.TrimSpace(t)
+		if raw == "" || len(raw) > maxResultText || !strings.HasPrefix(raw, "{") {
+			return
+		}
+		var m map[string]any
+		if json.Unmarshal([]byte(raw), &m) == nil && m != nil {
+			inspectMuseOutcomeMap(m, out, depth)
+		}
+	}
+}
+
+func computeMuseExit(kind string, out museOutcome, text string) *int {
+	if out.explicitExit != nil {
+		if *out.explicitExit >= math.MinInt32 && *out.explicitExit <= math.MaxInt32 {
+			v := *out.explicitExit
+			return &v
+		}
+	}
+	if out.denied {
+		v := 1
+		return &v
+	}
+	if out.timedOut || out.cancelled || out.background || out.inProgress || out.acknowledgement {
+		return nil
+	}
+	if kind == "bash" {
+		if code, ok := museExitCodeFromText(text); ok {
+			v := code
+			return &v
+		}
+		if museNoExitAcknowledgement(strings.ToLower(text)) {
+			return nil
+		}
+		if out.hasError {
+			v := 1
+			return &v
+		}
+		v := 0
+		return &v
+	}
+	if out.hasError {
+		v := 1
+		return &v
+	}
+	return nil
+}
+
+func museContainsAny(lower string, markers []string) bool {
+	if lower == "" {
+		return false
+	}
+	for _, marker := range markers {
+		if strings.Contains(lower, marker) {
+			return true
+		}
+	}
+	return false
+}
+
+func museNoExitAcknowledgement(lower string) bool {
+	if lower == "" {
+		return false
+	}
+	for _, marker := range []string{
+		"command running in background", "background shell started", "running in background",
+		"moved to background", "timed out", "command timed out", "timeout", "timed_out",
+		"terminated by signal", "command was aborted before completion", "command aborted",
+		"operation aborted", "interrupted", "canceled", "cancelled", "deadline exceeded",
+		"terminated without an exit code", "exit code is undefined", "exit status is unknown",
+		"unknown exit code", "pending approval", "waiting for approval", "exit code: <undefined",
+	} {
+		if strings.Contains(lower, marker) {
+			return true
+		}
+	}
+	return false
+}
+
+func museFloat(v any) (float64, bool) {
+	switch n := v.(type) {
+	case float64:
+		if math.IsNaN(n) || math.IsInf(n, 0) {
+			return 0, false
+		}
+		return n, true
+	case int:
+		return float64(n), true
+	case int64:
+		return float64(n), true
+	case json.Number:
+		f, err := n.Float64()
+		return f, err == nil && !math.IsNaN(f) && !math.IsInf(f, 0)
+	case string:
+		f, err := strconv.ParseFloat(strings.TrimSpace(n), 64)
+		return f, err == nil && !math.IsNaN(f) && !math.IsInf(f, 0)
+	}
+	return 0, false
+}
+
+func museMap(v any) map[string]any {
+	if m, ok := v.(map[string]any); ok {
+		return m
+	}
+	return nil
+}
+
+func museStringValue(v any) string {
+	switch t := v.(type) {
+	case string:
+		return t
+	case []byte:
+		return string(t)
+	case json.Number:
+		return t.String()
+	case float64:
+		if math.IsNaN(t) || math.IsInf(t, 0) {
+			return ""
+		}
+		return strconv.FormatFloat(t, 'f', -1, 64)
+	case int:
+		return strconv.Itoa(t)
+	case int64:
+		return strconv.FormatInt(t, 10)
+	default:
+		return ""
+	}
+}
+
+func truthyValue(v any) bool {
+	switch x := v.(type) {
+	case nil:
+		return false
+	case bool:
+		return x
+	case int:
+		return x != 0
+	case int64:
+		return x != 0
+	case float64:
+		return x != 0 && !math.IsNaN(x)
+	case json.Number:
+		n, err := x.Int64()
+		return err == nil && n != 0
+	case string:
+		s := strings.TrimSpace(x)
+		if s == "" || s == "0" || strings.EqualFold(s, "false") || strings.EqualFold(s, "null") {
+			return false
+		}
+		return true
+	case map[string]any:
+		return len(x) > 0
+	case []any:
+		return len(x) > 0
+	}
+	return false
 }
 
 func (p *sessionParser) finalize() *contract.Session {
@@ -827,8 +1445,8 @@ func (p *sessionParser) finalize() *contract.Session {
 	}
 	started, ended := p.fileTS, p.fileTS
 	if p.hasTS {
-		started = p.startTime.UTC().Format(time.RFC3339)
-		ended = p.endTime.UTC().Format(time.RFC3339)
+		started = p.startTime.UTC().Format(time.RFC3339Nano)
+		ended = p.endTime.UTC().Format(time.RFC3339Nano)
 	}
 	if started == "" && ended == "" {
 		p.diag.AddCount("malformed-session-header", 1, "muse session timestamp missing")
@@ -1018,18 +1636,22 @@ func museExitCodeFromEvent(m map[string]any) (int, bool) {
 	if m == nil {
 		return 0, false
 	}
-	if code, ok := museSignedInt(m["exit_code"]); ok {
-		return code, true
+	for _, key := range []string{"exit_code", "exitCode", "exitStatus", "exit_status", "returncode", "returnCode", "exit"} {
+		if code, ok := museSignedInt(m[key]); ok {
+			return code, true
+		}
 	}
-	for _, key := range []string{"text", "output", "result"} {
+	for _, key := range []string{"text", "output", "result", "visible_output"} {
 		switch v := m[key].(type) {
 		case string:
 			if code, ok := museExitCodeFromText(v); ok {
 				return code, true
 			}
 		case map[string]any:
-			if code, ok := museSignedInt(v["exit_code"]); ok {
-				return code, true
+			for _, k := range []string{"exit_code", "exitCode", "exitStatus", "exit_status", "returncode", "returnCode", "exit"} {
+				if code, ok := museSignedInt(v[k]); ok {
+					return code, true
+				}
 			}
 		}
 	}
@@ -1041,16 +1663,29 @@ func museExitCodeFromText(text string) (int, bool) {
 	if raw == "" {
 		return 0, false
 	}
-	var m map[string]any
-	if json.Unmarshal([]byte(raw), &m) == nil && m != nil {
-		if code, ok := museSignedInt(m["exit_code"]); ok {
-			return code, true
-		}
-		if code, ok := museSignedInt(m["exitCode"]); ok {
-			return code, true
+	if strings.HasPrefix(raw, "{") && len(raw) <= maxResultText {
+		var m map[string]any
+		if json.Unmarshal([]byte(raw), &m) == nil && m != nil {
+			for _, key := range []string{"exit_code", "exitCode", "exitStatus", "exit_status", "returncode", "returnCode", "exit"} {
+				if code, ok := museSignedInt(m[key]); ok {
+					return code, true
+				}
+			}
 		}
 	}
-	return 0, false
+	matches := exitCodeRe.FindAllStringSubmatch(raw, -1)
+	if len(matches) == 0 {
+		return 0, false
+	}
+	last := matches[len(matches)-1]
+	if len(last) != 2 {
+		return 0, false
+	}
+	code, err := strconv.Atoi(strings.TrimSpace(last[1]))
+	if err != nil || code < math.MinInt32 || code > math.MaxInt32 {
+		return 0, false
+	}
+	return code, true
 }
 
 func museModelFrom(v any) (string, string) {
@@ -1087,99 +1722,72 @@ func cleanProvider(provider, model string) string {
 // ── tool input and classification ───────────────────────────────────
 
 var (
-	museCommandKeys = []string{"command", "cmd", "commandline", "script", "shellcommand"}
-	museQueryKeys   = []string{"query", "searchquery", "pattern", "regex", "regexpattern", "prompt", "description", "question", "reason", "name"}
-	musePathKeys    = []string{"path", "filepath", "targetpath", "target", "filename", "file", "absolutepath", "directorypath", "directory", "dir"}
-	museURLKeys     = []string{"url", "uri", "endpoint", "link"}
+	museCommandKeys = []string{
+		"command", "cmd", "commandline", "commandLine", "command_line", "script",
+		"shellcommand", "shell_command", "argv", "commandText", "command_text",
+	}
+	musePathKeys = []string{
+		"path", "paths", "filepath", "filePath", "file_path", "targetpath", "targetPath",
+		"targetpath", "target_path", "target", "filename", "file", "absolutepath",
+		"absolutePath", "absolute_path", "directorypath", "directoryPath", "directory_path",
+		"directory", "dir", "notebook_path", "notebookPath", "resource_uri",
+	}
+	museURLKeys   = []string{"url", "Url", "uri", "URI", "endpoint", "link"}
+	museQueryKeys = []string{
+		"query", "queries", "q", "searchquery", "searchQuery", "search_query",
+		"pattern", "patterns", "regex", "regexpattern", "regexPattern", "include",
+		"glob", "glob_pattern", "globPattern", "search_term", "searchTerm",
+		"description", "question", "questionnaire", "title", "name",
+	}
+	museSafeInputKeys = []string{
+		"command", "cmd", "script", "argv", "commandLine", "command_line", "shell_command",
+		"working_directory", "workingDirectory", "cwd", "workdir", "directory",
+		"path", "paths", "file_path", "filePath", "absolute_path", "absolutePath",
+		"target_file", "targetFile", "notebook_path", "notebookPath", "url", "uri",
+		"query", "queries", "q", "search_term", "searchTerm", "pattern", "patterns",
+		"regex", "include", "glob", "glob_pattern", "globPattern", "filePattern",
+		"description", "name", "title", "id", "target", "agent_type", "agentType",
+		"subagent_type", "subagentType", "server", "serverName", "tool", "tool_name",
+		"toolName", "resource", "resource_uri", "skill", "skill_name", "mode",
+		"operation", "question", "questionnaire", "questions", "task_id", "taskId",
+		"session_id", "shell_id", "artifact_id", "document_id", "documentId",
+	}
+	museMCPSafeKeys = []string{
+		"query", "queries", "q", "search_term", "searchTerm", "path", "paths",
+		"file_path", "filePath", "url", "uri", "pattern", "patterns", "regex",
+		"glob", "description", "name", "id", "title", "target", "command", "cmd",
+		"cwd", "workdir", "directory", "mode", "resource", "resource_uri",
+		"operation", "skill", "server", "serverName", "tool", "tool_name", "toolName",
+		"document_id", "documentId", "domain",
+	}
 )
 
-func museToolInput(v any, toolName string) string {
-	switch t := v.(type) {
-	case string:
-		raw := strings.TrimSpace(t)
-		if raw == "" {
-			return ""
-		}
-		var m map[string]any
-		if json.Unmarshal([]byte(raw), &m) == nil && m != nil {
-			return museToolInput(m, toolName)
-		}
-		var scalar string
-		if json.Unmarshal([]byte(raw), &scalar) == nil {
-			if s := strings.TrimSpace(scalar); s != "" {
-				return s
-			}
-		}
-		return raw
+func museArgsMap(v any) (map[string]any, string) {
+	switch x := v.(type) {
 	case map[string]any:
-		if len(t) == 0 {
-			return ""
+		return x, ""
+	case string:
+		raw := strings.TrimSpace(x)
+		if raw == "" {
+			return nil, ""
 		}
-		if primary := extractMuseArgs(t, toolName); primary != "" {
-			return primary
-		}
-		if path := musePatchPath(t); path != "" {
-			return path
-		}
-		if b, err := json.Marshal(t); err == nil {
-			return string(b)
-		}
-		return ""
-	default:
-		return ""
-	}
-}
-
-func extractMuseArgs(args map[string]any, toolName string) string {
-	normalized := make(map[string]any, len(args))
-	for k, v := range args {
-		normalized[normalizeKey(k)] = v
-	}
-	lowerTool := strings.ToLower(strings.TrimSpace(toolName))
-	var order []string
-	addKeys := func(keys []string) {
-		order = append(order, keys...)
-	}
-	switch {
-	case strings.Contains(lowerTool, "bash") || strings.Contains(lowerTool, "shell") || strings.Contains(lowerTool, "terminal"):
-		addKeys(museCommandKeys)
-		addKeys(musePathKeys)
-		addKeys(museURLKeys)
-		addKeys(museQueryKeys)
-	case strings.Contains(lowerTool, "web") || strings.Contains(lowerTool, "fetch") || strings.Contains(lowerTool, "url") || strings.Contains(lowerTool, "browse"):
-		addKeys(museURLKeys)
-		addKeys(museQueryKeys)
-		addKeys(museCommandKeys)
-		addKeys(musePathKeys)
-	case strings.Contains(lowerTool, "search") || strings.Contains(lowerTool, "grep") || strings.Contains(lowerTool, "list"):
-		addKeys(museQueryKeys)
-		addKeys(musePathKeys)
-		addKeys(museURLKeys)
-		addKeys(museCommandKeys)
-	default:
-		addKeys(musePathKeys)
-		addKeys(museCommandKeys)
-		addKeys(museQueryKeys)
-		addKeys(museURLKeys)
-	}
-	for _, key := range order {
-		if v, ok := normalized[key]; ok {
-			if s := museScalarString(v); s != "" {
-				return s
+		if strings.HasPrefix(raw, "{") || strings.HasPrefix(raw, "[") || strings.HasPrefix(raw, "\"") {
+			var parsed any
+			if json.Unmarshal([]byte(raw), &parsed) != nil {
+				return nil, ""
+			}
+			switch p := parsed.(type) {
+			case map[string]any:
+				return p, ""
+			case string:
+				return nil, strings.TrimSpace(p)
+			default:
+				return nil, ""
 			}
 		}
+		return nil, raw
 	}
-	return ""
-}
-
-func normalizeKey(key string) string {
-	var b strings.Builder
-	for _, r := range strings.ToLower(strings.TrimSpace(key)) {
-		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
-			b.WriteRune(r)
-		}
-	}
-	return b.String()
+	return nil, ""
 }
 
 func museScalarString(v any) string {
@@ -1201,28 +1809,234 @@ func museScalarString(v any) string {
 			}
 		}
 		return strings.Join(parts, " ")
+	case float64:
+		if math.IsNaN(t) || math.IsInf(t, 0) || t != math.Trunc(t) {
+			return ""
+		}
+		return strconv.FormatInt(int64(t), 10)
+	case int:
+		return strconv.Itoa(t)
+	case int64:
+		return strconv.FormatInt(t, 10)
+	case json.Number:
+		return strings.TrimSpace(t.String())
 	default:
 		return ""
 	}
 }
 
-func musePatchPath(args map[string]any) string {
-	normalized := make(map[string]any, len(args))
-	for k, v := range args {
-		normalized[normalizeKey(k)] = v
+func museFirstScalar(m map[string]any, keys ...string) string {
+	if m == nil {
+		return ""
 	}
-	for _, key := range []string{"patch", "input", "diff"} {
-		text, ok := normalized[key].(string)
+	for _, key := range keys {
+		if v, ok := m[key]; ok && v != nil {
+			if s := museScalarString(v); s != "" {
+				return s
+			}
+		}
+	}
+	return ""
+}
+
+func museCommandValue(v any) string {
+	switch c := v.(type) {
+	case string:
+		return strings.TrimSpace(c)
+	case []any:
+		var parts []string
+		for _, raw := range c {
+			switch item := raw.(type) {
+			case string:
+				parts = append(parts, item)
+			case map[string]any:
+				if s := firstNonEmpty(sources.Str(item, "command"), sources.Str(item, "value"), sources.Str(item, "text")); s != "" {
+					parts = append(parts, s)
+				} else {
+					return ""
+				}
+			default:
+				return ""
+			}
+		}
+		if len(parts) == 0 {
+			return ""
+		}
+		if len(parts) >= 3 {
+			base := strings.ToLower(filepath.Base(strings.TrimSpace(parts[0])))
+			switch base {
+			case "bash", "sh", "zsh", "fish", "dash", "ksh":
+				for i := 1; i < len(parts)-1; i++ {
+					p := strings.TrimSpace(parts[i])
+					if strings.HasPrefix(p, "-") && strings.Contains(strings.ToLower(p), "c") {
+						return strings.Join(parts[i+1:], " ")
+					}
+				}
+			}
+		}
+		return strings.Join(parts, " ")
+	}
+	return ""
+}
+
+func musePatchHeaderPath(text string) string {
+	if text == "" {
+		return ""
+	}
+	if m := patchFileRe.FindStringSubmatch(text); len(m) == 2 {
+		return strings.TrimSpace(m[1])
+	}
+	return ""
+}
+
+func musePatchPath(args map[string]any) string {
+	if args == nil {
+		return ""
+	}
+	if p := museFirstScalar(args, musePathKeys...); p != "" {
+		return p
+	}
+	for _, key := range []string{"patch", "patchText", "patch_text", "patchContent", "patch_content", "input", "diff"} {
+		text, ok := args[key].(string)
 		if !ok {
 			continue
 		}
-		for _, line := range strings.Split(text, "\n") {
-			line = strings.TrimSpace(line)
-			for _, prefix := range []string{"*** Add File: ", "*** Update File: ", "*** Delete File: "} {
-				if strings.HasPrefix(line, prefix) {
-					if path := strings.TrimSpace(strings.TrimPrefix(line, prefix)); path != "" {
-						return path
+		if p := musePatchHeaderPath(text); p != "" {
+			return p
+		}
+	}
+	return ""
+}
+
+func museIsPatchTool(lower string) bool {
+	return lower == "apply_patch" || lower == "applypatch" || lower == "patch" ||
+		strings.Contains(lower, "apply_patch") || strings.Contains(lower, "applypatch")
+}
+
+func museIsCommandTool(lower string) bool {
+	return lower == "bash" || lower == "bash_input" || lower == "user_shell" ||
+		lower == "shell" || lower == "terminal" || lower == "run_command" ||
+		lower == "run_terminal_cmd" || lower == "exec" || lower == "execute" ||
+		strings.Contains(lower, "bash") || strings.Contains(lower, "shell") ||
+		strings.Contains(lower, "terminal") || strings.Contains(lower, "command")
+}
+
+func museIsMCPTool(lower string) bool {
+	return strings.HasPrefix(lower, "mcp__") || strings.HasPrefix(lower, "mcp_") ||
+		strings.HasPrefix(lower, "mcp:") || lower == "mcp" || strings.Contains(lower, "mcp_tool")
+}
+
+func museRawScalarAllowed(lower string) bool {
+	return museIsCommandTool(lower) || museIsPatchTool(lower) || museIsMCPTool(lower) ||
+		strings.Contains(lower, "read") || lower == "view" || lower == "cat" ||
+		strings.Contains(lower, "search") || strings.Contains(lower, "grep") ||
+		strings.Contains(lower, "glob") || strings.Contains(lower, "list") ||
+		strings.Contains(lower, "fetch") || strings.Contains(lower, "web") ||
+		strings.Contains(lower, "url") || strings.Contains(lower, "browse") ||
+		lower == "find" || lower == "ls"
+}
+
+func museToolInput(v any, toolName string) string {
+	lower := strings.ToLower(strings.TrimSpace(toolName))
+	args, rawString := museArgsMap(v)
+	if museIsPatchTool(lower) {
+		if args != nil {
+			return musePatchPath(args)
+		}
+		return musePatchHeaderPath(rawString)
+	}
+	if args == nil {
+		if rawString == "" {
+			return ""
+		}
+		if museRawScalarAllowed(lower) {
+			return rawString
+		}
+		return ""
+	}
+	if museIsMCPTool(lower) {
+		return museMCPInput(args)
+	}
+	if museIsCommandTool(lower) {
+		for _, key := range museCommandKeys {
+			if val, ok := args[key]; ok {
+				if s := museCommandValue(val); s != "" {
+					return s
+				}
+			}
+		}
+		return ""
+	}
+	get := func(keys ...string) string { return museFirstScalar(args, keys...) }
+	switch {
+	case strings.Contains(lower, "web") || strings.Contains(lower, "fetch") || strings.Contains(lower, "url") || strings.Contains(lower, "browse"):
+		if strings.Contains(lower, "search") || lower == "x_search" {
+			if s := get("query", "queries", "q", "searchquery", "searchQuery", "search_term", "searchTerm", "url", "uri"); s != "" {
+				return s
+			}
+		}
+		if s := get("url", "Url", "uri", "URI", "query", "queries", "q", "search_term", "searchTerm"); s != "" {
+			return s
+		}
+		return ""
+	case strings.Contains(lower, "read") || lower == "view_file" || lower == "view" || lower == "cat":
+		if s := get(musePathKeys...); s != "" {
+			return s
+		}
+		return get("uri", "url", "document_id", "documentId", "symbol", "query", "name")
+	case strings.Contains(lower, "write") || strings.Contains(lower, "create_file") || strings.Contains(lower, "add_memory"):
+		return get(musePathKeys...)
+	case strings.Contains(lower, "edit") || strings.Contains(lower, "replace") || strings.Contains(lower, "patch"):
+		if p := musePatchPath(args); p != "" {
+			return p
+		}
+		return get(musePathKeys...)
+	case strings.Contains(lower, "grep") || strings.Contains(lower, "search") || strings.Contains(lower, "find") ||
+		strings.Contains(lower, "list") || strings.Contains(lower, "glob") || lower == "ls":
+		if strings.Contains(lower, "list") || strings.Contains(lower, "glob") || lower == "ls" || strings.Contains(lower, "find") {
+			if s := get("pattern", "patterns", "glob", "glob_pattern", "globPattern", "path", "directory", "dir"); s != "" {
+				return s
+			}
+		}
+		if s := get("pattern", "patterns", "query", "queries", "regex", "regexpattern", "regexPattern",
+			"searchquery", "searchQuery", "search_term", "searchTerm", "include", "glob", "path", "directory"); s != "" {
+			return s
+		}
+		return ""
+	case strings.Contains(lower, "question") || strings.Contains(lower, "ask"):
+		if qs, ok := args["questions"].([]any); ok {
+			for _, rawQ := range qs {
+				if q, ok := rawQ.(map[string]any); ok {
+					if s := firstNonEmpty(sources.Str(q, "question"), sources.Str(q, "title"), sources.Str(q, "name")); s != "" {
+						return s
 					}
+				}
+			}
+		}
+		return get("questionnaire", "question", "title", "name", "description")
+	case strings.Contains(lower, "task") || strings.Contains(lower, "agent") || strings.Contains(lower, "subagent") || strings.Contains(lower, "delegate"):
+		return get("description", "name", "title", "agent_type", "agentType", "subagent_type", "subagentType", "task_id", "taskId")
+	}
+	if s := get(museSafeInputKeys...); s != "" {
+		return s
+	}
+	return ""
+}
+
+func museMCPInput(m map[string]any) string {
+	if len(m) == 0 {
+		return ""
+	}
+	for _, key := range museMCPSafeKeys {
+		if s := museScalarString(m[key]); s != "" {
+			return s
+		}
+	}
+	for _, container := range []string{"arguments", "args", "params", "input", "parameters"} {
+		if nested, _ := museArgsMap(m[container]); nested != nil {
+			for _, key := range museMCPSafeKeys {
+				if s := museScalarString(nested[key]); s != "" {
+					return s
 				}
 			}
 		}
@@ -1283,12 +2097,134 @@ func isSystemText(text string) bool {
 	if trimmed == "" {
 		return true
 	}
-	for _, prefix := range []string{"<system-reminder", "<system_reminder", "<local-command", "[request interrupted"} {
+	for _, prefix := range []string{
+		"<system-reminder", "<system_reminder", "<local-command", "[request interrupted",
+		"<environment_context", "<environment_details", "<user_info", "<rules>",
+		"[system:", "[important: you are running as a scheduled cron job",
+	} {
 		if strings.HasPrefix(trimmed, prefix) {
 			return true
 		}
 	}
 	return false
+}
+
+func promptEligibleMuse(maps ...map[string]any) bool {
+	for _, m := range maps {
+		if m == nil {
+			continue
+		}
+		if strings.TrimSpace(sources.Str(m, "visibility")) != "" {
+			return false
+		}
+		for _, key := range []string{
+			"hiddenFromUserViews", "hidden_from_user_views", "hidden", "is_hidden", "isHidden",
+			"synthetic", "is_synthetic", "isSynthetic", "auto_generated", "autoGenerated",
+			"is_auto", "isAuto", "is_automated", "isAutomated",
+		} {
+			if truthyValue(m[key]) {
+				return false
+			}
+		}
+		for _, key := range []string{"isUserVisible", "is_user_visible", "isVisible", "is_visible"} {
+			if v, exists := m[key]; exists && v != nil && !truthyValue(v) {
+				return false
+			}
+		}
+		if v, exists := m["sender"]; exists && v != nil {
+			return false
+		}
+		for _, key := range []string{"hookEventName", "hook_event_name", "hookStatus", "hook_status"} {
+			if strings.TrimSpace(sources.Str(m, key)) != "" {
+				return false
+			}
+		}
+		for _, key := range []string{"userMessageSource", "user_message_source"} {
+			if source := strings.ToLower(strings.TrimSpace(sources.Str(m, key))); source != "" {
+				switch source {
+				case "web", "desktop", "cli_tui", "cli_exec", "cli_acp", "slack", "jira", "linear",
+					"microsoft-teams", "google-chat", "sessions_api", "api", "sdk", "ios", "imessage":
+				default:
+					return false
+				}
+			}
+		}
+		if source := strings.ToLower(strings.TrimSpace(sources.Str(m, "source"))); source != "" {
+			switch source {
+			case "system", "automation", "automated", "scheduled", "cron", "hook", "tool", "subagent",
+				"agent", "synthetic", "background", "api", "sdk", "browser", "todo", "memory",
+				"context", "wiki", "readiness", "injected":
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func (p *sessionParser) scanPromptText(text string) {
+	if !p.scanPrompts {
+		return
+	}
+	cleaned := strings.TrimSpace(stripReminderBlocks(text))
+	if cleaned == "" || strings.HasPrefix(cleaned, "<") || isSystemText(cleaned) || looksLikeRawJSON(cleaned) {
+		return
+	}
+	p.prompts.ScanText(cleaned)
+}
+
+func stripReminderBlocks(text string) string {
+	s := text
+	for steps := 0; steps < 32; steps++ {
+		low := strings.ToLower(s)
+		bestIdx := -1
+		bestName := ""
+		for _, name := range reminderBlocks {
+			open := "<" + name
+			idx := strings.Index(low, open)
+			if idx < 0 {
+				continue
+			}
+			after := idx + len(open)
+			if after < len(low) {
+				c := low[after]
+				if c != '>' && c != ' ' && c != '\t' && c != '\r' && c != '\n' {
+					continue
+				}
+			}
+			if bestIdx < 0 || idx < bestIdx {
+				bestIdx = idx
+				bestName = name
+			}
+		}
+		if bestIdx < 0 {
+			return strings.TrimSpace(s)
+		}
+		gtRel := strings.Index(low[bestIdx:], ">")
+		if gtRel < 0 {
+			return strings.TrimSpace(s[:bestIdx])
+		}
+		gt := bestIdx + gtRel
+		closeNeedle := "</" + bestName
+		closeRel := strings.Index(low[gt+1:], closeNeedle)
+		if closeRel < 0 {
+			return strings.TrimSpace(s[:bestIdx])
+		}
+		closeAbs := gt + 1 + closeRel + len(closeNeedle)
+		gt2 := strings.Index(low[closeAbs:], ">")
+		if gt2 < 0 {
+			return strings.TrimSpace(s[:bestIdx])
+		}
+		s = s[:bestIdx] + " " + s[closeAbs+gt2+1:]
+	}
+	return strings.TrimSpace(s)
+}
+
+func looksLikeRawJSON(text string) bool {
+	trimmed := strings.TrimSpace(text)
+	if trimmed == "" || (trimmed[0] != '{' && trimmed[0] != '[') {
+		return false
+	}
+	return json.Valid([]byte(trimmed))
 }
 
 func firstNonEmpty(vals ...string) string {
@@ -1308,7 +2244,7 @@ func beforeSince(sess *contract.Session, sinceMillis int64) bool {
 	if ts == "" {
 		return false
 	}
-	t, err := time.Parse(time.RFC3339, ts)
+	t, err := time.Parse(time.RFC3339Nano, ts)
 	if err != nil {
 		return false
 	}

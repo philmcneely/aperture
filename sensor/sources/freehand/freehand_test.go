@@ -328,7 +328,7 @@ func TestFreehandRollupAndSequentialToolPairing(t *testing.T) {
 		t.Fatalf("call2 wrong: %+v", a[2])
 	}
 	if a[3].EventType != "command.result" || a[3].ToolCallID != "freehand:call:2" ||
-		a[3].ExitCode != nil || a[3].DurationMS == nil || *a[3].DurationMS != 1000 {
+		a[3].ExitCode == nil || *a[3].ExitCode != 1 || a[3].DurationMS == nil || *a[3].DurationMS != 1000 {
 		t.Fatalf("error result wrong: %+v", a[3])
 	}
 	blob, _ := json.Marshal(sessions)

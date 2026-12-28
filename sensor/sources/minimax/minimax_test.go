@@ -502,8 +502,8 @@ func TestMinimaxLegacySnapshotLedgerReplay(t *testing.T) {
 		s.StartedAt != "2026-12-25T11:00:00Z" || s.EndedAt != "2026-12-25T11:00:10Z" {
 		t.Fatalf("legacy lineage/bounds wrong: %+v", s)
 	}
-	if len(s.PromptSecrets) != 1 || s.PromptSecrets[0].Pattern != "github_pat" {
-		t.Fatalf("legacy prompt secrets wrong: %+v", s.PromptSecrets)
+	if len(s.PromptSecrets) != 0 {
+		t.Fatalf("subagent session prompts must not be scanned: %+v", s.PromptSecrets)
 	}
 	if len(s.Turns) != 2 {
 		t.Fatalf("legacy turns=%d want 2: %+v", len(s.Turns), s.Turns)

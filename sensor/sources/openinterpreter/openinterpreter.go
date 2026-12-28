@@ -56,16 +56,34 @@ const slug = "open-interpreter"
 
 const (
 	maxSessions      = 2000
+	maxRolloutFiles  = 2000
 	maxTurns         = 2000
 	maxActions       = 5000
 	maxRawEvents     = 20_000
+	maxWalkDepth     = 8
+	maxRolloutBytes  = 64 * 1024 * 1024
+	maxResultText    = 256 * 1024
 	maxDurationMS    = 31_536_000_000
 	promptPairWindow = 5 * time.Second
 )
 
 var (
 	rolloutSessionRe = regexp.MustCompile(`(?i)^rollout-.*-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?\.jsonl(?:\.zst)?$`)
-	exitCodeRe       = regexp.MustCompile(`(?i)(?:Command exited with code|Process exited with code|Exit code:?)\s*(-?\d+)`)
+	exitCodeRe       = regexp.MustCompile(`(?i)(?:Command exited with code|Process exited with code|Command failed with (?:exit )?code|failed with (?:exit )?code|Exit code|Exit status|exited with (?:exit )?(?:code|status)|exited with (?:non-zero )?status(?: code)?|exit code is)\s*[:=]?\s*(-?\d+)`)
+	patchFileRe      = regexp.MustCompile(`(?m)^\*\*\* (?:Add|Update|Delete|Move to)(?: File)?: (.+?)\s*$`)
+
+	reminderBlocks = []string{
+		"system-reminder", "system_reminder", "system-notification", "system_notification",
+		"system_alert", "system-alert", "local-command", "local-command-stdout",
+		"local-command-stderr", "command-name", "command-message", "command-args",
+		"environment_context", "environment_context_info", "environment_details",
+		"environment-details", "user_info", "rules", "git_status", "attached_files",
+		"memory", "memories", "context", "summary", "conversation_summary",
+		"agent_skills", "custom_subagents", "mcp", "repository_info", "project_layout",
+		"files", "folders", "external_links", "skill", "skills", "timestamp",
+		"user_rules", "workspace_layout", "active_file", "current_file", "additional_data",
+		"ide_state", "open_files", "workspace", "warnings", "task-notification",
+	}
 )
 
 // Adapter implements sources.Adapter.
@@ -113,6 +131,10 @@ func interpreterRoots() []rolloutRoot {
 }
 
 func (Adapter) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
+	if opts.Diagnostics == nil {
+		opts.Diagnostics = sources.NewDiagnostics()
+	}
+	diag := opts.Diagnostics
 	var out []contract.Session
 	seenLive := map[string]bool{}
 	seenArchived := map[string]bool{}
@@ -121,26 +143,47 @@ func (Adapter) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
 		if count >= maxSessions {
 			break
 		}
-		if !realDir(root.path) {
+		info, err := os.Lstat(root.path)
+		if err != nil {
+			if !os.IsNotExist(err) {
+				diag.AddCount("unreadable-directory", 1, "Open Interpreter sessions directory could not be inspected")
+			}
 			continue
 		}
-		for _, fp := range sources.WalkJSONL(root.path, false, maxSessions) {
+		if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
+			diag.AddCount("unsafe-session-artifact", 1, "symlinked or non-regular Open Interpreter sessions root refused")
+			continue
+		}
+		for _, fp := range walkRolloutFiles(root.path, diag) {
 			if count >= maxSessions {
-				opts.Diagnostics.AddCount("session-limit-reached", 1, "additional Open Interpreter sessions skipped")
+				diag.AddCount("session-limit-reached", 1, "additional Open Interpreter sessions skipped")
+				diag.AddCount("parse-limit-reached", 1, "additional Open Interpreter sessions skipped")
 				break
 			}
-			if !regularFile(fp) {
-				opts.Diagnostics.AddCount("unsafe-session-artifact", 1, "symlinked or non-regular Open Interpreter rollout refused")
+			fi, err := os.Lstat(fp)
+			if err != nil {
+				if !os.IsNotExist(err) {
+					diag.AddCount("unreadable-file", 1, "Open Interpreter rollout could not be inspected")
+				}
+				continue
+			}
+			if fi.Mode()&os.ModeSymlink != 0 || !fi.Mode().IsRegular() {
+				diag.AddCount("unsafe-session-artifact", 1, "symlinked or non-regular Open Interpreter rollout refused")
 				continue
 			}
 			lower := strings.ToLower(fp)
-			if !strings.HasSuffix(lower, ".jsonl") && !strings.HasSuffix(lower, ".jsonl.zst") {
+			isZst := strings.HasSuffix(lower, ".jsonl.zst")
+			if !isZst && !strings.HasSuffix(lower, ".jsonl") {
+				continue
+			}
+			if !isZst && fi.Size() > maxRolloutBytes {
+				diag.AddCount("parse-limit-reached", 1, "Open Interpreter rollout exceeds size limit")
 				continue
 			}
 			if sources.FileMTimeMS(fp) < opts.SinceMillis {
 				continue
 			}
-			sess := parseFile(fp, opts.Attribution, opts.Diagnostics)
+			sess := parseFile(fp, opts.Attribution, diag)
 			if sess == nil {
 				continue
 			}
@@ -163,6 +206,66 @@ func (Adapter) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
 	return out, nil
 }
 
+func walkRolloutFiles(root string, diag *sources.Diagnostics) []string {
+	var out []string
+	limitReported := false
+	var walk func(dir string, depth int)
+	walk = func(dir string, depth int) {
+		if depth > maxWalkDepth || limitReported {
+			return
+		}
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			diag.AddCount("unreadable-directory", 1, "Open Interpreter rollout directory could not be read")
+			return
+		}
+		for _, entry := range entries {
+			if limitReported {
+				return
+			}
+			name := entry.Name()
+			if strings.HasPrefix(name, ".") {
+				continue
+			}
+			fp := filepath.Join(dir, name)
+			info, err := os.Lstat(fp)
+			if err != nil {
+				diag.AddCount("unreadable-file", 1, "Open Interpreter rollout artifact could not be inspected")
+				continue
+			}
+			if info.Mode()&os.ModeSymlink != 0 {
+				diag.AddCount("unsafe-session-artifact", 1, "symlinked Open Interpreter rollout artifact refused")
+				continue
+			}
+			lower := strings.ToLower(name)
+			isCandidate := strings.HasSuffix(lower, ".jsonl") || strings.HasSuffix(lower, ".jsonl.zst")
+			if info.IsDir() {
+				if isCandidate {
+					diag.AddCount("unsafe-session-artifact", 1, "non-regular Open Interpreter rollout refused")
+					continue
+				}
+				walk(fp, depth+1)
+				continue
+			}
+			if !isCandidate {
+				continue
+			}
+			if !info.Mode().IsRegular() {
+				diag.AddCount("unsafe-session-artifact", 1, "non-regular Open Interpreter rollout refused")
+				continue
+			}
+			if len(out) >= maxRolloutFiles {
+				limitReported = true
+				diag.AddCount("parse-limit-reached", 1, "additional Open Interpreter rollout files skipped")
+				return
+			}
+			out = append(out, fp)
+		}
+	}
+	walk(root, 0)
+	return out
+}
+
 func realDir(path string) bool {
 	info, err := os.Lstat(path)
 	return err == nil && info.IsDir() && info.Mode()&os.ModeSymlink == 0
@@ -178,26 +281,40 @@ func regularFile(path string) bool {
 type rawCall struct {
 	name   string
 	callID string
+	turnID string
 	input  string
 	ts     string
 	tsTime time.Time
 }
 
+type openOutcome struct {
+	explicitExit     *int
+	explicitDuration *int64
+	decision         string
+	denied           bool
+	timedOut         bool
+	cancelled        bool
+	background       bool
+	inProgress       bool
+	acknowledgement  bool
+	hasError         bool
+	completed        bool
+	markerText       string
+}
+
 type rawResult struct {
-	callID     string
-	output     string
-	exit       *int
-	durationMS *int64
-	ts         string
-	tsTime     time.Time
+	callID string
+	output string
+	out    openOutcome
+	ts     string
+	tsTime time.Time
 }
 
 type rawOutcome struct {
-	id         string
-	exit       *int
-	durationMS *int64
-	ts         string
-	tsTime     time.Time
+	id     string
+	out    openOutcome
+	ts     string
+	tsTime time.Time
 }
 
 type rawEvent struct {
@@ -226,10 +343,13 @@ type parserState struct {
 	sawMeta    bool
 	sawContent bool
 
-	startedAt  string
-	endedAt    string
-	lastTsText string
-	lastTm     time.Time
+	startedAt     string
+	endedAt       string
+	startTm       time.Time
+	endTm         time.Time
+	currentTurnID string
+	lastTsText    string
+	lastTm        time.Time
 
 	// usage turns are kept by source so token_usage_record can replace the
 	// coarser token_count snapshots without double-counting when both exist.
@@ -244,11 +364,28 @@ type parserState struct {
 	scanner *sources.PromptScanner
 	diag    *sources.Diagnostics
 
-	rawEvents []rawEvent
-	seenResp  map[string]bool
+	rawEvents        []rawEvent
+	seenResp         map[string]bool
+	parseLimitReport bool
+	eventLimitReport bool
 }
 
 func parseFile(fp string, attr contract.Attribution, diag *sources.Diagnostics) *contract.Session {
+	if diag == nil {
+		diag = sources.NewDiagnostics()
+	}
+	if info, err := os.Lstat(fp); err != nil {
+		if !os.IsNotExist(err) {
+			diag.AddCount("unreadable-file", 1, "Open Interpreter rollout could not be inspected")
+		}
+		return nil
+	} else if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
+		diag.AddCount("unsafe-session-artifact", 1, "symlinked or non-regular Open Interpreter rollout refused")
+		return nil
+	} else if !strings.HasSuffix(strings.ToLower(fp), ".zst") && info.Size() > maxRolloutBytes {
+		diag.AddCount("parse-limit-reached", 1, "Open Interpreter rollout exceeds size limit")
+		return nil
+	}
 	var fileTm time.Time
 	if ms := sources.FileMTimeMS(fp); ms > 0 {
 		fileTm = time.UnixMilli(ms).UTC()
@@ -277,10 +414,24 @@ func parseFile(fp string, attr contract.Attribution, diag *sources.Diagnostics) 
 	if !st.sawContent && len(st.rawEvents) == 0 && len(st.tcTurns) == 0 && len(st.recordTurns) == 0 {
 		return nil
 	}
-	startedAt := st.startedAt
-	endedAt := st.endedAt
+	startedAt, endedAt := "", ""
+	if !st.startTm.IsZero() {
+		startedAt = formatTS(st.startTm)
+	}
+	if !st.endTm.IsZero() {
+		endedAt = formatTS(st.endTm)
+	}
+	if startedAt == "" {
+		startedAt = st.startedAt
+	}
+	if endedAt == "" {
+		endedAt = st.endedAt
+	}
 	if startedAt == "" && !st.fileTm.IsZero() {
 		startedAt = formatTS(st.fileTm)
+	}
+	if endedAt == "" && !st.fileTm.IsZero() {
+		endedAt = formatTS(st.fileTm)
 	}
 	if startedAt == "" {
 		st.diag.AddCount("malformed-session-header", 1, "Open Interpreter session timestamp missing")
@@ -289,9 +440,18 @@ func parseFile(fp string, attr contract.Attribution, diag *sources.Diagnostics) 
 	if endedAt == "" {
 		endedAt = startedAt
 	}
+	if startedTm, err := time.Parse(time.RFC3339Nano, startedAt); err == nil {
+		if endedTm, err := time.Parse(time.RFC3339Nano, endedAt); err == nil && endedTm.Before(startedTm) {
+			endedAt = startedAt
+		}
+	}
 
 	sessionID := sources.SessionID(slug, extID)
-	b := newActionBuilder(sessionID, fp, startedAt)
+	subAgentID := ""
+	if st.isSubagent {
+		subAgentID = extID
+	}
+	b := newActionBuilder(sessionID, fp, startedAt, subAgentID, diag)
 	for _, ev := range st.rawEvents {
 		switch ev.typ {
 		case "call":
@@ -342,6 +502,7 @@ func parseFile(fp string, attr contract.Attribution, diag *sources.Diagnostics) 
 	}
 	if len(turns) > maxTurns {
 		turns = turns[:maxTurns]
+		st.diag.AddCount("parse-limit-reached", 1, "additional Open Interpreter turns skipped")
 	}
 
 	sess := &contract.Session{
@@ -386,10 +547,14 @@ func (st *parserState) processRecord(m map[string]any) {
 		tsText = formatTS(recTm)
 		st.lastTm = recTm
 		st.lastTsText = tsText
-		if st.startedAt == "" {
+		if st.startTm.IsZero() || recTm.Before(st.startTm) {
+			st.startTm = recTm
 			st.startedAt = tsText
 		}
-		st.endedAt = tsText
+		if st.endTm.IsZero() || recTm.After(st.endTm) {
+			st.endTm = recTm
+			st.endedAt = tsText
+		}
 	} else {
 		tsText = st.lastTsText
 	}
@@ -406,6 +571,11 @@ func (st *parserState) processRecord(m map[string]any) {
 	}
 	typ := strings.ToLower(strings.TrimSpace(sources.Str(d, "type")))
 	payload := sources.Sub(d, "payload")
+	if payload != nil {
+		if tid := strings.TrimSpace(sources.Str(payload, "turn_id")); tid != "" {
+			st.currentTurnID = tid
+		}
+	}
 	switch typ {
 	case "session_meta":
 		st.processSessionMeta(payload)
@@ -488,7 +658,21 @@ func (st *parserState) processEventMsg(payload map[string]any, tsText string, ts
 	}
 	switch strings.ToLower(strings.TrimSpace(sources.Str(payload, "type"))) {
 	case "user_message":
-		st.acceptPrompt(sources.Str(payload, "message"), sources.Str(payload, "turn_id"), promptTm)
+		threadID := strings.TrimSpace(sources.Str(payload, "thread_id"))
+		ownID := st.externalID
+		if ownID == "" {
+			ownID = st.fallbackID
+		}
+		if threadID != "" && ownID != "" && !strings.EqualFold(threadID, ownID) {
+			return
+		}
+		rawText := sources.Str(payload, "message")
+		if strings.TrimSpace(rawText) != "" {
+			st.sawContent = true
+		}
+		if !st.isSubagent && promptEligibleMaps(payload) {
+			st.acceptPrompt(rawText, sources.Str(payload, "turn_id"), promptTm)
+		}
 	case "item_completed":
 		threadID := strings.TrimSpace(sources.Str(payload, "thread_id"))
 		ownID := st.externalID
@@ -504,7 +688,13 @@ func (st *parserState) processEventMsg(payload map[string]any, tsText string, ts
 		}
 		switch strings.ToLower(strings.TrimSpace(sources.Str(item, "type"))) {
 		case "usermessage":
-			st.acceptPrompt(itemUserText(item), sources.Str(payload, "turn_id"), promptTm)
+			rawText := itemUserText(item)
+			if strings.TrimSpace(rawText) != "" {
+				st.sawContent = true
+			}
+			if !st.isSubagent && promptEligibleMaps(payload, item) {
+				st.acceptPrompt(rawText, sources.Str(payload, "turn_id"), promptTm)
+			}
 		case "agentmessage":
 			if strings.TrimSpace(anyContentText(item["content"])) != "" {
 				st.sawContent = true
@@ -514,10 +704,10 @@ func (st *parserState) processEventMsg(payload map[string]any, tsText string, ts
 			if id == "" {
 				return
 			}
-			o := rawOutcome{id: id, durationMS: durationMS(item["duration"]), ts: tsText, tsTime: tsTime}
-			if code, ok := toolOutcomeExit(item); ok {
-				v := code
-				o.exit = &v
+			o := rawOutcome{id: id, ts: tsText, tsTime: tsTime}
+			inspectOutcomeValue(item, &o.out, 0)
+			if dm := durationMS(item["duration"]); dm != nil && o.out.explicitDuration == nil {
+				o.out.explicitDuration = dm
 			}
 			st.recordEvent(rawEvent{typ: "outcome", outcome: o})
 		case "plan", "websearch", "extension", "imageview", "imagegeneration",
@@ -549,13 +739,10 @@ func (st *parserState) processEventMsg(payload map[string]any, tsText string, ts
 		if callID == "" {
 			return
 		}
-		o := rawOutcome{id: callID, durationMS: durationMS(payload["duration"]), ts: tsText, tsTime: tsTime}
-		if code, ok := signedInt(payload["exit_code"]); ok && code >= -2147483648 && code <= 2147483647 {
-			v := int(code)
-			o.exit = &v
-		} else if code, ok := statusExit(payload["status"]); ok {
-			v := code
-			o.exit = &v
+		o := rawOutcome{id: callID, ts: tsText, tsTime: tsTime}
+		inspectOutcomeValue(payload, &o.out, 0)
+		if dm := durationMS(payload["duration"]); dm != nil && o.out.explicitDuration == nil {
+			o.out.explicitDuration = dm
 		}
 		st.recordEvent(rawEvent{typ: "outcome", outcome: o})
 	case "mcp_tool_call_end":
@@ -563,12 +750,17 @@ func (st *parserState) processEventMsg(payload map[string]any, tsText string, ts
 		if callID == "" {
 			return
 		}
-		o := rawOutcome{id: callID, durationMS: durationMS(payload["duration"]), ts: tsText, tsTime: tsTime}
+		o := rawOutcome{id: callID, ts: tsText, tsTime: tsTime}
+		inspectOutcomeValue(payload, &o.out, 0)
 		if failed := mcpResultFailed(payload["result"]); failed != nil {
-			o.exit = failed
+			v := *failed
+			o.out.explicitExit = &v
 		} else if code, ok := mcpResultExit(payload["result"]); ok {
 			v := code
-			o.exit = &v
+			o.out.explicitExit = &v
+		}
+		if dm := durationMS(payload["duration"]); dm != nil && o.out.explicitDuration == nil {
+			o.out.explicitDuration = dm
 		}
 		st.recordEvent(rawEvent{typ: "outcome", outcome: o})
 	case "patch_apply_end":
@@ -576,14 +768,22 @@ func (st *parserState) processEventMsg(payload map[string]any, tsText string, ts
 		if callID == "" {
 			return
 		}
-		code := 1
-		if success, ok := payload["success"].(bool); ok && success {
-			code = 0
-		} else if strings.EqualFold(strings.TrimSpace(sources.Str(payload, "status")), "completed") {
-			code = 0
+		o := rawOutcome{id: callID, ts: tsText, tsTime: tsTime}
+		inspectOutcomeValue(payload, &o.out, 0)
+		if o.out.explicitExit == nil && !o.out.denied && !o.out.timedOut && !o.out.cancelled && !o.out.background && !o.out.inProgress && !o.out.acknowledgement {
+			if success, ok := payload["success"].(bool); ok {
+				if !success {
+					o.out.hasError = true
+				} else {
+					v := 0
+					o.out.explicitExit = &v
+				}
+			} else if strings.EqualFold(strings.TrimSpace(sources.Str(payload, "status")), "completed") {
+				v := 0
+				o.out.explicitExit = &v
+			}
 		}
-		v := code
-		st.recordEvent(rawEvent{typ: "outcome", outcome: rawOutcome{id: callID, exit: &v, ts: tsText, tsTime: tsTime}})
+		st.recordEvent(rawEvent{typ: "outcome", outcome: o})
 	case "web_search_end", "image_generation_end":
 		st.sawContent = true
 	case "agent_message", "task_complete", "turn_aborted", "context_compacted", "raw_response_completed":
@@ -622,7 +822,8 @@ func (st *parserState) processResponseItem(payload map[string]any, tsText string
 			}
 		}
 		st.recordEvent(rawEvent{typ: "call", call: rawCall{
-			name: name, callID: callID, input: openInterpreterArgsInput(rawInput), ts: tsText, tsTime: tsTime,
+			name: name, callID: callID, turnID: st.currentTurnID,
+			input: openInterpreterToolInput(name, rawInput), ts: tsText, tsTime: tsTime,
 		}})
 	case "function_call_output", "custom_tool_call_output":
 		callID := strings.TrimSpace(sources.Str(payload, "call_id"))
@@ -632,9 +833,18 @@ func (st *parserState) processResponseItem(payload map[string]any, tsText string
 		if callID == "" {
 			return
 		}
-		st.recordEvent(rawEvent{typ: "result", result: rawResult{
-			callID: callID, output: outputText(payload["output"]), ts: tsText, tsTime: tsTime,
-		}})
+		output := outputText(payload["output"])
+		if len(output) > maxResultText {
+			output = output[:maxResultText]
+		}
+		rr := rawResult{
+			callID: callID, output: output, ts: tsText, tsTime: tsTime,
+		}
+		inspectOutcomeValue(payload, &rr.out, 0)
+		if dm := durationMS(payload["duration"]); dm != nil && rr.out.explicitDuration == nil {
+			rr.out.explicitDuration = dm
+		}
+		st.recordEvent(rawEvent{typ: "result", result: rr})
 	case "local_shell_call":
 		callID := strings.TrimSpace(sources.Str(payload, "call_id"))
 		if callID == "" {
@@ -645,7 +855,8 @@ func (st *parserState) processResponseItem(payload map[string]any, tsText string
 			rawInput = payload["input"]
 		}
 		st.recordEvent(rawEvent{typ: "call", call: rawCall{
-			name: "local_shell", callID: callID, input: openInterpreterArgsInput(rawInput), ts: tsText, tsTime: tsTime,
+			name: "local_shell", callID: callID, turnID: st.currentTurnID,
+			input: openInterpreterToolInput("local_shell", rawInput), ts: tsText, tsTime: tsTime,
 		}})
 	case "web_search_call":
 		action := sources.Sub(payload, "action")
@@ -653,9 +864,9 @@ func (st *parserState) processResponseItem(payload map[string]any, tsText string
 		if id == "" {
 			id = strings.TrimSpace(sources.Str(payload, "call_id"))
 		}
-		rawInput := openInterpreterArgsInput(action)
+		rawInput := openInterpreterToolInput("web_search", action)
 		st.recordEvent(rawEvent{typ: "call", call: rawCall{
-			name: "web_search", callID: id, input: rawInput, ts: tsText, tsTime: tsTime,
+			name: "web_search", callID: id, turnID: st.currentTurnID, input: rawInput, ts: tsText, tsTime: tsTime,
 		}})
 	case "message":
 		if strings.EqualFold(strings.TrimSpace(sources.Str(payload, "role")), "assistant") {
@@ -734,6 +945,10 @@ func splitInput(in, cached, cacheWrite int64) (fresh, cacheRead, cw int64) {
 
 func (st *parserState) addUsageTurn(dst *[]contract.Turn, pending *int, turnID, tsText string, in, out, cacheRead, cacheWrite int64, turnModel string) {
 	if len(*dst) >= maxTurns {
+		if !st.parseLimitReport {
+			st.parseLimitReport = true
+			st.diag.AddCount("parse-limit-reached", 1, "additional Open Interpreter turns skipped")
+		}
 		return
 	}
 	if tsText == "" {
@@ -774,7 +989,11 @@ func (st *parserState) addUsageTurn(dst *[]contract.Turn, pending *int, turnID, 
 
 func (st *parserState) recordEvent(ev rawEvent) {
 	if len(st.rawEvents) >= maxRawEvents {
-		st.diag.AddCount("event-limit-reached", 1, "additional Open Interpreter events skipped")
+		if !st.eventLimitReport {
+			st.eventLimitReport = true
+			st.diag.AddCount("event-limit-reached", 1, "additional Open Interpreter events skipped")
+			st.diag.AddCount("parse-limit-reached", 1, "additional Open Interpreter events skipped")
+		}
 		return
 	}
 	st.rawEvents = append(st.rawEvents, ev)
@@ -786,8 +1005,11 @@ func (st *parserState) recordEvent(ev rawEvent) {
 }
 
 func (st *parserState) acceptPrompt(text, turnID string, ts time.Time) {
-	text = strings.TrimSpace(text)
-	if text == "" {
+	if st.isSubagent {
+		return
+	}
+	text = strings.TrimSpace(stripReminderBlocks(text))
+	if text == "" || strings.HasPrefix(text, "<") || isSystemText(text) || looksLikeRawJSON(text) {
 		return
 	}
 	turnID = strings.TrimSpace(turnID)
@@ -821,6 +1043,161 @@ func (st *parserState) acceptPrompt(text, turnID string, ts time.Time) {
 	st.scanner.ScanText(text)
 }
 
+// ── prompt gating ───────────────────────────────────────────────────
+
+func promptEligibleMaps(maps ...map[string]any) bool {
+	for _, m := range maps {
+		if m == nil {
+			continue
+		}
+		if strings.TrimSpace(sources.Str(m, "visibility")) != "" {
+			return false
+		}
+		for _, key := range []string{
+			"hiddenFromUserViews", "hidden_from_user_views", "hidden", "is_hidden", "isHidden",
+			"synthetic", "is_synthetic", "isSynthetic", "auto_generated", "autoGenerated",
+			"is_auto", "isAuto", "is_automated", "isAutomated",
+		} {
+			if truthyValue(m[key]) {
+				return false
+			}
+		}
+		for _, key := range []string{"isUserVisible", "is_user_visible", "isVisible", "is_visible"} {
+			if v, exists := m[key]; exists && v != nil && !truthyValue(v) {
+				return false
+			}
+		}
+		if v, exists := m["sender"]; exists && v != nil {
+			return false
+		}
+		for _, key := range []string{"hookEventName", "hook_event_name", "hookStatus", "hook_status"} {
+			if strings.TrimSpace(sources.Str(m, key)) != "" {
+				return false
+			}
+		}
+		for _, key := range []string{"userMessageSource", "user_message_source"} {
+			if source := strings.ToLower(strings.TrimSpace(sources.Str(m, key))); source != "" {
+				switch source {
+				case "web", "desktop", "cli_tui", "cli_exec", "cli_acp", "slack", "jira", "linear",
+					"microsoft-teams", "google-chat", "sessions_api", "api", "sdk", "ios", "imessage":
+				default:
+					return false
+				}
+			}
+		}
+		if source := strings.ToLower(strings.TrimSpace(sources.Str(m, "source"))); source != "" {
+			switch source {
+			case "system", "automation", "automated", "scheduled", "cron", "hook", "tool", "subagent",
+				"agent", "synthetic", "background", "api", "sdk", "browser", "todo", "memory",
+				"context", "wiki", "readiness", "injected":
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func stripReminderBlocks(text string) string {
+	s := text
+	for steps := 0; steps < 32; steps++ {
+		low := strings.ToLower(s)
+		bestIdx := -1
+		bestName := ""
+		for _, name := range reminderBlocks {
+			open := "<" + name
+			idx := strings.Index(low, open)
+			if idx < 0 {
+				continue
+			}
+			after := idx + len(open)
+			if after < len(low) {
+				c := low[after]
+				if c != '>' && c != ' ' && c != '\t' && c != '\r' && c != '\n' {
+					continue
+				}
+			}
+			if bestIdx < 0 || idx < bestIdx {
+				bestIdx = idx
+				bestName = name
+			}
+		}
+		if bestIdx < 0 {
+			return strings.TrimSpace(s)
+		}
+		gtRel := strings.Index(low[bestIdx:], ">")
+		if gtRel < 0 {
+			return strings.TrimSpace(s[:bestIdx])
+		}
+		gt := bestIdx + gtRel
+		closeNeedle := "</" + bestName
+		closeRel := strings.Index(low[gt+1:], closeNeedle)
+		if closeRel < 0 {
+			return strings.TrimSpace(s[:bestIdx])
+		}
+		closeAbs := gt + 1 + closeRel + len(closeNeedle)
+		gt2 := strings.Index(low[closeAbs:], ">")
+		if gt2 < 0 {
+			return strings.TrimSpace(s[:bestIdx])
+		}
+		s = s[:bestIdx] + " " + s[closeAbs+gt2+1:]
+	}
+	return strings.TrimSpace(s)
+}
+
+func isSystemText(text string) bool {
+	trimmed := strings.ToLower(strings.TrimSpace(text))
+	if trimmed == "" {
+		return true
+	}
+	for _, prefix := range []string{
+		"<system-reminder", "<system_reminder", "<local-command", "[request interrupted",
+		"<environment_context", "<environment_details", "<user_info", "<rules>",
+		"[system:", "[important: you are running as a scheduled cron job",
+	} {
+		if strings.HasPrefix(trimmed, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+func looksLikeRawJSON(text string) bool {
+	trimmed := strings.TrimSpace(text)
+	if trimmed == "" || (trimmed[0] != '{' && trimmed[0] != '[') {
+		return false
+	}
+	return json.Valid([]byte(trimmed))
+}
+
+func truthyValue(v any) bool {
+	switch x := v.(type) {
+	case nil:
+		return false
+	case bool:
+		return x
+	case int:
+		return x != 0
+	case int64:
+		return x != 0
+	case float64:
+		return x != 0 && !math.IsNaN(x)
+	case json.Number:
+		n, err := x.Int64()
+		return err == nil && n != 0
+	case string:
+		s := strings.TrimSpace(x)
+		if s == "" || s == "0" || strings.EqualFold(s, "false") || strings.EqualFold(s, "null") {
+			return false
+		}
+		return true
+	case map[string]any:
+		return len(x) > 0
+	case []any:
+		return len(x) > 0
+	}
+	return false
+}
+
 // ── action builder ──────────────────────────────────────────────────
 
 type callMeta struct {
@@ -828,6 +1205,7 @@ type callMeta struct {
 	kind   string
 	class  string
 	callID string
+	turnID string
 	tsTime time.Time
 }
 
@@ -835,6 +1213,8 @@ type actionBuilder struct {
 	sessionID   string
 	sourcePath  string
 	startedAt   string
+	subAgentID  string
+	diag        *sources.Diagnostics
 	actions     []contract.ActionEvent
 	calls       map[string]callMeta
 	seenCalls   map[string]bool
@@ -845,13 +1225,16 @@ type actionBuilder struct {
 	seq         int
 	callSeq     int
 	toolCalls   int
+	actionLimit bool
 }
 
-func newActionBuilder(sessionID, sourcePath, startedAt string) *actionBuilder {
+func newActionBuilder(sessionID, sourcePath, startedAt, subAgentID string, diag *sources.Diagnostics) *actionBuilder {
 	return &actionBuilder{
 		sessionID:   sessionID,
 		sourcePath:  sourcePath,
 		startedAt:   startedAt,
+		subAgentID:  subAgentID,
+		diag:        diag,
 		calls:       map[string]callMeta{},
 		seenCalls:   map[string]bool{},
 		resultSeen:  map[string]bool{},
@@ -861,15 +1244,41 @@ func newActionBuilder(sessionID, sourcePath, startedAt string) *actionBuilder {
 	}
 }
 
+func (b *actionBuilder) sourceRef() *contract.SourceRef {
+	if strings.TrimSpace(b.sourcePath) == "" {
+		return nil
+	}
+	return &contract.SourceRef{SourcePath: redact.Cap(b.sourcePath, 1024)}
+}
+
+func (b *actionBuilder) reportActionLimit() {
+	if b.actionLimit {
+		return
+	}
+	b.actionLimit = true
+	b.limitDiag("parse-limit-reached", "additional Open Interpreter actions skipped")
+}
+
+func (b *actionBuilder) limitDiag(kind, message string) {
+	if b.diag != nil {
+		b.diag.AddCount(kind, 1, message)
+	}
+}
+
 func (b *actionBuilder) addCall(rc rawCall) {
-	b.callSeq++
 	name := strings.TrimSpace(rc.name)
 	if name == "" {
 		return
 	}
 	callID := strings.TrimSpace(rc.callID)
 	if callID == "" {
-		callID = "open-interpreter:call:" + strconv.Itoa(b.callSeq)
+		for attempts := 0; attempts < 1_000_000; attempts++ {
+			b.callSeq++
+			callID = "open-interpreter:call:" + strconv.Itoa(b.callSeq)
+			if !b.seenCalls[strings.ToLower(callID)] {
+				break
+			}
+		}
 	}
 	key := strings.ToLower(callID)
 	if b.seenCalls[key] {
@@ -877,43 +1286,55 @@ func (b *actionBuilder) addCall(rc rawCall) {
 	}
 	b.seenCalls[key] = true
 	b.toolCalls++
-	if len(b.actions) >= maxActions {
-		return
-	}
 	ts := rc.ts
 	if ts == "" {
 		ts = b.startedAt
 	}
 	kind, class, input, signals := sources.Classify(openInterpreterToolName(name), rc.input)
-	a := contract.ActionEvent{
-		EventID:     sources.EventID(b.sessionID, "messages", b.seq),
-		SessionID:   b.sessionID,
-		Seq:         b.seq,
-		TS:          ts,
-		ToolName:    redact.Cap(name, 200),
-		Kind:        kind,
-		ToolClass:   class,
-		Input:       input,
-		RiskSignals: signals,
-		EventType:   contract.DefaultEventType(kind),
-		ToolCallID:  redact.Cap(callID, 200),
-		SourceType:  "artifact",
-		Confidence:  "high",
-		SourceRef:   &contract.SourceRef{SourcePath: redact.Cap(b.sourcePath, 1024)},
+	meta := callMeta{
+		tool: name, kind: kind, class: class, callID: callID,
+		turnID: rc.turnID, tsTime: rc.tsTime,
 	}
-	if kind == "fetch" {
-		a.TargetHost = sources.TargetHost(input)
-	}
-	if kind == "read" || kind == "edit" || kind == "write" {
-		a.TargetPath = sources.TargetPath(input)
-	}
-	b.actions = append(b.actions, a)
-	b.seq++
-	meta := callMeta{tool: name, kind: kind, class: class, callID: callID, tsTime: rc.tsTime}
 	b.calls[key] = meta
+	if len(b.actions) >= maxActions {
+		b.reportActionLimit()
+	} else {
+		a := contract.ActionEvent{
+			EventID:     sources.EventID(b.sessionID, "messages", b.seq),
+			SessionID:   b.sessionID,
+			TurnID:      redact.Cap(redact.Text(rc.turnID), 200),
+			Seq:         b.seq,
+			TS:          ts,
+			ToolName:    redact.Cap(name, 200),
+			Kind:        kind,
+			ToolClass:   class,
+			Input:       input,
+			RiskSignals: signals,
+			EventType:   contract.DefaultEventType(kind),
+			ToolCallID:  redact.Cap(callID, 200),
+			SubAgentID:  redact.Cap(b.subAgentID, 200),
+			SourceType:  "artifact",
+			Confidence:  "high",
+			SourceRef:   b.sourceRef(),
+		}
+		if kind == "fetch" {
+			a.TargetHost = sources.TargetHost(input)
+		}
+		if kind == "read" || kind == "edit" || kind == "write" {
+			a.TargetPath = sources.TargetPath(input)
+		}
+		b.actions = append(b.actions, a)
+		b.seq++
+	}
 	if pending, ok := b.pending[key]; ok {
 		delete(b.pending, key)
 		b.emitResult(meta, key, pending)
+		return
+	}
+	if stored, ok := b.outcomes[key]; ok && !b.resultSeen[key] && stored.out.hasOutcome() {
+		b.emitResult(meta, key, rawResult{
+			callID: callID, out: stored.out, ts: stored.ts, tsTime: stored.tsTime,
+		})
 	}
 }
 
@@ -942,37 +1363,57 @@ func (b *actionBuilder) emitResult(meta callMeta, key string, rr rawResult) {
 	}
 	b.resultSeen[key] = true
 	if len(b.actions) >= maxActions {
+		b.reportActionLimit()
 		return
 	}
-	outcome := b.outcomes[key]
-	var exit *int
-	switch {
-	case rr.exit != nil:
-		v := *rr.exit
-		exit = &v
-	case len(rr.output) > 0:
-		if code, ok := exitCodeFromOutput(rr.output); ok {
-			v := code
-			exit = &v
-		} else if outcome.exit != nil {
-			v := *outcome.exit
-			exit = &v
+	stored := b.outcomes[key]
+	out := mergeOpenOutcomes(rr.out, stored.out)
+	text := rr.output
+	if out.markerText != "" {
+		if text != "" {
+			text += "\n" + out.markerText
+		} else {
+			text = out.markerText
 		}
-	case outcome.exit != nil:
-		v := *outcome.exit
-		exit = &v
+	}
+	if len(text) > maxResultText {
+		text = text[:maxResultText]
+	}
+	lower := strings.ToLower(text)
+	if containsAny(lower, []string{
+		"the user has declined", "user declined", "declined by user", "declined by the user",
+		"the user has rejected", "user rejected", "rejected by user", "rejected by the user",
+		"permission denied", "denied by user", "denied by the user", "user denied",
+		"request was rejected", "user denied permission",
+	}) {
+		out.denied = true
+	}
+	if containsAny(lower, []string{"command timed out", "timed out after", "operation timed out", "deadline exceeded", "timeout:"}) {
+		out.timedOut = true
+	}
+	if containsAny(lower, []string{
+		"command was aborted before completion", "command aborted", "operation aborted",
+		"command cancelled", "command canceled", "was cancelled", "was canceled", "interrupted",
+	}) {
+		out.cancelled = true
+	}
+	if containsAny(lower, []string{"background shell started", "moved to background", "running in background", "backgrounded", "command running in background"}) {
+		out.background = true
+	}
+	exit := computeOpenInterpreterExit(meta.kind, out, text)
+	decision := out.decision
+	if out.denied {
+		decision = "deny"
 	}
 	eventType := "tool.result"
 	if meta.kind == "bash" {
 		eventType = "command.result"
 	}
-	ts := rr.ts
-	if ts == "" {
-		ts = b.startedAt
-	}
+	ts := firstNonEmpty(rr.ts, stored.ts, b.startedAt)
 	a := contract.ActionEvent{
 		EventID:    sources.EventID(b.sessionID, "messages", b.seq),
 		SessionID:  b.sessionID,
+		TurnID:     redact.Cap(redact.Text(meta.turnID), 200),
 		Seq:        b.seq,
 		TS:         ts,
 		ToolName:   redact.Cap(meta.tool, 200),
@@ -980,19 +1421,18 @@ func (b *actionBuilder) emitResult(meta callMeta, key string, rr rawResult) {
 		ToolClass:  meta.class,
 		EventType:  eventType,
 		ToolCallID: redact.Cap(meta.callID, 200),
+		SubAgentID: redact.Cap(b.subAgentID, 200),
 		SourceType: "artifact",
 		Confidence: "high",
-		SourceRef:  &contract.SourceRef{SourcePath: redact.Cap(b.sourcePath, 1024)},
+		SourceRef:  b.sourceRef(),
+		Decision:   decision,
 	}
 	if exit != nil {
 		v := *exit
 		a.ExitCode = &v
 	}
-	if rr.durationMS != nil && *rr.durationMS >= 0 && *rr.durationMS <= maxDurationMS {
-		v := *rr.durationMS
-		a.DurationMS = &v
-	} else if outcome.durationMS != nil && *outcome.durationMS >= 0 && *outcome.durationMS <= maxDurationMS {
-		v := *outcome.durationMS
+	if out.explicitDuration != nil && *out.explicitDuration >= 0 && *out.explicitDuration <= maxDurationMS {
+		v := *out.explicitDuration
 		a.DurationMS = &v
 	} else if !meta.tsTime.IsZero() && !rr.tsTime.IsZero() && rr.tsTime.After(meta.tsTime) {
 		if ms := rr.tsTime.Sub(meta.tsTime).Milliseconds(); ms > 0 && ms <= maxDurationMS {
@@ -1010,43 +1450,386 @@ func (b *actionBuilder) rememberOutcome(o rawOutcome) {
 		return
 	}
 	key := strings.ToLower(id)
-	existing, exists := b.outcomes[key]
+	stored, exists := b.outcomes[key]
 	if !exists {
-		b.outcomes[key] = o
+		stored = o
 	} else {
-		if existing.exit == nil && o.exit != nil {
-			existing.exit = o.exit
+		stored.out = mergeOpenOutcomes(o.out, stored.out)
+		if stored.ts == "" && o.ts != "" {
+			stored.ts = o.ts
+			stored.tsTime = o.tsTime
 		}
-		if existing.durationMS == nil && o.durationMS != nil {
-			existing.durationMS = o.durationMS
-		}
-		if existing.ts == "" && o.ts != "" {
-			existing.ts = o.ts
-		}
-		if existing.tsTime.IsZero() && !o.tsTime.IsZero() {
-			existing.tsTime = o.tsTime
-		}
-		b.outcomes[key] = existing
 	}
-	if meta, ok := b.calls[key]; ok && !b.resultSeen[key] && (o.exit != nil || o.durationMS != nil) {
+	b.outcomes[key] = stored
+	if meta, ok := b.calls[key]; ok && !b.resultSeen[key] && stored.out.hasOutcome() {
 		b.emitResult(meta, key, rawResult{
-			callID: id, exit: o.exit, durationMS: o.durationMS, ts: o.ts, tsTime: o.tsTime,
+			callID: id, out: stored.out, ts: stored.ts, tsTime: stored.tsTime,
 		})
 		return
 	}
 	if idx, ok := b.resultIndex[key]; ok {
 		a := &b.actions[idx]
-		if a.ExitCode == nil && o.exit != nil {
-			v := *o.exit
-			a.ExitCode = &v
+		meta := b.calls[key]
+		switch {
+		case stored.out.explicitExit != nil:
+			a.ExitCode = clampExit(stored.out.explicitExit)
+		case stored.out.denied || stored.out.timedOut || stored.out.cancelled ||
+			stored.out.background || stored.out.inProgress || stored.out.acknowledgement ||
+			stored.out.hasError:
+			a.ExitCode = computeOpenInterpreterExit(meta.kind, stored.out, stored.out.markerText)
+		case stored.out.completed && a.ExitCode == nil:
+			a.ExitCode = computeOpenInterpreterExit(meta.kind, stored.out, stored.out.markerText)
+		}
+		if stored.out.denied {
+			a.Decision = "deny"
+		} else if stored.out.decision != "" {
+			a.Decision = stored.out.decision
 		}
 		// A structured end-event duration is authoritative over the duration
 		// derived from call/result record timestamps.
-		if o.durationMS != nil && *o.durationMS >= 0 && *o.durationMS <= maxDurationMS {
-			v := *o.durationMS
+		if stored.out.explicitDuration != nil && *stored.out.explicitDuration >= 0 && *stored.out.explicitDuration <= maxDurationMS {
+			v := *stored.out.explicitDuration
 			a.DurationMS = &v
 		}
 	}
+}
+
+func mergeOpenOutcomes(primary, fallback openOutcome) openOutcome {
+	out := primary
+	if out.explicitExit == nil {
+		out.explicitExit = fallback.explicitExit
+	}
+	if out.explicitDuration == nil {
+		out.explicitDuration = fallback.explicitDuration
+	}
+	if out.decision == "" {
+		out.decision = fallback.decision
+	}
+	out.denied = out.denied || fallback.denied
+	out.timedOut = out.timedOut || fallback.timedOut
+	out.cancelled = out.cancelled || fallback.cancelled
+	out.background = out.background || fallback.background
+	out.inProgress = out.inProgress || fallback.inProgress
+	out.acknowledgement = out.acknowledgement || fallback.acknowledgement
+	out.hasError = out.hasError || fallback.hasError
+	out.completed = out.completed || fallback.completed
+	if out.markerText == "" {
+		out.markerText = fallback.markerText
+	} else if fallback.markerText != "" && out.markerText != fallback.markerText {
+		merged := out.markerText + "\n" + fallback.markerText
+		if len(merged) > maxResultText {
+			merged = merged[:maxResultText]
+		}
+		out.markerText = merged
+	}
+	return out
+}
+
+func (o openOutcome) hasExitSignal() bool {
+	return o.explicitExit != nil || o.denied || o.timedOut || o.cancelled ||
+		o.background || o.inProgress || o.acknowledgement || o.hasError || o.completed
+}
+
+func (o openOutcome) hasOutcome() bool {
+	return o.hasExitSignal() || o.explicitDuration != nil || o.decision != ""
+}
+
+func clampExit(v *int) *int {
+	if v == nil || *v < -2147483648 || *v > 2147483647 {
+		return nil
+	}
+	cv := *v
+	return &cv
+}
+
+func computeOpenInterpreterExit(kind string, out openOutcome, text string) *int {
+	if out.explicitExit != nil {
+		if v := clampExit(out.explicitExit); v != nil {
+			return v
+		}
+	}
+	if out.denied {
+		v := 1
+		return &v
+	}
+	if out.timedOut || out.cancelled || out.background || out.inProgress || out.acknowledgement {
+		return nil
+	}
+	if kind == "bash" {
+		if code, ok := exitCodeFromOutput(text); ok {
+			v := code
+			return &v
+		}
+		if noExitAcknowledgement(strings.ToLower(text)) {
+			return nil
+		}
+		if out.hasError {
+			v := 1
+			return &v
+		}
+		v := 0
+		return &v
+	}
+	if out.hasError {
+		v := 1
+		return &v
+	}
+	return nil
+}
+
+func noExitAcknowledgement(lower string) bool {
+	if lower == "" {
+		return false
+	}
+	for _, marker := range []string{
+		"command running in background", "background shell started", "running in background",
+		"moved to background", "timed out", "command timed out", "timeout", "timed_out",
+		"terminated by signal", "command was aborted before completion", "command aborted",
+		"operation aborted", "interrupted", "canceled", "cancelled", "deadline exceeded",
+		"terminated without an exit code", "exit code is undefined", "exit status is unknown",
+		"unknown exit code", "exit code: <undefined", "pending approval", "waiting for approval",
+	} {
+		if strings.Contains(lower, marker) {
+			return true
+		}
+	}
+	return false
+}
+
+func containsAny(lower string, markers []string) bool {
+	if lower == "" {
+		return false
+	}
+	for _, marker := range markers {
+		if strings.Contains(lower, marker) {
+			return true
+		}
+	}
+	return false
+}
+
+func appendMarker(out *openOutcome, text string) {
+	if text == "" {
+		return
+	}
+	if out.markerText == "" {
+		if len(text) > maxResultText {
+			text = text[:maxResultText]
+		}
+		out.markerText = text
+		return
+	}
+	merged := out.markerText + "\n" + text
+	if len(merged) > maxResultText {
+		merged = merged[:maxResultText]
+	}
+	out.markerText = merged
+}
+
+func inspectOutcomeValue(v any, out *openOutcome, depth int) {
+	if v == nil || depth > 5 {
+		return
+	}
+	switch t := v.(type) {
+	case map[string]any:
+		for key, raw := range t {
+			lk := strings.ToLower(strings.TrimSpace(key))
+			switch lk {
+			case "content", "body", "diff", "patch", "old_string", "new_string", "oldtext", "newtext",
+				"code", "code_content", "new_content", "original_content", "prompt", "arguments", "args",
+				"command", "cmd", "stderr_output", "raw":
+				continue
+			case "output", "stdout", "stderr", "message", "text", "aggregated_output", "aggregatedoutput",
+				"formatted_output", "formattedoutput", "combined_output", "combinedoutput":
+				if s, ok := raw.(string); ok {
+					appendMarker(out, s)
+				}
+				continue
+			}
+			switch lk {
+			case "exit_code", "exitcode", "exitstatus", "exit_status", "returncode", "return_code", "exit":
+				if n, ok := signedInt(raw); ok && n >= -2147483648 && n <= 2147483647 {
+					cv := int(n)
+					out.explicitExit = &cv
+				}
+			case "duration_ms", "durationms", "elapsed_ms", "elapsedms", "elapsed_time_ms", "elapsedtimems",
+				"elapsed", "total_duration_ms", "totaldurationms", "duration":
+				if n, ok := signedInt(raw); ok && n >= 0 && n <= maxDurationMS {
+					dv := n
+					out.explicitDuration = &dv
+				}
+			case "duration_seconds", "durationseconds", "elapsed_seconds", "elapsedseconds", "wall_time_seconds", "walltimeseconds":
+				if f, ok := floatValue(raw); ok && f >= 0 {
+					ms := int64(math.Round(f * 1000))
+					if ms >= 0 && ms <= maxDurationMS {
+						out.explicitDuration = &ms
+					}
+				}
+			case "status", "outcome", "state", "terminal_status", "terminalstatus":
+				if s, ok := raw.(string); ok {
+					applyOpenOutcomeStatus(out, strings.ToLower(strings.TrimSpace(s)))
+				} else if sm := mapValueAny(raw); sm != nil {
+					if s, ok := sm["status"].(string); ok {
+						applyOpenOutcomeStatus(out, strings.ToLower(strings.TrimSpace(s)))
+					}
+				}
+			case "is_error", "iserror", "error", "failure":
+				if truthyValue(raw) || mapValueAny(raw) != nil {
+					out.hasError = true
+				}
+				if s, ok := raw.(string); ok && s != "" {
+					appendMarker(out, s)
+				}
+			case "success":
+				if b, ok := raw.(bool); ok && !b {
+					out.hasError = true
+				}
+			case "user_rejected", "userrejected", "user_denied", "userdenied", "denied", "rejected", "permission_denied", "permissiondenied":
+				if truthyValue(raw) || mapValueAny(raw) != nil {
+					out.denied = true
+					out.decision = "deny"
+				}
+			case "cancelled", "canceled", "interrupted", "aborted":
+				if truthyValue(raw) || mapValueAny(raw) != nil {
+					out.cancelled = true
+				}
+			case "timed_out", "timedout", "timeout":
+				if truthyValue(raw) || mapValueAny(raw) != nil {
+					out.timedOut = true
+				}
+			case "background", "is_background", "isbackground", "backgrounded", "runinbackground", "run_in_background":
+				if truthyValue(raw) {
+					out.background = true
+				}
+			case "acknowledgement_type", "acknowledgment_type", "acknowledgementtype", "acknowledgmenttype":
+				if strings.TrimSpace(anyScalarString(raw)) != "" {
+					out.acknowledgement = true
+				}
+			case "acknowledgement", "acknowledgment":
+				if truthyValue(raw) || mapValueAny(raw) != nil {
+					out.acknowledgement = true
+				}
+			case "in_progress", "inprogress", "pending":
+				if truthyValue(raw) {
+					out.inProgress = true
+				}
+			case "metadata", "tool_user_result", "tooluseresult", "tool_result", "toolresult", "result", "details", "info":
+				inspectOutcomeContainer(raw, out, depth+1)
+			default:
+				switch raw.(type) {
+				case map[string]any, []any:
+					inspectOutcomeValue(raw, out, depth+1)
+				}
+			}
+		}
+	case string:
+		inspectOutcomeContainer(t, out, depth)
+	case []any:
+		for _, item := range t {
+			if m, ok := item.(map[string]any); ok {
+				inspectOutcomeValue(m, out, depth+1)
+			}
+		}
+	}
+}
+
+func inspectOutcomeContainer(v any, out *openOutcome, depth int) {
+	if v == nil || depth > 5 {
+		return
+	}
+	switch t := v.(type) {
+	case map[string]any:
+		inspectOutcomeValue(t, out, depth)
+	case string:
+		trimmed := strings.TrimSpace(t)
+		if len(trimmed) == 0 || len(trimmed) > maxResultText || !strings.HasPrefix(trimmed, "{") {
+			return
+		}
+		var m map[string]any
+		if json.Unmarshal([]byte(trimmed), &m) == nil && m != nil {
+			inspectOutcomeValue(m, out, depth)
+		}
+	}
+}
+
+func applyOpenOutcomeStatus(out *openOutcome, status string) {
+	switch status {
+	case "denied", "rejected", "declined", "blocked", "permission_denied", "permissiondenied":
+		out.denied = true
+		out.decision = "deny"
+	case "cancelled", "canceled", "interrupted", "aborted":
+		out.cancelled = true
+	case "timeout", "timed_out", "timedout":
+		out.timedOut = true
+	case "background", "backgrounded":
+		out.background = true
+	case "in_progress", "in-progress", "running", "pending", "pending_approval", "pendingapproval",
+		"queued", "started", "waiting", "awaiting_approval", "acknowledged", "acknowledgement", "acknowledgment":
+		out.inProgress = true
+	case "error", "failed", "failure":
+		out.hasError = true
+	case "completed", "succeeded", "success", "done":
+		out.completed = true
+	}
+}
+
+func anyScalarString(v any) string {
+	switch t := v.(type) {
+	case string:
+		return t
+	case []byte:
+		return string(t)
+	case json.Number:
+		return t.String()
+	case float64:
+		if math.IsNaN(t) || math.IsInf(t, 0) {
+			return ""
+		}
+		return strconv.FormatFloat(t, 'f', -1, 64)
+	case int:
+		return strconv.Itoa(t)
+	case int64:
+		return strconv.FormatInt(t, 10)
+	default:
+		return ""
+	}
+}
+
+func mapValueAny(v any) map[string]any {
+	if m, ok := v.(map[string]any); ok {
+		return m
+	}
+	return nil
+}
+
+func floatValue(v any) (float64, bool) {
+	switch n := v.(type) {
+	case float64:
+		if math.IsNaN(n) || math.IsInf(n, 0) {
+			return 0, false
+		}
+		return n, true
+	case int:
+		return float64(n), true
+	case int64:
+		return float64(n), true
+	case json.Number:
+		f, err := n.Float64()
+		return f, err == nil && !math.IsNaN(f) && !math.IsInf(f, 0)
+	case string:
+		f, err := strconv.ParseFloat(strings.TrimSpace(n), 64)
+		return f, err == nil && !math.IsNaN(f) && !math.IsInf(f, 0)
+	}
+	return 0, false
+}
+
+func firstNonEmpty(vals ...string) string {
+	for _, v := range vals {
+		if strings.TrimSpace(v) != "" {
+			return v
+		}
+	}
+	return ""
 }
 
 // ── content, args, and timestamp helpers ────────────────────────────
@@ -1070,52 +1853,293 @@ func openInterpreterToolName(name string) string {
 	return trimmed
 }
 
-func openInterpreterArgsInput(v any) string {
-	switch t := v.(type) {
+var openInterpreterPathKeys = []string{
+	"file_path", "filePath", "path", "paths", "absolute_path", "absolutePath",
+	"target_file", "targetFile", "notebook_path", "notebookPath", "directory",
+	"directory_path_uri", "directoryPathUri", "resource_uri", "resource_uri_uri",
+	"uri", "filename", "file",
+}
+
+var openInterpreterSafeInputKeys = []string{
+	"command", "cmd", "script", "argv", "commandLine", "command_line", "shell_command",
+	"working_directory", "workingDirectory", "cwd", "workdir", "directory",
+	"path", "paths", "file_path", "filePath", "absolute_path", "absolutePath",
+	"target_file", "targetFile", "notebook_path", "notebookPath", "url", "uri",
+	"query", "queries", "q", "search_term", "searchTerm", "pattern", "patterns",
+	"regex", "include", "glob", "glob_pattern", "globPattern", "filePattern",
+	"description", "name", "title", "id", "target", "agent_type", "agentType",
+	"subagent_type", "subagentType", "server", "serverName", "tool", "tool_name",
+	"toolName", "resource", "resource_uri", "skill", "skill_name", "mode",
+	"operation", "question", "questionnaire", "questions", "task_id", "taskId",
+	"session_id", "shell_id", "document_id", "documentId",
+}
+
+var openInterpreterMCPSafeKeys = []string{
+	"query", "queries", "q", "search_term", "searchTerm", "path", "paths",
+	"file_path", "filePath", "url", "uri", "pattern", "patterns", "regex",
+	"glob", "description", "name", "id", "title", "target", "command", "cmd",
+	"cwd", "workdir", "directory", "mode", "resource", "resource_uri",
+	"operation", "skill", "server", "serverName", "tool", "tool_name", "toolName",
+	"document_id", "documentId", "domain",
+}
+
+func openInterpreterArgsMap(v any) (map[string]any, string) {
+	switch x := v.(type) {
+	case map[string]any:
+		return x, ""
 	case string:
-		raw := strings.TrimSpace(t)
+		raw := strings.TrimSpace(x)
 		if raw == "" {
+			return nil, ""
+		}
+		if strings.HasPrefix(raw, "{") || strings.HasPrefix(raw, "[") || strings.HasPrefix(raw, "\"") {
+			var parsed any
+			if json.Unmarshal([]byte(raw), &parsed) != nil {
+				return nil, ""
+			}
+			switch p := parsed.(type) {
+			case map[string]any:
+				return p, ""
+			case string:
+				return nil, strings.TrimSpace(p)
+			default:
+				return nil, ""
+			}
+		}
+		return nil, raw
+	}
+	return nil, ""
+}
+
+func openInterpreterScalar(v any) string {
+	switch x := v.(type) {
+	case string:
+		return strings.TrimSpace(x)
+	case float64:
+		if math.IsNaN(x) || math.IsInf(x, 0) || x != math.Trunc(x) {
 			return ""
 		}
-		var parsed any
-		if json.Unmarshal([]byte(raw), &parsed) == nil {
-			if m, ok := parsed.(map[string]any); ok {
-				return openInterpreterArgsInput(m)
-			}
-			if s, ok := parsed.(string); ok {
-				return strings.TrimSpace(s)
+		return strconv.FormatInt(int64(x), 10)
+	case int:
+		return strconv.Itoa(x)
+	case int64:
+		return strconv.FormatInt(x, 10)
+	case json.Number:
+		return strings.TrimSpace(x.String())
+	case []any:
+		for _, item := range x {
+			if s := openInterpreterScalar(item); s != "" {
+				return s
 			}
 		}
-		return raw
-	case map[string]any:
-		for _, key := range []string{"command", "cmd", "commandLine", "command_line", "shell_command", "argv"} {
-			if val, ok := t[key]; ok {
+	}
+	return ""
+}
+
+func openInterpreterFirstScalar(m map[string]any, keys ...string) string {
+	if m == nil {
+		return ""
+	}
+	for _, key := range keys {
+		if v, ok := m[key]; ok && v != nil {
+			if s := openInterpreterScalar(v); s != "" {
+				return s
+			}
+		}
+	}
+	return ""
+}
+
+func patchHeaderPath(text string) string {
+	if text == "" {
+		return ""
+	}
+	if m := patchFileRe.FindStringSubmatch(text); len(m) == 2 {
+		return strings.TrimSpace(m[1])
+	}
+	return ""
+}
+
+func openInterpreterPatchPath(m map[string]any) string {
+	if m == nil {
+		return ""
+	}
+	if p := openInterpreterFirstScalar(m, openInterpreterPathKeys...); p != "" {
+		return p
+	}
+	for _, key := range []string{"patch", "patchText", "patch_text", "patchContent", "patch_content", "input", "diff"} {
+		v, ok := m[key]
+		if !ok {
+			continue
+		}
+		if text, ok := v.(string); ok {
+			if p := patchHeaderPath(text); p != "" {
+				return p
+			}
+		}
+	}
+	return ""
+}
+
+func isOpenInterpreterCommandName(lower, norm string) bool {
+	if norm == "bash" {
+		return true
+	}
+	switch lower {
+	case "exec", "exec_command", "shell", "bash", "runcommand", "run_command",
+		"exec_shell", "terminal/run", "local_shell", "local_shell_call",
+		"write_stdin", "container.exec":
+		return true
+	}
+	return strings.Contains(lower, "bash") || strings.Contains(lower, "shell") || strings.Contains(lower, "terminal")
+}
+
+func isOpenInterpreterPatchName(lower string) bool {
+	return lower == "apply_patch" || lower == "applypatch" || lower == "patch" ||
+		strings.Contains(lower, "apply_patch") || strings.Contains(lower, "applypatch")
+}
+
+func isOpenInterpreterMCPName(lower, norm string) bool {
+	return strings.HasPrefix(lower, "mcp__") || lower == "mcp" || strings.Contains(lower, "mcp_tool") ||
+		strings.HasPrefix(lower, "mcp_") || strings.HasPrefix(lower, "mcp:") ||
+		strings.HasPrefix(norm, "mcp__") || strings.HasPrefix(norm, "mcp")
+}
+
+func openInterpreterRawAllowed(lower, norm string) bool {
+	return isOpenInterpreterCommandName(lower, norm) ||
+		isOpenInterpreterPatchName(lower) ||
+		strings.Contains(lower, "read") || lower == "view" || lower == "cat" ||
+		strings.Contains(lower, "search") || strings.Contains(lower, "grep") ||
+		strings.Contains(lower, "glob") || strings.Contains(lower, "list") ||
+		strings.Contains(lower, "fetch") || strings.Contains(lower, "web") ||
+		strings.Contains(lower, "url") || strings.Contains(lower, "browse") ||
+		lower == "find" || lower == "ls"
+}
+
+func openInterpreterToolInput(toolName string, v any) string {
+	lower := strings.ToLower(strings.TrimSpace(toolName))
+	norm := strings.ToLower(openInterpreterToolName(toolName))
+	args, rawString := openInterpreterArgsMap(v)
+	if isOpenInterpreterPatchName(lower) {
+		if args != nil {
+			return openInterpreterPatchPath(args)
+		}
+		return patchHeaderPath(rawString)
+	}
+	if args == nil {
+		if rawString == "" {
+			return ""
+		}
+		if openInterpreterRawAllowed(lower, norm) {
+			return rawString
+		}
+		return ""
+	}
+	if isOpenInterpreterMCPName(lower, norm) || strings.HasPrefix(norm, "mcp__") {
+		if s := openInterpreterMCPSafeInput(args); s != "" {
+			return s
+		}
+		return ""
+	}
+	if isOpenInterpreterCommandName(lower, norm) {
+		for _, key := range []string{"command", "cmd", "commandLine", "command_line", "shell_command", "script", "argv"} {
+			if val, ok := args[key]; ok {
 				if s := commandValue(val); s != "" {
 					return s
 				}
 			}
 		}
-		for _, key := range []string{
-			"file_path", "filePath", "path", "paths", "absolute_path", "notebook_path",
-			"url", "query", "queries", "pattern", "patch", "input", "oldText",
-			"old_string", "search", "description", "summary", "message",
-		} {
-			switch val := t[key].(type) {
-			case string:
-				if strings.TrimSpace(val) != "" {
-					return strings.TrimSpace(val)
-				}
-			case []any:
-				for _, item := range val {
-					if s, ok := item.(string); ok && strings.TrimSpace(s) != "" {
-						return strings.TrimSpace(s)
+		return ""
+	}
+	get := func(keys ...string) string { return openInterpreterFirstScalar(args, keys...) }
+	switch {
+	case strings.Contains(lower, "web") || strings.Contains(lower, "fetch") || strings.Contains(lower, "url") || strings.Contains(lower, "browse"):
+		if strings.Contains(lower, "search") {
+			if s := get("query", "queries", "q", "search_term", "searchTerm", "url", "uri"); s != "" {
+				return s
+			}
+		}
+		if s := get("url", "Url", "URI", "uri", "query", "queries", "q", "search_term", "searchTerm"); s != "" {
+			return s
+		}
+		return ""
+	case strings.Contains(lower, "read") || lower == "view" || lower == "cat" || lower == "view_file":
+		if s := get(openInterpreterPathKeys...); s != "" {
+			return s
+		}
+		return get("uri", "url", "document_id", "documentId", "symbol", "query", "name")
+	case strings.Contains(lower, "write") || strings.Contains(lower, "create_file"):
+		if s := get("file_path", "filePath", "path", "paths", "absolute_path", "absolutePath", "target_file", "targetFile", "notebook_path", "notebookPath"); s != "" {
+			return s
+		}
+		return ""
+	case strings.Contains(lower, "edit") || strings.Contains(lower, "replace") || strings.Contains(lower, "patch"):
+		if p := openInterpreterPatchPath(args); p != "" {
+			return p
+		}
+		return get("file_path", "filePath", "path", "paths", "absolute_path", "absolutePath", "target_file", "targetFile")
+	case strings.Contains(lower, "grep") || strings.Contains(lower, "search") || strings.Contains(lower, "find"):
+		if strings.Contains(lower, "find_files") || strings.Contains(lower, "glob") {
+			if s := get("glob_pattern", "globPattern", "pattern", "glob", "path", "directory"); s != "" {
+				return s
+			}
+		}
+		if s := get("pattern", "patterns", "query", "queries", "regex", "search_term", "searchTerm", "include", "glob", "path", "directory"); s != "" {
+			return s
+		}
+		return ""
+	case strings.Contains(lower, "list") || lower == "ls" || strings.Contains(lower, "glob"):
+		if s := get("path", "paths", "directory", "dir", "pattern", "glob"); s != "" {
+			return s
+		}
+		return ""
+	case strings.Contains(lower, "question") || strings.Contains(lower, "ask"):
+		if qs, ok := args["questions"].([]any); ok {
+			for _, rawQ := range qs {
+				if q, ok := rawQ.(map[string]any); ok {
+					if s := firstNonEmpty(sources.Str(q, "question"), sources.Str(q, "title"), sources.Str(q, "name")); s != "" {
+						return s
 					}
 				}
 			}
 		}
-		if len(t) > 0 {
-			if raw, err := json.Marshal(t); err == nil {
-				return string(raw)
+		if s := get("questionnaire", "question", "title", "name", "description"); s != "" {
+			return s
+		}
+		return ""
+	case strings.Contains(lower, "task") || strings.Contains(lower, "agent") || strings.Contains(lower, "subagent") || strings.Contains(lower, "delegate"):
+		if s := get("description", "name", "title", "agent_type", "agentType", "subagent_type", "subagentType", "task_id", "taskId"); s != "" {
+			return s
+		}
+		return ""
+	}
+	if s := get(openInterpreterSafeInputKeys...); s != "" {
+		return s
+	}
+	return ""
+}
+
+// openInterpreterArgsInput retains the legacy generic scalar extractor for
+// callers that classify without a tool name; it never falls back to raw JSON.
+func openInterpreterArgsInput(v any) string {
+	return openInterpreterToolInput("", v)
+}
+
+func openInterpreterMCPSafeInput(m map[string]any) string {
+	if len(m) == 0 {
+		return ""
+	}
+	for _, key := range openInterpreterMCPSafeKeys {
+		if s := openInterpreterScalar(m[key]); s != "" {
+			return s
+		}
+	}
+	for _, container := range []string{"arguments", "args", "params", "input", "parameters"} {
+		if nested, _ := openInterpreterArgsMap(m[container]); nested != nil {
+			for _, key := range openInterpreterMCPSafeKeys {
+				if s := openInterpreterScalar(nested[key]); s != "" {
+					return s
+				}
 			}
 		}
 	}
@@ -1133,7 +2157,7 @@ func commandValue(v any) string {
 			case string:
 				parts = append(parts, item)
 			case map[string]any:
-				if s := sources.Str(item, "command"); s != "" {
+				if s := firstNonEmpty(sources.Str(item, "command"), sources.Str(item, "value"), sources.Str(item, "text")); s != "" {
 					parts = append(parts, s)
 				} else {
 					return ""
@@ -1145,15 +2169,29 @@ func commandValue(v any) string {
 		if len(parts) == 0 {
 			return ""
 		}
-		if len(parts) >= 3 {
-			for i := 1; i < len(parts)-1; i++ {
-				p := strings.TrimSpace(parts[i])
-				if strings.HasPrefix(p, "-") && strings.Contains(strings.ToLower(p), "c") {
-					return strings.Join(parts[i+1:], " ")
-				}
-			}
+		if reduced := reduceOpenInterpreterShell(parts); reduced != "" {
+			return reduced
 		}
 		return strings.Join(parts, " ")
+	}
+	return ""
+}
+
+func reduceOpenInterpreterShell(parts []string) string {
+	if len(parts) < 3 {
+		return ""
+	}
+	base := strings.ToLower(filepath.Base(strings.TrimSpace(parts[0])))
+	switch base {
+	case "bash", "sh", "zsh", "fish", "dash", "ksh":
+	default:
+		return ""
+	}
+	for i := 1; i < len(parts)-1; i++ {
+		p := strings.TrimSpace(parts[i])
+		if strings.HasPrefix(p, "-") && strings.Contains(strings.ToLower(p), "c") {
+			return strings.Join(parts[i+1:], " ")
+		}
 	}
 	return ""
 }
@@ -1221,6 +2259,9 @@ func userContentText(v any) string {
 	for _, raw := range blocks {
 		item, ok := raw.(map[string]any)
 		if !ok {
+			continue
+		}
+		if !promptEligibleMaps(item) {
 			continue
 		}
 		typ := strings.ToLower(strings.TrimSpace(sources.Str(item, "type")))
@@ -1305,6 +2346,19 @@ func mcpResultExit(v any) (int, bool) {
 func exitCodeFromOutput(text string) (int, bool) {
 	if text == "" {
 		return 0, false
+	}
+	trimmed := strings.TrimSpace(text)
+	if strings.HasPrefix(trimmed, "{") && len(trimmed) <= maxResultText {
+		var m map[string]any
+		if json.Unmarshal([]byte(trimmed), &m) == nil && m != nil {
+			for _, key := range []string{"exit_code", "exitCode", "exitStatus", "exit_status", "returncode", "returnCode", "exit"} {
+				if raw, ok := m[key]; ok && raw != nil {
+					if n, ok := signedInt(raw); ok && n >= -2147483648 && n <= 2147483647 {
+						return int(n), true
+					}
+				}
+			}
+		}
 	}
 	matches := exitCodeRe.FindAllStringSubmatch(text, -1)
 	if len(matches) == 0 {
@@ -1469,10 +2523,19 @@ func timeFromEpoch(v float64) time.Time {
 	if math.IsNaN(v) || math.IsInf(v, 0) || v <= 0 {
 		return time.Time{}
 	}
-	if v >= 1e11 {
+	switch {
+	case v >= 1e17:
+		return time.Unix(0, int64(math.Round(v))).UTC()
+	case v >= 1e14:
+		return time.Unix(0, int64(math.Round(v*1000))).UTC()
+	case v >= 1e11:
 		return time.UnixMilli(int64(math.Round(v))).UTC()
+	default:
+		sec, frac := math.Modf(v)
+		nsec := int64(math.Round(frac * 1e9))
+		nsec = int64(math.Round(float64(nsec)/1000)) * 1000
+		return time.Unix(int64(sec), nsec).UTC()
 	}
-	return time.Unix(int64(v), 0).UTC()
 }
 
 func formatTS(t time.Time) string {
