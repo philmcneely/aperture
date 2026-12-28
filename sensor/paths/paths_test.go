@@ -88,6 +88,8 @@ func TestAllWindowsCandidatesExpandCleanly(t *testing.T) {
 	t.Setenv("VSCODE_APPDATA", "")
 	t.Setenv("VSCODE_AGENT_FOLDER", "")
 	t.Setenv("CURSOR_CONFIG_DIR", "")
+	t.Setenv("PI_CODING_AGENT_DIR", "")
+	t.Setenv("PI_CODING_AGENT_SESSION_DIR", "")
 	checked := 0
 	winHome := strings.ReplaceAll(home, "/", "\\")
 	for _, b := range KnownPaths {
@@ -192,6 +194,49 @@ func TestCrushProjectsRegistryCandidates(t *testing.T) {
 	want = filepath.Join(cr, "projects.json")
 	if filepath.ToSlash(got) != filepath.ToSlash(want) {
 		t.Fatalf("override crush projects path=%q want %q", got, want)
+	}
+}
+
+func TestPiSessionsRegistryCandidates(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("PI_CODING_AGENT_DIR", "")
+	t.Setenv("PI_CODING_AGENT_SESSION_DIR", "")
+	b := Find("pi.sessions")
+	if b == nil {
+		t.Fatal("pi.sessions bundle missing")
+	}
+	normalize := func(got string, o OS) string {
+		if o == Win32 {
+			if strings.Contains(got, "/") {
+				t.Fatalf("win32 pi path has forward slash: %q", got)
+			}
+			return strings.ReplaceAll(got, `\`, "/")
+		}
+		return filepath.ToSlash(got)
+	}
+	wantDefault := filepath.Join(home, ".pi", "agent", "sessions")
+	for _, o := range []OS{Darwin, Linux, Win32} {
+		if got := ExpandFor(b.Candidates[o][0], o); normalize(got, o) != filepath.ToSlash(wantDefault) {
+			t.Fatalf("%s default pi sessions=%q want %q", o, got, wantDefault)
+		}
+	}
+	agentDir := filepath.Join(home, "custom-agent")
+	t.Setenv("PI_CODING_AGENT_DIR", agentDir)
+	wantAgent := filepath.Join(agentDir, "sessions")
+	for _, o := range []OS{Darwin, Linux, Win32} {
+		if got := ExpandFor(b.Candidates[o][0], o); normalize(got, o) != filepath.ToSlash(wantAgent) {
+			t.Fatalf("%s PI_CODING_AGENT_DIR pi sessions=%q want %q", o, got, wantAgent)
+		}
+	}
+	sessionDir := filepath.Join(home, "custom-sessions")
+	t.Setenv("PI_CODING_AGENT_SESSION_DIR", sessionDir)
+	wantSessionDir := sessionDir
+	for _, o := range []OS{Darwin, Linux, Win32} {
+		if got := ExpandFor(b.Candidates[o][0], o); normalize(got, o) != filepath.ToSlash(wantSessionDir) {
+			t.Fatalf("%s PI_CODING_AGENT_SESSION_DIR pi sessions=%q want %q", o, got, wantSessionDir)
+		}
 	}
 }
 

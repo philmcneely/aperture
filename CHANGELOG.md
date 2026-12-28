@@ -1733,6 +1733,43 @@ each released version.
   Cursor CLI retains its shared Cursor hook adapter and Windows paths remain
   unverified.
 
+- Pi shared-parser forensic depth: rewrote the Pi JSONL parser reused by Pi,
+  omp, and Auggie 1.x. `pi.sessions` now honors
+  `PI_CODING_AGENT_SESSION_DIR` (flat directory) and `PI_CODING_AGENT_DIR`
+  (agent-dir `sessions/` fallback) with symlink/non-regular refusal and
+  bounded recursive discovery. Reconstructs the active branch by walking
+  `id`/`parentId` from the last leaf with cycle guard (v1 linear fallback),
+  rejects unsupported future versions, and parses `model_change`,
+  `thinking_level_change`, message system/user/assistant/toolResult/
+  bashExecution/custom records, `usage`, `compaction`, `branch_summary`,
+  `context_edit`, `custom_message`, `custom`, `label`, and `session_info`
+  entries while keeping timestamps/bounds with file-mtime fallback. Prompt-secret
+  scanning is limited to visible human user text (string or text blocks with
+  images excluded and leading runtime reminder wrappers stripped); system/
+  custom/developer messages, custom_message/compaction/branch summaries,
+  context-edit replacements, assistant text/thinking, tool arguments/results,
+  bash output, and metadata are never scanned or emitted. Assistant,
+  toolResult, `usage`, compaction, and branch-summary usage emit turns with
+  provider/model inference, separate input/output/cache read/cache write
+  counters, and per-message tool-call counts; sessions without usage emit a
+  zero-token `session_rollup` with tool-call count. ToolCall blocks become
+  classified actions with native/synthesized call IDs (duplicate IDs deduped)
+  and safe scalar inputs only (commands, paths, patterns/queries/URLs,
+  descriptions, safe MCP scalars, `apply_patch` header path; never file
+  contents, edit old/new text, patches, prompts, or outputs), paired with
+  toolResult messages by `toolCallId` using structured exit-code/duration/
+  details metadata or bash exit-code text fallback, foreground success 0,
+  errors/denials 1, cancelled/timeout/background acknowledgements without
+  invented exits, explicit `durationMs` over call-to-result timestamp
+  durations, and no output emission. `bashExecution` records emit paired bash
+  call/result actions preserving explicit exitCode (unknown stays unknown,
+  cancelled exit-less). Symlinked/non-regular roots/artifacts are refused and
+  malformed headers/entries/JSONL, unsupported versions, compressed decode
+  failures, and parse limits emit content-free diagnostics. Coverage counts
+  remain 56 surfaces, 56 parser-backed forensic, 47 live-capable, 47
+  pre-action; Pi retains its live extension adapter and Windows paths remain
+  unverified.
+
 ## v0.13.0
 
 - Operational readiness doctor: validates tokens, ports, keypairs, Postgres

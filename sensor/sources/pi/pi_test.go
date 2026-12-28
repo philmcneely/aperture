@@ -120,19 +120,34 @@ func TestPiSessionTranscriptForensics(t *testing.T) {
 	if child.Turns[2].ModelProvider != "openai" || child.Turns[2].ModelSlug != "gpt-5" {
 		t.Fatalf("second assistant turn wrong: %+v", child.Turns[2])
 	}
-	if len(child.Actions) != 2 {
-		t.Fatalf("actions=%d want 2: %+v", len(child.Actions), child.Actions)
+	if len(child.Actions) != 4 {
+		t.Fatalf("actions=%d want 4: %+v", len(child.Actions), child.Actions)
 	}
 	bash := child.Actions[0]
 	if bash.ToolName != "bash" || bash.Kind != "bash" || bash.ToolClass != "destructive" ||
 		bash.Input != "rm -rf /tmp/x" || bash.ToolCallID != "tc1" ||
-		bash.TS != "2026-12-01T10:01:03Z" || bash.Seq != 0 {
+		bash.TS != "2026-12-01T10:01:03Z" || bash.Seq != 0 || bash.TurnID != "a1" {
 		t.Fatalf("toolCall action wrong: %+v", bash)
 	}
-	exec := child.Actions[1]
+	bashResult := child.Actions[1]
+	if bashResult.ToolCallID != "tc1" || bashResult.EventType != "command.result" ||
+		bashResult.Kind != "bash" || bashResult.ToolClass != "destructive" ||
+		bashResult.ExitCode == nil || *bashResult.ExitCode != 0 ||
+		bashResult.DurationMS == nil || *bashResult.DurationMS != 1000 ||
+		bashResult.TS != "2026-12-01T10:01:04Z" || bashResult.Seq != 1 {
+		t.Fatalf("toolCall result wrong: %+v", bashResult)
+	}
+	exec := child.Actions[2]
 	if exec.ToolName != "bash" || exec.Kind != "bash" || exec.ToolClass != "dangerous" ||
-		exec.ToolCallID != "b1" || exec.TS != "2026-12-01T10:01:06Z" || exec.Seq != 1 {
+		exec.ToolCallID != "b1" || exec.TS != "2026-12-01T10:01:06Z" || exec.Seq != 2 {
 		t.Fatalf("bashExecution action wrong: %+v", exec)
+	}
+	execResult := child.Actions[3]
+	if execResult.ToolCallID != "b1" || execResult.EventType != "command.result" ||
+		execResult.Kind != "bash" || execResult.ToolClass != "dangerous" ||
+		execResult.ExitCode == nil || *execResult.ExitCode != 0 ||
+		execResult.DurationMS != nil || execResult.TS != "2026-12-01T10:01:06Z" || execResult.Seq != 3 {
+		t.Fatalf("bashExecution result wrong: %+v", execResult)
 	}
 	if got := diagCount(diag, "malformed-jsonl-line"); got != 1 {
 		t.Fatalf("malformed-jsonl-line count=%d (%+v)", got, diag.List())
