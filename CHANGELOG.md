@@ -1831,6 +1831,40 @@ each released version.
   pre-action; Factory Droid retains its live PreToolUse/UserPromptSubmit hook
   adapter and Windows paths remain unverified.
 
+- Windsurf forensic depth: hardened transcript discovery with bounded file/
+  session/action limits, symlinked/non-regular root/transcript refusal
+  (`unsafe-windsurf-artifact`), fractional-second timestamp bounds with
+  model/provider inference, and content-free malformed/parse-limit
+  diagnostics. Payload-key drift is handled when a step's payload key differs
+  from its type (`grep_search_v2` -> `grep_search`, `run_command` ->
+  `command_execution`), alongside observed Cascade steps (`run_command`,
+  `command_action`, `view_file`, `list_directory`, `grep_search`/`find`,
+  `read_url_content`, `search_web`, `mcp_tool`/`mcp_tool_use`,
+  `command_status`, `write_to_file`/`file_change`, `ask_question`, etc.).
+  Prompt-secret scanning is limited to visible human `user_input` prompts in
+  root sessions: `rules_applied`, visibility/hidden/synthetic flags, hidden
+  views, `sender` messages, hook records, non-human automation/system
+  sources, tool results, injected `<system-reminder>`/XML blocks (stripped
+  anywhere), planner responses, code/file contents, command output, search
+  results/summaries, and metadata are excluded. Tool calls carry
+  native/synthesized deduped call IDs, artifact provenance/`TurnID`, and safe
+  scalar inputs only (commands/argv with shell `-lc` reduction, paths/URIs,
+  patterns/queries/URLs without prompts, descriptions, AskUser questions,
+  patch header paths, safe MCP scalars including nested arguments/`tool_call`;
+  never file contents, `code_content`/`new_content`/`original_content`, edit
+  old/new strings, prompts, summaries, request bodies, or outputs). Step and
+  paired `tool_result`/`command_status` outcomes use structured exit/duration/
+  status/`user_rejected`/`acknowledgement_type` metadata, bash exit-code text/
+  JSON fallback, foreground success 0, errors/denials 1, cancelled/timeout/
+  background acknowledgements without invented exits, explicit durations over
+  call-to-result timestamp deltas, `Decision: deny` on denials, `command_id`
+  pairing between `run_command` and `command_status`, and orphan/duplicate
+  result skipping. Encrypted `~/.codeium/windsurf/cascade/*.pb` trajectories
+  and `state.vscdb` remain intentionally undecoded. Coverage counts remain 56
+  surfaces, 56 parser-backed forensic, 47 live-capable, 47 pre-action;
+  Windsurf retains its live Cascade hook adapter and Windows paths remain
+  unverified.
+
 ## v0.13.0
 
 - Operational readiness doctor: validates tokens, ports, keypairs, Postgres

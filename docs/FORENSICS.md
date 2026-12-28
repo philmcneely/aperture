@@ -1044,20 +1044,56 @@ The sensor verifier also accepts server-signed case bundles (`tool:
 - Windsurf reads JSONL transcripts under `~/.windsurf/transcripts`
   (`~/.codeium/windsurf/transcripts` fallback) written by the
   `post_cascade_response_with_transcript` Cascade hook through the
-  `windsurf.transcripts` path bundle. Each typed JSONL step is parsed:
-  `user_input` prompts are unwrapped and prompt-secret scanned (rules,
-  planner responses, code/file contents, command output, search results, and
-  other step payloads are never scanned or emitted); `code_action` records
-  become path-targeted write actions; `planner_response` `tool_calls` arrays
-  (and generic command/file/search/web/MCP/tool step variants) become
-  classified actions with native or synthesized call IDs; `tool_result`
-  variants pair by call ID with exit codes and derived durations; optional
-  step timestamps bound sessions and actions with file-mtime fallback. The
-  transcript carries no verified token counters, so each session emits a
-  rollup turn with optional model metadata and tool-call count. Malformed
-  JSONL and untyped files produce content-free diagnostics. Encrypted
-  `~/.codeium/windsurf/cascade/*.pb` trajectories and `state.vscdb` are
-  intentionally not decoded.
+  `windsurf.transcripts` path bundle with bounded transcript size/session/
+  action limits and symlinked/non-regular root/transcript refusal
+  (`unsafe-windsurf-artifact`). Each typed JSONL step is parsed, including
+  payload keys that differ from the type (`grep_search_v2` carries a
+  `grep_search` payload; `run_command` may carry a `command_execution`
+  payload) and observed Cascade step types: `user_input`,
+  `planner_response` (`tool_calls`/`toolCalls` arrays, including
+  `argumentsJson`/`arguments` JSON strings and function-style entries),
+  `code_action` path writes, `run_command`/`command_action`/
+  `terminal_command`, `view_file`/`view_file_outline`/`view_content_chunk`,
+  `list_directory`/`list_resources`, `grep_search`/`grep_search_v2`/`find`,
+  `read_url_content`/`search_web`, `mcp_tool`/`mcp_tool_use` (composing
+  `mcp__server__tool` names from `mcp_server_name`/`server_name` and nested
+  `tool_call`/`mcp_tool_name` fields), `command_status`, `write_to_file`/
+  `file_change`/edit/delete and `ask_question` steps, plus generic
+  command/file/search/web/MCP/tool call variants. Prompt-secret scanning is
+  limited to genuine visible human `user_input` prompts in root sessions:
+  `rules_applied`, visibility tags, `hiddenFromUserViews`/`hidden`/
+  `isUserVisible:false`, synthetic/auto flags, inter-agent `sender`
+  messages, hook records, non-human `userMessageSource` automation/wiki/
+  readiness and `source` automation/system values, tool results, injected
+  `<system-reminder>`/XML blocks (stripped anywhere in prompt text), planner
+  responses, code/file contents, command output, search results/summaries,
+  and other step payloads are never scanned or emitted. Planner tool calls
+  and step actions become classified actions with native or synthesized
+  deduped call IDs, artifact provenance, step `TurnID`, and safe scalar
+  inputs only (commands/argv with shell `-lc` reduction, file/directory/
+  search/resource paths and URIs, grep/glob patterns, list/query strings,
+  WebSearch/FetchUrl queries/URLs without prompts, task descriptions/agent
+  types, AskUser questions, `ApplyPatch`/patch header path, safe MCP scalars
+  including nested `arguments`/`mcp_tool_arguments`/`tool_call` bodies; never
+  file contents, `code_content`/`new_content`/`original_content`, edit
+  `old_string`/`new_string`, prompts, summaries, request bodies, or
+  outputs). Step and paired `tool_result`/`command_status` actions carry
+  structured outcomes from `exit_code`/`exitCode`/`exit_status`/
+  `returncode`, `duration_ms`/`duration_seconds`/`latency_ms`, `status`/
+  `outcome`/`state`, `user_rejected`/`denied` flags, and
+  `acknowledgement_type`, plus bash exit-code text/JSON fallback; foreground
+  bash completion is 0, errors/denials 1, cancelled/timeout/background
+  acknowledgements and in-progress steps do not invent exits, denials emit
+  `Decision: deny`, explicit durations win over call-to-result timestamp
+  deltas, `run_command` `command_id` values pair with `command_status`
+  results, and orphan/duplicate results are skipped with output/metadata
+  bodies never emitted. Fractional-second timestamps bound sessions and
+  actions with file-mtime fallback; the transcript carries no verified token
+  counters, so each session emits a rollup turn with model/provider metadata
+  and tool-call count. Malformed JSONL, untyped files, malformed tool
+  calls/results, and parse limits produce content-free diagnostics.
+  Encrypted `~/.codeium/windsurf/cascade/*.pb` trajectories and `state.vscdb`
+  are intentionally not decoded.
 - Muse Code reads `~/.local/share/muse/sessions` (or `XDG_DATA_HOME` /
   `MUSE_SESSIONS_DIR`) five-level date tree
   `YYYY/MM/DD/<session-id>/session.jsonl` plus nested
