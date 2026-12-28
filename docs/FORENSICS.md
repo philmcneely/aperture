@@ -277,15 +277,50 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   Timestamp ranges use `created_at` with transcript mtime fallback;
   malformed JSONL, `tool_calls`, usage token counts, missing step records,
   and truncated-field markers produce content-free diagnostics.
+- Pi reads per-session JSONL transcripts under
+  `${PI_CODING_AGENT_SESSION_DIR:-${PI_CODING_AGENT_DIR:-~/.pi/agent}/sessions}`
+  through a shared Pi-format parser (reused by omp and Auggie 1.x):
+  version-guarded session headers, `parentSession` fork lineage, entry trees
+  linked by `id`/`parentId` reconstructed along the active branch from the last
+  leaf with cycle guard (v1 linear line-order fallback), `model_change`,
+  `thinking_level_change`, `message` system/user/assistant/toolResult/
+  bashExecution/custom (legacy hookMessage) records, `usage`, `compaction`,
+  `branch_summary`, `context_edit`, `custom_message`, `custom`, `label`, and
+  `session_info` entries. Prompt-secret scanning is limited to visible human
+  user text in message entries (string content or text blocks; images/payloads
+  excluded; leading runtime reminder wrappers stripped); system/custom/
+  developer messages, custom_message/compaction/branch summaries and
+  replacements, assistant text/thinking, tool arguments/results, bash output,
+  metadata, and titles/labels are never prompt-scanned or emitted. Assistant
+  usage, toolResult usage, `usage` entries (including unknown kinds), and
+  compaction/branch_summary usage emit turns with provider/model inference,
+  preserved input/output/cache read/cache write counters, and per-message
+  tool-call counts; sessions without usage emit a zero-token `session_rollup`
+  with tool-call count. ToolCall blocks become classified actions with
+  native/synthesized call IDs and safe scalar inputs only (commands, paths,
+  patterns/URLs/queries, descriptions, safe MCP scalars, `apply_patch` header
+  path; never file contents, edit old/new text, patches, prompts, or outputs),
+  paired with toolResult messages by `toolCallId` using structured
+  exit-code/duration/details metadata or bash exit-code text fallback,
+  foreground success 0, errors/denials 1, cancelled/timeout/background
+  acknowledgements without invented exits, explicit `durationMs` over
+  call-to-result timestamp durations, and no output emission. `bashExecution`
+  records emit paired bash call/result actions preserving explicit exitCode
+  (unknown exits stay unknown, cancelled stays exit-less) without emitting
+  commands' output/truncation paths. Symlinked/non-regular roots and artifacts
+  are refused; malformed headers/entries/JSONL, unsupported future versions,
+  compressed decode failures, and parse limits emit content-free diagnostics.
 - oh-my-pi (omp) reads Pi-format session JSONL transcripts under
   `~/.omp/agent/sessions` (`PI_CODING_AGENT_DIR` override), named profiles
   under `~/.omp/profiles/<name>/agent/sessions`, and XDG roots under
-  `$XDG_DATA_HOME/omp[/profiles/<name>]/sessions`. The Pi session parser is
-  reused with the `omp` slug: session headers, `model_change`, user/assistant/
-  toolResult/developer messages, text/toolCall/usage blocks, `bashExecution`,
-  `parentSession` lineage, and prompt-secret scanning limited to user text
-  (developer, assistant, thinking, tool results, and shell output excluded).
-  Symlinks are refused; malformed headers produce content-free diagnostics.
+  `$XDG_DATA_HOME/omp[/profiles/<name>]/sessions`. The shared Pi session parser
+  is reused with the `omp` slug: active-branch tree reconstruction, session
+  headers/version guards, `model_change`, user/assistant/toolResult/developer/
+  bashExecution messages, usage/compaction turns, paired tool-call/result
+  actions with safe scalar inputs/outcomes/durations, `parentSession` lineage,
+  and prompt-secret scanning limited to user text (developer, assistant,
+  thinking, tool results, and shell output excluded). Symlinks are refused;
+  malformed headers/entries/JSONL produce content-free diagnostics.
 - jcode reads session snapshots under `${JCODE_HOME:-~/.jcode}/sessions/<id>.json`
   plus optional append-only `<id>.journal.jsonl` entries. Snapshot metadata
   supplies id, `parent_id` fork lineage, created/updated bounds, model,
@@ -1126,11 +1161,14 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   actions; prompt-secret scanning is limited to visible user prompt text
   (hidden/context text, summaries, reasoning, tool results, subagent reports,
   and shell output are excluded), and diagnostics stay content-free.
-- Pi reads per-session JSONL transcripts from `~/.pi/agent/sessions/`:
-  session headers, `model_change`, `message` user/assistant/toolResult/
-  bashExecution records, provider usage turns, tool-call actions, parent
-  session lineage, and prompt-secret scanning bounded to user text (tool
-  results and assistant/thinking content are excluded).
+- Pi reads per-session JSONL transcripts from `~/.pi/agent/sessions/` (or
+  `PI_CODING_AGENT_DIR` / `PI_CODING_AGENT_SESSION_DIR` overrides): active-branch
+  entry trees, session headers, `model_change`, `message` user/assistant/
+  toolResult/bashExecution records, usage/compaction turns, paired tool-call/
+  result actions with safe inputs and outcomes/durations, parent session
+  lineage, and prompt-secret scanning bounded to human user text (tool results,
+  injected context, and assistant/thinking content are excluded). The shared
+  parser is also reused by omp and Auggie 1.x.
 - Kimi Code CLI reads state under `~/.kimi-code` (or `KIMI_CODE_HOME`):
   `sessions/<workspaceId>/<sessionId>/state.json` (or legacy
   `session-meta/state.json`) plus per-agent `agents/<agentId>/wire.jsonl`

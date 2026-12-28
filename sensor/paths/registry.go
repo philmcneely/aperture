@@ -228,8 +228,9 @@ var KnownPaths = []Bundle{
 
 	// ── Pi coding agent ──────────────────────────────────────────────
 	{
-		Slug: "pi.sessions", Description: "Pi coding-agent session transcripts (JSONL per session)",
-		Kind: JSONLDir, Candidates: all("{home}/.pi/agent/sessions"),
+		Slug: "pi.sessions", Description: "Pi coding-agent session transcripts (JSONL per session; PI_CODING_AGENT_DIR/PI_CODING_AGENT_SESSION_DIR aware)",
+		Kind:       JSONLDir,
+		Candidates: all("{env:PI_CODING_AGENT_SESSION_DIR|{env:PI_CODING_AGENT_DIR|{home}/.pi/agent}/sessions}"),
 	},
 
 	// ── oh-my-pi (omp) ───────────────────────────────────────────────
