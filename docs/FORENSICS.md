@@ -1153,14 +1153,44 @@ The sensor verifier also accepts server-signed case bundles (`tool:
 - Crush discovers per-project `crush.db` stores from the global
   `projects.json` registry (`~/.local/share/crush/projects.json`,
   `$XDG_DATA_HOME/crush`, `$CRUSH_GLOBAL_DATA`, or
-  `%LOCALAPPDATA%\crush` on Windows), resolves each entry's `path` and
-  `data_dir` (default `<project>/.crush`), dedupes shared data directories and
-  duplicate session ids, and reads `sessions`/`messages` with dynamic columns
-  for schema drift. Message parts map tool calls, correlated tool results
-  (outcome/decision and duration), and bang-mode shell commands (exit code) to
-  actions; prompt-secret scanning is limited to visible user prompt text
-  (hidden/context text, summaries, reasoning, tool results, subagent reports,
-  and shell output are excluded), and diagnostics stay content-free.
+  `%LOCALAPPDATA%\crush` on Windows; object or direct-array registry forms),
+  resolves each entry's `path` and `data_dir` (default `<project>/.crush`,
+  relative data dirs joined to the project), dedupes shared data directories
+  and duplicate session ids, and reads `sessions`/`messages` through bounded
+  WAL-safe `sqlitesafe` snapshots with dynamic columns/value units for schema
+  drift, bounded session/message/action limits with parse-limit diagnostics,
+  and symlinked/non-regular registry, data-directory, and store refusal.
+  Sessions combine session and message timestamps (min/max bounds, since
+  filtering on final bounds), emit aggregate usage rollups with last-assistant
+  model/provider inference, and map `parent_session_id` to
+  `ParentSessionId`/`SubAgentId` lineage (child actions carry `SubAgentId` and
+  child prompts are not scanned). Message parts are `text`, `reasoning`,
+  `image_url`, `binary`, `tool_call`, `tool_result`, `finish`, `shell_command`,
+  and `sub_agent_report`. Prompt-secret scanning is limited to visible user
+  text parts from ordinary root-session user messages: hidden text, summaries,
+  user messages carrying shell_command/sub_agent_report parts, system/tool/
+  developer content, reasoning, images/binary payloads, finish text, child
+  prompts, tool arguments/results, metadata, and shell output are never
+  scanned or emitted. `tool_call` parts become classified actions with
+  native/synthesized call IDs (duplicate IDs deduped), artifact provenance,
+  message `TurnID`, and safe scalar inputs only (bash commands including
+  shell `-lc` reduction, file paths, grep/glob patterns, ls/sourcegraph
+  queries, fetch/download/agentic_fetch URLs without prompts, agent
+  descriptions without prompts, question text, safe MCP scalars including
+  `mcp_*` tools and nested arguments, `apply_patch` header path; never file
+  contents, edit old/new strings or multiedits, prompts, metadata bodies, or
+  outputs), paired with `tool_result` parts by `tool_call_id` using
+  `outcome` denied/cancelled/interrupted, `is_error`, metadata
+  exit_code/duration/start/end/background flags, bash exit-code text fallback,
+  foreground success 0, errors/denials 1, cancelled/timeout/background
+  acknowledgements without invented exits, explicit durations over
+  call-to-result timestamp deltas, `Decision: deny` on denials, and never
+  emitting output or metadata bodies; orphan and duplicate results are
+  skipped. `shell_command` records emit paired bash call/result actions
+  preserving explicit `exit_code` (missing stays unknown without invented
+  exit) and never emitting output. Malformed rows/parts/tool calls/results,
+  registry JSON, SQLite/query failures, and symlink refusals emit content-free
+  diagnostics.
 - Pi reads per-session JSONL transcripts from `~/.pi/agent/sessions/` (or
   `PI_CODING_AGENT_DIR` / `PI_CODING_AGENT_SESSION_DIR` overrides): active-branch
   entry trees, session headers, `model_change`, `message` user/assistant/
