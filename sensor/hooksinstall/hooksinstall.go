@@ -20,6 +20,14 @@ func InstallClaude(settingsPath, endpoint, tokenFile string) error {
 }
 
 func installClaudeOpt(settingsPath, endpoint, tokenFile string, dryRun bool) (bool, error) {
+	return installClaudeWithScope(settingsPath, endpoint, tokenFile, dryRun, false)
+}
+
+func installClaudeManagedOpt(settingsPath, endpoint, tokenFile string, dryRun bool) (bool, error) {
+	return installClaudeWithScope(settingsPath, endpoint, tokenFile, dryRun, true)
+}
+
+func installClaudeWithScope(settingsPath, endpoint, tokenFile string, dryRun, managed bool) (bool, error) {
 	var doc map[string]any
 	if data, err := os.ReadFile(settingsPath); err == nil {
 		if err := json.Unmarshal(data, &doc); err != nil {
@@ -100,6 +108,15 @@ func installClaudeOpt(settingsPath, endpoint, tokenFile string, dryRun bool) (bo
 	}
 	hooks["UserPromptSubmit"] = append(keptSub, promptEntry)
 	doc["hooks"] = hooks
+	if managed {
+		// Claude Desktop reads Claude Code managed settings (including this
+		// drop-in). Keep parentSettingsBehavior=merge when absent so Claude
+		// Desktop's own parent policy is merged instead of ignored once the
+		// device has managed settings; preserve an explicit existing value.
+		if _, exists := doc["parentSettingsBehavior"]; !exists {
+			doc["parentSettingsBehavior"] = "merge"
+		}
+	}
 	return writeDocOpt(settingsPath, doc, dryRun)
 }
 

@@ -916,7 +916,9 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   `parent_id` or `subagent_context.parent_thread_id` and their prompts are
   never scanned. Malformed JSON/messages/usage/timestamps, unsupported
   versions, corrupt/oversized blobs, and query/row errors emit content-free
-  diagnostics.
+  diagnostics. Zed's built-in agent exposes no PreToolUse/UserPromptSubmit
+  hook API (feature discussions remain open), and external agents over ACP are
+  owned by their own hook adapters; no local hook adapter is claimed.
 - Trae CLI (traex / traecli 2.0) reads Codex-family rollout JSONL under
   `${TRAECLI_HOME:-${TRAE_HOME:-~/.trae}/cli}/sessions/YYYY/MM/DD` plus
   `archived_sessions/` (`TRAECLI_HOME` overrides the `cli` directory;
@@ -1367,7 +1369,9 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   emit content-free diagnostics. The Kilo surface also has a live
   `tool.execute.before` hook adapter documented in `docs/HOOKS.md`; Roo has
   no live hook adapter and remains forensic-only with live capture
-  unsupported.
+  unsupported: current Roo Code exposes no user-configurable lifecycle hook
+  file (Claude-compatible hook work is exploratory/unmerged), so no live hook
+  adapter is claimed.
 - Claude Code reads per-project transcripts from
   `${CLAUDE_CONFIG_DIR:-~/.claude}/projects/<project>/<session>.jsonl`
   (including `.jsonl.zst`/`.jsonl.zstd`; `.orphaned-*`/`.superseded-*`
@@ -1451,8 +1455,17 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   and outputs, system/init/progress/file-history lines, audit result text,
   sidechain/subagent prompts, and raw JSONL payloads are never prompt-scanned
   or emitted. Manifest-only Cowork sessions and Code-tab metadata emit
-  zero-token `session_rollup` shells. Both surfaces remain forensic-only with
-  live capture unsupported.
+  zero-token `session_rollup` shells. Live capture and pre-action gating for
+  Claude Desktop and Cowork use the shared `claude` hook adapter: user-scope
+  `~/.claude/settings.json` hooks apply to Claude Code and the Desktop Code
+  tab, while managed `managed-settings.d/aperture.json` hooks (Claude Code
+  managed settings, read by Claude Desktop and local Cowork sessions) cover
+  Desktop tasks/chats/local Code and local Cowork. Documented limits: the
+  first prompt's title-generation request bypasses hooks; full-VM-sandbox and
+  remote Cowork sessions do not read device managed settings; GUI bash tool
+  names use `mcp__workspace__bash`; and `UserPromptSubmit` secret blocking
+  fails open on endpoint outage by design while `PreToolUse` sets
+  `onFailure: block`.
 - LM Studio reads local conversations under `~/.lmstudio/conversations` and
   the older `~/.cache/lm-studio/conversations` recursively with bounded
   depth/file limits, `.json`/`.json.zst`/`.json.zstd` variants, symlink/
@@ -1480,7 +1493,10 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   invented exit codes. Malformed JSON/messages/usage/records, compressed/read
   failures, symlink refusals, and parse limits emit content-free diagnostics.
   LM Studio remains forensic-only with live capture unsupported and no hook
-  adapter claimed; Windows and legacy cache paths are unverified.
+  adapter claimed: its plugin API exposes prompt preprocessors, tools
+  providers, and generators, not lifecycle hooks that intercept built-in or
+  MCP tool calls, and prompt preprocessors only rewrite input rather than
+  enforcing tool gating. Windows and legacy cache paths are unverified.
 - Warp reads desktop agent SQLite stores from the macOS app-group container
   (`~/Library/Group Containers/2BBY89MBSN.dev.warp/Library/Application
   Support/dev.warp.Warp-*/warp.sqlite`), platform Preview/Dev/Local/Oss and
@@ -1511,7 +1527,10 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   `session_rollup` with linked tool-call count. Malformed conversation/query/
   block JSON, symlink refusals, missing schema, and parse limits emit
   content-free diagnostics. Warp remains forensic-only with live capture
-  unsupported and no hook adapter claimed; Windows/Linux GUI paths are
+  unsupported and no hook adapter claimed: Warp agent hooks run only for
+  server/factory runs using the Warp Agent harness and are configured solely
+  through factory definition files; Warp never scans home/repo hook files and
+  interactive GUI/TUI sessions do not run hooks. Windows/Linux GUI paths are
   unverified.
 - ChatGPT desktop reads the current bundled-app conversation catalog from
   `~/.codex/sqlite/codex-dev.db` (`local_thread_catalog` rows with
@@ -1542,7 +1561,11 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   decryption or reading. Malformed JSON/messages/catalog rows, missing catalog
   schema, symlink refusals, and parse limits emit content-free diagnostics.
   ChatGPT desktop remains forensic-only with live capture unsupported and no
-  hook adapter claimed; Windows/Linux GUI paths are unverified.
+  hook adapter claimed for this legacy chat/catalog surface: no local
+  lifecycle hook file is read for these conversation caches; OpenAI plugin
+  lifecycle hooks run in the Codex runtime covered by the codex surface/shared
+  codex hook adapter, and cloud-coordinated ChatGPT tasks do not support
+  command/plugin hooks. Windows/Linux GUI paths are unverified.
 - Aider reads the opt-in analytics JSONL at
   `${AIDER_ANALYTICS_LOG:-~/.aider/analytics.jsonl}` with symlink/non-regular
   refusal and content-free diagnostics. Events are grouped by Aider's process
@@ -1561,8 +1584,10 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   project-local and LLM history is raw opt-in dumps, neither of which is
   parsed. Malformed JSONL lines/events, symlink refusals, read errors, and
   parse limits emit content-free diagnostics. Aider remains forensic-only
-  with live capture unsupported and no hook adapter claimed; Windows paths
-  are unverified.
+  with live capture unsupported and no hook adapter claimed: official Aider
+  (v0.86.x) has no generalized lifecycle hook framework (only lint/test
+  commands and git commit verification), and third-party forks do not
+  establish upstream hooks. Windows paths are unverified.
 - Cursor IDE reads `state.vscdb` `cursorDiskKV` `composerData:<uuid>` spines
   and `bubbleId:<composer>:<bubble>` message bodies through bounded WAL-safe
   `sqlitesafe` snapshots, keyed range scans, SQL value-length limits, and

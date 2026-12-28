@@ -67,7 +67,7 @@ modification. The first install preserves the preexisting config as
 
 | Tool (`--tool`) | Hook config / target | Events | Managed scope | Decision path |
 |---|---|---|---|---|
-| `claude` | `~/.claude/settings.json` | `PreToolUse`, `UserPromptSubmit` | yes | PreToolUse sets `onFailure: block` and emits Claude permission ask/deny; prompt-secret hook stays fail-open on outage by design |
+| `claude` | `~/.claude/settings.json` (Claude Code and Desktop Code tab) or managed `managed-settings.d/aperture.json` (Claude Code, Desktop tasks/chats/local Code, local Cowork) | `PreToolUse`, `UserPromptSubmit` | yes | PreToolUse sets `onFailure: block` and emits Claude permission ask/deny; prompt-secret hook stays fail-open on outage by design; Desktop/Cowork first-message title request and full-VM/remote Cowork sessions bypass device hooks |
 | `codex` | `~/.codex/hooks.json` / system `/etc/codex/hooks.json` (`%ProgramData%\OpenAI\Codex\hooks.json`) | `PreToolUse`, `UserPromptSubmit` | yes | `onFailure: block` on PreToolUse; deny JSON; holds render as deny with STEP_UP guidance; prompt-secret hook fails open on outage by design |
 | `gemini` | `~/.gemini/settings.json` | `BeforeTool`, `BeforeAgent` | yes | timeout in ms; top-level allow/deny decision; script exits 2 on reachable errors; BeforeAgent prompt-secret hook fails open on outage by design |
 | `opencode` | `~/.config/opencode/plugin/aperture-decision.js` | `tool.execute.before` | no | plugin throws on non-allow/unreachable (v1+v2 API support) |
@@ -114,8 +114,9 @@ modification. The first install preserves the preexisting config as
 | `kilo` | `~/.config/kilo/plugin/aperture-policy.ts` | `tool.execute.before` | no | TypeScript plugin auto-loaded by Kilo CLI and VS Code extension via Bun; hook throws on deny/hold/unreachable (fail closed); host `chat.message` cannot reliably block prompts, so no prompt-secret gate is claimed |
 
 Managed paths by OS are declared in the adapter registry and are reported by
-`hooks status --scope managed` (seven adapters, eight managed-capable surfaces
-because Copilot covers CLI and VS Code). OpenCode, Cline, Kimi, OpenClaw, Pi,
+`hooks status --scope managed` (seven adapters, ten managed-capable surfaces
+because Claude covers Claude Code, Claude Desktop, and Cowork, and Copilot
+covers CLI and VS Code). OpenCode, Cline, Kimi, OpenClaw, Pi,
 Goose, Droid, Kiro, OpenHands, Amp, Kilo, Cline IDE, Crush, Auggie, Devin,
 Junie, Grok Build, Antigravity, Muse Code, Hermes, ZCode, Vibe, CodeBuddy,
 CodeWhale, Trae CLI, jcode, MiniMax Code, iFlow CLI, Freehand, Tau, Open
@@ -161,7 +162,20 @@ are refused.
 - Claude Code project/local hooks require workspace trust; managed delivery
   depends on the active policy tier. PreToolUse sets `onFailure: "block"` so
   hook failures/timeouts deny the tool call rather than silently allowing it;
-  UserPromptSubmit intentionally remains fail-open on endpoint outage.
+  UserPromptSubmit intentionally remains fail-open on endpoint outage. The
+  same `claude` adapter covers Claude Desktop and Cowork: user-scope
+  `~/.claude/settings.json` hooks apply to Claude Code and the Desktop Code
+  tab, while managed `managed-settings.d/aperture.json` hooks are read by
+  Claude Code, Desktop tasks/chats/local Code sessions, and local Cowork
+  sessions. Device managed settings are not read by full-VM-sandbox or remote
+  Cowork sessions; the first prompt's title-generation request bypasses hooks;
+  GUI bash tool names use `mcp__workspace__bash`; and `PreToolUse` denials
+  remain subject to Claude's documented hook-failure behavior unless
+  `onFailure: block` is honored. Managed `claude` installs add
+  `parentSettingsBehavior: "merge"` when absent so Claude Desktop's parent
+  policy is merged rather than ignored once the device has Claude Code
+  managed settings; deployments should still verify their organization's
+  managed-source precedence.
 - Cursor project hooks require workspace trust; managed policy requires the
   corresponding enterprise/team configuration. Cursor CLI (`cursor-agent`)
   reads the same user hooks file and project `.cursor/hooks.json` as the IDE;
@@ -687,8 +701,9 @@ are refused.
   note the prompt gate fails open on endpoint outage while tool checks fail
   closed. Pi extensions run with the Pi process's permissions; tool handler
   failures fail closed, while the `input` prompt gate fails open on outage.
-- Prompt-secret prevention hooks are installed for Claude Code, Codex, Gemini
-  CLI, Cursor, Qwen Code, Windsurf, Kimi Code CLI, Cline CLI, Cline IDE
+- Prompt-secret prevention hooks are installed for Claude Code (and Claude
+  Desktop/Cowork via the shared Claude hook adapter; see Desktop/Cowork limits
+  above), Codex, Gemini CLI, Cursor, Qwen Code, Windsurf, Kimi Code CLI, Cline CLI, Cline IDE
   extension, Pi, OpenClaw, Factory Droid, Kiro, OpenHands, Amp, Junie, Grok
   Build, Antigravity, Muse Code, Hermes, ZCode, Mistral Vibe, CodeBuddy Code,
   Qoder, omp, CodeWhale, Trae CLI, MiniMax Code, iFlow CLI, Tau, Open
@@ -716,3 +731,31 @@ are refused.
   daemon cannot block every prompt. jcode and Freehand are not in this list
   because neither exposes a synchronous prompt-submission hook to gate.
 - Pre-action hooks are not a complete OS sandbox boundary.
+
+## Unsupported live capture
+
+These surfaces remain deliberately live-unsupported (no hook adapter is
+claimed) because the current host does not expose a user-installable local
+lifecycle hook path that Aperture can rely on:
+
+- **Roo** — current Roo Code exposes no user-configurable lifecycle hook file;
+  exploratory Claude-compatible hook work is unmerged and not part of the
+  shipped host hook surface.
+- **Zed** — the built-in agent exposes no PreToolUse/UserPromptSubmit hook
+  API; external agents over ACP are covered by their own hook adapters.
+- **Continue** — upstream includes a Claude-Code-shaped hooks loader, but
+  `firePreToolUse`/`fireUserPromptSubmit` have no call sites in current tool
+  and prompt execution paths (headless hooks never fire).
+- **LM Studio** — plugins expose prompt preprocessors/tools providers/
+  generators, not lifecycle hooks that intercept built-in or MCP tool calls;
+  prompt preprocessors only rewrite input and cannot enforce tool gating.
+- **Aider** — official Aider (v0.86.x) has no generalized lifecycle hook
+  framework; only lint/test commands and git commit verification exist.
+- **Warp** — agent hooks run only for server/factory runs using the Warp Agent
+  harness and are configured solely through factory definition files; Warp
+  does not scan home/repo hook files and interactive GUI/TUI sessions do not
+  run hooks.
+- **ChatGPT desktop** — this legacy chat/catalog surface reads no local
+  lifecycle hook file; OpenAI plugin lifecycle hooks run in the Codex runtime
+  covered by the `codex` surface/shared hook adapter, and cloud-coordinated
+  ChatGPT tasks do not support command/plugin hooks.

@@ -1925,6 +1925,31 @@ each released version.
   pre-action, 8 managed, 5 verified / 51 unverified, 9 unsupported, with
   seven surfaces moving from Windows-unverified to Windows-partial.
 
+- Unsupported live-capture coverage: Claude Desktop and Cowork now share the
+  existing `claude` hook adapter (`PreToolUse` + `UserPromptSubmit`, with
+  `onFailure: block`), with user-scope hooks applying to Claude Desktop's
+  Code tab and managed `managed-settings.d/aperture.json` hooks covering
+  Claude Code, Desktop tasks/chats/local Code, and local Cowork sessions;
+  managed installs add `parentSettingsBehavior: "merge"` when absent so
+  Claude Desktop's parent policy is merged rather than ignored once managed
+  settings exist. The capability registry and `docs/HOOKS.md` document the honest limits: the
+  first prompt's title-generation request bypasses hooks, full-VM-sandbox and
+  remote Cowork sessions do not read device managed settings, GUI bash tool
+  names use `mcp__workspace__bash`, and prompt-secret blocking remains
+  fail-open on endpoint outage. Live/pre-action coverage moves to 49
+  surfaces, managed coverage to 10, and unsupported live coverage down to the
+  seven surfaces whose current hosts do not expose a usable local lifecycle
+  hook path: Roo, Zed, Continue, LM Studio, Aider, Warp, and the legacy
+  ChatGPT desktop chat/catalog surface. Their registry notes and
+  `docs/FORENSICS.md` now state the verified host-capability reasons (Roo has
+  no user hook file; Zed built-in agent has no hook API; Continue hook
+  fire functions have no call sites; LM Studio plugins cannot intercept tool
+  calls; Aider has no general hook framework; Warp factory-run hooks are not
+  local ambient hooks; ChatGPT desktop lifecycle hooks belong to the Codex
+  runtime covered by `codex`). Tests cover the shared Claude adapter surface
+  mapping, managed paths, updated coverage counts, and remaining unsupported
+  declarations.
+
 ## v0.13.0
 
 - Operational readiness doctor: validates tokens, ports, keypairs, Postgres

@@ -62,21 +62,21 @@ func TestRegistryIsConsistent(t *testing.T) {
 		}
 	}
 	for _, want := range []string{
-		"claude-code", "codex", "gemini-cli", "opencode", "cursor", "cursor-cli", "copilot-cli", "vscode",
+		"claude-code", "claude-desktop", "claude-cowork", "codex", "gemini-cli", "opencode", "cursor", "cursor-cli", "copilot-cli", "vscode",
 		"qwen-code", "windsurf", "cline", "cline-standalone", "kimi-code", "pi", "openclaw", "goose", "factory-droid", "kiro", "openhands", "amp", "kilo", "crush", "auggie", "devin-cli", "junie", "grok-build", "antigravity", "muse-code", "hermes", "zcode", "vibe", "codebuddy", "codewhale", "trae", "jcode", "minimax-code", "iflow-cli", "freehand", "tau", "open-interpreter", "mimo-code", "letta-code", "reasonix", "deepseek-harness", "paseo", "qoder", "omp",
 	} {
 		if !live[want] {
 			t.Fatalf("%s must declare live capture", want)
 		}
 	}
-	if len(live) != 47 {
-		t.Fatalf("expected forty-seven live-capable agents, got %d", len(live))
+	if len(live) != 49 {
+		t.Fatalf("expected forty-nine live-capable agents, got %d", len(live))
 	}
-	if managed != 8 {
-		t.Fatalf("expected eight managed-capable agents, got %d", managed)
+	if managed != 10 {
+		t.Fatalf("expected ten managed-capable agents, got %d", managed)
 	}
-	if preAction != 47 {
-		t.Fatalf("expected forty-seven pre-action agents, got %d", preAction)
+	if preAction != 49 {
+		t.Fatalf("expected forty-nine pre-action agents, got %d", preAction)
 	}
 	if forensic < 56 {
 		t.Fatalf("expected at least 56 forensic surfaces, got %d", forensic)
@@ -102,8 +102,22 @@ func TestLookupReturnsDefensiveCopy(t *testing.T) {
 
 func TestSummaryAndLabels(t *testing.T) {
 	sum := Summarize()
-	if sum.Surfaces != len(All()) || sum.Live != 47 || sum.Managed != 8 || sum.PreAction != 47 {
+	if sum.Surfaces != len(All()) || sum.Live != 49 || sum.Managed != 10 || sum.PreAction != 49 || sum.Unsupported != 7 {
 		t.Fatalf("summary mismatch: %+v", sum)
+	}
+	for _, agent := range []string{"claude-desktop", "claude-cowork"} {
+		s, ok := Lookup(agent)
+		if !ok || !s.LiveCapture || !s.PreAction || !s.Managed || s.HookAdapter != "claude" ||
+			len(s.Unsupported) != 0 {
+			t.Fatalf("%s must share the live/pre-action/managed claude hook adapter: %+v", agent, s)
+		}
+	}
+	for _, agent := range []string{"roo", "zed", "continue", "lmstudio", "aider", "warp", "chatgpt-desktop"} {
+		s, ok := Lookup(agent)
+		if !ok || s.LiveCapture || s.PreAction || s.HookAdapter != "" ||
+			len(s.Unsupported) != 1 || s.Unsupported[0] != "live" {
+			t.Fatalf("%s must remain honestly live-unsupported: %+v", agent, s)
+		}
 	}
 	codex, _ := Lookup("codex")
 	labels := map[string]bool{}
