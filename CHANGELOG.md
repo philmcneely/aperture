@@ -1802,6 +1802,35 @@ each released version.
   parser-backed forensic, 47 live-capable, 47 pre-action; Crush retains its
   live PreToolUse hook adapter and Windows paths remain unverified.
 
+- Factory Droid forensic depth: hardened transcript/settings discovery with
+  bounded recursion, symlinked/non-regular root/transcript/settings refusal
+  (`unsafe-factory-artifact`), transcript/file/settings parse limits, future
+  `session_start` version refusal, fractional-second timestamp preservation,
+  zero-token rollup handling, and model/provider inference over settings and
+  transcript models. Prompt-secret scanning is limited to genuine human user
+  prompts in root sessions: visibility tags (`user_only`/`llm_only`/`both`),
+  `hiddenFromUserViews`/`isUserVisible:false`, hook records, inter-agent
+  `sender` messages, non-human `userMessageSource` automation/wiki/readiness
+  sources, tool results, leading injected reminder/XML blocks (stripped),
+  subagent prompts, assistant reasoning/text, tool arguments/results,
+  metadata, and output are excluded. Tool calls now carry native/synthesized
+  deduped IDs, artifact provenance, `TurnID`, child-action `SubAgentId`, and
+  safe scalar inputs only (Execute/Script commands with shell `-lc` reduction,
+  paths, grep patterns, LS/sourcegraph queries, WebSearch/FetchUrl
+  URLs/queries, Task descriptions without prompts, AskUser questionnaires,
+  `ApplyPatch` header path, safe MCP scalars including nested arguments; never
+  file contents, Create content, Edit `old_str`/`new_str`, prompts, metadata
+  bodies, or outputs). Tool results pair by `tool_use_id` with structured
+  exit/duration/status/timing/`toolUseResult` metadata, bash exit-code text
+  fallback, foreground success 0, errors/denials 1, cancelled/timeout/
+  background acknowledgements without invented exits, explicit durations over
+  call-to-result timestamp deltas, `Decision: deny` on denials, and no
+  output/metadata emission; orphan and duplicate results are skipped.
+  Malformed records/tool calls/results/settings remain content-free. Coverage
+  counts remain 56 surfaces, 56 parser-backed forensic, 47 live-capable, 47
+  pre-action; Factory Droid retains its live PreToolUse/UserPromptSubmit hook
+  adapter and Windows paths remain unverified.
+
 ## v0.13.0
 
 - Operational readiness doctor: validates tokens, ports, keypairs, Postgres
