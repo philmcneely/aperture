@@ -50,6 +50,9 @@ jobs:
             '@minimax-ai/code'
             'reasonix'
             'droid'
+            '@getpaseo/cli'
+            '@deepseek-ai/dsh'
+            'devin'
           )
           for p in "${packages[@]}"; do
             if ! npm install -g "$p" >/dev/null 2>&1; then
@@ -74,6 +77,7 @@ jobs:
               "qwen", "auggie", "amp", "iflow", "codebuddy", "qodercli",
               "crush", "letta", "kimi", "mimo",
               "openclaw", "pi", "mcode", "reasonix", "droid",
+              "paseo", "dsh", "devin",
           ]
           for cmd in cmds:
               path = shutil.which(cmd)
@@ -198,6 +202,9 @@ jobs:
             '@minimax-ai/code'
             'reasonix'
             'droid'
+            '@getpaseo/cli'
+            '@deepseek-ai/dsh'
+            'devin'
           )
           for p in "${packages[@]}"; do
             if ! npm install -g "$p" >/dev/null 2>&1; then
@@ -222,6 +229,7 @@ jobs:
               "qwen", "auggie", "amp", "iflow", "codebuddy", "qodercli",
               "crush", "letta", "kimi", "mimo",
               "openclaw", "pi", "mcode", "reasonix", "droid",
+              "paseo", "dsh", "devin",
           ]
           for cmd in cmds:
               path = shutil.which(cmd)

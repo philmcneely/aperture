@@ -52,7 +52,10 @@ jobs:
             '@mariozechner/pi-coding-agent',
             '@minimax-ai/code',
             'reasonix',
-            'droid'
+            'droid',
+            '@getpaseo/cli',
+            '@deepseek-ai/dsh',
+            'devin'
           )
           foreach ($p in $packages) {
             npm install -g $p 2>&1 | Out-Host
@@ -70,7 +73,7 @@ jobs:
             'claude', 'codex', 'gemini', 'opencode', 'copilot',
             'qwen', 'auggie', 'amp', 'iflow', 'codebuddy', 'qodercli',
             'crush', 'letta', 'kimi', 'mimo', 'openclaw', 'pi', 'mcode',
-            'reasonix', 'droid'
+            'reasonix', 'droid', 'paseo', 'dsh', 'devin'
           )
           foreach ($c in $cmds) {
             $exe = Get-Command $c -ErrorAction SilentlyContinue
@@ -115,7 +118,9 @@ jobs:
             "$env:LOCALAPPDATA\mimocode", "$env:USERPROFILE\.openclaw",
             "$env:USERPROFILE\.pi", "$env:USERPROFILE\.minimax",
             "$env:USERPROFILE\.mavis", "$env:USERPROFILE\.reasonix",
-            "$env:USERPROFILE\.factory"
+            "$env:USERPROFILE\.factory", "$env:USERPROFILE\.paseo",
+            "$env:USERPROFILE\.dsh", "$env:APPDATA\devin",
+            "$env:LOCALAPPDATA\devin"
           )
           $tree = @()
           foreach ($r in $roots) {
