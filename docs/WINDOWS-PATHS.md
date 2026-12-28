@@ -20,20 +20,24 @@ The `windows-probe.yml` workflow installed and ran the real npm CLIs on
 | MiMo Code | `%USERPROFILE%\.local\share\mimocode\mimocode.db` (+ `-wal`/`-shm`) + `.config\mimocode`, `.cache\mimocode`, `.local\state\mimocode` | SQLite store bundle discovered after `mimo --version/--help` (session rows not created) |
 | Pi | `%USERPROFILE%\.pi\agent\sessions\` (+ `auth.json`) | bundle discovered after `pi --version/--help` (session transcript files not created) |
 | Reasonix | `%APPDATA%\reasonix\` (Roaming state root) | root observed after `reasonix --version/--help`; `sessions`/`projects` appear after a session |
+| Paseo | `%USERPROFILE%\.paseo\paseo.db` (+ `-wal`/`-shm`) | bundle discovered after a brief `paseo daemon run` initialization (agent/session rows not created) |
+| Devin CLI | `%APPDATA%\devin\cli\sessions.db` (+ `-wal`/`-shm`, `installation_id`, logs) | bundle discovered after `devin list` (session rows not created) |
 | Amp | `%LOCALAPPDATA%\amp\` | directory + `logs\cli.log` created by `amp --version/--help`; registry expects `amp\threads` after a session |
 | iFlow CLI | `%USERPROFILE%\.iflow\` | `settings.json` + `log` created by `iflow --version/--help`; `projects` appears after a session |
 | Qoder CLI | `%USERPROFILE%\.qoder\` | auth/logs/tmp dirs created by `qodercli --version/--help`; `projects` appears after a session |
 | Letta Code | `%USERPROFILE%\.letta\` | `settings.json` created by `letta --version/--help`; `lc-local-backend\conversations` appears after a session |
 
-Alongside Pi and Reasonix above, the expanded Dec 2026 probe also ran Qwen
-Code, Kimi Code, Crush, OpenClaw, MiniMax Code, Factory Droid, Paseo, Devin
-CLI, and DeepSeek Harness headlessly. Those CLIs did not create their home
-data directories without a session; their Windows paths remain unverified.
+Alongside Pi, Paseo, and Devin CLI above, the expanded Dec 2026 probe also
+ran Qwen Code, Kimi Code, Crush, OpenClaw, MiniMax Code, Factory Droid, and
+DeepSeek Harness headlessly. Those CLIs did not create their home data
+directories without a session; their Windows paths remain unverified.
 
-Session/history/config **files** inside these dirs require an
-authenticated run, so bundle-level discovery (which probes files) stays
-unexercised until a real session exists — the directory locations
-themselves are now confirmed, not assumed.
+Session/history/config **rows** inside these dirs require an authenticated
+run; for most sources even bundle-level files stay unexercised until a real
+session exists. The Dec 2026 probes did create the Pi sessions directory and
+empty Paseo/Devin SQLite stores without auth, exercising those bundle paths,
+but session rows are still unprobed — the directory/file locations themselves
+are confirmed, not assumed.
 
 ## Verified against published app behavior (not yet probed)
 
