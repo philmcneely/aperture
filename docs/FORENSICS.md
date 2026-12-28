@@ -1124,17 +1124,42 @@ The sensor verifier also accepts server-signed case bundles (`tool:
 - Factory Droid reads `~/.factory/sessions` (or `FACTORY_HOME` /
   `FACTORY_HOME_OVERRIDE`) per-project `<projectKey>/<sessionId>.jsonl`
   transcripts, legacy flat `sessions/<id>.jsonl` / `sessions/btw/` files, and
-  sibling `<sessionId>.settings.json` usage sidecars. Transcripts parse
-  `session_start` headers (`parent`/`callingSessionId` lineage and subagent
-  identification), `message` records with `text`/`thinking`/`tool_use`/
-  `tool_result` blocks, Droid tool classification (`Execute`/`Script`, `Create`,
-  `Read`, `Edit`, `LS`, etc.), paired calls/results with call IDs and derived
-  durations, and cumulative `tokenUsage` settings (input/output/cache read/cache
-  write, model/provider metadata) as a session rollup turn. Prompt-secret
-  scanning is limited to human user prompts; tool results, hidden
-  `user_only`/`llm_only` messages, system reminders, subagent task prompts,
-  reasoning, and tool output are excluded. Malformed JSONL/headers/settings
-  produce content-free diagnostics.
+  sibling `<sessionId>.settings.json` usage sidecars with bounded recursive
+  discovery and symlink/non-regular root/transcript/settings refusal.
+  Transcripts parse `session_start` headers with future-version refusal
+  (`parent` fork and `callingSessionId` subagent lineage/identification),
+  `message` records with `text`/`thinking`/`tool_use`/`tool_result` blocks,
+  bookkeeping records (`compaction_state`/`todo_state`/`agent_turn_outcome`),
+  and Droid tool classification (`Execute`/`Script`, `Create`, `Read`, `Edit`,
+  `MultiEdit`, `ApplyPatch`, `LS`, `Glob`, `Grep`, `WebSearch`, `FetchUrl`,
+  `Task`, `AskUser`, `Skill`, `mcp__*`, etc.). Prompt-secret scanning is
+  limited to genuine human user prompts in root sessions: any visibility tag
+  (`user_only`/`llm_only`/`both`), `hiddenFromUserViews`/`isUserVisible:false`,
+  hook records, inter-agent `sender` messages, non-human
+  `userMessageSource` automation/wiki/readiness sources, tool results,
+  subagent task prompts, leading injected `<system-reminder>`/XML reminder
+  blocks (stripped before scanning remaining human text), assistant reasoning/
+  text, tool arguments/results, metadata, and shell/tool output are never
+  scanned or emitted. `tool_use` blocks become classified actions with native
+  or synthesized deduped call IDs, artifact provenance, message `TurnID`,
+  child-action `SubAgentId`, and safe scalar inputs only (Execute/Script
+  commands with shell `-lc` reduction, file paths, grep patterns/globs, LS and
+  sourcegraph queries, WebSearch/FetchUrl URLs/queries, Task descriptions/
+  agent types without prompts, Skill names, AskUser questionnaires,
+  `ApplyPatch` header path, safe MCP scalars including nested arguments; never
+  file contents, Create content, Edit `old_str`/`new_str`, prompts, metadata
+  bodies, or outputs). `tool_result` blocks pair by `tool_use_id` using
+  structured `exitCode`/`exit_code`/duration/timing/status/`toolUseResult`
+  metadata, bash exit-code text fallback, foreground success 0, errors/
+  denials 1, cancelled/timeout/background acknowledgements without invented
+  exits, explicit durations over call-to-result timestamp deltas, and
+  `Decision: deny` on denials; output/metadata bodies are never emitted and
+  orphan/duplicate results are skipped. Settings sidecars supply cumulative
+  `tokenUsage` rollups (input/output/cache read/cache write) with
+  inclusive/child-inclusive maps guarded against double counting plus
+  model/provider inference over transcript models. Malformed JSONL/headers/
+  entries/tool calls/results/settings, unsupported versions, symlink refusals,
+  and parse limits emit content-free diagnostics.
 - OpenClaw discovers state under `~/.openclaw` (or `OPENCLAW_STATE_DIR` /
   `OPENCLAW_HOME`, with legacy `~/.clawdbot`), reading per-agent
   `agents/<agentId>/agent/openclaw-agent.sqlite` (`session_windows` metadata

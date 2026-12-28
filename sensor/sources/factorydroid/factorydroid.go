@@ -7,17 +7,35 @@
 //
 // Each transcript starts with a session_start header, followed by message
 // records whose content blocks are Claude-style (text, thinking, tool_use,
-// tool_result). Token usage is not in the transcript; it lives in the sibling
-// settings file as cumulative tokenUsage counters, emitted as one session
-// rollup turn. Prompt-secret scanning is limited to human user prompts
-// (excluding tool results, hidden visibility messages, system reminders, and
-// subagent task prompts); tool output and reasoning are never emitted.
+// tool_result) plus bookkeeping records (compaction_state, todo_state,
+// agent_turn_outcome). Token usage is not in the transcript; it lives in the
+// sibling settings file as cumulative tokenUsage counters, emitted as one
+// session rollup turn.
+//
+// Prompt-secret scanning is limited to genuine human user prompts: tool
+// results, hidden visibility messages (user_only/llm_only/both), hidden view
+// flags, hook records, inter-agent sender messages, non-human
+// userMessageSource automation/wiki/readiness sources, system-reminder/XML
+// injected blocks, subagent task prompts, assistant reasoning/text, and tool
+// output are excluded. Tool calls become classified actions with native or
+// synthesized deduped call IDs, artifact provenance, message TurnID, and safe
+// scalar inputs only (commands/scripts, paths, patterns/queries/URLs,
+// descriptions, safe MCP scalars, apply_patch header path; never file
+// contents, edit old/new strings, prompts, metadata bodies, or outputs).
+// Tool results pair by tool_use_id with structured exit/duration/outcome
+// metadata, bash exit-code text fallback, foreground success 0,
+// errors/denials 1, cancelled/timeout/background acknowledgements without
+// invented exits, and explicit or timestamp-derived durations. Symlinked/
+// non-regular artifacts are refused and failures emit content-free
+// diagnostics.
 package factorydroid
 
 import (
 	"encoding/json"
+	"math"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -35,6 +53,23 @@ const (
 	maxActions         = 5000
 	maxSettingsBytes   = 1024 * 1024
 	maxDurationMS      = 31_536_000_000
+	maxResultText      = 256 * 1024
+	maxWalkDepth       = 4
+)
+
+var (
+	exitCodeRe  = regexp.MustCompile(`(?i)(?:Exit code|Exit status|Command exited with code|Command failed with (?:exit )?code|Process exited with code|failed with (?:exit )?code|exited with (?:exit )?(?:code|status)|exited with (?:non-zero )?status(?: code)?|exit code is)\s*[:=]?\s*(-?\d+)`)
+	patchFileRe = regexp.MustCompile(`(?m)^\*\*\* (?:Add|Update|Delete|Move to) File: (.+?)\s*$`)
+
+	droidReminderBlocks = []string{
+		"system-reminder", "system_reminder", "system-notification", "system_notification",
+		"system_alert", "system-alert", "local-command", "local-command-stdout", "local-command-stderr",
+		"command-name", "command-message", "command-args", "environment_details",
+		"environment-details", "user_info", "rules", "git_status", "attached_files",
+		"memory", "context", "summary", "conversation_summary", "agent_skills",
+		"custom_subagents", "mcp", "repository_info", "project_layout", "files",
+		"folders", "external_links", "skill", "skills", "timestamp",
+	}
 )
 
 // Adapter implements sources.Adapter.
@@ -42,22 +77,52 @@ type Adapter struct{}
 
 func (Adapter) Slug() string { return slug }
 
-func (Adapter) Discover() bool { return paths.Resolve("factory-droid.sessions") != "" }
+func (Adapter) Discover() bool {
+	for _, root := range paths.ResolveAll("factory-droid.sessions") {
+		if realFactoryDir(root) {
+			return true
+		}
+	}
+	return false
+}
+
+func realFactoryDir(path string) bool {
+	info, err := os.Lstat(path)
+	return err == nil && info.IsDir() && info.Mode()&os.ModeSymlink == 0
+}
 
 func (Adapter) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
+	if opts.Diagnostics == nil {
+		opts.Diagnostics = sources.NewDiagnostics()
+	}
+	diag := opts.Diagnostics
 	var out []contract.Session
 	seen := map[string]bool{}
 	for _, root := range paths.ResolveAll("factory-droid.sessions") {
-		files := listTranscriptFiles(root, opts.Diagnostics)
+		info, err := os.Lstat(root)
+		if err != nil {
+			if !os.IsNotExist(err) {
+				diag.AddCount("unreadable-directory", 1, "factory-droid sessions directory could not be inspected")
+			}
+			continue
+		}
+		if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
+			diag.AddCount("unsafe-factory-artifact", 1, "symlinked or non-regular factory-droid sessions root refused")
+			continue
+		}
+		files := listTranscriptFiles(root, diag)
 		for _, fp := range files {
 			sess := scanTranscriptFile(fp, opts)
 			if sess == nil {
 				continue
 			}
-			if beforeSince(sess, opts.SinceMillis) || seen[sess.ExternalSessionID] {
+			key := strings.ToLower(sess.ExternalSessionID)
+			if beforeSince(sess, opts.SinceMillis) || (key != "" && seen[key]) {
 				continue
 			}
-			seen[sess.ExternalSessionID] = true
+			if key != "" {
+				seen[key] = true
+			}
 			out = append(out, *sess)
 		}
 	}
@@ -66,45 +131,56 @@ func (Adapter) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
 
 func listTranscriptFiles(root string, diag *sources.Diagnostics) []string {
 	var out []string
-	entries, err := os.ReadDir(root)
-	if err != nil {
-		return nil
-	}
-	addFile := func(path string) bool {
-		if len(out) >= maxTranscriptFiles {
-			diag.AddCount("transcript-file-limit-reached", 1, "additional factory-droid transcripts skipped")
-			return false
+	limitReported := false
+	var walk func(dir string, depth int)
+	walk = func(dir string, depth int) {
+		if depth > maxWalkDepth || limitReported {
+			return
 		}
-		out = append(out, path)
-		return true
-	}
-	for _, entry := range entries {
-		name := entry.Name()
-		if entry.Type().IsRegular() {
-			if strings.HasSuffix(strings.ToLower(name), ".jsonl") {
-				addFile(filepath.Join(root, name))
-			}
-			continue
-		}
-		if !entry.Type().IsDir() {
-			continue
-		}
-		subEntries, err := os.ReadDir(filepath.Join(root, name))
+		entries, err := os.ReadDir(dir)
 		if err != nil {
-			continue
+			diag.AddCount("unreadable-directory", 1, "factory-droid sessions directory could not be read")
+			return
 		}
-		for _, sub := range subEntries {
-			if !sub.Type().IsRegular() {
+		for _, entry := range entries {
+			if limitReported {
+				return
+			}
+			name := entry.Name()
+			if strings.HasPrefix(name, ".") {
 				continue
 			}
-			if !strings.HasSuffix(strings.ToLower(sub.Name()), ".jsonl") {
+			fp := filepath.Join(dir, name)
+			info, err := os.Lstat(fp)
+			if err != nil {
+				diag.AddCount("unreadable-file", 1, "factory-droid session artifact could not be inspected")
 				continue
 			}
-			if !addFile(filepath.Join(root, name, sub.Name())) {
-				return out
+			if info.Mode()&os.ModeSymlink != 0 {
+				diag.AddCount("unsafe-factory-artifact", 1, "symlinked factory-droid session artifact refused")
+				continue
 			}
+			if info.IsDir() {
+				walk(fp, depth+1)
+				continue
+			}
+			if !strings.HasSuffix(strings.ToLower(name), ".jsonl") {
+				continue
+			}
+			if !info.Mode().IsRegular() {
+				diag.AddCount("unsafe-factory-artifact", 1, "non-regular factory-droid transcript refused")
+				continue
+			}
+			if len(out) >= maxTranscriptFiles {
+				limitReported = true
+				diag.AddCount("transcript-file-limit-reached", 1, "additional factory-droid transcripts skipped")
+				diag.AddCount("parse-limit-reached", 1, "additional factory-droid transcripts skipped")
+				return
+			}
+			out = append(out, fp)
 		}
 	}
+	walk(root, 0)
 	return out
 }
 
@@ -122,61 +198,94 @@ type droidSettings struct {
 }
 
 type callMeta struct {
+	callID    string
 	name      string
 	kind      string
 	class     string
+	turnID    string
 	startedAt time.Time
 	hasStart  bool
+}
+
+type droidPending struct {
+	block   map[string]any
+	rec     map[string]any
+	msg     map[string]any
+	eventTS string
+	msgID   string
 }
 
 type transcriptParser struct {
 	attr       contract.Attribution
 	diag       *sources.Diagnostics
+	sourcePath string
 	fallbackID string
 	fileTS     string
 
-	headerSeen bool
-	extID      string
-	startedTS  string
-	lastTS     string
-	parentID   string
-	subAgent   bool
-	scanPrompt bool
+	headerSeen        bool
+	unsupportedFormat bool
+	extID             string
+	startedTS         string
+	lastTS            string
+	parentID          string
+	subAgent          bool
+	scanPrompt        bool
 
 	modelProvider string
 	modelSlug     string
 	calls         map[string]callMeta
+	pending       map[string]droidPending
 	seenCalls     map[string]bool
 	seenResults   map[string]bool
 	actions       []contract.ActionEvent
 	prompts       *sources.PromptScanner
 	seq           int
+	callSeq       int
 	toolCalls     int
 	sawMessage    bool
+	actionLimit   bool
 }
 
 func scanTranscriptFile(fp string, opts sources.ScanOpts) *contract.Session {
+	diag := opts.Diagnostics
+	if diag == nil {
+		diag = sources.NewDiagnostics()
+	}
+	info, err := os.Lstat(fp)
+	if err != nil {
+		diag.AddCount("unreadable-file", 1, "factory-droid transcript could not be inspected")
+		return nil
+	}
+	if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
+		diag.AddCount("unsafe-factory-artifact", 1, "symlinked or non-regular factory-droid transcript refused")
+		return nil
+	}
 	stem := strings.TrimSuffix(filepath.Base(fp), ".jsonl")
 	fileTS := ""
-	if ms := sources.FileMTimeMS(fp); ms > 0 {
-		fileTS = time.UnixMilli(ms).UTC().Format(time.RFC3339)
+	if ms := info.ModTime().UnixMilli(); ms > 0 {
+		fileTS = time.UnixMilli(ms).UTC().Format(time.RFC3339Nano)
 	}
 	p := &transcriptParser{
 		attr:        opts.Attribution,
-		diag:        opts.Diagnostics,
+		diag:        diag,
+		sourcePath:  fp,
 		fallbackID:  stem,
 		fileTS:      fileTS,
 		scanPrompt:  true,
 		calls:       map[string]callMeta{},
+		pending:     map[string]droidPending{},
 		seenCalls:   map[string]bool{},
 		seenResults: map[string]bool{},
 		prompts:     sources.NewPromptScanner(),
 	}
-	_ = sources.EachLineWithDiagnostics(fp, opts.Diagnostics, func(rec map[string]any) bool {
+	readErr := sources.EachLineWithDiagnostics(fp, diag, func(rec map[string]any) bool {
 		p.consume(rec)
 		return true
 	})
-	settings := readSettings(strings.TrimSuffix(fp, ".jsonl")+".settings.json", opts.Diagnostics)
+	if p.unsupportedFormat {
+		return nil
+	}
+	settings := readSettings(strings.TrimSuffix(fp, ".jsonl")+".settings.json", diag)
 	if settings.modelProvider != "" {
 		p.modelProvider = settings.modelProvider
 	}
@@ -184,7 +293,9 @@ func scanTranscriptFile(fp string, opts sources.ScanOpts) *contract.Session {
 		p.modelSlug = settings.modelSlug
 	}
 	if !p.headerSeen || strings.TrimSpace(p.extID) == "" {
-		opts.Diagnostics.AddCount("malformed-session-header", 1, "factory-droid session header missing or invalid")
+		if readErr == nil {
+			diag.AddCount("malformed-session-header", 1, "factory-droid session header missing or invalid")
+		}
 		return nil
 	}
 	if !p.sawMessage && settings.usage == nil {
@@ -198,14 +309,28 @@ func scanTranscriptFile(fp string, opts sources.ScanOpts) *contract.Session {
 	if endedISO == "" {
 		endedISO = startedISO
 	}
+	provider := p.modelProvider
+	if provider == "" {
+		provider = inferDroidProvider(p.modelSlug)
+	}
 	usage := settings.usage
 	var input, output, cacheRead, cacheWrite int64
 	if usage != nil {
 		input, output, cacheRead, cacheWrite = usage.input, usage.output, usage.cacheRead, usage.cacheWrite
 	}
 	toolCount := p.toolCalls
+	sessionID := sources.SessionID(slug, p.extID)
+	actions := p.actions
+	for i := range actions {
+		actions[i].SessionID = sessionID
+		actions[i].Seq = i
+		actions[i].EventID = sources.EventID(sessionID, "messages", i)
+		if strings.TrimSpace(actions[i].TS) == "" {
+			actions[i].TS = endedISO
+		}
+	}
 	sess := contract.Session{
-		SessionID:         sources.SessionID(slug, p.extID),
+		SessionID:         sessionID,
 		ExternalSessionID: redact.Cap(p.extID, 200),
 		Attribution:       p.attr,
 		StartedAt:         startedISO,
@@ -213,15 +338,15 @@ func scanTranscriptFile(fp string, opts sources.ScanOpts) *contract.Session {
 		Turns: []contract.Turn{{
 			TurnID:           "session_rollup",
 			TS:               endedISO,
-			ModelProvider:    redact.Cap(p.modelProvider, 200),
-			ModelSlug:        redact.Cap(p.modelSlug, 200),
+			ModelProvider:    redact.Cap(redact.Text(provider), 200),
+			ModelSlug:        redact.Cap(redact.Text(p.modelSlug), 200),
 			InputTokens:      input,
 			OutputTokens:     output,
 			CacheReadTokens:  cacheRead,
 			CacheWriteTokens: cacheWrite,
 			ToolCallCount:    &toolCount,
 		}},
-		Actions:       p.actions,
+		Actions:       actions,
 		PromptSecrets: p.prompts.Hits(),
 	}
 	if p.parentID != "" && p.parentID != p.extID {
@@ -231,6 +356,21 @@ func scanTranscriptFile(fp string, opts sources.ScanOpts) *contract.Session {
 		sess.SubAgentID = redact.Cap(p.extID, 200)
 	}
 	return &sess
+}
+
+func (p *transcriptParser) sourceRef() *contract.SourceRef {
+	if strings.TrimSpace(p.sourcePath) == "" {
+		return nil
+	}
+	return &contract.SourceRef{SourcePath: redact.Cap(p.sourcePath, 1024)}
+}
+
+func (p *transcriptParser) reportActionLimit() {
+	if p.actionLimit {
+		return
+	}
+	p.actionLimit = true
+	p.diag.AddCount("parse-limit-reached", 1, "additional factory-droid actions skipped")
 }
 
 func (p *transcriptParser) consume(rec map[string]any) {
@@ -252,6 +392,24 @@ func (p *transcriptParser) consume(rec map[string]any) {
 			return
 		}
 		p.headerSeen = true
+		if rawVersion, exists := rec["version"]; exists && rawVersion != nil {
+			if v, ok := intField(rawVersion); ok {
+				if v > 2 {
+					p.diag.AddCount("unsupported-session-format", 1, "factory-droid session format version unsupported")
+					p.unsupportedFormat = true
+					return
+				}
+				if v < 1 {
+					p.diag.AddCount("malformed-session-header", 1, "factory-droid session header missing or invalid")
+					p.headerSeen = false
+					return
+				}
+			} else {
+				p.diag.AddCount("malformed-session-header", 1, "factory-droid session header missing or invalid")
+				p.headerSeen = false
+				return
+			}
+		}
 		id := strings.TrimSpace(sources.Str(rec, "id"))
 		if id == "" {
 			id = strings.TrimSpace(sources.Str(rec, "sessionId"))
@@ -283,23 +441,30 @@ func (p *transcriptParser) consume(rec map[string]any) {
 			return
 		}
 		msg := sources.Sub(rec, "message")
-		if msg == nil || eventTS == "" {
+		if msg == nil {
+			p.diag.AddCount("malformed-session-entry", 1, "factory-droid message record missing message object")
+			return
+		}
+		if eventTS == "" {
 			return
 		}
 		p.sawMessage = true
-		p.handleMessage(msg, eventTS)
+		msgID := firstNonEmpty(sources.Str(rec, "id"), sources.Str(msg, "id"))
+		p.handleMessage(rec, msg, msgID, eventTS)
 	}
 }
 
-func (p *transcriptParser) handleMessage(msg map[string]any, eventTS string) {
+func (p *transcriptParser) handleMessage(rec, msg map[string]any, msgID, eventTS string) {
 	role := strings.ToLower(strings.TrimSpace(sources.Str(msg, "role")))
-	visibility := strings.ToLower(strings.TrimSpace(sources.Str(msg, "visibility")))
-	if model := firstNonEmpty(sources.Str(msg, "model"), sources.Str(msg, "modelId")); model != "" {
+	if model := firstNonEmpty(sources.Str(msg, "modelId"), sources.Str(msg, "model")); model != "" {
 		p.modelSlug = model
 	}
+	if provider := firstNonEmpty(sources.Str(msg, "provider"), sources.Str(msg, "modelProvider"), sources.Str(msg, "model_provider")); provider != "" {
+		p.modelProvider = provider
+	}
 	blocks := messageBlocks(msg["content"])
-	if role == "user" && p.scanPrompt {
-		p.maybeScanPrompt(blocks, visibility)
+	if role == "user" && p.promptEligible(rec, msg) {
+		p.maybeScanPrompt(blocks)
 	}
 	for _, block := range blocks {
 		bt := strings.ToLower(strings.TrimSpace(sources.Str(block, "type")))
@@ -308,121 +473,190 @@ func (p *transcriptParser) handleMessage(msg map[string]any, eventTS string) {
 		}
 		switch bt {
 		case "tool_use":
-			p.handleToolUse(block, eventTS)
+			p.handleToolUse(block, eventTS, msgID)
 		case "tool_result":
-			p.handleToolResult(block, eventTS)
+			p.handleToolResult(block, rec, msg, eventTS, msgID)
 		}
 	}
 }
 
-func (p *transcriptParser) maybeScanPrompt(blocks []map[string]any, visibility string) {
-	if visibility == "user_only" || visibility == "llm_only" {
-		return
+func (p *transcriptParser) promptEligible(rec, msg map[string]any) bool {
+	if !p.scanPrompt {
+		return false
 	}
-	for _, block := range blocks {
-		if strings.EqualFold(strings.TrimSpace(sources.Str(block, "type")), "tool_result") {
-			return
+	if strings.TrimSpace(sources.Str(msg, "visibility")) != "" {
+		return false
+	}
+	if truthyValue(rec["hiddenFromUserViews"]) || truthyValue(msg["hiddenFromUserViews"]) {
+		return false
+	}
+	if v, exists := msg["isUserVisible"]; exists && v != nil && !truthyValue(v) {
+		return false
+	}
+	if v, exists := msg["sender"]; exists && v != nil {
+		return false
+	}
+	if strings.TrimSpace(sources.Str(msg, "hookEventName")) != "" ||
+		strings.TrimSpace(sources.Str(msg, "hookStatus")) != "" ||
+		strings.TrimSpace(sources.Str(rec, "hookEventName")) != "" ||
+		strings.TrimSpace(sources.Str(rec, "hookStatus")) != "" {
+		return false
+	}
+	if source := strings.ToLower(strings.TrimSpace(sources.Str(msg, "userMessageSource"))); source != "" {
+		switch source {
+		case "web", "desktop", "cli_tui", "cli_exec", "cli_acp", "slack", "jira", "linear",
+			"microsoft-teams", "google-chat", "sessions_api", "api", "sdk", "ios", "imessage":
+		default:
+			return false
 		}
 	}
+	return true
+}
+
+func (p *transcriptParser) maybeScanPrompt(blocks []map[string]any) {
 	for _, block := range blocks {
 		bt := strings.ToLower(strings.TrimSpace(sources.Str(block, "type")))
 		if bt != "" && bt != "text" {
 			continue
 		}
 		text := sources.Str(block, "text")
-		if text != "" && !isSystemText(text) {
-			p.prompts.ScanText(text)
+		if text == "" {
+			continue
 		}
+		cleaned := strings.TrimSpace(stripLeadingDroidReminders(text))
+		if cleaned == "" || strings.HasPrefix(cleaned, "<") || isSystemText(cleaned) {
+			continue
+		}
+		p.prompts.ScanText(cleaned)
 	}
 }
 
-func (p *transcriptParser) handleToolUse(block map[string]any, eventTS string) {
+func (p *transcriptParser) handleToolUse(block map[string]any, eventTS, msgID string) {
+	name := strings.TrimSpace(sources.Str(block, "name"))
+	if name == "" {
+		p.diag.AddCount("malformed-tool-call", 1, "factory-droid tool_use missing name skipped")
+		return
+	}
 	if len(p.actions) >= maxActions {
+		p.reportActionLimit()
 		return
 	}
 	callID := strings.TrimSpace(sources.Str(block, "id"))
-	name := strings.TrimSpace(sources.Str(block, "name"))
-	if name == "" {
+	if callID == "" {
+		p.callSeq++
+		callID = "factory:call:" + p.extID + ":" + strconv.Itoa(p.callSeq)
+	}
+	key := strings.ToLower(callID)
+	if p.seenCalls[key] {
 		return
 	}
-	if callID != "" && p.seenCalls[callID] {
-		return
-	}
-	rawInput := droidInput(block["input"])
-	kind, class, input, signals := sources.Classify(classifyToolName(name), rawInput)
-	a := contract.ActionEvent{
-		EventID:     sources.EventID(p.sessionID(), "messages", p.seq),
+	p.seenCalls[key] = true
+	kind, class, input, signals := sources.Classify(classifyToolName(name), droidToolInput(name, block["input"]))
+	action := contract.ActionEvent{
+		EventID:     "pending",
 		SessionID:   p.sessionID(),
-		Seq:         p.seq,
+		TurnID:      redact.Cap(redact.Text(msgID), 200),
 		TS:          eventTS,
-		ToolName:    redact.Cap(name, 200),
+		ToolName:    redact.Cap(redact.Text(name), 200),
 		Kind:        kind,
 		ToolClass:   class,
 		Input:       input,
 		RiskSignals: signals,
 		EventType:   contract.DefaultEventType(kind),
+		ToolCallID:  redact.Cap(redact.Text(callID), 200),
+		SourceType:  "artifact",
+		Confidence:  "high",
+		SourceRef:   p.sourceRef(),
 	}
-	if callID != "" {
-		a.ToolCallID = redact.Cap(callID, 200)
-		p.seenCalls[callID] = true
-		started, _ := time.Parse(time.RFC3339, eventTS)
-		p.calls[callID] = callMeta{name: name, kind: kind, class: class, startedAt: started, hasStart: !started.IsZero()}
+	if p.subAgent {
+		action.SubAgentID = redact.Cap(p.extID, 200)
 	}
 	if kind == "fetch" {
-		a.TargetHost = sources.TargetHost(input)
+		action.TargetHost = sources.TargetHost(input)
 	}
 	if kind == "read" || kind == "edit" || kind == "write" {
-		a.TargetPath = sources.TargetPath(input)
+		action.TargetPath = sources.TargetPath(input)
 	}
-	p.actions = append(p.actions, a)
+	p.actions = append(p.actions, action)
 	p.seq++
 	p.toolCalls++
+	started, _ := time.Parse(time.RFC3339Nano, eventTS)
+	meta := callMeta{
+		callID: callID, name: name, kind: kind, class: class, turnID: msgID,
+		startedAt: started, hasStart: !started.IsZero(),
+	}
+	p.calls[key] = meta
+	if pending, ok := p.pending[key]; ok {
+		delete(p.pending, key)
+		p.emitResult(meta, key, pending.block, pending.rec, pending.msg, pending.eventTS, pending.msgID)
+	}
 }
 
-func (p *transcriptParser) handleToolResult(block map[string]any, eventTS string) {
-	if len(p.actions) >= maxActions {
-		return
-	}
-	callID := strings.TrimSpace(sources.Str(block, "tool_use_id"))
+func (p *transcriptParser) handleToolResult(block, rec, msg map[string]any, eventTS, msgID string) {
+	callID := firstNonEmpty(
+		sources.Str(block, "tool_use_id"),
+		sources.Str(block, "toolUseId"),
+		sources.Str(block, "tool_call_id"),
+		sources.Str(block, "toolCallId"),
+	)
 	if callID == "" {
-		callID = strings.TrimSpace(sources.Str(block, "toolUseId"))
-	}
-	if callID == "" || p.seenResults[callID] {
+		p.diag.AddCount("malformed-tool-result", 1, "factory-droid tool_result missing call id skipped")
 		return
 	}
-	meta, ok := p.calls[callID]
-	if !ok {
+	key := strings.ToLower(callID)
+	if p.seenResults[key] {
 		return
 	}
-	p.seenResults[callID] = true
+	if meta, ok := p.calls[key]; ok {
+		p.emitResult(meta, key, block, rec, msg, eventTS, msgID)
+		return
+	}
+	if _, exists := p.pending[key]; !exists {
+		p.pending[key] = droidPending{block: block, rec: rec, msg: msg, eventTS: eventTS, msgID: msgID}
+	}
+}
+
+func (p *transcriptParser) emitResult(meta callMeta, key string, block, rec, msg map[string]any, eventTS, msgID string) {
+	if p.seenResults[key] {
+		return
+	}
+	p.seenResults[key] = true
+	if len(p.actions) >= maxActions {
+		p.reportActionLimit()
+		return
+	}
+	outcome := inspectDroidToolResult(meta, block, rec, msg, eventTS)
 	eventType := "tool.result"
 	if meta.kind == "bash" {
 		eventType = "command.result"
 	}
 	a := contract.ActionEvent{
-		EventID:   sources.EventID(p.sessionID(), "messages", p.seq),
-		SessionID: p.sessionID(),
-		Seq:       p.seq,
-		TS:        eventTS,
-		ToolName:  redact.Cap(meta.name, 200),
-		Kind:      meta.kind,
-		ToolClass: meta.class,
-		EventType: eventType,
+		EventID:    "pending",
+		SessionID:  p.sessionID(),
+		TurnID:     redact.Cap(redact.Text(meta.turnID), 200),
+		TS:         eventTS,
+		ToolName:   redact.Cap(redact.Text(meta.name), 200),
+		Kind:       meta.kind,
+		ToolClass:  meta.class,
+		EventType:  eventType,
+		ToolCallID: redact.Cap(redact.Text(meta.callID), 200),
+		SourceType: "artifact",
+		Confidence: "high",
+		SourceRef:  p.sourceRef(),
+		Decision:   outcome.decision,
 	}
-	a.ToolCallID = redact.Cap(callID, 200)
-	if meta.hasStart {
-		if ended, err := time.Parse(time.RFC3339, eventTS); err == nil && !ended.Before(meta.startedAt) {
-			if d := ended.Sub(meta.startedAt).Milliseconds(); d >= 0 && d <= maxDurationMS {
-				v := d
-				a.DurationMS = &v
-			}
-		}
+	if p.subAgent {
+		a.SubAgentID = redact.Cap(p.extID, 200)
 	}
-	if v, ok := intField(block["exitCode"]); ok {
-		a.ExitCode = &v
-	} else if v, ok := intField(block["exit_code"]); ok {
+	if outcome.exitCode != nil {
+		v := *outcome.exitCode
 		a.ExitCode = &v
 	}
+	if outcome.duration != nil {
+		v := *outcome.duration
+		a.DurationMS = &v
+	}
+	_ = msgID
 	p.actions = append(p.actions, a)
 	p.seq++
 }
@@ -454,6 +688,53 @@ func messageBlocks(content any) []map[string]any {
 	}
 }
 
+func stripLeadingDroidReminders(text string) string {
+	s := text
+	for steps := 0; steps < 32; steps++ {
+		s = strings.TrimLeft(s, " \t\r\n")
+		lower := strings.ToLower(s)
+		if lower == "" {
+			return ""
+		}
+		if strings.HasPrefix(lower, "[request interrupted") {
+			return ""
+		}
+		matched := false
+		for _, name := range droidReminderBlocks {
+			open := "<" + name
+			if !strings.HasPrefix(lower, open) {
+				continue
+			}
+			after := len(open)
+			if after < len(lower) && lower[after] != '>' && lower[after] != ' ' && lower[after] != '\t' && lower[after] != '\n' && lower[after] != '\r' {
+				continue
+			}
+			gt := strings.Index(lower, ">")
+			if gt < 0 {
+				return ""
+			}
+			closeNeedle := "</" + name
+			rel := strings.Index(lower[gt+1:], closeNeedle)
+			if rel < 0 {
+				return ""
+			}
+			closeAbs := gt + 1 + rel + len(closeNeedle)
+			gt2 := strings.Index(lower[closeAbs:], ">")
+			if gt2 < 0 {
+				return ""
+			}
+			s = s[closeAbs+gt2+1:]
+			matched = true
+			break
+		}
+		if matched {
+			continue
+		}
+		return s
+	}
+	return s
+}
+
 func isSystemText(text string) bool {
 	trimmed := strings.ToLower(strings.TrimSpace(text))
 	if trimmed == "" {
@@ -467,47 +748,663 @@ func isSystemText(text string) bool {
 	return false
 }
 
+// ── tool classification and safe inputs ─────────────────────────────
+
 func classifyToolName(name string) string {
-	switch strings.ToLower(strings.TrimSpace(name)) {
-	case "execute", "script":
-		return "Bash"
-	case "create":
-		return "Write"
-	case "str_replace", "strreplace", "applypatch", "apply_patch", "multiedit":
-		return "Edit"
-	case "ls":
-		return "Glob"
-	default:
-		return name
+	lower := strings.ToLower(strings.TrimSpace(name))
+	if lower == "" {
+		return ""
 	}
+	if lower == "mcp" || strings.HasPrefix(lower, "mcp:") || strings.HasPrefix(lower, "mcp__") || strings.HasPrefix(lower, "mcp_") ||
+		strings.Contains(lower, "mcptool") || strings.HasPrefix(lower, "getmcptools") {
+		if lower == "mcp" {
+			return "mcp"
+		}
+		rest := lower
+		switch {
+		case strings.HasPrefix(rest, "mcp:"):
+			rest = strings.TrimPrefix(rest, "mcp:")
+		case strings.HasPrefix(rest, "mcp__"):
+			rest = strings.TrimPrefix(rest, "mcp__")
+		case strings.HasPrefix(rest, "mcp_"):
+			rest = strings.TrimPrefix(rest, "mcp_")
+		}
+		rest = strings.NewReplacer("/", "__", ":", "__", ".", "__", "-", "_").Replace(rest)
+		rest = strings.TrimLeft(rest, "_")
+		if rest == "" {
+			return "mcp"
+		}
+		return "mcp__" + rest
+	}
+	switch lower {
+	case "execute", "script", "bash", "shell", "terminal":
+		return "Bash"
+	case "create", "write", "write_file":
+		return "Write"
+	case "applypatch", "apply_patch", "patch":
+		return "apply_patch"
+	case "edit", "multiedit", "multi_edit", "str_replace", "strreplace", "edit_file", "delete":
+		return "Edit"
+	case "ls", "glob", "list", "list_dir", "list_files", "find":
+		return "Glob"
+	case "grep", "search", "sourcegraph":
+		return "Grep"
+	case "websearch", "web_search", "x_search", "xsearch":
+		return "web_fetch"
+	case "fetchurl", "fetch_url", "fetch", "web_fetch", "webfetch":
+		return "FetchURL"
+	case "read", "read_file", "view", "readlints", "read_lints":
+		return "Read"
+	case "task", "agent", "subagent", "delegate":
+		return "Task"
+	}
+	return name
 }
 
-func droidInput(v any) string {
-	switch t := v.(type) {
+var droidSafeInputKeys = []string{
+	"command", "cmd", "script", "code", "argv", "working_directory", "workingDirectory",
+	"cwd", "workdir", "directory", "target_directory", "targetDirectory",
+	"path", "paths", "file_path", "filePath", "absolute_path", "absolutePath",
+	"target_file", "targetFile", "url", "uri", "query", "queries", "search_term",
+	"searchTerm", "pattern", "patterns", "regex", "include", "glob", "filePattern",
+	"description", "name", "title", "id", "target", "agent_type", "agentType",
+	"subagent_type", "subagentType", "server", "serverName", "tool", "tool_name",
+	"toolName", "resource", "resource_uri", "skill", "skill_name", "mode",
+	"operation", "task_id", "taskId", "script_id", "scriptId", "artifact_id",
+	"questionnaire", "question",
+}
+
+var droidMCPSafeKeys = []string{
+	"query", "queries", "search_term", "searchTerm", "path", "paths", "file_path",
+	"filePath", "url", "uri", "pattern", "patterns", "regex", "glob", "description",
+	"name", "id", "target", "command", "cmd", "cwd", "workdir", "directory", "mode",
+	"title", "server", "serverName", "tool", "tool_name", "toolName", "resource",
+	"resource_uri", "operation", "skill",
+}
+
+func droidArgsMap(v any) (map[string]any, string) {
+	switch x := v.(type) {
+	case map[string]any:
+		return x, ""
 	case string:
-		raw := strings.TrimSpace(t)
-		if raw == "" {
+		trimmed := strings.TrimSpace(x)
+		if trimmed == "" {
+			return nil, ""
+		}
+		if strings.HasPrefix(trimmed, "{") || strings.HasPrefix(trimmed, "[") {
+			var parsed any
+			if json.Unmarshal([]byte(trimmed), &parsed) == nil {
+				if m, ok := parsed.(map[string]any); ok {
+					return m, ""
+				}
+				if s, ok := parsed.(string); ok {
+					return nil, strings.TrimSpace(s)
+				}
+				return nil, ""
+			}
+			return nil, ""
+		}
+		return nil, trimmed
+	}
+	return nil, ""
+}
+
+func droidScalarValue(v any) string {
+	switch x := v.(type) {
+	case string:
+		return strings.TrimSpace(x)
+	case float64:
+		if math.IsNaN(x) || math.IsInf(x, 0) || x != math.Trunc(x) {
 			return ""
 		}
-		var obj map[string]any
-		if json.Unmarshal([]byte(raw), &obj) == nil {
-			if primary := sources.PrimaryInput(obj); primary != "" {
-				return primary
+		return strconv.FormatInt(int64(x), 10)
+	case int:
+		return strconv.Itoa(x)
+	case int64:
+		return strconv.FormatInt(x, 10)
+	case json.Number:
+		return strings.TrimSpace(x.String())
+	case []any:
+		for _, item := range x {
+			if s := droidScalarValue(item); s != "" {
+				return s
 			}
-			return raw
 		}
-		return raw
-	case map[string]any:
-		if primary := sources.PrimaryInput(t); primary != "" {
-			return primary
+	}
+	return ""
+}
+
+func droidCommandValue(v any) string {
+	switch c := v.(type) {
+	case string:
+		return strings.TrimSpace(c)
+	case []any:
+		var parts []string
+		for _, raw := range c {
+			switch item := raw.(type) {
+			case string:
+				parts = append(parts, item)
+			case map[string]any:
+				if s := firstNonEmpty(sources.Str(item, "value"), sources.Str(item, "text"), sources.Str(item, "command")); s != "" {
+					parts = append(parts, s)
+				} else {
+					return ""
+				}
+			default:
+				return ""
+			}
 		}
-		if b, err := json.Marshal(t); err == nil {
-			return string(b)
+		if len(parts) == 0 {
+			return ""
 		}
-		return ""
-	default:
+		if len(parts) >= 3 {
+			for i := 1; i < len(parts)-1; i++ {
+				p := strings.TrimSpace(parts[i])
+				if strings.HasPrefix(p, "-") && strings.Contains(strings.ToLower(p), "c") {
+					return strings.Join(parts[i+1:], " ")
+				}
+			}
+		}
+		return strings.Join(parts, " ")
+	}
+	return ""
+}
+
+func droidPatchHeaderPath(text string) string {
+	if text == "" {
 		return ""
 	}
+	if m := patchFileRe.FindStringSubmatch(text); len(m) == 2 {
+		return strings.TrimSpace(m[1])
+	}
+	return ""
+}
+
+func droidToolInput(name string, raw any) string {
+	lower := strings.ToLower(strings.TrimSpace(name))
+	norm := strings.ToLower(classifyToolName(name))
+	args, rawString := droidArgsMap(raw)
+	if lower == "applypatch" || lower == "apply_patch" || lower == "patch" || norm == "apply_patch" {
+		if args != nil {
+			for _, key := range []string{"path", "file_path", "filePath"} {
+				if s := droidScalarValue(args[key]); s != "" {
+					return s
+				}
+			}
+			for _, key := range []string{"input", "patch", "patchContent", "patch_content", "diff"} {
+				if s, ok := args[key].(string); ok {
+					if p := droidPatchHeaderPath(s); p != "" {
+						return p
+					}
+				}
+			}
+			return ""
+		}
+		return droidPatchHeaderPath(rawString)
+	}
+	if args == nil {
+		if rawString == "" {
+			return ""
+		}
+		switch lower {
+		case "execute", "script", "bash", "shell":
+			return rawString
+		case "read", "grep", "glob", "ls", "websearch", "fetchurl", "fetch":
+			return rawString
+		default:
+			return ""
+		}
+	}
+	get := func(keys ...string) string {
+		for _, key := range keys {
+			if s := droidScalarValue(args[key]); s != "" {
+				return s
+			}
+		}
+		return ""
+	}
+	switch lower {
+	case "execute", "script", "bash", "shell", "terminal":
+		for _, key := range []string{"command", "cmd", "script", "code", "commandLine", "command_line"} {
+			if s := droidCommandValue(args[key]); s != "" {
+				return s
+			}
+		}
+		return ""
+	case "read", "read_file", "view", "readlints", "read_lints":
+		return get("file_path", "filePath", "path", "paths", "absolute_path", "absolutePath", "uri", "url")
+	case "create", "write", "write_file", "edit", "multiedit", "multi_edit", "edit_file", "str_replace", "strreplace", "delete":
+		return get("file_path", "filePath", "path", "paths", "absolute_path", "absolutePath")
+	case "ls", "list", "list_dir", "list_files":
+		return get("path", "directory", "dir")
+	case "glob", "find":
+		return get("pattern", "glob", "path", "directory")
+	case "grep", "search", "sourcegraph":
+		return get("patterns", "pattern", "query", "path", "glob", "include", "directory")
+	case "websearch", "web_search", "x_search", "xsearch":
+		return get("query", "queries", "search_term", "searchTerm")
+	case "fetchurl", "fetch_url", "fetch", "web_fetch", "webfetch":
+		return get("url", "uri", "query")
+	case "task", "agent", "subagent", "delegate":
+		return get("description", "name", "title", "subagent_type", "subagentType", "agent_type", "agentType")
+	case "skill":
+		return get("skill", "name", "skill_name", "title")
+	case "askuser", "ask_user":
+		return get("questionnaire", "question", "title", "name")
+	case "generatedroid", "generate_droid":
+		return get("description", "name", "title")
+	case "exitspecmode", "exit_spec_mode":
+		return get("title", "name")
+	case "waitforscript", "wait_for_script":
+		return get("id", "script_id", "scriptId", "name")
+	}
+	if lower == "mcp" || strings.HasPrefix(lower, "mcp_") || strings.HasPrefix(lower, "mcp__") || strings.Contains(lower, "mcptool") {
+		for _, key := range droidMCPSafeKeys {
+			if s := droidScalarValue(args[key]); s != "" {
+				return s
+			}
+		}
+		for _, container := range []string{"arguments", "args", "params", "input"} {
+			if nested, _ := droidArgsMap(args[container]); nested != nil {
+				for _, key := range droidMCPSafeKeys {
+					if s := droidScalarValue(nested[key]); s != "" {
+						return s
+					}
+				}
+			}
+		}
+		return ""
+	}
+	for _, key := range droidSafeInputKeys {
+		if s := droidScalarValue(args[key]); s != "" {
+			return s
+		}
+	}
+	return ""
+}
+
+// ── tool result outcomes ────────────────────────────────────────────
+
+type droidOutcome struct {
+	exitCode *int
+	duration *int64
+	decision string
+}
+
+func inspectDroidToolResult(meta callMeta, block, rec, msg map[string]any, resultTS string) droidOutcome {
+	var explicitExit *int
+	var explicitDuration *int64
+	hasError := truthyValue(block["is_error"]) || truthyValue(block["isError"]) || truthyValue(block["error"])
+	denied := false
+	timedOut := false
+	cancelled := false
+	background := false
+	applyMap := func(m map[string]any) {
+		if m == nil {
+			return
+		}
+		for _, key := range []string{"exitCode", "exit_code", "exitStatus", "exit_status", "returncode", "returnCode"} {
+			if raw, ok := m[key]; ok && raw != nil {
+				if v, ok := intField(raw); ok {
+					cv := v
+					explicitExit = &cv
+				}
+			}
+		}
+		for _, key := range []string{"durationMs", "duration_ms", "elapsedMs", "elapsed_ms", "totalDurationMs", "duration"} {
+			if raw, ok := m[key]; ok && raw != nil {
+				if n, ok := crushInt64Optional(raw); ok && n >= 0 && n <= maxDurationMS {
+					dv := n
+					explicitDuration = &dv
+				}
+			}
+		}
+		for _, key := range []string{"durationSeconds", "duration_seconds"} {
+			if raw, ok := m[key]; ok && raw != nil {
+				if f, ok := crushFloatOptional(raw); ok && f >= 0 {
+					ms := int64(math.Round(f * 1000))
+					if ms >= 0 && ms <= maxDurationMS {
+						dv := ms
+						explicitDuration = &dv
+					}
+				}
+			}
+		}
+		for _, key := range []string{"isError", "is_error", "error"} {
+			if truthyValue(m[key]) {
+				hasError = true
+			}
+		}
+		if v, ok := m["success"].(bool); ok && !v {
+			hasError = true
+		}
+		for _, key := range []string{"interrupted", "aborted"} {
+			if truthyValue(m[key]) {
+				cancelled = true
+			}
+		}
+		for _, key := range []string{"cancelled", "canceled"} {
+			if truthyValue(m[key]) {
+				cancelled = true
+			}
+		}
+		for _, key := range []string{"timedOut", "timed_out", "timeout"} {
+			if truthyValue(m[key]) || mapValueOptional(m[key]) != nil {
+				timedOut = true
+			}
+		}
+		for _, key := range []string{"background", "isBackground", "is_background", "runInBackground", "run_in_background"} {
+			if truthyValue(m[key]) {
+				background = true
+			}
+		}
+		for _, key := range []string{"denied", "rejected", "permissionDenied", "permission_denied"} {
+			if truthyValue(m[key]) || mapValueOptional(m[key]) != nil {
+				denied = true
+			}
+		}
+		for _, key := range []string{"status", "outcome", "state"} {
+			switch strings.ToLower(strings.TrimSpace(sources.Str(m, key))) {
+			case "denied", "rejected":
+				denied = true
+			case "cancelled", "canceled", "interrupted", "aborted":
+				cancelled = true
+			case "timeout", "timed_out", "timedout":
+				timedOut = true
+			case "background", "backgrounded":
+				background = true
+			case "error", "failed", "failure":
+				hasError = true
+			}
+		}
+	}
+	applyMap(block)
+	applyMap(sources.Sub(block, "metadata"))
+	applyMap(sources.Sub(block, "toolUseResult"))
+	applyMap(sources.Sub(rec, "toolUseResult"))
+	applyMap(sources.Sub(msg, "toolUseResult"))
+	applyMap(sources.Sub(rec, "metadata"))
+	applyMap(sources.Sub(msg, "metadata"))
+	text := droidResultText(block["content"])
+	for _, key := range []string{"stderr", "stdout", "message", "error", "output"} {
+		if s := sources.Str(sources.Sub(msg, "toolUseResult"), key); s != "" {
+			text += "\n" + s
+		}
+		if s := sources.Str(block, key); s != "" {
+			text += "\n" + s
+		}
+	}
+	if len(text) > maxResultText {
+		text = text[:maxResultText]
+	}
+	lower := strings.ToLower(text)
+	for _, marker := range []string{
+		"the user has declined", "user declined", "declined by user", "the user has rejected",
+		"user rejected", "rejected by user", "permission denied", "denied by user",
+		"user denied", "request was rejected", "user denied permission",
+	} {
+		if strings.Contains(lower, marker) {
+			denied = true
+			break
+		}
+	}
+	for _, marker := range []string{"command timed out", "timed out after", "operation timed out", "deadline exceeded", "timeout:"} {
+		if strings.Contains(lower, marker) {
+			timedOut = true
+			break
+		}
+	}
+	for _, marker := range []string{
+		"command was aborted before completion", "command aborted", "operation aborted",
+		"command cancelled", "command canceled", "was cancelled", "was canceled", "interrupted",
+	} {
+		if strings.Contains(lower, marker) {
+			cancelled = true
+			break
+		}
+	}
+	for _, marker := range []string{"background shell started", "moved to background", "running in background", "backgrounded"} {
+		if strings.Contains(lower, marker) {
+			background = true
+			break
+		}
+	}
+	// Compute exit code.
+	var exit *int
+	if explicitExit != nil {
+		v := clampInt32(*explicitExit)
+		if v != nil {
+			exit = v
+		}
+	} else if denied {
+		v := 1
+		exit = &v
+	} else if timedOut || cancelled || background {
+		exit = nil
+	} else if meta.kind == "bash" {
+		if code, ok := droidLastExitCode(text); ok {
+			v := code
+			exit = &v
+		} else if droidNoExitAcknowledgement(lower) {
+			exit = nil
+		} else if hasError {
+			v := 1
+			exit = &v
+		} else {
+			v := 0
+			exit = &v
+		}
+	} else if hasError {
+		v := 1
+		exit = &v
+	}
+	// Compute duration (explicit metadata wins over timestamp deltas).
+	var duration *int64
+	if explicitDuration != nil && *explicitDuration >= 0 && *explicitDuration <= maxDurationMS {
+		v := *explicitDuration
+		duration = &v
+	} else if meta.hasStart {
+		if ended, err := time.Parse(time.RFC3339Nano, resultTS); err == nil && !ended.Before(meta.startedAt) {
+			if d := ended.Sub(meta.startedAt).Milliseconds(); d > 0 && d <= maxDurationMS {
+				v := d
+				duration = &v
+			}
+		}
+	}
+	decision := ""
+	if denied {
+		decision = "deny"
+	}
+	return droidOutcome{exitCode: exit, duration: duration, decision: decision}
+}
+
+func droidResultText(content any) string {
+	switch v := content.(type) {
+	case string:
+		return v
+	case map[string]any:
+		return sources.Str(v, "text")
+	case []any:
+		var parts []string
+		for _, raw := range v {
+			if s := droidResultText(raw); s != "" {
+				parts = append(parts, s)
+			}
+		}
+		return strings.Join(parts, "\n")
+	}
+	return ""
+}
+
+func droidLastExitCode(text string) (int, bool) {
+	if text == "" {
+		return 0, false
+	}
+	matches := exitCodeRe.FindAllStringSubmatch(text, -1)
+	if len(matches) == 0 {
+		return 0, false
+	}
+	last := matches[len(matches)-1]
+	if len(last) != 2 {
+		return 0, false
+	}
+	code, err := strconv.Atoi(strings.TrimSpace(last[1]))
+	if err != nil || code < math.MinInt32 || code > math.MaxInt32 {
+		return 0, false
+	}
+	return code, true
+}
+
+func droidNoExitAcknowledgement(lower string) bool {
+	if lower == "" {
+		return false
+	}
+	for _, marker := range []string{
+		"command running in background", "background shell started", "running in background",
+		"moved to background", "timed out", "command timed out", "timeout", "timed_out",
+		"terminated by signal", "command was aborted before completion", "command aborted",
+		"operation aborted", "interrupted", "canceled", "cancelled", "deadline exceeded",
+		"exit code is undefined", "exit status is unknown", "unknown exit code",
+	} {
+		if strings.Contains(lower, marker) {
+			return true
+		}
+	}
+	return false
+}
+
+func clampInt32(v int) *int {
+	if v < math.MinInt32 || v > math.MaxInt32 {
+		return nil
+	}
+	cv := v
+	return &cv
+}
+
+func crushInt64Optional(v any) (int64, bool) {
+	switch n := v.(type) {
+	case float64:
+		if math.IsNaN(n) || math.IsInf(n, 0) || n != math.Trunc(n) || n < math.MinInt64 || n > math.MaxInt64 {
+			return 0, false
+		}
+		return int64(n), true
+	case int:
+		return int64(n), true
+	case int64:
+		return n, true
+	case json.Number:
+		if i, err := n.Int64(); err == nil {
+			return i, true
+		}
+	case string:
+		if i, err := strconv.ParseInt(strings.TrimSpace(n), 10, 64); err == nil {
+			return i, true
+		}
+	}
+	return 0, false
+}
+
+func crushFloatOptional(v any) (float64, bool) {
+	switch n := v.(type) {
+	case float64:
+		return n, !math.IsNaN(n) && !math.IsInf(n, 0)
+	case int:
+		return float64(n), true
+	case int64:
+		return float64(n), true
+	case json.Number:
+		f, err := n.Float64()
+		return f, err == nil
+	case string:
+		f, err := strconv.ParseFloat(strings.TrimSpace(n), 64)
+		return f, err == nil && !math.IsNaN(f) && !math.IsInf(f, 0)
+	}
+	return 0, false
+}
+
+func mapValueOptional(v any) map[string]any {
+	if m, ok := v.(map[string]any); ok {
+		return m
+	}
+	return nil
+}
+
+func truthyValue(v any) bool {
+	switch x := v.(type) {
+	case nil:
+		return false
+	case bool:
+		return x
+	case int:
+		return x != 0
+	case int64:
+		return x != 0
+	case float64:
+		return x != 0 && !math.IsNaN(x)
+	case json.Number:
+		n, err := x.Int64()
+		return err == nil && n != 0
+	case string:
+		s := strings.TrimSpace(x)
+		if s == "" || s == "0" || strings.EqualFold(s, "false") || strings.EqualFold(s, "null") {
+			return false
+		}
+		return true
+	case map[string]any:
+		return len(x) > 0
+	case []any:
+		return len(x) > 0
+	}
+	return false
+}
+
+func inferDroidProvider(model string) string {
+	lower := strings.ToLower(strings.TrimSpace(model))
+	if lower == "" {
+		return ""
+	}
+	if idx := strings.Index(lower, "/"); idx > 0 {
+		prefix := strings.TrimSpace(lower[:idx])
+		if prefix != "" && prefix != "openrouter" && prefix != "factory" {
+			return prefix
+		}
+		lower = lower[idx+1:]
+	}
+	if idx := strings.Index(lower, "-"); idx > 0 {
+		prefix := lower[:idx]
+		switch prefix {
+		case "claude":
+			return "anthropic"
+		case "gpt", "o1", "o3", "o4", "o5":
+			return "openai"
+		case "gemini":
+			return "google"
+		case "grok":
+			return "xai"
+		case "qwen":
+			return "alibaba"
+		case "deepseek":
+			return "deepseek"
+		case "llama":
+			return "meta"
+		}
+	}
+	switch {
+	case strings.Contains(lower, "claude"):
+		return "anthropic"
+	case strings.HasPrefix(lower, "gpt"), strings.HasPrefix(lower, "o1"), strings.HasPrefix(lower, "o3"),
+		strings.HasPrefix(lower, "o4"), strings.HasPrefix(lower, "o5"):
+		return "openai"
+	case strings.Contains(lower, "gemini"):
+		return "google"
+	case strings.Contains(lower, "grok"):
+		return "xai"
+	case strings.Contains(lower, "qwen"):
+		return "alibaba"
+	case strings.Contains(lower, "deepseek"):
+		return "deepseek"
+	}
+	return ""
 }
 
 func readSettings(fp string, diag *sources.Diagnostics) droidSettings {
@@ -519,8 +1416,12 @@ func readSettings(fp string, diag *sources.Diagnostics) droidSettings {
 		}
 		return out
 	}
-	if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
-		diag.AddCount("settings-file-unreadable", 1, "factory-droid settings file could not be read")
+	if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
+		diag.AddCount("unsafe-factory-artifact", 1, "symlinked or non-regular factory-droid settings refused")
+		return out
+	}
+	if info.Size() > maxSettingsBytes {
+		diag.AddCount("parse-limit-reached", 1, "factory-droid settings file exceeds size limit")
 		return out
 	}
 	data, err := sources.ReadFileBounded(fp, maxSettingsBytes)
@@ -556,22 +1457,40 @@ func readSettings(fp string, diag *sources.Diagnostics) droidSettings {
 	return out
 }
 
+// droidInput retains the legacy bounded scalar extractor for compatibility.
+func droidInput(v any) string {
+	switch t := v.(type) {
+	case string:
+		raw := strings.TrimSpace(t)
+		if raw == "" {
+			return ""
+		}
+		var obj map[string]any
+		if json.Unmarshal([]byte(raw), &obj) == nil {
+			if primary := sources.PrimaryInput(obj); primary != "" {
+				return primary
+			}
+			return raw
+		}
+		return raw
+	case map[string]any:
+		if primary := sources.PrimaryInput(t); primary != "" {
+			return primary
+		}
+		if b, err := json.Marshal(t); err == nil {
+			return string(b)
+		}
+		return ""
+	default:
+		return ""
+	}
+}
+
 func numField(m map[string]any, keys ...string) int64 {
 	for _, k := range keys {
 		if v, ok := m[k]; ok {
-			switch n := v.(type) {
-			case float64:
-				if n >= 0 {
-					return int64(n)
-				}
-			case int64:
+			if n, ok := crushInt64Optional(v); ok {
 				return n
-			case int:
-				return int64(n)
-			case json.Number:
-				if i, err := n.Int64(); err == nil {
-					return i
-				}
 			}
 		}
 	}
@@ -617,20 +1536,33 @@ func intField(v any) (int, bool) {
 func tsFromAny(v any) string {
 	switch t := v.(type) {
 	case string:
-		return sources.NormalizeTS(t)
-	case float64:
-		if t <= 0 {
+		s := strings.TrimSpace(t)
+		if s == "" {
 			return ""
 		}
-		return sources.NormalizeTS(t)
+		if parsed, err := time.Parse(time.RFC3339Nano, s); err == nil {
+			return parsed.UTC().Format(time.RFC3339Nano)
+		}
+		if f, err := strconv.ParseFloat(s, 64); err == nil {
+			return tsFromAny(f)
+		}
+	case float64:
+		if t <= 0 || math.IsNaN(t) || math.IsInf(t, 0) {
+			return ""
+		}
+		ms := int64(math.Round(t))
+		if t < 1e12 {
+			ms = int64(math.Round(t * 1000))
+		}
+		return time.UnixMilli(ms).UTC().Format(time.RFC3339Nano)
 	case int64:
 		if t <= 0 {
 			return ""
 		}
 		if t > 10_000_000_000 {
-			return time.UnixMilli(t).UTC().Format(time.RFC3339)
+			return time.UnixMilli(t).UTC().Format(time.RFC3339Nano)
 		}
-		return time.Unix(t, 0).UTC().Format(time.RFC3339)
+		return time.Unix(t, 0).UTC().Format(time.RFC3339Nano)
 	case json.Number:
 		if i, err := t.Int64(); err == nil {
 			return tsFromAny(i)
@@ -671,7 +1603,7 @@ func beforeSince(sess *contract.Session, sinceMillis int64) bool {
 	if ts == "" {
 		return false
 	}
-	t, err := time.Parse(time.RFC3339, ts)
+	t, err := time.Parse(time.RFC3339Nano, ts)
 	if err != nil {
 		return false
 	}
