@@ -118,9 +118,9 @@ jobs:
             "$env:LOCALAPPDATA\mimocode", "$env:USERPROFILE\.openclaw",
             "$env:USERPROFILE\.pi", "$env:USERPROFILE\.minimax",
             "$env:USERPROFILE\.mavis", "$env:USERPROFILE\.reasonix",
-            "$env:USERPROFILE\.factory", "$env:USERPROFILE\.paseo",
-            "$env:USERPROFILE\.dsh", "$env:APPDATA\devin",
-            "$env:LOCALAPPDATA\devin"
+            "$env:APPDATA\reasonix", "$env:USERPROFILE\.factory",
+            "$env:USERPROFILE\.paseo", "$env:USERPROFILE\.dsh",
+            "$env:APPDATA\devin", "$env:LOCALAPPDATA\devin"
           )
           $tree = @()
           foreach ($r in $roots) {
