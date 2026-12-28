@@ -410,6 +410,7 @@ truth (Go mirrors them via shared fixtures), migrations append-only,
 - [`docs/RELEASES.md`](docs/RELEASES.md) — release cadence, signing, verification
 - [`docs/CI-MINUTES.md`](docs/CI-MINUTES.md) — CI budget + self-hosted runners
 - [`docs/WINDOWS-PATHS.md`](docs/WINDOWS-PATHS.md) — Windows path verification status
+- [`docs/UNIX-PATHS.md`](docs/UNIX-PATHS.md) — Linux/macOS path probe evidence and verification status
 - **API contract**: `GET /api/openapi.json` (OpenAPI 3.1) · **MCP**: read-only `aperture_*` tools at `/mcp` · **SDK**: `client/` (`@aperture/client`)
 - [`SECURITY.md`](SECURITY.md) — vulnerability reporting
 - [`CONTRIBUTING.md`](CONTRIBUTING.md) — how to contribute

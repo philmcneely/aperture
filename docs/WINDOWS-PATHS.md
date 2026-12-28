@@ -1,7 +1,8 @@
 # Windows path mappings
 
 Aperture's Go registry (`sensor/paths/registry.go`) is the single source of
-truth for on-device data locations across macOS, Linux, and Windows.
+truth for on-device data locations across macOS, Linux, and Windows. See
+[`UNIX-PATHS.md`](UNIX-PATHS.md) for the companion Linux/macOS probe evidence.
 
 ## Verified on a real Windows host (hosted-runner probe, Dec 2026)
 
