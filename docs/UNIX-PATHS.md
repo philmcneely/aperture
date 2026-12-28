@@ -20,6 +20,8 @@ registry. Confirmed on both platforms:
 | MiMo Code | `~/.local/share/mimocode/mimocode.db` (+ `-wal`/`-shm`) and `.config/mimocode`, `.cache/mimocode`, `.local/state/mimocode` | SQLite store bundle discovered after `mimo --version/--help`; session rows not created |
 | Pi | `~/.pi/agent/sessions` (+ `auth.json`) | bundle discovered after `pi --version/--help`; session files not created |
 | Reasonix | `~/.reasonix` state root | root observed after `reasonix --version/--help`; `sessions`/`projects` appear after a session |
+| Paseo | `~/.paseo/paseo.db` (+ `-wal`/`-shm`) | bundle discovered after a brief `paseo daemon run` initialization; agent/session rows not created |
+| Devin CLI | `~/.local/share/devin/cli` (`sessions.db` + WAL/SHM, `installation_id`, logs; Linux also `.config/devin/cli`) | bundle discovered after `devin list`; session rows not created. On macOS the CLI uses this XDG-style path, not `~/Library/Application Support/devin/cli` |
 | Amp | Linux/macOS `~/.cache/amp/logs/cli.log` data root | created by `amp --version/--help`; registry expects `amp/threads` after a session |
 | iFlow CLI | `~/.iflow` (`settings.json`, `log`) | created by `iflow --version/--help`; `projects` appears after a session |
 | Letta Code | `~/.letta/settings.json` | created by `letta --version/--help`; `lc-local-backend/conversations` appears after a session |
@@ -27,18 +29,18 @@ registry. Confirmed on both platforms:
 | OpenCode | `~/.local/share/opencode`, `~/.config/opencode`, `~/.cache/opencode`, `~/.local/state/opencode` | XDG dirs created by `opencode --version` |
 | Copilot CLI | `~/.copilot/logs` + Linux `~/.cache/copilot/pkg`, macOS `~/Library/Caches/copilot/pkg` | logs + versioned runtime cache observed |
 
-Alongside Pi and Reasonix above, the same Dec 2026 probe ran Qwen Code, Kimi
-Code, Crush, OpenClaw, MiniMax Code, Factory Droid, Paseo, Devin CLI, and
-DeepSeek Harness headlessly on Linux and macOS, but those CLIs did not create
-their home data directories without a session; their paths remain unverified
-on all three OS families. As with the Windows probe, session/history/config
-**files** inside the confirmed roots require an authenticated session, so OS
+Alongside Pi, Paseo, and Devin CLI above, the same Dec 2026 probe ran Qwen
+Code, Kimi Code, Crush, OpenClaw, MiniMax Code, Factory Droid, and DeepSeek
+Harness headlessly on Linux and macOS, but those CLIs did not create their
+home data directories without a session; their paths remain unverified on all
+three OS families. As with the Windows probe, session/history/config **rows**
+inside the confirmed roots require an authenticated session, so OS
 verification marks these locations `partial` (location observed; file-level
 behavior unprobed) rather than `verified`.
 
 The registry now reports `partial` on darwin/linux/windows for Auggie, iFlow
-CLI, Letta Code, MiMo Code, Pi, and Reasonix based on the Windows and Unix
-probe root/bundle observations.
+CLI, Letta Code, MiMo Code, Pi, Reasonix, Paseo, and Devin CLI based on the
+Windows and Unix probe root/bundle observations.
 
 ## Running the Unix probe
 

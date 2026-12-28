@@ -1980,6 +1980,18 @@ each released version.
   Qwen Code, Kimi Code, and Crush remained headless non-observations.
   Overall summary counts remain unchanged.
 
+- Headless store-init path probes: `unix-path-probe.yml` and
+  `windows-probe.yml` now run `devin list` and a brief `paseo daemon run` in
+  clean probe environments. Dec 2026 runs discovered `paseo.db` on Linux,
+  macOS, and Windows and the `devin/cli` bundle (`sessions.db` plus WAL/SHM)
+  on all three, moving Paseo and Devin CLI OS verification to `partial` on
+  darwin/linux/windows. The Devin path registry now probes the XDG-style
+  `~/.local/share/devin/cli` location on macOS (current CLI behavior) plus the
+  legacy `~/Library/Application Support/devin/cli` fallback, and appends
+  `cli/` under `DEVIN_SESSIONS_DIR` overrides. Docs, forensic notes, and
+  coverage artifacts updated; remaining headless non-observations stay
+  unverified.
+
 ## v0.13.0
 
 - Operational readiness doctor: validates tokens, ports, keypairs, Postgres

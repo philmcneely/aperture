@@ -142,9 +142,10 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   files whose session id is already in SQLite to avoid double counting; older
   schemas use dynamic column discovery.
 - Devin CLI reads the data root `cli/` directory
-  (`~/.local/share/devin` / `~/Library/Application Support/devin` /
-  `%APPDATA%/devin`; Linux legacy config/home roots; `DEVIN_DATA_DIR` or
-  `DEVIN_SESSIONS_DIR` overrides): `sessions.db` SQLite through
+  (`~/.local/share/devin` on Linux/macOS, legacy macOS
+  `~/Library/Application Support/devin`, `%APPDATA%/devin`; Linux legacy
+  config/home roots; `DEVIN_SESSIONS_DIR` override with `cli/` appended by
+  the current CLI, plus `DEVIN_DATA_DIR` compatibility probe): `sessions.db` SQLite through
   `sensor/sqlitesafe` bounded WAL-safe snapshots with dynamic
   `sessions`/`message_nodes`/`subagent_heads` columns and active-chain parent
   walking from `main_chain_id` (falling back to all nodes when absent), plus
@@ -157,6 +158,10 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   limited to human-authored main-chain user messages (`is_user_input` not
   false); subagent prompts, system messages, thinking, and tool output are
   excluded. Malformed JSON/JSONL/rows produce content-free diagnostics.
+  Hosted Windows, hosted Linux, and self-hosted macOS probes confirmed the
+  `devin/cli` store (`sessions.db` plus WAL/SHM) after `devin list`; the
+  current macOS CLI uses the XDG-style `~/.local/share/devin/cli` path rather
+  than `~/Library/Application Support/devin/cli`.
   Forensic-depth hardening adds symlink/non-regular refusal for the CLI root, sessions DB/sidecars, and file-store artifacts (`unsafe-devincli-artifact`), bounded SQLite query/session/node/log limits and content-free parse diagnostics; root-session-only visible-human prompt gating (hidden/visibility/synthetic/agent/hook/sender flags, reminder/XML/raw-JSON exclusion); safe scalar-only inputs (shell `-lc` reduction, paths/`file://` targets, queries/descriptions/AskUser/patch headers/nested MCP scalars; never contents/old-new/prompts/outputs); deduped call IDs with call/callId/command-ID result pairing and orphan/duplicate suppression plus subagent lineage; provenance/TurnID/SourceRef; structured/text exits/durations/denials with `Decision: deny` and no invented exits; and fractional SQLite/file timestamps with mtime fallback.
 - Junie reads `${JUNIE_HOME:-~/.junie}/sessions/<session-id>/events.jsonl`
   plus `sessions/index.jsonl` metadata (created/updated timestamps and
@@ -768,7 +773,9 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   child agents carry `SubAgentId` and `ParentSessionId` and their prompts are
   never scanned. Legacy JSON stores and migrated directories are not decoded;
   malformed rows, unsafe artifacts, and query failures emit content-free
-  diagnostics.
+  diagnostics. Hosted Windows, hosted Linux, and self-hosted macOS probes
+  confirmed the `paseo.db` bundle after a brief `paseo daemon run`
+  initialization; agent/session rows remain unprobed.
   Forensic-depth hardening adds resolved-home and SQLite `-wal`/`-shm` symlink/non-regular refusal (`unsafe-session-artifact`) alongside bounded WAL snapshots, 12-kind content-free diagnostics and query/limit bounds; row/item/metadata hidden/visibility/synthetic/auto/rejected/sender/hook/subagent/reminder/XML/raw-JSON prompt gating; safe scalar-only inputs (AskUser, nested MCP scalars, patch headers including typed detail rows, shell `-lc`/argv reduction; no prompt/text/output/metadata fallbacks or unknown-tool raw strings); TurnID/dedupe/running-to-terminal pairing, unique tool-call rollup counts and worktree command outcome lineage; structured/text outcomes with foreground bash 0, errors/denials 1, `Decision: deny`, no invented exits, explicit-over-delta durations and structured metadata timestamps; and fractional `RFC3339Nano` bounds.
 - Continue reads local chat sessions under
   `${CONTINUE_GLOBAL_DIR:-~/.continue}/sessions/<session-id>.json` with
