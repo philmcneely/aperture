@@ -37,7 +37,17 @@ jobs:
             '@openai/codex',
             '@google/gemini-cli',
             'opencode-ai',
-            '@github/copilot'
+            '@github/copilot',
+            '@qwen-code/qwen-code',
+            '@augmentcode/auggie',
+            '@sourcegraph/amp',
+            '@iflow-ai/iflow-cli',
+            '@tencent-ai/codebuddy-code',
+            '@qoder-ai/qodercli',
+            '@charmland/crush',
+            '@letta-ai/letta-code',
+            '@moonshot-ai/kimi-code',
+            '@mimo-ai/cli'
           )
           foreach ($p in $packages) {
             npm install -g $p 2>&1 | Out-Host
@@ -51,7 +61,11 @@ jobs:
           # without auth. Where a CLI needs more, we create the documented
           # dir shape so discovery can be exercised; the probe report
           # distinguishes 'app-created' from 'seeded' evidence.
-          $cmds = @('claude', 'codex', 'gemini', 'opencode', 'copilot')
+          $cmds = @(
+            'claude', 'codex', 'gemini', 'opencode', 'copilot',
+            'qwen', 'auggie', 'amp', 'iflow', 'codebuddy', 'qodercli',
+            'crush', 'letta', 'kimi', 'mimo'
+          )
           foreach ($c in $cmds) {
             $exe = Get-Command $c -ErrorAction SilentlyContinue
             if ($exe) {
@@ -85,8 +99,14 @@ jobs:
           $roots = @(
             "$env:USERPROFILE\.claude", "$env:USERPROFILE\.codex",
             "$env:USERPROFILE\.gemini", "$env:USERPROFILE\.copilot",
-            "$env:USERPROFILE\.local", "$env:USERPROFILE\.config",
-            "$env:USERPROFILE\.cache", "$env:LOCALAPPDATA\copilot"
+            "$env:USERPROFILE\.qwen", "$env:USERPROFILE\.augment",
+            "$env:USERPROFILE\.iflow", "$env:USERPROFILE\.codebuddy",
+            "$env:USERPROFILE\.qoder", "$env:USERPROFILE\.letta",
+            "$env:USERPROFILE\.kimi-code", "$env:USERPROFILE\.local",
+            "$env:USERPROFILE\.config", "$env:USERPROFILE\.cache",
+            "$env:LOCALAPPDATA\copilot", "$env:LOCALAPPDATA\amp",
+            "$env:APPDATA\amp", "$env:LOCALAPPDATA\crush",
+            "$env:LOCALAPPDATA\mimocode"
           )
           $tree = @()
           foreach ($r in $roots) {
