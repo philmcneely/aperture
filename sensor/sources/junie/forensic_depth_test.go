@@ -337,7 +337,7 @@ func TestJunieForensicDepthPromptGatingInputsOutcomesAndLineage(t *testing.T) {
 	view1 := junfActionByCall(main, "step-view#1")
 	if view0 == nil || view0.ToolName != "view_files" || view0.Kind != "read" ||
 		view0.ToolClass != "sensitive" || view0.Input != "/etc/shadow" ||
-		view0.TargetPath != "/etc/shadow" || !hasSignal(view0.RiskSignals, "sensitive_path") {
+		filepath.ToSlash(view0.TargetPath) != "/etc/shadow" || !hasSignal(view0.RiskSignals, "sensitive_path") {
 		t.Fatalf("view0 wrong: %+v", view0)
 	}
 	if view1 == nil || view1.ToolName != "view_files" || view1.Kind != "read" || view1.Input != "/repo/src/a.go" {
@@ -346,7 +346,7 @@ func TestJunieForensicDepthPromptGatingInputsOutcomesAndLineage(t *testing.T) {
 	edit0 := junfActionByCall(main, "step-edit#0")
 	edit1 := junfActionByCall(main, "step-edit#1")
 	if edit0 == nil || edit0.ToolName != "file_changes" || edit0.Kind != "edit" ||
-		edit0.Input != "/tmp/app.go" || edit0.TargetPath != "/tmp/app.go" {
+		edit0.Input != "/tmp/app.go" || filepath.ToSlash(edit0.TargetPath) != "/tmp/app.go" {
 		t.Fatalf("edit0 wrong: %+v", edit0)
 	}
 	if edit1 == nil || edit1.ToolName != "file_changes" || edit1.Kind != "write" || edit1.Input != "/tmp/new.go" {
