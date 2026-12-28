@@ -35,8 +35,9 @@ func installClaudeOpt(settingsPath, endpoint, tokenFile string, dryRun bool) (bo
 	entry := map[string]any{
 		"matcher": "*",
 		"hooks": []any{map[string]any{
-			"type":    "command",
-			"command": command,
+			"type":      "command",
+			"command":   command,
+			"onFailure": "block",
 		}},
 	}
 

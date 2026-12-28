@@ -81,6 +81,34 @@ func TestResolveAllMultiInstall(t *testing.T) {
 	}
 }
 
+func TestAllCandidatesExpandCleanlyOnAllOS(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	checked := 0
+	for _, b := range KnownPaths {
+		for _, o := range []OS{Darwin, Linux, Win32} {
+			cands := b.Candidates[o]
+			if len(cands) == 0 {
+				t.Fatalf("%s: no candidates for %s", b.Slug, o)
+			}
+			for _, tmpl := range cands {
+				p := ExpandFor(tmpl, o)
+				checked++
+				if p == "" {
+					t.Fatalf("%s: %s candidate expanded empty", b.Slug, o)
+				}
+				if strings.Contains(p, "{") || strings.Contains(p, "}") {
+					t.Fatalf("%s: unresolved template in %s expansion: %s", b.Slug, o, p)
+				}
+			}
+		}
+	}
+	if checked < 120 {
+		t.Fatalf("expected broad cross-platform candidate coverage, checked %d", checked)
+	}
+}
+
 func TestAllWindowsCandidatesExpandCleanly(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)

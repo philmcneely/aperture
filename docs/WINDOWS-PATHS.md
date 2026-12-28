@@ -14,6 +14,17 @@ The `windows-probe.yml` workflow installed and ran the real npm CLIs on
 | Gemini CLI | `%USERPROFILE%\.gemini\` (home dotdir) | dir created; `projects.json.*.tmp` writes observed |
 | Copilot CLI | `%USERPROFILE%\.copilot\` (home dotdir) + `%LOCALAPPDATA%\copilot\pkg\` (runtime cache) | `.copilot\logs` created; versioned pkg cache observed |
 | OpenCode | `%USERPROFILE%\.local\share\opencode\` (XDG-style even on Windows) + `.local\state\opencode`, `.config\opencode`, `.cache\opencode` | all four XDG dirs created by `opencode --version` |
+| Auggie | `%USERPROFILE%\.augment\sessions-v2\` (+ `auth.json`) | bundle discovered after `auggie --version/--help` (session transcript files not created) |
+| CodeBuddy Code | `%USERPROFILE%\.codebuddy\projects\` (+ logs/channels/local_storage) | bundle discovered after `codebuddy --version/--help` (session files not created) |
+| MiMo Code | `%USERPROFILE%\.local\share\mimocode\mimocode.db` (+ `-wal`/`-shm`) + `.config\mimocode`, `.cache\mimocode`, `.local\state\mimocode` | SQLite store bundle discovered after `mimo --version/--help` (session rows not created) |
+| Amp | `%LOCALAPPDATA%\amp\` | directory + `logs\cli.log` created by `amp --version/--help`; registry expects `amp\threads` after a session |
+| iFlow CLI | `%USERPROFILE%\.iflow\` | `settings.json` + `log` created by `iflow --version/--help`; `projects` appears after a session |
+| Qoder CLI | `%USERPROFILE%\.qoder\` | auth/logs/tmp dirs created by `qodercli --version/--help`; `projects` appears after a session |
+| Letta Code | `%USERPROFILE%\.letta\` | `settings.json` created by `letta --version/--help`; `lc-local-backend\conversations` appears after a session |
+
+The expanded Dec 2026 probe also ran Qwen Code, Kimi Code, and Crush
+headlessly, but those CLIs did not create their home data directories without
+a session; their Windows paths remain unverified.
 
 Session/history/config **files** inside these dirs require an
 authenticated run, so bundle-level discovery (which probes files) stays
@@ -44,7 +55,9 @@ The `.github/workflows/windows-probe.yml` workflow uses a hosted
 `windows-latest` runner as the probe machine:
 
 1. Installs the npm-distributed agent CLIs (Claude Code, Codex, Gemini
-   CLI, OpenCode, Copilot CLI) — best-effort, failures reported.
+   CLI, OpenCode, Copilot CLI, Qwen Code, Auggie, Amp, iFlow CLI, CodeBuddy
+   Code, Qoder CLI, Crush, Letta Code, Kimi Code, MiMo Code) — best-effort,
+   failures reported.
 2. Runs them headlessly (`--version`/`--help`) to initialize config dirs
    without auth; snapshots the home/AppData dot-directories.
 3. Builds the sensor, runs `paths --json` + `paths --all --json` +
@@ -53,9 +66,11 @@ The `.github/workflows/windows-probe.yml` workflow uses a hosted
 4. Uploads `probe-report.json` as an artifact; gaps are warnings, never
    build failures (an app may be auth-gated or simply not installed).
 5. Every Windows hosted CI run executes the full Go suite on native Windows,
-   including `TestAllWindowsCandidatesExpandCleanly` (every win32 candidate
-   expands to a clean backslash path under the user home) and the
-   SQLite/WAL + `.zst` fixture tests.
+   including `TestAllCandidatesExpandCleanlyOnAllOS`,
+   `TestAllWindowsCandidatesExpandCleanly` (every win32 candidate expands to
+   a clean backslash path under the user home), and the SQLite/WAL + `.zst`
+   fixture tests. Registry verification tests also check that every declared
+   path bundle and live/pre-action hook adapter exists.
 
 Run it on demand: `gh workflow run windows-probe.yml`, then
 `gh run download <id> -n windows-path-probe`. It also runs weekly
