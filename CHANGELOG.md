@@ -1904,6 +1904,27 @@ each released version.
   unsupported; live hooks and Windows path verification are unchanged in
   this slice.
 
+- Verification gaps: expanded the hosted `windows-probe.yml` path probe from
+  5 to 15 npm-distributed CLIs and snapshotted their home/AppData roots; the
+  Dec 2026 run confirmed Auggie (`~/.augment/sessions-v2`), CodeBuddy Code
+  (`~/.codebuddy/projects`), and MiMo Code (`~/.local/share/mimocode/
+  mimocode.db` + WAL/SHM, config/cache/state) bundle discovery plus Amp,
+  iFlow CLI, Qoder CLI, and Letta Code data directories. Their capability
+  registry `osVerification.windows` values now report `partial` (location
+  observed; session files unprobed), `docs/WINDOWS-PATHS.md` records the
+  evidence and the headless non-observations for Qwen Code, Kimi Code, and
+  Crush. Claude PreToolUse hooks now set `onFailure: block` so host hook
+  failures/timeouts deny rather than silently allow (UserPromptSubmit stays
+  fail-open on endpoint outage by design); `docs/HOOKS.md` and adapter notes
+  reflect the limit. Added `TestAllCandidatesExpandCleanlyOnAllOS` for every
+  path bundle across Darwin/Linux/Win32 and
+  `TestRegistryReferencesRegisteredBundlesAndHookAdapters` to verify every
+  declared path bundle, hook adapter id/agent mapping, trust gate, managed
+  dependency, and unsupported-live declaration stays consistent. Overall
+  coverage counts remain 56 surfaces, 56 parser-backed, 47 live-capable, 47
+  pre-action, 8 managed, 5 verified / 51 unverified, 9 unsupported, with
+  seven surfaces moving from Windows-unverified to Windows-partial.
+
 ## v0.13.0
 
 - Operational readiness doctor: validates tokens, ports, keypairs, Postgres

@@ -229,7 +229,7 @@ var allAdapters = []Adapter{
 		info: AdapterInfo{
 			ID: "claude", Name: "Claude Code", Agents: []string{"claude-code"},
 			Events: []string{"PreToolUse", "UserPromptSubmit"}, Scopes: scopesFor("claude"),
-			Notes: []string{"UserPromptSubmit secret prevention fails open if the local endpoint is unavailable by design."},
+			Notes: []string{"PreToolUse uses onFailure:block so host hook failures/timeouts deny rather than allow. UserPromptSubmit secret prevention fails open if the local endpoint is unavailable by design."},
 		},
 		userPath:     func(home string) string { return filepath.Join(home, ".claude", "settings.json") },
 		managedPaths: managedMap("claude"),

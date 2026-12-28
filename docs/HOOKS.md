@@ -67,7 +67,7 @@ modification. The first install preserves the preexisting config as
 
 | Tool (`--tool`) | Hook config / target | Events | Managed scope | Decision path |
 |---|---|---|---|---|
-| `claude` | `~/.claude/settings.json` | `PreToolUse`, `UserPromptSubmit` | yes | PreToolUse: Claude permission ask/deny; prompt-secret hook stays fail-open on outage by design |
+| `claude` | `~/.claude/settings.json` | `PreToolUse`, `UserPromptSubmit` | yes | PreToolUse sets `onFailure: block` and emits Claude permission ask/deny; prompt-secret hook stays fail-open on outage by design |
 | `codex` | `~/.codex/hooks.json` / system `/etc/codex/hooks.json` (`%ProgramData%\OpenAI\Codex\hooks.json`) | `PreToolUse`, `UserPromptSubmit` | yes | `onFailure: block` on PreToolUse; deny JSON; holds render as deny with STEP_UP guidance; prompt-secret hook fails open on outage by design |
 | `gemini` | `~/.gemini/settings.json` | `BeforeTool`, `BeforeAgent` | yes | timeout in ms; top-level allow/deny decision; script exits 2 on reachable errors; BeforeAgent prompt-secret hook fails open on outage by design |
 | `opencode` | `~/.config/opencode/plugin/aperture-decision.js` | `tool.execute.before` | no | plugin throws on non-allow/unreachable (v1+v2 API support) |
@@ -159,7 +159,9 @@ are refused.
 - Codex user hooks require interactive hook trust review (`/hooks`) after
   changes; managed system hooks are trusted by policy (onFailure:block).
 - Claude Code project/local hooks require workspace trust; managed delivery
-  depends on the active policy tier.
+  depends on the active policy tier. PreToolUse sets `onFailure: "block"` so
+  hook failures/timeouts deny the tool call rather than silently allowing it;
+  UserPromptSubmit intentionally remains fail-open on endpoint outage.
 - Cursor project hooks require workspace trust; managed policy requires the
   corresponding enterprise/team configuration. Cursor CLI (`cursor-agent`)
   reads the same user hooks file and project `.cursor/hooks.json` as the IDE;

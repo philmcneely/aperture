@@ -39,6 +39,25 @@ func TestInstallPreservesExistingAndIdempotent(t *testing.T) {
 	if !strings.Contains(string(data), "fail closed") {
 		t.Fatal("fail-closed fallback missing")
 	}
+	var handlerCheck map[string]any
+	if err := json.Unmarshal(data, &handlerCheck); err != nil {
+		t.Fatal(err)
+	}
+	preHookGroups := handlerCheck["hooks"].(map[string]any)["PreToolUse"].([]any)
+	foundOnFailure := false
+	for _, group := range preHookGroups {
+		gm, _ := group.(map[string]any)
+		hs, _ := gm["hooks"].([]any)
+		for _, h := range hs {
+			hm, _ := h.(map[string]any)
+			if c, _ := hm["command"].(string); strings.Contains(c, marker) && hm["onFailure"] == "block" {
+				foundOnFailure = true
+			}
+		}
+	}
+	if !foundOnFailure {
+		t.Fatal("Claude PreToolUse must set onFailure:block")
+	}
 	if strings.Contains(string(data), "SECRET_TOKEN_VALUE") {
 		t.Fatal("raw token value must never be embedded in agent config")
 	}
