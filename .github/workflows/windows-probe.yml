@@ -1,4 +1,4 @@
-name: Windows path probe
+name: Path probe
 
 # Verifies the sensor's Windows path registry against REAL app behavior
 # without a VM: installs the npm-distributed CLI tools on a hosted
@@ -162,3 +162,285 @@ jobs:
             probe-report.json
             probe-found.json
             probe-tree.json
+
+  probe-linux:
+    name: Probe Linux CLI paths
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.5'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install npm-distributed agent CLIs
+        shell: bash
+        run: |
+          packages=(
+            '@anthropic-ai/claude-code'
+            '@openai/codex'
+            '@google/gemini-cli'
+            'opencode-ai'
+            '@github/copilot'
+            '@qwen-code/qwen-code'
+            '@augmentcode/auggie'
+            '@sourcegraph/amp'
+            '@iflow-ai/iflow-cli'
+            '@tencent-ai/codebuddy-code'
+            '@qoder-ai/qodercli'
+            '@charmland/crush'
+            '@letta-ai/letta-code'
+            '@moonshot-ai/kimi-code'
+            '@mimo-ai/cli'
+          )
+          for p in "${packages[@]}"; do
+            if ! npm install -g "$p" >/dev/null 2>&1; then
+              echo "::warning::install failed: $p"
+            fi
+          done
+      - name: Seed app config dirs in clean probe HOME
+        shell: bash
+        run: |
+          PROBE_HOME="$(mktemp -d)"
+          echo "PROBE_HOME=$PROBE_HOME" >> "$GITHUB_ENV"
+          export PROBE_HOME
+          python3 - <<'PY'
+          import os, shutil, subprocess
+          home = os.environ["PROBE_HOME"]
+          env = os.environ.copy()
+          env["HOME"] = home
+          for key in ("XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME"):
+              env.pop(key, None)
+          cmds = [
+              "claude", "codex", "gemini", "opencode", "copilot",
+              "qwen", "auggie", "amp", "iflow", "codebuddy", "qodercli",
+              "crush", "letta", "kimi", "mimo",
+          ]
+          for cmd in cmds:
+              path = shutil.which(cmd)
+              if not path:
+                  print(f"::warning::not on PATH: {cmd}")
+                  continue
+              for args in (["--version"], ["--help"]):
+                  print("---", cmd, " ".join(args))
+                  try:
+                      res = subprocess.run(
+                          [path, *args], cwd=home, env=env, text=True,
+                          capture_output=True, timeout=20,
+                      )
+                      for line in (res.stdout or "").splitlines()[:3]:
+                          print(line)
+                  except subprocess.TimeoutExpired:
+                      print(f"::warning::{cmd} {' '.join(args)} timed out")
+                  except Exception as exc:
+                      print(f"::warning::{cmd} {' '.join(args)} failed: {exc}")
+          PY
+      - name: Snapshot probe HOME
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os
+          home = os.environ["PROBE_HOME"]
+          dirs, files = [], []
+          for root, subdirs, names in os.walk(home):
+              subdirs[:] = [d for d in sorted(subdirs) if d != "node_modules"]
+              for d in subdirs:
+                  dirs.append(os.path.join(root, d))
+              for name in sorted(names):
+                  files.append(os.path.join(root, name))
+          json.dump(
+              {"home": home, "dirs": sorted(set(dirs))[:2000], "files": sorted(set(files))[:2000]},
+              open("probe-tree.json", "w"), indent=2,
+          )
+          PY
+      - name: Build sensor + run discovery
+        shell: bash
+        working-directory: sensor
+        run: |
+          unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_CACHE_HOME XDG_STATE_HOME
+          export HOME="$PROBE_HOME"
+          go build -o aperture-sensor ./cmd/aperture-sensor
+          ./aperture-sensor paths --json | tee ../probe-found.json
+          ./aperture-sensor paths --all --json | tee ../probe-registry.json
+          ./aperture-sensor doctor | tee ../probe-doctor.txt
+      - name: Diff found vs registry (report, never fail on gaps)
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, sys
+          oskey = "darwin" if sys.platform == "darwin" else "linux"
+          found = json.load(open("probe-found.json"))
+          registry = json.load(open("probe-registry.json"))
+          found_slugs = {item["slug"] for item in found}
+          report = []
+          for bundle in registry:
+              candidates = bundle.get("candidates", {}).get(oskey) or []
+              if not candidates:
+                  continue
+              report.append({
+                  "slug": bundle["slug"],
+                  "candidates": "; ".join(candidates),
+                  "discovered": bundle["slug"] in found_slugs,
+              })
+          json.dump(report, open("probe-report.json", "w"), indent=2)
+          discovered = sum(1 for row in report if row["discovered"])
+          print(f"coverage: {discovered}/{len(report)} {oskey} bundles discovered")
+          gaps = [row for row in report if not row["discovered"]]
+          if gaps:
+              print("::warning::undiscovered bundles (app not installed, auth-gated, or path drift):")
+              for row in gaps:
+                  print(f"  {row['slug']}: {row['candidates']}")
+          PY
+      - name: Upload probe report
+        uses: actions/upload-artifact@v4
+        with:
+          name: unix-path-probe-linux
+          path: |
+            probe-report.json
+            probe-found.json
+            probe-tree.json
+            probe-doctor.txt
+
+  probe-macos:
+    name: Probe macOS CLI paths
+    # Manual/scheduled only: PR code must never execute on private hardware.
+    if: github.event_name != 'pull_request'
+    runs-on: [self-hosted, macOS, ARM64]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.5'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install npm-distributed agent CLIs
+        shell: bash
+        run: |
+          packages=(
+            '@anthropic-ai/claude-code'
+            '@openai/codex'
+            '@google/gemini-cli'
+            'opencode-ai'
+            '@github/copilot'
+            '@qwen-code/qwen-code'
+            '@augmentcode/auggie'
+            '@sourcegraph/amp'
+            '@iflow-ai/iflow-cli'
+            '@tencent-ai/codebuddy-code'
+            '@qoder-ai/qodercli'
+            '@charmland/crush'
+            '@letta-ai/letta-code'
+            '@moonshot-ai/kimi-code'
+            '@mimo-ai/cli'
+          )
+          for p in "${packages[@]}"; do
+            if ! npm install -g "$p" >/dev/null 2>&1; then
+              echo "::warning::install failed: $p"
+            fi
+          done
+      - name: Seed app config dirs in clean probe HOME
+        shell: bash
+        run: |
+          PROBE_HOME="$(mktemp -d)"
+          echo "PROBE_HOME=$PROBE_HOME" >> "$GITHUB_ENV"
+          export PROBE_HOME
+          python3 - <<'PY'
+          import os, shutil, subprocess
+          home = os.environ["PROBE_HOME"]
+          env = os.environ.copy()
+          env["HOME"] = home
+          for key in ("XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME"):
+              env.pop(key, None)
+          cmds = [
+              "claude", "codex", "gemini", "opencode", "copilot",
+              "qwen", "auggie", "amp", "iflow", "codebuddy", "qodercli",
+              "crush", "letta", "kimi", "mimo",
+          ]
+          for cmd in cmds:
+              path = shutil.which(cmd)
+              if not path:
+                  print(f"::warning::not on PATH: {cmd}")
+                  continue
+              for args in (["--version"], ["--help"]):
+                  print("---", cmd, " ".join(args))
+                  try:
+                      res = subprocess.run(
+                          [path, *args], cwd=home, env=env, text=True,
+                          capture_output=True, timeout=20,
+                      )
+                      for line in (res.stdout or "").splitlines()[:3]:
+                          print(line)
+                  except subprocess.TimeoutExpired:
+                      print(f"::warning::{cmd} {' '.join(args)} timed out")
+                  except Exception as exc:
+                      print(f"::warning::{cmd} {' '.join(args)} failed: {exc}")
+          PY
+      - name: Snapshot probe HOME
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os
+          home = os.environ["PROBE_HOME"]
+          dirs, files = [], []
+          for root, subdirs, names in os.walk(home):
+              subdirs[:] = [d for d in sorted(subdirs) if d != "node_modules"]
+              for d in subdirs:
+                  dirs.append(os.path.join(root, d))
+              for name in sorted(names):
+                  files.append(os.path.join(root, name))
+          json.dump(
+              {"home": home, "dirs": sorted(set(dirs))[:2000], "files": sorted(set(files))[:2000]},
+              open("probe-tree.json", "w"), indent=2,
+          )
+          PY
+      - name: Build sensor + run discovery
+        shell: bash
+        working-directory: sensor
+        run: |
+          unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_CACHE_HOME XDG_STATE_HOME
+          export HOME="$PROBE_HOME"
+          go build -o aperture-sensor ./cmd/aperture-sensor
+          ./aperture-sensor paths --json | tee ../probe-found.json
+          ./aperture-sensor paths --all --json | tee ../probe-registry.json
+          ./aperture-sensor doctor | tee ../probe-doctor.txt
+      - name: Diff found vs registry (report, never fail on gaps)
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, sys
+          oskey = "darwin" if sys.platform == "darwin" else "linux"
+          found = json.load(open("probe-found.json"))
+          registry = json.load(open("probe-registry.json"))
+          found_slugs = {item["slug"] for item in found}
+          report = []
+          for bundle in registry:
+              candidates = bundle.get("candidates", {}).get(oskey) or []
+              if not candidates:
+                  continue
+              report.append({
+                  "slug": bundle["slug"],
+                  "candidates": "; ".join(candidates),
+                  "discovered": bundle["slug"] in found_slugs,
+              })
+          json.dump(report, open("probe-report.json", "w"), indent=2)
+          discovered = sum(1 for row in report if row["discovered"])
+          print(f"coverage: {discovered}/{len(report)} {oskey} bundles discovered")
+          gaps = [row for row in report if not row["discovered"]]
+          if gaps:
+              print("::warning::undiscovered bundles (app not installed, auth-gated, or path drift):")
+              for row in gaps:
+                  print(f"  {row['slug']}: {row['candidates']}")
+          PY
+      - name: Upload probe report
+        uses: actions/upload-artifact@v4
+        with:
+          name: unix-path-probe-macos
+          path: |
+            probe-report.json
+            probe-found.json
+            probe-tree.json
+            probe-doctor.txt
