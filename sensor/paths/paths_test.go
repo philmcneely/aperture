@@ -1600,9 +1600,14 @@ func TestDevinCLIRegistryCandidates(t *testing.T) {
 		t.Fatal("devin.cli bundle missing")
 	}
 	gotDarwin := ExpandFor(b.Candidates[Darwin][0], Darwin)
-	wantDarwin := filepath.Join(home, "Library", "Application Support", "devin", "cli")
+	wantDarwin := filepath.Join(home, ".local", "share", "devin", "cli")
 	if filepath.ToSlash(gotDarwin) != filepath.ToSlash(wantDarwin) {
 		t.Fatalf("darwin default devin cli=%q want %q", gotDarwin, wantDarwin)
+	}
+	gotDarwinLegacy := ExpandFor(b.Candidates[Darwin][1], Darwin)
+	wantDarwinLegacy := filepath.Join(home, "Library", "Application Support", "devin", "cli")
+	if filepath.ToSlash(gotDarwinLegacy) != filepath.ToSlash(wantDarwinLegacy) {
+		t.Fatalf("darwin legacy devin cli=%q want %q", gotDarwinLegacy, wantDarwinLegacy)
 	}
 	linuxWants := []string{
 		filepath.Join(home, ".local", "share", "devin", "cli"),
@@ -1632,20 +1637,20 @@ func TestDevinCLIRegistryCandidates(t *testing.T) {
 	t.Setenv("DEVIN_DATA_DIR", "")
 	xdg := t.TempDir()
 	t.Setenv("XDG_DATA_HOME", xdg)
-	got = ExpandFor(b.Candidates[Linux][0], Linux)
-	if want := filepath.Join(xdg, "devin", "cli"); filepath.ToSlash(got) != filepath.ToSlash(want) {
-		t.Fatalf("xdg devin cli=%q want %q", got, want)
+	for _, o := range []OS{Darwin, Linux} {
+		got = ExpandFor(b.Candidates[o][0], o)
+		if want := filepath.Join(xdg, "devin", "cli"); filepath.ToSlash(got) != filepath.ToSlash(want) {
+			t.Fatalf("%s xdg devin cli=%q want %q", o, got, want)
+		}
 	}
 	t.Setenv("XDG_DATA_HOME", "")
 	sessionsDir := t.TempDir()
 	t.Setenv("DEVIN_SESSIONS_DIR", sessionsDir)
-	got = ExpandFor(b.Candidates[Linux][0], Linux)
-	if filepath.ToSlash(got) != filepath.ToSlash(sessionsDir) {
-		t.Fatalf("devin sessions dir override=%q want %q", got, sessionsDir)
-	}
-	got = ExpandFor(b.Candidates[Darwin][0], Darwin)
-	if filepath.ToSlash(got) != filepath.ToSlash(sessionsDir) {
-		t.Fatalf("darwin devin sessions dir override=%q want %q", got, sessionsDir)
+	for _, o := range []OS{Darwin, Linux} {
+		got = ExpandFor(b.Candidates[o][0], o)
+		if want := filepath.Join(sessionsDir, "cli"); filepath.ToSlash(got) != filepath.ToSlash(want) {
+			t.Fatalf("%s devin sessions dir override=%q want %q", o, got, want)
+		}
 	}
 }
 

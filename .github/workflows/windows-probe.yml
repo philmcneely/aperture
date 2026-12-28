@@ -86,6 +86,20 @@ jobs:
               Write-Host "::warning::not on PATH: $c"
             }
           }
+          $devin = Get-Command devin -ErrorAction SilentlyContinue
+          if ($devin) {
+            Write-Host "--- devin list (headless init)"
+            & devin list 2>&1 | Select-Object -First 3 | Out-Host
+          }
+          $paseo = Get-Command paseo -ErrorAction SilentlyContinue
+          if ($paseo) {
+            Write-Host "--- paseo daemon run (brief init)"
+            $p = Start-Process -FilePath "cmd.exe" -ArgumentList "/c", "paseo daemon run >nul 2>&1" -PassThru -WindowStyle Hidden
+            Start-Sleep -Seconds 8
+            if (-not $p.HasExited) {
+              & taskkill /PID $p.Id /T /F 2>&1 | Out-Null
+            }
+          }
 
       - name: Snapshot home directories
         shell: pwsh

@@ -7,9 +7,10 @@
 //     (DEVIN_SESSION_STORE=files) with node/tool_call_state/subagent_head
 //     records.
 //
-// Sessions live under the Devin data root (~/.local/share/devin on Linux,
-// ~/Library/Application Support/devin on macOS, %APPDATA%/devin on Windows;
-// DEVIN_DATA_DIR or DEVIN_SESSIONS_DIR override). Each conversation's active
+// Sessions live under the Devin data root (~/.local/share/devin on Linux and
+// macOS, legacy ~/Library/Application Support/devin on macOS,
+// %APPDATA%/devin on Windows; DEVIN_DATA_DIR or DEVIN_SESSIONS_DIR override,
+// with the CLI appending cli/ under the configured root). Each conversation's active
 // chain is walked from main_chain_id (or all nodes when absent); subagent
 // heads become child sessions with parent/subagent lineage. chat_message rows
 // carry user/assistant/tool/system messages, assistant tool_calls, and

@@ -142,9 +142,10 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   files whose session id is already in SQLite to avoid double counting; older
   schemas use dynamic column discovery.
 - Devin CLI reads the data root `cli/` directory
-  (`~/.local/share/devin` / `~/Library/Application Support/devin` /
-  `%APPDATA%/devin`; Linux legacy config/home roots; `DEVIN_DATA_DIR` or
-  `DEVIN_SESSIONS_DIR` overrides): `sessions.db` SQLite through
+  (`~/.local/share/devin` on Linux/macOS, legacy macOS
+  `~/Library/Application Support/devin`, `%APPDATA%/devin`; Linux legacy
+  config/home roots; `DEVIN_DATA_DIR` or `DEVIN_SESSIONS_DIR` overrides,
+  with `cli/` appended under the configured root): `sessions.db` SQLite through
   `sensor/sqlitesafe` bounded WAL-safe snapshots with dynamic
   `sessions`/`message_nodes`/`subagent_heads` columns and active-chain parent
   walking from `main_chain_id` (falling back to all nodes when absent), plus
