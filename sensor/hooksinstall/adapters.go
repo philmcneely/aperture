@@ -227,14 +227,17 @@ func scopesFor(id string) []string {
 var allAdapters = []Adapter{
 	&adapterDef{
 		info: AdapterInfo{
-			ID: "claude", Name: "Claude Code", Agents: []string{"claude-code"},
+			ID: "claude", Name: "Claude Code / Claude Desktop / Cowork", Agents: []string{"claude-code", "claude-desktop", "claude-cowork"},
 			Events: []string{"PreToolUse", "UserPromptSubmit"}, Scopes: scopesFor("claude"),
-			Notes: []string{"PreToolUse uses onFailure:block so host hook failures/timeouts deny rather than allow. UserPromptSubmit secret prevention fails open if the local endpoint is unavailable by design."},
+			Notes: []string{"PreToolUse uses onFailure:block so host hook failures/timeouts deny rather than allow. UserPromptSubmit secret prevention fails open if the local endpoint is unavailable by design. User-scope ~/.claude/settings.json hooks apply to Claude Code and the Claude Desktop Code tab; managed-settings.d hooks are read by Claude Code, Claude Desktop tasks/chats/local Code sessions, and local Cowork sessions. The Desktop title-generation first prompt and full-VM-sandbox or remote Cowork sessions bypass device hooks; GUI bash tool names use mcp__workspace__bash."},
 		},
 		userPath:     func(home string) string { return filepath.Join(home, ".claude", "settings.json") },
 		managedPaths: managedMap("claude"),
 		needsPython:  true,
 		install: func(path string, opts InstallOptions) (bool, error) {
+			if opts.Scope == ScopeManaged {
+				return installClaudeManagedOpt(path, opts.Endpoint, opts.TokenFile, opts.DryRun)
+			}
 			return installClaudeOpt(path, opts.Endpoint, opts.TokenFile, opts.DryRun)
 		},
 		uninstall: func(path string) error { return UninstallClaude(path) },

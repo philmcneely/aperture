@@ -230,7 +230,8 @@ Supported hook targets: `claude`, `codex`, `gemini`, `opencode`, `cursor`
 (shared IDE/Cursor CLI config), `copilot` (shared CLI/VS Code config), `windsurf`, `qwen`, `cline`, `cline-ide`,
 `kimi`, `openclaw`, `pi`, `goose`, `droid`, `kiro`, `openhands`, `amp`,
 `kilo`, `crush`, `auggie`, `devin`, `junie`, `grok`, `antigravity`, `muse`, `hermes`, `zcode`, `vibe`, `codebuddy`, `codewhale`, `trae`, `jcode`, `minimax`, `iflow`, `freehand`, `tau`, `open-interpreter`, `mimo`, `letta`, `reasonix`, `dsh`, `paseo`, `qoder`, and `omp` (45 adapters). Seven adapters support `--scope managed`
-policy paths, covering eight managed-capable surfaces. Hooks read a per-user
+policy paths, covering ten managed-capable surfaces (Claude covers Claude
+Code, Claude Desktop, and Cowork; Copilot covers CLI and VS Code). Hooks read a per-user
 `0600` token file (`~/.aperture/enforce.token` by default) — raw tokens are
 never embedded in agent configuration. `--dry-run`, `--settings`,
 `hooks status`, and `hooks uninstall` are available; see

@@ -2109,6 +2109,70 @@ func TestGeneratedHooksEncodeWindowsPathsAndUnsafeLiterals(t *testing.T) {
 	}
 }
 
+func TestClaudeAdapterCoversClaudeCodeDesktopAndCowork(t *testing.T) {
+	adapter, ok := LookupAdapter("claude")
+	if !ok {
+		t.Fatal("claude hook adapter missing")
+	}
+	info := adapter.Info()
+	wantAgents := map[string]bool{"claude-code": false, "claude-desktop": false, "claude-cowork": false}
+	for _, agent := range info.Agents {
+		if _, ok := wantAgents[agent]; ok {
+			wantAgents[agent] = true
+		}
+	}
+	for agent, found := range wantAgents {
+		if !found {
+			t.Fatalf("claude hook adapter missing agent %q in %v", agent, info.Agents)
+		}
+	}
+	if !SupportsScope(info, ScopeUser) || !SupportsScope(info, ScopeManaged) {
+		t.Fatalf("claude hook adapter scopes=%v want user+managed", info.Scopes)
+	}
+	if managedPathFor("darwin", "claude") != "/Library/Application Support/ClaudeCode/managed-settings.d/aperture.json" ||
+		managedPathFor("windows", "claude") != `C:\Program Files\ClaudeCode\managed-settings.d\aperture.json` {
+		t.Fatalf("unexpected claude managed paths")
+	}
+	root := t.TempDir()
+	tokenFile := filepath.Join(root, "enforce.token")
+	if err := os.WriteFile(tokenFile, []byte("claude-desktop-token\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	managedPath := filepath.Join(root, "managed", "aperture.json")
+	change, err := adapter.Install(root, InstallOptions{
+		Endpoint: "http://127.0.0.1:8790", TokenFile: tokenFile,
+		Scope: ScopeManaged, SettingsPath: managedPath,
+	})
+	if err != nil || !change.Changed {
+		t.Fatalf("claude managed install change=%+v err=%v", change, err)
+	}
+	data, err := os.ReadFile(managedPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(data, &doc); err != nil {
+		t.Fatal(err)
+	}
+	if doc["parentSettingsBehavior"] != "merge" {
+		t.Fatalf("managed claude settings must merge Claude Desktop parent policy: %s", data)
+	}
+	userPath := filepath.Join(root, ".claude", "settings.json")
+	change, err = adapter.Install(root, InstallOptions{
+		Endpoint: "http://127.0.0.1:8790", TokenFile: tokenFile, Scope: ScopeUser,
+	})
+	if err != nil || !change.Changed {
+		t.Fatalf("claude user install change=%+v err=%v", change, err)
+	}
+	userData, err := os.ReadFile(userPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(userData), "parentSettingsBehavior") {
+		t.Fatalf("user claude settings must not contain managed-only parentSettingsBehavior: %s", userData)
+	}
+}
+
 func TestManagedHookPathsExact(t *testing.T) {
 	expected := map[string]map[string]string{
 		"claude": {
