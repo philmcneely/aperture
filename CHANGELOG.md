@@ -1770,6 +1770,38 @@ each released version.
   pre-action; Pi retains its live extension adapter and Windows paths remain
   unverified.
 
+- Crush forensic depth: hardened the per-project SQLite `crush.db` parser with
+  symlinked/non-regular registry, data-directory, and store refusal
+  (`unsafe-crush-artifact`), object or direct-array `projects.json` support,
+  bounded session/message/action limits with `parse-limit-reached`, final-bounds
+  since filtering, min/max session/message timestamp bounds, zero-token
+  user-message rollups, negative-token/missing-time row diagnostics, and
+  duplicate session/DB dedupe. `parent_session_id` now supplies
+  `ParentSessionId`/`SubAgentId` lineage with child-action `SubAgentId` and
+  child prompts excluded. Prompt-secret scanning remains limited to visible
+  root user text parts (hidden text, summaries, shell_command/sub_agent_report
+  messages, system/tool/developer content, child prompts, reasoning,
+  image_url/binary payloads, finish text, tool arguments/results, metadata, and
+  shell output excluded). Tool calls now carry native/synthesized deduped call
+  IDs, artifact provenance, `TurnID`, and safe scalar inputs only (bash
+  commands with shell `-lc` reduction, file paths, grep/glob patterns, ls and
+  sourcegraph queries, fetch/download/agentic_fetch URLs without prompts,
+  agent descriptions without prompts, question text, safe MCP scalars
+  including `mcp_*` tools/nested arguments, `apply_patch` header path; never
+  file contents, edit old/new strings/multiedits, prompts, metadata bodies, or
+  outputs). Tool results pair by `tool_call_id` with structured
+  denied/cancelled/interrupted outcomes, `is_error`, metadata
+  exit_code/duration/start/end/background flags, bash exit-code text fallback,
+  foreground success 0, errors/denials 1, cancelled/timeout/background
+  acknowledgements without invented exits, explicit durations over
+  call-to-result timestamp deltas, `Decision: deny` on denials, and no
+  output/metadata emission; orphan and duplicate results are skipped.
+  `shell_command` records emit paired bash call/result actions preserving
+  explicit `exit_code` (missing stays unknown); malformed tool calls/results
+  and metadata stay content-free. Coverage counts remain 56 surfaces, 56
+  parser-backed forensic, 47 live-capable, 47 pre-action; Crush retains its
+  live PreToolUse hook adapter and Windows paths remain unverified.
+
 ## v0.13.0
 
 - Operational readiness doctor: validates tokens, ports, keypairs, Postgres
