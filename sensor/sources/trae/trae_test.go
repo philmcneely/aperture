@@ -345,11 +345,11 @@ func TestTraeRolloutForensicsAndPromptGating(t *testing.T) {
 		t.Fatalf("call_exec wrong: %+v", a)
 	}
 	if a := actions[1]; a.Seq != 1 || a.EventType != "command.result" || a.Kind != "bash" ||
-		a.ToolCallID != "call_exec" || a.ExitCode != nil || a.DurationMS != nil {
+		a.ToolCallID != "call_exec" || a.ExitCode == nil || *a.ExitCode != 0 || a.DurationMS != nil {
 		t.Fatalf("call_exec result wrong: %+v", a)
 	}
 	if a := actions[2]; a.Seq != 2 || a.ToolName != "apply_patch" || a.Kind != "edit" ||
-		a.EventType != "file.write" || a.ToolCallID != "call_patch" || !strings.Contains(a.Input, "*** Begin Patch") {
+		a.EventType != "file.write" || a.ToolCallID != "call_patch" || a.Input != "src/a.ts" {
 		t.Fatalf("call_patch wrong: %+v", a)
 	}
 	if a := actions[3]; a.Seq != 3 || a.EventType != "tool.result" || a.Kind != "edit" ||
@@ -379,12 +379,12 @@ func TestTraeRolloutForensicsAndPromptGating(t *testing.T) {
 		t.Fatalf("call_dup result wrong: %+v", a)
 	}
 	if a := actions[10]; a.Seq != 10 || a.ToolName != "spawn_agent" || a.Kind != "agent" ||
-		a.EventType != "tool.call" || a.ToolCallID != "call_spawn" || a.Input != "summarize the facade" {
+		a.EventType != "tool.call" || a.ToolCallID != "call_spawn" || a.Input != "explorer" {
 		t.Fatalf("call_spawn wrong: %+v", a)
 	}
 	if a := actions[11]; a.Seq != 11 || a.ToolName != "exec_command" || a.Kind != "bash" ||
 		a.ToolClass != "destructive" || a.EventType != "command.exec" || a.Input != "rm -rf /tmp/x" ||
-		a.ToolCallID != "call_response" || a.TS != "2026-09-01T10:00:03Z" {
+		a.ToolCallID != "call_response" || a.TS != "2026-09-01T10:00:03.3Z" {
 		t.Fatalf("call_response wrong: %+v", a)
 	}
 	if a := actions[12]; a.Seq != 12 || a.EventType != "command.result" || a.ToolCallID != "call_response" ||
@@ -479,12 +479,12 @@ func TestTraeSubagentLineageAndZeroUsageRollup(t *testing.T) {
 		t.Fatalf("turns=%d want 1: %+v", len(s.Turns), s.Turns)
 	}
 	rollup := s.Turns[0]
-	if rollup.TurnID != "session_rollup" || rollup.TS != "2026-08-01T18:07:15Z" ||
+	if rollup.TurnID != "session_rollup" || rollup.TS != "2026-08-01T18:07:15.1Z" ||
 		rollup.ModelProvider != "trae" || rollup.ModelSlug != "gpt-5-codex" ||
 		rollup.InputTokens != 0 || rollup.OutputTokens != 0 || rollup.ToolCallCount != nil {
 		t.Fatalf("zero-usage rollup wrong: %+v", rollup)
 	}
-	if s.GitBranch != "main" || s.StartedAt != "2026-08-01T18:07:04Z" || s.EndedAt != "2026-08-01T18:07:15Z" {
+	if s.GitBranch != "main" || s.StartedAt != "2026-08-01T18:07:04.55Z" || s.EndedAt != "2026-08-01T18:07:15.1Z" {
 		t.Fatalf("subagent bounds/branch wrong: %+v", s)
 	}
 }

@@ -298,7 +298,7 @@ func TestZCodeSessionForensics(t *testing.T) {
 	}
 	if a := main.Actions[1]; a.Kind != "bash" || a.EventType != "command.result" ||
 		a.ToolCallID != "call_1" || a.DurationMS == nil || *a.DurationMS != 700 ||
-		a.ExitCode == nil || *a.ExitCode != 7 || a.Decision != "allow" || a.TS != "2026-12-20T10:00:02Z" {
+		a.ExitCode == nil || *a.ExitCode != 7 || a.Decision != "allow" || a.TS != "2026-12-20T10:00:02.7Z" {
 		t.Fatalf("main result1 wrong: %+v", a)
 	}
 	if a := main.Actions[2]; a.ToolName != "Read" || a.Kind != "read" || a.ToolClass != "sensitive" ||

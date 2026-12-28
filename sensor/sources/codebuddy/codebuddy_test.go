@@ -192,7 +192,7 @@ func TestCodeBuddySessionForensics(t *testing.T) {
 		t.Fatalf("main result1 wrong: %+v", a)
 	}
 	if a := main.Actions[3]; a.Kind != "read" || a.EventType != "tool.result" || a.ToolCallID != "call_2" ||
-		a.ExitCode != nil || a.DurationMS != nil {
+		a.ExitCode != nil || a.DurationMS == nil || *a.DurationMS != 2000 {
 		t.Fatalf("main result2 wrong: %+v", a)
 	}
 

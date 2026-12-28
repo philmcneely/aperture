@@ -251,11 +251,12 @@ func TestCodeWhaleSessionForensicsAndLegacyRoots(t *testing.T) {
 		t.Fatalf("call_4 wrong: %+v", a)
 	}
 	if a := main.Actions[5]; a.Seq != 5 || a.ToolName != "apply_patch" || a.Kind != "edit" ||
-		a.EventType != "file.write" || a.ToolCallID != "call_5" || !strings.Contains(a.Input, "--- a/a.go") {
+		a.EventType != "file.write" || a.ToolCallID != "call_5" || a.Input != "a.go" {
 		t.Fatalf("call_5 wrong: %+v", a)
 	}
 	if a := main.Actions[6]; a.Seq != 6 || a.EventType != "tool.result" || a.Kind != "read" ||
-		a.ToolClass != "sensitive" || a.ToolCallID != "call_2" || a.ExitCode != nil {
+		a.ToolClass != "sensitive" || a.ToolCallID != "call_2" ||
+		a.ExitCode == nil || *a.ExitCode != 1 || a.Decision != "deny" {
 		t.Fatalf("call_2 result wrong: %+v", a)
 	}
 	if a := main.Actions[7]; a.Seq != 7 || a.EventType != "tool.result" || a.Kind != "edit" ||

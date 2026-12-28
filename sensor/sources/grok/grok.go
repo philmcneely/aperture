@@ -25,7 +25,9 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -42,16 +44,38 @@ const (
 	maxSessions          = 2000
 	maxActions           = 5000
 	maxTurns             = 2000
+	maxTranscriptRecords = 200_000
+	maxTranscriptBytes   = 64 * 1024 * 1024
 	maxMetaBytes         = 4 * 1024 * 1024
 	maxUsageBytes        = 16 * 1024 * 1024
 	maxUnifiedMetaBytes  = 64 * 1024
 	maxUnifiedBlobBytes  = 8 * 1024 * 1024
 	maxUnifiedTotalBytes = 32 * 1024 * 1024
 	maxUnifiedMessages   = 16_384
+	maxResultText        = 256 * 1024
+	maxDurationMS        = 31_536_000_000
 	rootBlobIDKey        = "agentKv:blob:"
 	manifestItemKey      = "agentHost:sessionManifest"
 	listingProjectionKey = "agentHost:listingProjection"
 	turnModelKey         = "agentHost:turnModel"
+)
+
+var (
+	exitCodeRe  = regexp.MustCompile(`(?i)(?:Exit code|Exit status|Command exited with code|Command failed with (?:exit )?code|Process exited with code|failed with (?:exit )?code|exited with (?:exit )?(?:code|status)|exited with (?:non-zero )?status(?: code)?|exit code is)\s*[:=]?\s*(-?\d+)`)
+	patchFileRe = regexp.MustCompile(`(?m)^\*\*\* (?:Add|Update|Delete|Move to)(?: File)?: (.+?)\s*$`)
+
+	reminderBlocks = []string{
+		"system-reminder", "system_reminder", "system-notification", "system_notification",
+		"system_alert", "system-alert", "local-command", "local-command-stdout",
+		"local-command-stderr", "command-name", "command-message", "command-args",
+		"environment_details", "environment-details", "environment_context", "user_info",
+		"rules", "git_status", "attached_files", "memory", "memories", "context",
+		"summary", "conversation_summary", "agent_skills", "custom_subagents", "mcp",
+		"repository_info", "project_layout", "files", "folders", "external_links",
+		"skill", "skills", "timestamp", "user_rules", "workspace_layout", "active_file",
+		"current_file", "additional_data", "ide_state", "open_files", "workspace", "warnings",
+		"task-notification",
+	}
 )
 
 // Adapter implements sources.Adapter.
@@ -60,21 +84,69 @@ type Adapter struct{}
 func (Adapter) Slug() string { return slug }
 
 func (Adapter) Discover() bool {
-	return paths.Resolve("grok.agent-host") != "" || paths.Resolve("grok.sessions") != ""
+	for _, slug := range []string{"grok.agent-host", "grok.sessions"} {
+		for _, root := range paths.ResolveAll(slug) {
+			if realDir(root) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (Adapter) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
+	if opts.Diagnostics == nil {
+		opts.Diagnostics = sources.NewDiagnostics()
+	}
 	var out []contract.Session
 	seen := map[string]bool{}
 	count := 0
 	// Unified agent-host stores take precedence over a duplicate native session id.
 	for _, root := range paths.ResolveAll("grok.agent-host") {
+		info, err := os.Lstat(root)
+		if err != nil {
+			if !os.IsNotExist(err) {
+				opts.Diagnostics.AddCount("unreadable-directory", 1, "grok agent-host sessions directory could not be inspected")
+			}
+			continue
+		}
+		if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
+			opts.Diagnostics.AddCount("unsafe-grok-artifact", 1, "symlinked or non-regular grok agent-host sessions root refused")
+			continue
+		}
 		scanUnifiedRoot(root, opts, seen, &out, &count)
 	}
 	for _, root := range paths.ResolveAll("grok.sessions") {
+		info, err := os.Lstat(root)
+		if err != nil {
+			if !os.IsNotExist(err) {
+				opts.Diagnostics.AddCount("unreadable-directory", 1, "grok sessions directory could not be inspected")
+			}
+			continue
+		}
+		if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
+			opts.Diagnostics.AddCount("unsafe-grok-artifact", 1, "symlinked or non-regular grok sessions root refused")
+			continue
+		}
 		scanNativeRoot(root, opts, seen, &out, &count)
 	}
 	return out, nil
+}
+
+func inspectRegularFile(path string, diag *sources.Diagnostics, missingOK bool) (os.FileInfo, bool) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, false
+		}
+		diag.AddCount("unreadable-file", 1, "grok session artifact could not be inspected")
+		return nil, false
+	}
+	if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
+		diag.AddCount("unsafe-grok-artifact", 1, "symlinked or non-regular grok session artifact refused")
+		return nil, false
+	}
+	return info, true
 }
 
 func regularFile(path string) bool {
@@ -96,35 +168,73 @@ type subagentLink struct {
 func scanNativeRoot(root string, opts sources.ScanOpts, seen map[string]bool, out *[]contract.Session, count *int) {
 	buckets, err := os.ReadDir(root)
 	if err != nil {
+		opts.Diagnostics.AddCount("unreadable-directory", 1, "grok sessions directory could not be read")
 		return
 	}
 	for _, bucket := range buckets {
-		if !bucket.Type().IsDir() {
+		name := bucket.Name()
+		if strings.HasPrefix(name, ".") {
 			continue
 		}
-		bucketDir := filepath.Join(root, bucket.Name())
+		bucketDir := filepath.Join(root, name)
+		binfo, err := os.Lstat(bucketDir)
+		if err != nil {
+			if !os.IsNotExist(err) {
+				opts.Diagnostics.AddCount("unreadable-file", 1, "grok sessions bucket could not be inspected")
+			}
+			continue
+		}
+		if binfo.Mode()&os.ModeSymlink != 0 {
+			opts.Diagnostics.AddCount("unsafe-grok-artifact", 1, "symlinked grok sessions bucket refused")
+			continue
+		}
+		if !binfo.IsDir() {
+			continue
+		}
 		entries, err := os.ReadDir(bucketDir)
 		if err != nil {
+			opts.Diagnostics.AddCount("unreadable-directory", 1, "grok sessions bucket could not be read")
 			continue
 		}
 		links := loadSubagentLinks(bucketDir, entries, opts.Diagnostics)
 		for _, entry := range entries {
-			if !entry.Type().IsDir() {
+			externalID := strings.TrimSpace(entry.Name())
+			if externalID == "" || strings.HasPrefix(externalID, ".") {
 				continue
 			}
-			externalID := strings.TrimSpace(entry.Name())
-			if externalID == "" {
+			sessionDir := filepath.Join(bucketDir, externalID)
+			sinfo, err := os.Lstat(sessionDir)
+			if err != nil {
+				if !os.IsNotExist(err) {
+					opts.Diagnostics.AddCount("unreadable-file", 1, "grok session directory could not be inspected")
+				}
+				continue
+			}
+			if sinfo.Mode()&os.ModeSymlink != 0 {
+				opts.Diagnostics.AddCount("unsafe-grok-artifact", 1, "symlinked grok session directory refused")
+				continue
+			}
+			if !sinfo.IsDir() {
 				continue
 			}
 			if *count >= maxSessions {
-				opts.Diagnostics.AddCount("session-limit-reached", 1, "additional grok sessions skipped")
+				opts.Diagnostics.AddCount("parse-limit-reached", 1, "additional grok sessions skipped")
 				return
 			}
 			*count++
-			sessionDir := filepath.Join(bucketDir, externalID)
 			summaryPath := filepath.Join(sessionDir, "summary.json")
 			transcriptPath := filepath.Join(sessionDir, "chat_history.jsonl")
-			if !regularFile(summaryPath) || !regularFile(transcriptPath) {
+			summaryInfo, summaryOK := inspectRegularFile(summaryPath, opts.Diagnostics, true)
+			transcriptInfo, transcriptOK := inspectRegularFile(transcriptPath, opts.Diagnostics, true)
+			if !summaryOK || !transcriptOK {
+				continue
+			}
+			if summaryInfo.Size() > maxMetaBytes {
+				opts.Diagnostics.AddCount("parse-limit-reached", 1, "grok session summary exceeds size limit")
+				continue
+			}
+			if transcriptInfo.Size() > maxTranscriptBytes {
+				opts.Diagnostics.AddCount("parse-limit-reached", 1, "grok transcript exceeds size limit")
 				continue
 			}
 			sess := parseNativeSession(sessionDir, externalID, summaryPath, transcriptPath, links, opts)
@@ -148,21 +258,53 @@ func loadSubagentLinks(bucketDir string, entries []os.DirEntry, diag *sources.Di
 			continue
 		}
 		parentID := strings.TrimSpace(entry.Name())
+		if parentID == "" || strings.HasPrefix(parentID, ".") {
+			continue
+		}
 		subDir := filepath.Join(bucketDir, parentID, "subagents")
-		if !realDir(subDir) {
+		subInfo, err := os.Lstat(subDir)
+		if err != nil {
+			if !os.IsNotExist(err) {
+				diag.AddCount("unreadable-file", 1, "grok subagents directory could not be inspected")
+			}
+			continue
+		}
+		if subInfo.Mode()&os.ModeSymlink != 0 || !subInfo.IsDir() {
+			diag.AddCount("unsafe-grok-artifact", 1, "symlinked or non-regular grok subagents directory refused")
 			continue
 		}
 		children, err := os.ReadDir(subDir)
 		if err != nil {
+			diag.AddCount("unreadable-directory", 1, "grok subagents directory could not be read")
 			continue
 		}
 		for _, child := range children {
-			if !child.Type().IsDir() {
+			childID := strings.TrimSpace(child.Name())
+			if childID == "" || strings.HasPrefix(childID, ".") {
 				continue
 			}
-			childID := strings.TrimSpace(child.Name())
-			metaPath := filepath.Join(subDir, childID, "meta.json")
-			if !regularFile(metaPath) {
+			childDir := filepath.Join(subDir, childID)
+			cinfo, err := os.Lstat(childDir)
+			if err != nil {
+				if !os.IsNotExist(err) {
+					diag.AddCount("unreadable-file", 1, "grok subagent directory could not be inspected")
+				}
+				continue
+			}
+			if cinfo.Mode()&os.ModeSymlink != 0 {
+				diag.AddCount("unsafe-grok-artifact", 1, "symlinked grok subagent directory refused")
+				continue
+			}
+			if !cinfo.IsDir() {
+				continue
+			}
+			metaPath := filepath.Join(childDir, "meta.json")
+			metaInfo, ok := inspectRegularFile(metaPath, diag, true)
+			if !ok {
+				continue
+			}
+			if metaInfo.Size() > maxMetaBytes {
+				diag.AddCount("parse-limit-reached", 1, "grok subagent meta exceeds size limit")
 				continue
 			}
 			raw, err := readJSONFile(metaPath, maxMetaBytes)
@@ -226,9 +368,19 @@ func parseNativeSession(sessionDir, externalID, summaryPath, transcriptPath stri
 	}
 	parent := firstNonEmpty(summaryParent, link.parentID)
 	sessionID := sources.SessionID(slug, externalID)
-	b := newSessionBuilder(opts.Attribution, opts.Diagnostics, sessionID, started, subAgentID, !isSubagent)
+	b := newSessionBuilder(opts.Attribution, opts.Diagnostics, sessionID, transcriptPath, started, subAgentID, !isSubagent)
 
+	recordCount := 0
+	limitReported := false
 	_ = sources.EachLineWithDiagnostics(transcriptPath, opts.Diagnostics, func(rec map[string]any) bool {
+		if recordCount >= maxTranscriptRecords {
+			if !limitReported {
+				limitReported = true
+				opts.Diagnostics.AddCount("parse-limit-reached", 1, "additional grok transcript records skipped")
+			}
+			return false
+		}
+		recordCount++
 		consumeNativeRecord(b, rec)
 		return true
 	})
@@ -239,6 +391,7 @@ func parseNativeSession(sessionDir, externalID, summaryPath, transcriptPath stri
 	for _, t := range usageTurns {
 		ended = maxTS(ended, t.TS)
 	}
+	started, ended = combineBounds(started, ended, b)
 	var turns []contract.Turn
 	if len(usageTurns) > 0 {
 		turns = usageTurns
@@ -284,10 +437,25 @@ func parseNativeSession(sessionDir, externalID, summaryPath, transcriptPath stri
 }
 
 func consumeNativeRecord(b *sessionBuilder, rec map[string]any) {
-	typ := strings.TrimSpace(sources.Str(rec, "type"))
+	typ := strings.ToLower(strings.TrimSpace(sources.Str(rec, "type")))
 	if typ == "" {
 		return
 	}
+	ts := firstNonEmpty(
+		tsFromAny(rec["timestamp"]), tsFromAny(rec["ts"]), tsFromAny(rec["time"]),
+		tsFromAny(rec["created_at"]), tsFromAny(rec["createdAt"]),
+	)
+	if ts != "" {
+		b.observeTS(ts)
+	}
+	eventTS := firstNonEmpty(ts, b.eventTS)
+	turnID := firstNonEmpty(
+		strings.TrimSpace(sources.Str(rec, "id")),
+		strings.TrimSpace(sources.Str(rec, "message_id")),
+		strings.TrimSpace(sources.Str(rec, "messageId")),
+		strings.TrimSpace(sources.Str(rec, "turn_id")),
+		strings.TrimSpace(sources.Str(rec, "turnId")),
+	)
 	if model := strings.TrimSpace(sources.Str(rec, "model_id")); model != "" {
 		b.assistantModel = model
 	}
@@ -302,8 +470,8 @@ func consumeNativeRecord(b *sessionBuilder, rec map[string]any) {
 			return
 		}
 		b.sawContent = true
-		if b.scanPrompts && !isSystemText(text) {
-			b.prompts.ScanText(text)
+		if promptEligibleGrok(rec) {
+			b.scanPromptText(text)
 		}
 	case "assistant":
 		if strings.TrimSpace(sources.Str(rec, "content")) != "" {
@@ -330,10 +498,12 @@ func consumeNativeRecord(b *sessionBuilder, rec map[string]any) {
 				continue
 			}
 			callID := strings.TrimSpace(sources.Str(call, "id"))
-			b.addCall(name, callID, grokArgsInput(call["arguments"]), true)
+			b.addCall(name, callID, grokToolInput(name, call["arguments"]), eventTS, turnID)
 		}
 	case "tool_result":
-		b.addResult(strings.TrimSpace(sources.Str(rec, "tool_call_id")), "")
+		callID := strings.TrimSpace(sources.Str(rec, "tool_call_id"))
+		text := grokResultText(rec["content"])
+		b.addResult(callID, "", []map[string]any{rec}, text, eventTS, turnID)
 	case "backend_tool_call":
 		kind := sources.Sub(rec, "kind")
 		if kind == nil {
@@ -348,7 +518,7 @@ func consumeNativeRecord(b *sessionBuilder, rec map[string]any) {
 			strings.TrimSpace(sources.Str(kind, "id")),
 			strings.TrimSpace(sources.Str(kind, "call_id")),
 		)
-		b.addCall(name, callID, backendToolInput(kind), false)
+		b.addCall(name, callID, backendToolInput(name, kind), eventTS, turnID)
 	}
 }
 
@@ -361,12 +531,151 @@ func nativePromptText(rec map[string]any) (string, bool) {
 	}
 	text := strings.TrimSpace(sources.ContentText(rec["content"]))
 	if _, ok := nonNegNumeric(rec["prompt_index"]); ok {
+		if q := tagContent(text, "<user_query>", "</user_query>"); q != "" {
+			return q, true
+		}
 		return text, true
 	}
 	if q := tagContent(text, "<user_query>", "</user_query>"); q != "" {
 		return q, true
 	}
 	return "", false
+}
+
+func promptEligibleGrok(maps ...map[string]any) bool {
+	for _, m := range maps {
+		if m == nil {
+			continue
+		}
+		if strings.TrimSpace(sources.Str(m, "visibility")) != "" {
+			return false
+		}
+		for _, key := range []string{
+			"hiddenFromUserViews", "hidden_from_user_views", "hidden", "is_hidden", "isHidden",
+			"synthetic", "is_synthetic", "isSynthetic", "auto_generated", "autoGenerated",
+			"is_auto", "isAuto", "is_automated", "isAutomated",
+		} {
+			if truthyValue(m[key]) {
+				return false
+			}
+		}
+		for _, key := range []string{"isUserVisible", "is_user_visible", "isVisible", "is_visible"} {
+			if v, exists := m[key]; exists && v != nil && !truthyValue(v) {
+				return false
+			}
+		}
+		if v, exists := m["sender"]; exists && v != nil {
+			return false
+		}
+		for _, key := range []string{"hookEventName", "hook_event_name", "hookStatus", "hook_status"} {
+			if strings.TrimSpace(sources.Str(m, key)) != "" {
+				return false
+			}
+		}
+		for _, key := range []string{"userMessageSource", "user_message_source"} {
+			if source := strings.ToLower(strings.TrimSpace(sources.Str(m, key))); source != "" {
+				switch source {
+				case "web", "desktop", "cli_tui", "cli_exec", "cli_acp", "slack", "jira", "linear",
+					"microsoft-teams", "google-chat", "sessions_api", "api", "sdk", "ios", "imessage":
+				default:
+					return false
+				}
+			}
+		}
+		if source := strings.ToLower(strings.TrimSpace(sources.Str(m, "source"))); source != "" {
+			switch source {
+			case "system", "automation", "automated", "scheduled", "cron", "hook", "tool", "subagent",
+				"agent", "synthetic", "background", "api", "sdk", "browser", "todo", "memory",
+				"context", "wiki", "readiness", "injected":
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func stripGrokReminderBlocks(text string) string {
+	s := text
+	for steps := 0; steps < 32; steps++ {
+		low := strings.ToLower(s)
+		bestIdx := -1
+		bestName := ""
+		for _, name := range reminderBlocks {
+			open := "<" + name
+			idx := strings.Index(low, open)
+			if idx < 0 {
+				continue
+			}
+			after := idx + len(open)
+			if after < len(low) {
+				c := low[after]
+				if c != '>' && c != ' ' && c != '\t' && c != '\r' && c != '\n' {
+					continue
+				}
+			}
+			if bestIdx < 0 || idx < bestIdx {
+				bestIdx = idx
+				bestName = name
+			}
+		}
+		if bestIdx < 0 {
+			return strings.TrimSpace(s)
+		}
+		gtRel := strings.Index(low[bestIdx:], ">")
+		if gtRel < 0 {
+			return strings.TrimSpace(s[:bestIdx])
+		}
+		gt := bestIdx + gtRel
+		closeNeedle := "</" + bestName
+		closeRel := strings.Index(low[gt+1:], closeNeedle)
+		if closeRel < 0 {
+			return strings.TrimSpace(s[:bestIdx])
+		}
+		closeAbs := gt + 1 + closeRel + len(closeNeedle)
+		gt2 := strings.Index(low[closeAbs:], ">")
+		if gt2 < 0 {
+			return strings.TrimSpace(s[:bestIdx])
+		}
+		s = s[:bestIdx] + " " + s[closeAbs+gt2+1:]
+	}
+	return strings.TrimSpace(s)
+}
+
+func looksLikeRawJSON(text string) bool {
+	trimmed := strings.TrimSpace(text)
+	if trimmed == "" || (trimmed[0] != '{' && trimmed[0] != '[') {
+		return false
+	}
+	return json.Valid([]byte(trimmed))
+}
+
+func truthyValue(v any) bool {
+	switch x := v.(type) {
+	case nil:
+		return false
+	case bool:
+		return x
+	case int:
+		return x != 0
+	case int64:
+		return x != 0
+	case float64:
+		return x != 0 && !math.IsNaN(x)
+	case json.Number:
+		n, err := x.Int64()
+		return err == nil && n != 0
+	case string:
+		s := strings.TrimSpace(x)
+		if s == "" || s == "0" || strings.EqualFold(s, "false") || strings.EqualFold(s, "null") {
+			return false
+		}
+		return true
+	case map[string]any:
+		return len(x) > 0
+	case []any:
+		return len(x) > 0
+	}
+	return false
 }
 
 func tagContent(text, open, close string) string {
@@ -381,29 +690,34 @@ func tagContent(text, open, close string) string {
 	return strings.TrimSpace(rest)
 }
 
-func backendToolInput(kind map[string]any) string {
+func backendToolInput(name string, kind map[string]any) string {
 	if kind == nil {
 		return ""
 	}
 	if action, ok := kind["action"]; ok && action != nil {
-		if s := grokArgsInput(action); s != "" {
+		if s := grokToolInput(name, action); s != "" {
 			return s
 		}
 	}
-	for _, key := range []string{"input", "code", "query", "url", "pattern", "name"} {
-		if v, ok := kind[key]; ok {
-			if s := grokScalarString(v); s != "" {
-				return s
-			}
-		}
-	}
-	return ""
+	return grokToolInput(name, kind)
 }
 
 // ── usage.json ──────────────────────────────────────────────────────
 
 func readUsageFile(path string, diag *sources.Diagnostics, fallbackTS, fallbackModel string) ([]contract.Turn, string, bool) {
-	if !regularFile(path) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		if !os.IsNotExist(err) {
+			diag.AddCount("malformed-usage-json", 1, "grok usage metadata could not be inspected")
+		}
+		return nil, "", false
+	}
+	if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
+		diag.AddCount("unsafe-grok-artifact", 1, "symlinked or non-regular grok usage metadata refused")
+		return nil, "", false
+	}
+	if info.Size() > maxUsageBytes {
+		diag.AddCount("parse-limit-reached", 1, "grok usage metadata exceeds size limit")
 		return nil, "", false
 	}
 	raw, err := readJSONFile(path, maxUsageBytes)
@@ -416,8 +730,13 @@ func readUsageFile(path string, diag *sources.Diagnostics, fallbackTS, fallbackM
 	var turns []contract.Turn
 	seenTurnIDs := map[string]bool{}
 	if rawTurns, ok := raw["turns"].([]any); ok {
+		limitReported := false
 		for i, item := range rawTurns {
 			if len(turns) >= maxTurns {
+				if !limitReported {
+					limitReported = true
+					diag.AddCount("parse-limit-reached", 1, "additional grok usage turns skipped")
+				}
 				break
 			}
 			tm, ok := item.(map[string]any)
@@ -574,25 +893,47 @@ func modelFromUsageMap(m map[string]any, fallback string) string {
 func scanUnifiedRoot(root string, opts sources.ScanOpts, seen map[string]bool, out *[]contract.Session, count *int) {
 	entries, err := os.ReadDir(root)
 	if err != nil {
+		opts.Diagnostics.AddCount("unreadable-directory", 1, "grok agent-host sessions directory could not be read")
 		return
 	}
 	for _, entry := range entries {
-		if !entry.Type().IsDir() {
+		dirID := strings.TrimSpace(entry.Name())
+		if dirID == "" || strings.HasPrefix(dirID, ".") {
 			continue
 		}
-		dirID := strings.TrimSpace(entry.Name())
-		if dirID == "" {
+		dir := filepath.Join(root, dirID)
+		info, err := os.Lstat(dir)
+		if err != nil {
+			if !os.IsNotExist(err) {
+				opts.Diagnostics.AddCount("unreadable-file", 1, "grok unified session directory could not be inspected")
+			}
+			continue
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			opts.Diagnostics.AddCount("unsafe-grok-artifact", 1, "symlinked grok unified session directory refused")
+			continue
+		}
+		if !info.IsDir() {
 			continue
 		}
 		if *count >= maxSessions {
-			opts.Diagnostics.AddCount("session-limit-reached", 1, "additional grok sessions skipped")
+			opts.Diagnostics.AddCount("parse-limit-reached", 1, "additional grok sessions skipped")
 			return
 		}
 		*count++
-		dir := filepath.Join(root, dirID)
 		metaPath := filepath.Join(dir, "meta.json")
 		dbPath := filepath.Join(dir, "session.sqlite")
-		if !regularFile(metaPath) || !regularFile(dbPath) {
+		metaInfo, metaOK := inspectRegularFile(metaPath, opts.Diagnostics, true)
+		dbInfo, dbOK := inspectRegularFile(dbPath, opts.Diagnostics, true)
+		if !metaOK || !dbOK {
+			continue
+		}
+		if metaInfo.Size() > maxUnifiedMetaBytes {
+			opts.Diagnostics.AddCount("parse-limit-reached", 1, "grok unified session meta exceeds size limit")
+			continue
+		}
+		if dbInfo.Size() > maxUnifiedTotalBytes {
+			opts.Diagnostics.AddCount("parse-limit-reached", 1, "grok unified session database exceeds size limit")
 			continue
 		}
 		sess := parseUnifiedSession(metaPath, dbPath, dirID, opts)
@@ -630,7 +971,7 @@ func parseUnifiedSession(metaPath, dbPath, dirID string, opts sources.ScanOpts) 
 
 	db, cleanup, err := sqlitesafe.Open(dbPath, sqlitesafe.DefaultOptions())
 	if err != nil {
-		opts.Diagnostics.AddCount("sqlite-open-failed", 1, "grok unified session database could not be opened")
+		opts.Diagnostics.AddCount("sqlite-query-failed", 1, "grok unified session database could not be opened")
 		return nil
 	}
 	defer cleanup()
@@ -667,8 +1008,12 @@ func parseUnifiedSession(metaPath, dbPath, dirID string, opts sources.ScanOpts) 
 		return nil
 	}
 	messageIDs, err := protoField1Bytes(rootRaw)
-	if err != nil || len(messageIDs) == 0 || len(messageIDs) > maxUnifiedMessages {
+	if err != nil || len(messageIDs) == 0 {
 		opts.Diagnostics.AddCount("malformed-transcript-record", 1, "grok unified transcript root is malformed")
+		return nil
+	}
+	if len(messageIDs) > maxUnifiedMessages {
+		opts.Diagnostics.AddCount("parse-limit-reached", 1, "grok unified transcript message limit reached")
 		return nil
 	}
 	for _, id := range messageIDs {
@@ -701,7 +1046,7 @@ func parseUnifiedSession(metaPath, dbPath, dirID string, opts sources.ScanOpts) 
 	}
 	model := firstNonEmpty(strings.TrimSpace(sources.Str(turnModel, "modelId")), strings.TrimSpace(sources.Str(meta, "modelId")))
 	sessionIDForEvents := sources.SessionID(slug, sessionID)
-	b := newSessionBuilder(opts.Attribution, opts.Diagnostics, sessionIDForEvents, created, "", true)
+	b := newSessionBuilder(opts.Attribution, opts.Diagnostics, sessionIDForEvents, dbPath, created, "", true)
 
 	totalBytes := len(rootRaw)
 	for _, id := range messageIDs {
@@ -711,7 +1056,7 @@ func parseUnifiedSession(metaPath, dbPath, dirID string, opts sources.ScanOpts) 
 			return nil
 		}
 		if totalBytes+len(blob) > maxUnifiedTotalBytes {
-			opts.Diagnostics.AddCount("transcript-too-large", 1, "grok unified transcript exceeded parser limit")
+			opts.Diagnostics.AddCount("parse-limit-reached", 1, "grok unified transcript exceeded parser limit")
 			return nil
 		}
 		totalBytes += len(blob)
@@ -731,6 +1076,21 @@ func parseUnifiedSession(metaPath, dbPath, dirID string, opts sources.ScanOpts) 
 		if role == "user" && isInjectedUnifiedUser(msg) {
 			continue
 		}
+		msgTS := firstNonEmpty(
+			tsFromAny(msg["timestamp"]), tsFromAny(msg["ts"]), tsFromAny(msg["time"]),
+			tsFromAny(msg["created_at"]), tsFromAny(msg["createdAt"]),
+		)
+		if msgTS != "" {
+			b.observeTS(msgTS)
+		}
+		eventTS := firstNonEmpty(msgTS, b.eventTS)
+		turnID := firstNonEmpty(
+			strings.TrimSpace(sources.Str(msg, "id")),
+			strings.TrimSpace(sources.Str(msg, "messageId")),
+			strings.TrimSpace(sources.Str(msg, "message_id")),
+			strings.TrimSpace(sources.Str(msg, "turnId")),
+			strings.TrimSpace(sources.Str(msg, "turn_id")),
+		)
 		blocks, ok := unifiedContentBlocks(msg["content"])
 		if !ok {
 			continue
@@ -750,8 +1110,8 @@ func parseUnifiedSession(metaPath, dbPath, dirID string, opts sources.ScanOpts) 
 				}
 				if role == "user" {
 					b.sawContent = true
-					if !isSystemText(text) {
-						b.prompts.ScanText(text)
+					if promptEligibleGrok(msg, block) {
+						b.scanPromptText(text)
 					}
 				} else if role == "assistant" {
 					b.sawContent = true
@@ -765,7 +1125,7 @@ func parseUnifiedSession(metaPath, dbPath, dirID string, opts sources.ScanOpts) 
 					continue
 				}
 				callID := strings.TrimSpace(sources.Str(block, "toolCallId"))
-				b.addCall(name, callID, grokArgsInput(block["args"]), true)
+				b.addCall(name, callID, grokToolInput(name, block["args"]), eventTS, turnID)
 			case "tool-result":
 				if role != "tool" {
 					continue
@@ -775,13 +1135,18 @@ func parseUnifiedSession(metaPath, dbPath, dirID string, opts sources.ScanOpts) 
 				if name == "" && callID == "" {
 					continue
 				}
-				b.addResult(callID, name)
+				text := grokResultText(block["result"])
+				if text == "" {
+					text = grokResultText(block["content"])
+				}
+				b.addResult(callID, name, []map[string]any{msg, block}, text, eventTS, turnID)
 			}
 		}
 	}
 	if !b.sawContent {
 		return nil
 	}
+	created, updated = combineBounds(created, updated, b)
 	rollup := contract.Turn{
 		TurnID:        "session_rollup",
 		TS:            updated,
@@ -792,7 +1157,7 @@ func parseUnifiedSession(metaPath, dbPath, dirID string, opts sources.ScanOpts) 
 		tc := b.toolCalls
 		rollup.ToolCallCount = &tc
 	}
-	return &contract.Session{
+	sess := &contract.Session{
 		SessionID:         sessionIDForEvents,
 		ExternalSessionID: redact.Cap(sessionID, 200),
 		Attribution:       opts.Attribution,
@@ -802,6 +1167,16 @@ func parseUnifiedSession(metaPath, dbPath, dirID string, opts sources.ScanOpts) 
 		Actions:           nonNilActions(b.actions),
 		PromptSecrets:     b.prompts.Hits(),
 	}
+	parent := firstNonEmpty(
+		strings.TrimSpace(sources.Str(meta, "parentSessionId")),
+		strings.TrimSpace(sources.Str(meta, "parent_session_id")),
+		strings.TrimSpace(sources.Str(manifest, "parentSessionId")),
+		strings.TrimSpace(sources.Str(manifest, "parent_session_id")),
+	)
+	if parent != "" && !strings.EqualFold(parent, sessionID) {
+		sess.ParentSessionID = sources.SessionID(slug, parent)
+	}
+	return sess
 }
 
 func isInjectedUnifiedUser(msg map[string]any) bool {
@@ -970,129 +1345,724 @@ func numberEqualsOne(v any) bool {
 // ── shared transcript builder and helpers ───────────────────────────
 
 type callMeta struct {
-	name   string
-	kind   string
-	class  string
-	callID string
+	name      string
+	kind      string
+	class     string
+	callID    string
+	turnID    string
+	startedAt time.Time
+	hasStart  bool
+}
+
+type grokPendingResult struct {
+	maps   []map[string]any
+	text   string
+	ts     string
+	turnID string
+}
+
+type grokOutcome struct {
+	explicitExit     *int
+	explicitDuration *int64
+	decision         string
+	denied           bool
+	timedOut         bool
+	cancelled        bool
+	background       bool
+	inProgress       bool
+	acknowledgement  bool
+	hasError         bool
+	completed        bool
+	markerText       string
 }
 
 type sessionBuilder struct {
 	attr           contract.Attribution
 	diag           *sources.Diagnostics
 	sessionID      string
+	sourcePath     string
 	eventTS        string
 	subAgentID     string
 	scanPrompts    bool
 	prompts        *sources.PromptScanner
 	actions        []contract.ActionEvent
 	calls          map[string]callMeta
-	lastCall       callMeta
+	pending        map[string]grokPendingResult
+	seenCalls      map[string]bool
+	seenResults    map[string]bool
 	seq            int
+	callSeq        int
 	toolCalls      int
+	actionLimit    bool
 	sawContent     bool
 	assistantModel string
+	firstTS        time.Time
+	lastTS         time.Time
+	hasTS          bool
 }
 
-func newSessionBuilder(attr contract.Attribution, diag *sources.Diagnostics, sessionID, eventTS, subAgentID string, scanPrompts bool) *sessionBuilder {
+func newSessionBuilder(attr contract.Attribution, diag *sources.Diagnostics, sessionID, sourcePath, eventTS, subAgentID string, scanPrompts bool) *sessionBuilder {
 	return &sessionBuilder{
 		attr:        attr,
 		diag:        diag,
 		sessionID:   sessionID,
+		sourcePath:  sourcePath,
 		eventTS:     eventTS,
 		subAgentID:  subAgentID,
 		scanPrompts: scanPrompts,
 		prompts:     sources.NewPromptScanner(),
 		calls:       map[string]callMeta{},
+		pending:     map[string]grokPendingResult{},
+		seenCalls:   map[string]bool{},
+		seenResults: map[string]bool{},
 	}
 }
 
-func (b *sessionBuilder) addCall(name, callID, rawInput string, store bool) {
+func (b *sessionBuilder) sourceRef() *contract.SourceRef {
+	if strings.TrimSpace(b.sourcePath) == "" {
+		return nil
+	}
+	return &contract.SourceRef{SourcePath: redact.Cap(b.sourcePath, 1024)}
+}
+
+func (b *sessionBuilder) reportActionLimit() {
+	if b.actionLimit {
+		return
+	}
+	b.actionLimit = true
+	b.diag.AddCount("parse-limit-reached", 1, "additional grok actions skipped")
+}
+
+func (b *sessionBuilder) observeTS(ts string) {
+	t, err := time.Parse(time.RFC3339Nano, ts)
+	if err != nil {
+		return
+	}
+	t = t.UTC()
+	if !b.hasTS || t.Before(b.firstTS) {
+		b.firstTS = t
+	}
+	if !b.hasTS || t.After(b.lastTS) {
+		b.lastTS = t
+	}
+	b.hasTS = true
+}
+
+func (b *sessionBuilder) scanPromptText(text string) {
+	if !b.scanPrompts {
+		return
+	}
+	cleaned := strings.TrimSpace(stripGrokReminderBlocks(text))
+	if cleaned == "" || strings.HasPrefix(cleaned, "<") || isSystemText(cleaned) || looksLikeRawJSON(cleaned) {
+		return
+	}
+	b.prompts.ScanText(cleaned)
+}
+
+func (b *sessionBuilder) addCall(name, callID, rawInput, ts, turnID string) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return
 	}
 	callID = strings.TrimSpace(callID)
 	if callID == "" {
-		callID = fmt.Sprintf("grok:call:%d", b.seq)
-	}
-	kind, class, input, signals := sources.Classify(classifyToolName(name), rawInput)
-	meta := callMeta{name: name, kind: kind, class: class, callID: callID}
-	if store {
-		b.calls[callID] = meta
-		b.lastCall = meta
-	}
-	b.toolCalls++
-	b.sawContent = true
-	if len(b.actions) >= maxActions {
-		return
-	}
-	a := contract.ActionEvent{
-		EventID:     sources.EventID(b.sessionID, "transcript", b.seq),
-		SessionID:   b.sessionID,
-		Seq:         b.seq,
-		TS:          b.eventTS,
-		ToolName:    redact.Cap(name, 200),
-		Kind:        kind,
-		ToolClass:   class,
-		Input:       input,
-		RiskSignals: signals,
-		EventType:   contract.DefaultEventType(kind),
-		ToolCallID:  redact.Cap(callID, 200),
-	}
-	if b.subAgentID != "" {
-		a.SubAgentID = redact.Cap(b.subAgentID, 200)
-	}
-	if kind == "fetch" {
-		a.TargetHost = sources.TargetHost(input)
-	}
-	if kind == "read" || kind == "edit" || kind == "write" {
-		a.TargetPath = sources.TargetPath(input)
-	}
-	b.actions = append(b.actions, a)
-	b.seq++
-}
-
-func (b *sessionBuilder) addResult(callID, fallbackName string) {
-	callID = strings.TrimSpace(callID)
-	meta, ok := b.calls[callID]
-	if !ok {
-		if callID == "" && b.lastCall.name != "" {
-			meta = b.lastCall
-		} else {
-			name := strings.TrimSpace(fallbackName)
-			if name == "" {
-				name = "tool"
+		for attempts := 0; attempts < 1_000_000; attempts++ {
+			b.callSeq++
+			callID = fmt.Sprintf("grok:call:%d", b.callSeq)
+			if !b.seenCalls[strings.ToLower(callID)] {
+				break
 			}
-			kind, class, _, _ := sources.Classify(classifyToolName(name), "")
-			meta = callMeta{name: name, kind: kind, class: class, callID: callID}
 		}
 	}
+	key := strings.ToLower(callID)
+	if b.seenCalls[key] {
+		return
+	}
+	b.seenCalls[key] = true
+	b.toolCalls++
+	b.sawContent = true
+	if ts == "" {
+		ts = b.eventTS
+	}
+	kind, class, input, signals := sources.Classify(classifyToolName(name), rawInput)
+	started, _ := time.Parse(time.RFC3339Nano, ts)
+	meta := callMeta{
+		name: name, kind: kind, class: class, callID: callID, turnID: turnID,
+		startedAt: started.UTC(), hasStart: !started.IsZero(),
+	}
+	b.calls[key] = meta
+	if len(b.actions) >= maxActions {
+		b.reportActionLimit()
+	} else {
+		a := contract.ActionEvent{
+			EventID:     sources.EventID(b.sessionID, "transcript", b.seq),
+			SessionID:   b.sessionID,
+			TurnID:      redact.Cap(redact.Text(turnID), 200),
+			Seq:         b.seq,
+			TS:          ts,
+			ToolName:    redact.Cap(name, 200),
+			Kind:        kind,
+			ToolClass:   class,
+			Input:       input,
+			RiskSignals: signals,
+			EventType:   contract.DefaultEventType(kind),
+			ToolCallID:  redact.Cap(callID, 200),
+			SourceType:  "artifact",
+			Confidence:  "high",
+			SourceRef:   b.sourceRef(),
+		}
+		if b.subAgentID != "" {
+			a.SubAgentID = redact.Cap(b.subAgentID, 200)
+		}
+		if kind == "fetch" {
+			a.TargetHost = sources.TargetHost(input)
+		}
+		if kind == "read" || kind == "edit" || kind == "write" {
+			a.TargetPath = sources.TargetPath(input)
+		}
+		b.actions = append(b.actions, a)
+		b.seq++
+	}
+	if pending, ok := b.pending[key]; ok {
+		delete(b.pending, key)
+		b.emitResult(meta, key, pending)
+	}
+}
+
+func (b *sessionBuilder) addResult(callID, fallbackName string, maps []map[string]any, text, ts, turnID string) {
+	callID = strings.TrimSpace(callID)
+	if callID == "" {
+		return
+	}
+	key := strings.ToLower(callID)
+	if b.seenResults[key] {
+		return
+	}
+	if len(text) > maxResultText {
+		text = text[:maxResultText]
+	}
+	p := grokPendingResult{maps: maps, text: text, ts: ts, turnID: turnID}
+	if meta, ok := b.calls[key]; ok {
+		b.emitResult(meta, key, p)
+		return
+	}
+	if _, exists := b.pending[key]; !exists {
+		b.pending[key] = p
+	}
+}
+
+func (b *sessionBuilder) emitResult(meta callMeta, key string, p grokPendingResult) {
+	if b.seenResults[key] {
+		return
+	}
+	b.seenResults[key] = true
 	b.sawContent = true
 	if len(b.actions) >= maxActions {
+		b.reportActionLimit()
 		return
+	}
+	out := inspectGrokOutcome(p.maps, p.text)
+	text := p.text
+	if out.markerText != "" {
+		if text != "" {
+			text += "\n" + out.markerText
+		} else {
+			text = out.markerText
+		}
+	}
+	if len(text) > maxResultText {
+		text = text[:maxResultText]
+	}
+	lower := strings.ToLower(text)
+	if grokContainsAny(lower, []string{
+		"the user has declined", "user declined", "declined by user", "declined by the user",
+		"the user has rejected", "user rejected", "rejected by user", "rejected by the user",
+		"permission denied", "denied by user", "denied by the user", "user denied",
+		"request was rejected", "user denied permission",
+	}) {
+		out.denied = true
+	}
+	if grokContainsAny(lower, []string{"command timed out", "timed out after", "operation timed out", "deadline exceeded", "timeout:"}) {
+		out.timedOut = true
+	}
+	if grokContainsAny(lower, []string{
+		"command was aborted before completion", "command aborted", "operation aborted",
+		"command cancelled", "command canceled", "was cancelled", "was canceled", "interrupted",
+	}) {
+		out.cancelled = true
+	}
+	if grokContainsAny(lower, []string{"background shell started", "moved to background", "running in background", "backgrounded", "command running in background"}) {
+		out.background = true
+	}
+	exit := computeGrokExit(meta.kind, out, text)
+	decision := out.decision
+	if out.denied {
+		decision = "deny"
 	}
 	eventType := "tool.result"
 	if meta.kind == "bash" {
 		eventType = "command.result"
 	}
+	ts := firstNonEmpty(p.ts, b.eventTS)
+	turnID := firstNonEmpty(meta.turnID, p.turnID)
 	a := contract.ActionEvent{
-		EventID:   sources.EventID(b.sessionID, "transcript", b.seq),
-		SessionID: b.sessionID,
-		Seq:       b.seq,
-		TS:        b.eventTS,
-		ToolName:  redact.Cap(meta.name, 200),
-		Kind:      meta.kind,
-		ToolClass: meta.class,
-		EventType: eventType,
-	}
-	if meta.callID != "" {
-		a.ToolCallID = redact.Cap(meta.callID, 200)
+		EventID:    sources.EventID(b.sessionID, "transcript", b.seq),
+		SessionID:  b.sessionID,
+		TurnID:     redact.Cap(redact.Text(turnID), 200),
+		Seq:        b.seq,
+		TS:         ts,
+		ToolName:   redact.Cap(meta.name, 200),
+		Kind:       meta.kind,
+		ToolClass:  meta.class,
+		EventType:  eventType,
+		ToolCallID: redact.Cap(meta.callID, 200),
+		SourceType: "artifact",
+		Confidence: "high",
+		SourceRef:  b.sourceRef(),
+		Decision:   decision,
 	}
 	if b.subAgentID != "" {
 		a.SubAgentID = redact.Cap(b.subAgentID, 200)
 	}
+	if exit != nil {
+		v := *exit
+		a.ExitCode = &v
+	}
+	if out.explicitDuration != nil && *out.explicitDuration >= 0 && *out.explicitDuration <= maxDurationMS {
+		v := *out.explicitDuration
+		a.DurationMS = &v
+	} else if meta.hasStart {
+		if ended, err := time.Parse(time.RFC3339Nano, p.ts); err == nil && !ended.Before(meta.startedAt) {
+			if d := ended.Sub(meta.startedAt).Milliseconds(); d > 0 && d <= maxDurationMS {
+				v := d
+				a.DurationMS = &v
+			}
+		}
+	}
 	b.actions = append(b.actions, a)
 	b.seq++
+}
+
+func computeGrokExit(kind string, out grokOutcome, text string) *int {
+	if out.explicitExit != nil {
+		if v := *out.explicitExit; v >= math.MinInt32 && v <= math.MaxInt32 {
+			return &v
+		}
+	}
+	if out.denied {
+		v := 1
+		return &v
+	}
+	if out.timedOut || out.cancelled || out.background || out.inProgress || out.acknowledgement {
+		return nil
+	}
+	if kind == "bash" {
+		if code, ok := grokExitCodeFromText(text); ok {
+			v := code
+			return &v
+		}
+		if grokNoExitAcknowledgement(strings.ToLower(text)) {
+			return nil
+		}
+		if out.hasError {
+			v := 1
+			return &v
+		}
+		v := 0
+		return &v
+	}
+	if out.hasError {
+		v := 1
+		return &v
+	}
+	return nil
+}
+
+func grokExitCodeFromText(text string) (int, bool) {
+	if text == "" {
+		return 0, false
+	}
+	trimmed := strings.TrimSpace(text)
+	if strings.HasPrefix(trimmed, "{") && len(trimmed) <= maxResultText {
+		var m map[string]any
+		if json.Unmarshal([]byte(trimmed), &m) == nil && m != nil {
+			for _, key := range []string{"exit_code", "exitCode", "exitStatus", "exit_status", "returncode", "returnCode", "exit"} {
+				if raw, ok := m[key]; ok && raw != nil {
+					if n, ok := grokInt(raw); ok && n >= math.MinInt32 && n <= math.MaxInt32 {
+						return int(n), true
+					}
+				}
+			}
+		}
+	}
+	matches := exitCodeRe.FindAllStringSubmatch(text, -1)
+	if len(matches) == 0 {
+		return 0, false
+	}
+	last := matches[len(matches)-1]
+	if len(last) != 2 {
+		return 0, false
+	}
+	code, err := strconv.Atoi(strings.TrimSpace(last[1]))
+	if err != nil || code < math.MinInt32 || code > math.MaxInt32 {
+		return 0, false
+	}
+	return code, true
+}
+
+func grokNoExitAcknowledgement(lower string) bool {
+	if lower == "" {
+		return false
+	}
+	for _, marker := range []string{
+		"command running in background", "background shell started", "running in background",
+		"moved to background", "timed out", "command timed out", "timeout", "timed_out",
+		"terminated by signal", "command was aborted before completion", "command aborted",
+		"operation aborted", "interrupted", "canceled", "cancelled", "deadline exceeded",
+		"terminated without an exit code", "exit code is undefined", "exit status is unknown",
+		"unknown exit code", "pending approval", "waiting for approval", "exit code: <undefined",
+	} {
+		if strings.Contains(lower, marker) {
+			return true
+		}
+	}
+	return false
+}
+
+func grokContainsAny(lower string, markers []string) bool {
+	if lower == "" {
+		return false
+	}
+	for _, marker := range markers {
+		if strings.Contains(lower, marker) {
+			return true
+		}
+	}
+	return false
+}
+
+func inspectGrokOutcome(maps []map[string]any, text string) grokOutcome {
+	out := grokOutcome{}
+	for _, m := range maps {
+		inspectGrokOutcomeMap(m, &out, 0)
+	}
+	if text != "" {
+		if out.markerText == "" {
+			if len(text) > maxResultText {
+				text = text[:maxResultText]
+			}
+			out.markerText = text
+		} else if len(out.markerText) < maxResultText {
+			merged := out.markerText + "\n" + text
+			if len(merged) > maxResultText {
+				merged = merged[:maxResultText]
+			}
+			out.markerText = merged
+		}
+	}
+	return out
+}
+
+func inspectGrokOutcomeMap(m map[string]any, out *grokOutcome, depth int) {
+	if m == nil || depth > 5 {
+		return
+	}
+	for key, raw := range m {
+		lk := strings.ToLower(strings.TrimSpace(key))
+		if lk == "provideroptions" {
+			continue
+		}
+		switch lk {
+		case "diff", "patch", "old_string", "new_string", "oldtext", "newtext", "code",
+			"code_content", "new_content", "original_content", "prompt", "arguments", "args",
+			"command", "cmd", "raw":
+			continue
+		case "content", "output", "result", "stdout", "stderr", "message", "text", "reasoning":
+			if s := grokResultText(raw); s != "" && lk != "reasoning" {
+				if out.markerText == "" {
+					if len(s) > maxResultText {
+						s = s[:maxResultText]
+					}
+					out.markerText = s
+				} else if len(out.markerText) < maxResultText {
+					merged := out.markerText + "\n" + s
+					if len(merged) > maxResultText {
+						merged = merged[:maxResultText]
+					}
+					out.markerText = merged
+				}
+			}
+			if lk == "content" && depth < 2 {
+				if nested := sources.Sub(m, key); nested != nil {
+					inspectGrokOutcomeMap(nested, out, depth+1)
+				}
+			}
+			continue
+		}
+		switch lk {
+		case "exit_code", "exitcode", "exitstatus", "exit_status", "returncode", "return_code", "exit":
+			if n, ok := grokInt(raw); ok && n >= math.MinInt32 && n <= math.MaxInt32 {
+				cv := int(n)
+				out.explicitExit = &cv
+			}
+		case "duration_ms", "durationms", "elapsed_ms", "elapsedms", "elapsed_time_ms", "elapsedtimems",
+			"elapsed", "total_duration_ms", "totaldurationms", "duration":
+			if n, ok := grokInt(raw); ok && n >= 0 && n <= maxDurationMS {
+				dv := n
+				out.explicitDuration = &dv
+			}
+		case "duration_seconds", "durationseconds", "elapsed_seconds", "elapsedseconds", "wall_time_seconds", "walltimeseconds":
+			if f, ok := grokFloat(raw); ok && f >= 0 {
+				ms := int64(math.Round(f * 1000))
+				if ms >= 0 && ms <= maxDurationMS {
+					out.explicitDuration = &ms
+				}
+			}
+		case "status", "outcome", "state", "terminal_status", "terminalstatus":
+			status := ""
+			if s, ok := raw.(string); ok {
+				status = strings.ToLower(strings.TrimSpace(s))
+			} else if sm := grokMap(raw); sm != nil {
+				if s, ok := sm["status"].(string); ok {
+					status = strings.ToLower(strings.TrimSpace(s))
+				}
+			}
+			switch status {
+			case "denied", "rejected", "declined", "blocked", "permission_denied":
+				out.denied = true
+				out.decision = "deny"
+			case "cancelled", "canceled", "interrupted", "aborted":
+				out.cancelled = true
+			case "timeout", "timed_out", "timedout":
+				out.timedOut = true
+			case "background", "backgrounded":
+				out.background = true
+			case "in_progress", "in-progress", "running", "pending", "pending_approval", "queued", "started", "waiting", "awaiting_approval", "acknowledged":
+				out.inProgress = true
+			case "error", "failed", "failure":
+				out.hasError = true
+			case "completed", "succeeded", "success", "done":
+				out.completed = true
+			}
+		case "is_error", "iserror", "error", "failure":
+			if truthyValue(raw) || grokMap(raw) != nil {
+				out.hasError = true
+			}
+			if s, ok := raw.(string); ok && s != "" {
+				appendGrokMarker(out, s)
+			}
+		case "success":
+			if b, ok := raw.(bool); ok && !b {
+				out.hasError = true
+			}
+		case "user_rejected", "userrejected", "user_denied", "userdenied", "denied", "rejected", "permission_denied", "permissiondenied":
+			if truthyValue(raw) || grokMap(raw) != nil {
+				out.denied = true
+				out.decision = "deny"
+			}
+		case "cancelled", "canceled", "interrupted", "aborted":
+			if truthyValue(raw) || grokMap(raw) != nil {
+				out.cancelled = true
+			}
+		case "timed_out", "timedout", "timeout":
+			if truthyValue(raw) || grokMap(raw) != nil {
+				out.timedOut = true
+			}
+		case "background", "is_background", "isbackground", "backgrounded", "runinbackground", "run_in_background":
+			if truthyValue(raw) {
+				out.background = true
+			}
+		case "acknowledgement_type", "acknowledgment_type", "acknowledgementtype", "acknowledgmenttype":
+			if strings.TrimSpace(grokAnyString(raw)) != "" {
+				out.acknowledgement = true
+			}
+		case "acknowledgement", "acknowledgment":
+			if truthyValue(raw) || grokMap(raw) != nil {
+				out.acknowledgement = true
+			}
+		case "in_progress", "inprogress", "pending":
+			if truthyValue(raw) {
+				out.inProgress = true
+			}
+		case "metadata", "tool_user_result", "tooluseresult", "tool_result", "toolresult":
+			inspectGrokOutcomeContainer(raw, out, depth+1)
+		default:
+			if nested := grokMap(raw); nested != nil {
+				inspectGrokOutcomeMap(nested, out, depth+1)
+			}
+		}
+	}
+}
+
+func appendGrokMarker(out *grokOutcome, text string) {
+	if text == "" {
+		return
+	}
+	if out.markerText == "" {
+		if len(text) > maxResultText {
+			text = text[:maxResultText]
+		}
+		out.markerText = text
+		return
+	}
+	merged := out.markerText + "\n" + text
+	if len(merged) > maxResultText {
+		merged = merged[:maxResultText]
+	}
+	out.markerText = merged
+}
+
+func inspectGrokOutcomeContainer(v any, out *grokOutcome, depth int) {
+	if v == nil || depth > 5 {
+		return
+	}
+	switch t := v.(type) {
+	case map[string]any:
+		inspectGrokOutcomeMap(t, out, depth)
+	case string:
+		raw := strings.TrimSpace(t)
+		if raw == "" || len(raw) > maxResultText || !strings.HasPrefix(raw, "{") {
+			return
+		}
+		var m map[string]any
+		if json.Unmarshal([]byte(raw), &m) == nil && m != nil {
+			inspectGrokOutcomeMap(m, out, depth)
+		}
+	}
+}
+
+func grokMap(v any) map[string]any {
+	if m, ok := v.(map[string]any); ok {
+		return m
+	}
+	return nil
+}
+
+func grokAnyString(v any) string {
+	switch t := v.(type) {
+	case string:
+		return t
+	case json.Number:
+		return t.String()
+	case float64:
+		if math.IsNaN(t) || math.IsInf(t, 0) {
+			return ""
+		}
+		return strconv.FormatFloat(t, 'f', -1, 64)
+	case int:
+		return strconv.Itoa(t)
+	case int64:
+		return strconv.FormatInt(t, 10)
+	default:
+		return ""
+	}
+}
+
+func grokInt(v any) (int64, bool) {
+	switch n := v.(type) {
+	case float64:
+		if math.IsNaN(n) || math.IsInf(n, 0) || n != math.Trunc(n) || n < math.MinInt64 || n > math.MaxInt64 {
+			return 0, false
+		}
+		return int64(n), true
+	case int:
+		return int64(n), true
+	case int64:
+		return n, true
+	case json.Number:
+		i, err := n.Int64()
+		return i, err == nil
+	case string:
+		s := strings.TrimSpace(n)
+		if s == "" {
+			return 0, false
+		}
+		if i, err := strconv.ParseInt(s, 10, 64); err == nil {
+			return i, true
+		}
+		if f, err := strconv.ParseFloat(s, 64); err == nil {
+			if math.IsNaN(f) || math.IsInf(f, 0) || f != math.Trunc(f) || f < math.MinInt64 || f > math.MaxInt64 {
+				return 0, false
+			}
+			return int64(f), true
+		}
+	}
+	return 0, false
+}
+
+func grokFloat(v any) (float64, bool) {
+	switch n := v.(type) {
+	case float64:
+		if math.IsNaN(n) || math.IsInf(n, 0) {
+			return 0, false
+		}
+		return n, true
+	case int:
+		return float64(n), true
+	case int64:
+		return float64(n), true
+	case json.Number:
+		f, err := n.Float64()
+		return f, err == nil && !math.IsNaN(f) && !math.IsInf(f, 0)
+	case string:
+		f, err := strconv.ParseFloat(strings.TrimSpace(n), 64)
+		return f, err == nil && !math.IsNaN(f) && !math.IsInf(f, 0)
+	}
+	return 0, false
+}
+
+func grokResultText(v any) string {
+	switch t := v.(type) {
+	case string:
+		return t
+	case map[string]any:
+		if s := sources.Str(t, "text"); s != "" {
+			return s
+		}
+		if s := sources.Str(t, "output"); s != "" {
+			return s
+		}
+		return ""
+	case []any:
+		var parts []string
+		for _, raw := range t {
+			if s := grokResultText(raw); s != "" {
+				parts = append(parts, s)
+			}
+		}
+		return strings.Join(parts, "\n")
+	}
+	return ""
+}
+
+func combineBounds(started, ended string, b *sessionBuilder) (string, string) {
+	var minT, maxT time.Time
+	add := func(s string) {
+		if s == "" {
+			return
+		}
+		t, err := time.Parse(time.RFC3339Nano, s)
+		if err != nil {
+			return
+		}
+		t = t.UTC()
+		if minT.IsZero() || t.Before(minT) {
+			minT = t
+		}
+		if maxT.IsZero() || t.After(maxT) {
+			maxT = t
+		}
+	}
+	add(started)
+	add(ended)
+	if b != nil && b.hasTS {
+		add(b.firstTS.Format(time.RFC3339Nano))
+		add(b.lastTS.Format(time.RFC3339Nano))
+	}
+	if minT.IsZero() {
+		return started, ended
+	}
+	return minT.Format(time.RFC3339Nano), maxT.Format(time.RFC3339Nano)
 }
 
 func nonNilActions(actions []contract.ActionEvent) []contract.ActionEvent {
@@ -1122,63 +2092,92 @@ func decodeJSONObject(data []byte) (map[string]any, bool) {
 	return m, true
 }
 
-func grokArgsInput(v any) string {
-	switch t := v.(type) {
-	case string:
-		raw := strings.TrimSpace(t)
-		if raw == "" {
-			return ""
-		}
-		var m map[string]any
-		if json.Unmarshal([]byte(raw), &m) == nil && m != nil {
-			return grokArgsInput(m)
-		}
-		var scalar string
-		if json.Unmarshal([]byte(raw), &scalar) == nil {
-			if s := strings.TrimSpace(scalar); s != "" {
-				return s
-			}
-		}
-		return raw
-	case map[string]any:
-		if len(t) == 0 {
-			return ""
-		}
-		if primary := extractGrokArgs(t); primary != "" {
-			return primary
-		}
-		if b, err := json.Marshal(t); err == nil {
-			return string(b)
-		}
-		return ""
-	default:
-		return ""
-	}
-}
-
 var (
-	grokCommandKeys = []string{"command", "cmd", "commandline", "command_line", "script"}
-	grokQueryKeys   = []string{"query", "searchquery", "search_query", "pattern", "regex", "regexpattern", "prompt", "description", "question"}
-	grokFileKeys    = []string{
-		"targetfile", "target_file", "filepath", "file_path", "path", "file",
-		"absolutepath", "absolute_path", "directorypath", "directory_path", "dir",
+	grokCommandKeys = []string{
+		"command", "cmd", "commandline", "commandLine", "command_line", "script",
+		"shellcommand", "shell_command", "argv", "commandText", "command_text",
 	}
-	grokURLKeys = []string{"url", "uri", "endpoint", "link"}
+	grokPathKeys = []string{
+		"targetfile", "targetFile", "target_file", "target_file_uri", "targetFileUri",
+		"filepath", "filePath", "file_path", "path", "paths", "file", "filename",
+		"absolutePath", "absolute_path", "absolutepath", "directoryPath", "directory_path",
+		"directorypath", "directory", "dir", "resource_uri", "resourceUri",
+	}
+	grokURLKeys   = []string{"url", "Url", "URI", "uri", "endpoint", "link"}
+	grokQueryKeys = []string{
+		"query", "queries", "q", "search_query", "searchQuery", "searchquery", "search_term",
+		"searchTerm", "pattern", "patterns", "regex", "regexpattern", "regexPattern",
+		"glob", "glob_pattern", "globPattern", "include", "description", "question",
+		"questionnaire", "title", "name",
+	}
+	grokMCPSafeKeys = []string{
+		"query", "queries", "q", "search_term", "searchTerm", "path", "paths",
+		"file_path", "filePath", "url", "uri", "pattern", "patterns", "regex",
+		"glob", "description", "name", "id", "title", "target", "command", "cmd",
+		"cwd", "workdir", "directory", "mode", "resource", "resource_uri",
+		"operation", "skill", "server", "serverName", "tool", "tool_name", "toolName",
+		"document_id", "documentId", "domain",
+	}
+	grokSafeInputKeys = []string{
+		"command", "cmd", "script", "argv", "commandLine", "command_line", "shell_command",
+		"working_directory", "workingDirectory", "cwd", "workdir", "directory",
+		"path", "paths", "file_path", "filePath", "target_file", "targetFile",
+		"absolute_path", "absolutePath", "url", "uri", "query", "queries", "q",
+		"search_term", "searchTerm", "pattern", "patterns", "regex", "include", "glob",
+		"description", "name", "title", "id", "target", "agent_type", "agentType",
+		"subagent_type", "subagentType", "server", "serverName", "tool", "tool_name",
+		"toolName", "resource", "resource_uri", "skill", "skill_name", "mode",
+		"operation", "question", "questionnaire", "questions", "task_id", "taskId",
+		"session_id", "shell_id", "artifact_id", "document_id", "documentId",
+	}
 )
 
-func extractGrokArgs(args map[string]any) string {
-	normalized := make(map[string]any, len(args))
-	for k, v := range args {
-		normalized[normalizeArgKey(k)] = v
+func grokArgsMap(v any) (map[string]any, string) {
+	switch x := v.(type) {
+	case map[string]any:
+		return x, ""
+	case string:
+		raw := strings.TrimSpace(x)
+		if raw == "" {
+			return nil, ""
+		}
+		if strings.HasPrefix(raw, "{") || strings.HasPrefix(raw, "[") || strings.HasPrefix(raw, "\"") {
+			var parsed any
+			if json.Unmarshal([]byte(raw), &parsed) != nil {
+				return nil, ""
+			}
+			switch p := parsed.(type) {
+			case map[string]any:
+				return p, ""
+			case string:
+				return nil, strings.TrimSpace(p)
+			default:
+				return nil, ""
+			}
+		}
+		return nil, raw
 	}
-	order := make([]string, 0, len(grokCommandKeys)+len(grokQueryKeys)+len(grokFileKeys)+len(grokURLKeys))
-	order = append(order, grokCommandKeys...)
-	order = append(order, grokQueryKeys...)
-	order = append(order, grokFileKeys...)
-	order = append(order, grokURLKeys...)
-	for _, key := range order {
-		if v, ok := normalized[key]; ok {
-			if s := grokScalarString(v); s != "" {
+	return nil, ""
+}
+
+func grokScalarValue(v any) string {
+	switch t := v.(type) {
+	case string:
+		return grokScalarString(t)
+	case float64:
+		if math.IsNaN(t) || math.IsInf(t, 0) || t != math.Trunc(t) {
+			return ""
+		}
+		return strconv.FormatInt(int64(t), 10)
+	case int:
+		return strconv.Itoa(t)
+	case int64:
+		return strconv.FormatInt(t, 10)
+	case json.Number:
+		return strings.TrimSpace(t.String())
+	case []any:
+		for _, item := range t {
+			if s := grokScalarValue(item); s != "" {
 				return s
 			}
 		}
@@ -1186,14 +2185,241 @@ func extractGrokArgs(args map[string]any) string {
 	return ""
 }
 
-func normalizeArgKey(key string) string {
-	var b strings.Builder
-	for _, r := range strings.ToLower(strings.TrimSpace(key)) {
-		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '_' {
-			b.WriteRune(r)
+func grokFirstScalar(m map[string]any, keys ...string) string {
+	if m == nil {
+		return ""
+	}
+	for _, key := range keys {
+		if v, ok := m[key]; ok && v != nil {
+			if s := grokScalarValue(v); s != "" {
+				return s
+			}
 		}
 	}
-	return b.String()
+	return ""
+}
+
+func grokCommandValue(v any) string {
+	switch c := v.(type) {
+	case string:
+		return grokScalarString(c)
+	case []any:
+		var parts []string
+		for _, raw := range c {
+			switch item := raw.(type) {
+			case string:
+				parts = append(parts, item)
+			case map[string]any:
+				if s := firstNonEmpty(sources.Str(item, "command"), sources.Str(item, "value"), sources.Str(item, "text")); s != "" {
+					parts = append(parts, s)
+				} else {
+					return ""
+				}
+			default:
+				return ""
+			}
+		}
+		if len(parts) == 0 {
+			return ""
+		}
+		if len(parts) >= 3 {
+			base := strings.ToLower(filepath.Base(strings.TrimSpace(parts[0])))
+			switch base {
+			case "bash", "sh", "zsh", "fish", "dash", "ksh":
+				for i := 1; i < len(parts)-1; i++ {
+					p := strings.TrimSpace(parts[i])
+					if strings.HasPrefix(p, "-") && strings.Contains(strings.ToLower(p), "c") {
+						return strings.Join(parts[i+1:], " ")
+					}
+				}
+			}
+		}
+		return strings.Join(parts, " ")
+	}
+	return ""
+}
+
+func grokPatchHeaderPath(text string) string {
+	if text == "" {
+		return ""
+	}
+	if m := patchFileRe.FindStringSubmatch(text); len(m) == 2 {
+		return strings.TrimSpace(m[1])
+	}
+	return ""
+}
+
+func grokPatchPath(args map[string]any) string {
+	if args == nil {
+		return ""
+	}
+	if p := grokFirstScalar(args, grokPathKeys...); p != "" {
+		return p
+	}
+	for _, key := range []string{"patch", "patchText", "patch_text", "patchContent", "patch_content", "input", "diff"} {
+		text, ok := args[key].(string)
+		if !ok {
+			continue
+		}
+		if p := grokPatchHeaderPath(text); p != "" {
+			return p
+		}
+	}
+	return ""
+}
+
+func grokIsPatchTool(lower string) bool {
+	return lower == "apply_patch" || lower == "applypatch" || lower == "patch" ||
+		strings.Contains(lower, "apply_patch") || strings.Contains(lower, "applypatch")
+}
+
+func grokIsCommandTool(lower, norm string) bool {
+	if norm == "bash" {
+		return true
+	}
+	switch lower {
+	case "run_terminal_cmd", "run_command", "bash", "shell", "terminal", "execute_command",
+		"exec", "execute", "run", "script", "shell_command":
+		return true
+	}
+	return strings.Contains(lower, "terminal") || strings.Contains(lower, "shell") ||
+		strings.Contains(lower, "bash")
+}
+
+func grokIsMCPTool(lower, norm string) bool {
+	return strings.HasPrefix(lower, "mcp__") || lower == "mcp" || strings.HasPrefix(lower, "mcp_") ||
+		strings.HasPrefix(lower, "mcp:") || strings.Contains(lower, "mcptool") ||
+		strings.HasPrefix(lower, "getmcptools") || strings.HasPrefix(norm, "mcp__")
+}
+
+func grokIsReadTool(lower string) bool {
+	if strings.Contains(lower, "read") || strings.Contains(lower, "view") || lower == "cat" {
+		return true
+	}
+	return lower == "readlints" || lower == "read_lints"
+}
+
+func grokRawScalarAllowed(lower, norm string) bool {
+	return grokIsCommandTool(lower, norm) || grokIsPatchTool(lower) || grokIsMCPTool(lower, norm) ||
+		grokIsReadTool(lower) || strings.Contains(lower, "search") || strings.Contains(lower, "grep") ||
+		strings.Contains(lower, "glob") || strings.Contains(lower, "list") ||
+		strings.Contains(lower, "fetch") || strings.Contains(lower, "web") ||
+		strings.Contains(lower, "url") || lower == "find" || lower == "ls"
+}
+
+func grokToolInput(toolName string, v any) string {
+	lower := strings.ToLower(strings.TrimSpace(toolName))
+	norm := strings.ToLower(classifyToolName(toolName))
+	args, rawString := grokArgsMap(v)
+	if grokIsPatchTool(lower) {
+		if args != nil {
+			return grokPatchPath(args)
+		}
+		return grokPatchHeaderPath(rawString)
+	}
+	if args == nil {
+		if rawString == "" {
+			return ""
+		}
+		if grokRawScalarAllowed(lower, norm) {
+			return rawString
+		}
+		return ""
+	}
+	if grokIsMCPTool(lower, norm) {
+		return grokMCPInput(args)
+	}
+	if grokIsCommandTool(lower, norm) {
+		for _, key := range grokCommandKeys {
+			if val, ok := args[key]; ok {
+				if s := grokCommandValue(val); s != "" {
+					return s
+				}
+			}
+		}
+		return ""
+	}
+	get := func(keys ...string) string { return grokFirstScalar(args, keys...) }
+	switch {
+	case strings.Contains(lower, "web") || strings.Contains(lower, "fetch") || strings.Contains(lower, "url") ||
+		strings.Contains(lower, "browse") || strings.Contains(lower, "open_page"):
+		if strings.Contains(lower, "search") || strings.Contains(lower, "x_search") {
+			if s := get("query", "queries", "q", "search_query", "searchQuery", "search_term", "searchTerm", "url", "uri"); s != "" {
+				return s
+			}
+		}
+		if s := get("url", "Url", "uri", "URI", "query", "queries", "q", "search_term", "searchTerm"); s != "" {
+			return s
+		}
+		return ""
+	case grokIsReadTool(lower):
+		if s := get(grokPathKeys...); s != "" {
+			return s
+		}
+		return get("uri", "url", "symbol", "query", "name")
+	case strings.Contains(lower, "write") || strings.Contains(lower, "create_file") || strings.Contains(lower, "save_file"):
+		return get(grokPathKeys...)
+	case strings.Contains(lower, "edit") || strings.Contains(lower, "replace") || strings.Contains(lower, "patch"):
+		if p := grokPatchPath(args); p != "" {
+			return p
+		}
+		return get(grokPathKeys...)
+	case strings.Contains(lower, "grep") || strings.Contains(lower, "search") || strings.Contains(lower, "find") ||
+		strings.Contains(lower, "glob") || strings.Contains(lower, "list") || lower == "ls":
+		if strings.Contains(lower, "glob") || strings.Contains(lower, "list") || lower == "ls" || strings.Contains(lower, "find") {
+			if s := get("pattern", "patterns", "glob", "glob_pattern", "globPattern", "path", "directory", "dir"); s != "" {
+				return s
+			}
+		}
+		return get("pattern", "patterns", "query", "queries", "regex", "regexpattern", "regexPattern",
+			"include", "glob", "search_term", "searchTerm", "path", "paths", "directory", "dir")
+	case strings.Contains(lower, "task") || strings.Contains(lower, "agent") || strings.Contains(lower, "subagent") || strings.Contains(lower, "delegate"):
+		return get("description", "name", "title", "agent_type", "agentType", "subagent_type", "subagentType", "task_id", "taskId")
+	case strings.Contains(lower, "question") || strings.Contains(lower, "ask"):
+		if qs, ok := args["questions"].([]any); ok {
+			for _, rawQ := range qs {
+				if q, ok := rawQ.(map[string]any); ok {
+					if s := firstNonEmpty(sources.Str(q, "question"), sources.Str(q, "title"), sources.Str(q, "name")); s != "" {
+						return s
+					}
+				}
+			}
+		}
+		return get("questionnaire", "question", "title", "name", "description")
+	case strings.Contains(lower, "skill"):
+		return get("skill", "skill_name", "skillName", "name", "title")
+	}
+	if s := get(grokSafeInputKeys...); s != "" {
+		return s
+	}
+	return ""
+}
+
+func grokMCPInput(m map[string]any) string {
+	if len(m) == 0 {
+		return ""
+	}
+	for _, key := range grokMCPSafeKeys {
+		if s := grokScalarValue(m[key]); s != "" {
+			return s
+		}
+	}
+	for _, container := range []string{"arguments", "args", "params", "input", "parameters"} {
+		if nested, _ := grokArgsMap(m[container]); nested != nil {
+			for _, key := range grokMCPSafeKeys {
+				if s := grokScalarValue(nested[key]); s != "" {
+					return s
+				}
+			}
+		}
+	}
+	return ""
+}
+
+// grokArgsInput retains the legacy generic scalar extractor used by helpers;
+// it never falls back to raw JSON marshaling.
+func grokArgsInput(v any) string {
+	return grokToolInput("", v)
 }
 
 func grokScalarString(v any) string {
@@ -1279,7 +2505,11 @@ func isSystemText(text string) bool {
 	if trimmed == "" {
 		return true
 	}
-	for _, prefix := range []string{"<system-reminder", "<system_reminder", "<local-command", "[request interrupted"} {
+	for _, prefix := range []string{
+		"<system-reminder", "<system_reminder", "<local-command", "[request interrupted",
+		"<environment_context", "<environment_details", "<user_info", "<rules>",
+		"[system:", "[important: you are running as a scheduled cron job",
+	} {
 		if strings.HasPrefix(trimmed, prefix) {
 			return true
 		}
@@ -1290,17 +2520,29 @@ func isSystemText(text string) bool {
 func tsFromAny(v any) string {
 	switch t := v.(type) {
 	case string:
-		return sources.NormalizeTS(t)
-	case float64:
-		if t <= 0 {
+		s := strings.TrimSpace(t)
+		if s == "" {
 			return ""
 		}
-		return sources.NormalizeTS(t)
+		if parsed, err := time.Parse(time.RFC3339Nano, s); err == nil {
+			return parsed.UTC().Format(time.RFC3339Nano)
+		}
+		if f, err := strconv.ParseFloat(s, 64); err == nil {
+			return tsFromEpochFloat(f)
+		}
+		return ""
+	case float64:
+		return tsFromEpochFloat(t)
 	case int64:
 		if t <= 0 {
 			return ""
 		}
 		return tsFromMillis(t)
+	case int:
+		if t <= 0 {
+			return ""
+		}
+		return tsFromMillis(int64(t))
 	case json.Number:
 		if i, err := t.Int64(); err == nil {
 			return tsFromAny(i)
@@ -1312,11 +2554,30 @@ func tsFromAny(v any) string {
 	return ""
 }
 
+func tsFromEpochFloat(t float64) string {
+	if math.IsNaN(t) || math.IsInf(t, 0) || t <= 0 {
+		return ""
+	}
+	switch {
+	case t >= 1e17:
+		return time.Unix(0, int64(math.Round(t))).UTC().Format(time.RFC3339Nano)
+	case t >= 1e14:
+		return time.Unix(0, int64(math.Round(t*1000))).UTC().Format(time.RFC3339Nano)
+	case t >= 1e11:
+		return time.UnixMilli(int64(math.Round(t))).UTC().Format(time.RFC3339Nano)
+	default:
+		sec, frac := math.Modf(t)
+		nsec := int64(math.Round(frac * 1e9))
+		nsec = int64(math.Round(float64(nsec)/1000)) * 1000
+		return time.Unix(int64(sec), nsec).UTC().Format(time.RFC3339Nano)
+	}
+}
+
 func tsFromMillis(ms int64) string {
 	if ms <= 0 {
 		return ""
 	}
-	return time.UnixMilli(ms).UTC().Format(time.RFC3339)
+	return time.UnixMilli(ms).UTC().Format(time.RFC3339Nano)
 }
 
 func msFromAny(v any) int64 {
@@ -1390,6 +2651,14 @@ func maxTS(a, b string) string {
 	if b == "" {
 		return a
 	}
+	ta, errA := time.Parse(time.RFC3339Nano, a)
+	tb, errB := time.Parse(time.RFC3339Nano, b)
+	if errA == nil && errB == nil {
+		if !tb.After(ta) {
+			return a
+		}
+		return b
+	}
 	if a >= b {
 		return a
 	}
@@ -1413,7 +2682,7 @@ func beforeSince(sess *contract.Session, sinceMillis int64) bool {
 	if ts == "" {
 		return false
 	}
-	t, err := time.Parse(time.RFC3339, ts)
+	t, err := time.Parse(time.RFC3339Nano, ts)
 	if err != nil {
 		return false
 	}

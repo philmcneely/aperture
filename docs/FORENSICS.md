@@ -157,6 +157,7 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   limited to human-authored main-chain user messages (`is_user_input` not
   false); subagent prompts, system messages, thinking, and tool output are
   excluded. Malformed JSON/JSONL/rows produce content-free diagnostics.
+  Forensic-depth hardening adds symlink/non-regular refusal for the CLI root, sessions DB/sidecars, and file-store artifacts (`unsafe-devincli-artifact`), bounded SQLite query/session/node/log limits and content-free parse diagnostics; root-session-only visible-human prompt gating (hidden/visibility/synthetic/agent/hook/sender flags, reminder/XML/raw-JSON exclusion); safe scalar-only inputs (shell `-lc` reduction, paths/`file://` targets, queries/descriptions/AskUser/patch headers/nested MCP scalars; never contents/old-new/prompts/outputs); deduped call IDs with call/callId/command-ID result pairing and orphan/duplicate suppression plus subagent lineage; provenance/TurnID/SourceRef; structured/text exits/durations/denials with `Decision: deny` and no invented exits; and fractional SQLite/file timestamps with mtime fallback.
 - Junie reads `${JUNIE_HOME:-~/.junie}/sessions/<session-id>/events.jsonl`
   plus `sessions/index.jsonl` metadata (created/updated timestamps and
   optional parent lineage, with session-ID timestamp fallback). It parses
@@ -171,6 +172,7 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   `ToolBlockUpdatedEvent` toolType classification. Assistant markdown/result
   blocks, tool output, and changed file contents are never prompt-scanned or
   emitted; malformed JSONL/index lines produce content-free diagnostics.
+  Forensic-depth hardening adds `unsafe-junie-artifact` symlink/non-regular refusal for sessions/index/events, index/event size and block/action/turn/session limits with content-free diagnostics; hardens prompt gating across nested session wrappers (hidden/visibility/synthetic/auto/sender/hook/agent root-session checks, reminder stripping, raw JSON/non-text exclusion, subagent index suppression); removes raw fallback inputs for safe scalar-only extraction (shell `-lc` reduction, paths/file URIs, patch headers, MCP nested scalars, AskUser/task descriptions; never contents/old-new/prompts/outputs); adds block outcome inspection (structured/text exits/denials/cancels/timeouts/backgrounds, `Decision: deny`, explicit-over-coalesced-delta durations), provenance/TurnID/ToolCallID synthesis and dedupe, fractional timestamp bounds, and subagent lineage.
 - Gemini CLI reads per-project chat recordings under
   `${GEMINI_CLI_HOME:-~/.gemini}/tmp/<project>/chats` and the sandbox runtime
   root `~/.cache/.gemini/tmp` (including nested subagent transcripts, bounded
@@ -277,6 +279,7 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   Timestamp ranges use `created_at` with transcript mtime fallback;
   malformed JSONL, `tool_calls`, usage token counts, missing step records,
   and truncated-field markers produce content-free diagnostics.
+  Forensic-depth hardening adds bounded brain/transcript/chunk discovery with `unsafe-antigravity-artifact` symlink/non-regular refusal and size/parse limits, stricter root/visible-human prompt gating (hidden/visibility/synthetic/agent/hook flags, embedded reminder/XML stripping, raw JSON exclusion), safe scalar-only inputs (shell `-lc` reduction, paths/URIs/file targets, patch header paths, nested MCP scalars, AskUser questions; never contents/old-new/prompts/outputs), deduped call IDs with ID-based result pairing and orphan/duplicate suppression, artifact provenance/TurnID/SourceRef, structured/text outcome exits/durations/denials with `Decision: deny` and no invented exits, and fractional `RFC3339Nano` bounds.
 - Pi reads per-session JSONL transcripts under
   `${PI_CODING_AGENT_SESSION_DIR:-${PI_CODING_AGENT_DIR:-~/.pi/agent}/sessions}`
   through a shared Pi-format parser (reused by omp and Auggie 1.x):
@@ -321,6 +324,7 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   and prompt-secret scanning limited to user text (developer, assistant,
   thinking, tool results, and shell output excluded). Symlinks are refused;
   malformed headers/entries/JSONL produce content-free diagnostics.
+  Forensic-depth hardening adds bounded wrapper discovery/walking, file/session/size/entry limits, candidate-root probing including dangling symlinks, named-profile/XDG preservation and `unsafe-omp-artifact` symlink/non-regular refusal diagnostics without modifying the shared Pi parser; wrapper-side validation re-derives visible root-session prompts with hidden/visibility/synthetic/hook/sender/reminder/XML/image/subagent exclusions and replaces prompt hits; recomputes safe scalar-only inputs (shell `-lc` reduction, paths, patterns/queries/URLs, descriptions, AskUser, patch headers, nested MCP scalars; no raw fallback for unknown/content tools), normalizes structured/text outcomes with foreground bash 0, errors/denials 1, `Decision: deny`, no invented exits, explicit-duration precedence, preserves orphan/duplicate suppression, and restores fractional `RFC3339Nano` bounds and `beforeSince`.
 - jcode reads session snapshots under `${JCODE_HOME:-~/.jcode}/sessions/<id>.json`
   plus optional append-only `<id>.journal.jsonl` entries. Snapshot metadata
   supplies id, `parent_id` fork lineage, created/updated bounds, model,
@@ -345,6 +349,7 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   are refused and malformed snapshot/journal JSON emits content-free
   diagnostics; `.bak` backups and journal files are not mistaken for session
   snapshots.
+  Forensic-depth hardening adds symlink/non-regular root/snapshot/journal/dir-entry refusal (`unsafe-session-artifact`), bounded snapshot/journal/message/action/turn limits and content-free diagnostics; hardens prompt gating (mixed reminders+human text, hidden/visibility/synthetic/auto/sender/hook/inter-agent flags, raw JSON/residual XML, subagent sessions excluded while fork-parent prompts preserved); adds `TurnID`, subagent lineage and dedupe/orphan handling; replaces content/message/old-new/patch-body/raw-JSON input fallbacks with safe scalar-only extraction (shell reduction, patch headers, paths/queries/descriptions/questions/nested MCP scalars); adds structured status/acknowledgement/denial/cancel/timeout/background outcomes, `Decision: deny`, explicit-duration precedence, timestamp-delta durations, and provenance; preserves fractional timestamps and usage/model semantics.
 - MiniMax Code reads v2 session directories under
   `${MINIMAX_DATA_DIR:-${MAVIS_DATA_DIR:-~/.minimax}}/v2/sessions/YYYY/MM/DD/`
   (`<stamp>-session_<base64url>/manifest.json`), including profile directories
@@ -376,6 +381,7 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   Symlinked/non-regular artifacts are refused and malformed
   manifests/snapshots/ledgers/JSONL emit content-free diagnostics. Legacy
   display-only `display.jsonl` history without Pi history is not decoded.
+  Forensic-depth hardening adds symlink/non-regular refusal (`unsafe-session-artifact`) across data/session/dated/manifest/messages/snapshot/ledger/DB/sidecar artifacts with bounded limits and content-free diagnostics; restricts prompt gating to root-session visible human text (hidden/visibility/synthetic/auto/sender/hook/source/inter-agent flags, embedded reminder/XML/raw-JSON exclusion, subagent prompts unscanned); adds message `TurnID`/subagent lineage, deduped native/synthesized IDs and provenance; safe scalar-only inputs (shell `-lc` reduction, paths/URLs/patterns/descriptions/questions/patch headers/nested MCP scalars; no raw JSON/content fallbacks); structured/text outcome exits/durations/denials with `Decision: deny`, foreground bash 0, errors/denials 1, no invented exits and explicit-duration precedence; preserves fractional timestamps and usage semantics.
 - iFlow CLI reads per-project append-only JSONL history under
   `${IFLOW_HOME:-~/.iflow}/projects/<encoded-project>/<session-id>.jsonl`
   (explicit `IFLOW_HOME` isolates discovery; tilde paths expand). Records
@@ -400,6 +406,7 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   under `${IFLOW_HOME:-~/.iflow}/tmp` are not sessions and are not decoded.
   Symlinked/non-regular artifacts and roots are refused and malformed JSONL
   emits content-free diagnostics.
+  Forensic-depth hardening adds symlink/non-regular root/project/session artifact refusal (`unsafe-session-artifact`), bounded transcript/discovery/record/action/turn limits and content-free diagnostics; expands root/visible-human prompt gating (hidden/visibility/synthetic/auto/hook/sender/inter-agent/subagent flags, reminder/XML/raw-JSON exclusion); adds `TurnID` and parent/subagent lineage on sessions/actions; replaces raw/prompt/summary/content input fallbacks with safe scalar-only extraction (shell `-lc` reduction, paths/patterns/queries/URLs, descriptions, questions, patch headers, nested MCP scalars); adds structured/text outcomes/denials with explicit-over-derived durations, no invented exits and `Decision: deny`; and preserves fractional timestamps/usage semantics.
 - Freehand reads session directories under
   `${FREEHAND_HOME:-~/.freehand}/sessions/<session-id>/`: `session.json`
   supplies identity, creation bound, cwd/project metadata, and worktree
@@ -427,6 +434,7 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   journal events. Symlinked/non-regular artifacts and roots are refused;
   malformed `session.json`/`config.json`/JSONL emits content-free
   diagnostics, and task.md is read only through bounded regular files.
+  Forensic-depth hardening refuses symlinked/non-regular roots, session dirs, journals, metadata and task artifacts (`unsafe-session-artifact`) with size/limit diagnostics; hardens visible-root prompt gating (hidden/visibility/synthetic/auto/hook/sender/inter-agent/subagent flags, reminder/XML/raw-JSON exclusion); adds safe scalar-only inputs (shell `-lc` reduction, patch header paths, paths/queries/descriptions/questions/nested MCP scalars; never prompt/summary/content/output keys or raw fallbacks); adds provenance/TurnID/SubAgent lineage, optional native call/command ID pairing with dedupe/orphan suppression, structured/text outcome exits/durations/denials with foreground bash 0, errors/denials 1, `Decision: deny`, no invented exits, explicit-over-delta durations, and fractional timestamps.
 - Tau reads per-project append-only JSONL session trees under
   `${TAU_HOME:-~/.tau}/sessions/<project-dir>/<session-id>.jsonl`
   (`TAU_HOME` supports leading `~`; `default.jsonl` maps to the host
@@ -455,6 +463,7 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   a zero-token `session_rollup` with model/tool-call metadata. Symlinked or
   non-regular artifacts and roots are refused; malformed entries, JSONL, and
   subagent sidecars emit content-free diagnostics.
+  Forensic-depth hardening adds symlink/non-regular refusal for roots, project/subagent dirs, transcripts and sidecars (`unsafe-session-artifact`), 64 MiB transcript/sidecar caps, turn/action/parse-limit diagnostics within six kinds; hardens entry/message hidden/visibility/synthetic/auto/sender/hook/custom/display/origin gating with embedded reminder/XML/raw-JSON exclusion; adds entry TurnID and child SubAgentID provenance while retaining dedupe/pending/orphan handling; safe scalar-only inputs (shell `-lc` reduction, paths, patterns/queries/URLs, descriptions, AskUser, patch headers, nested MCP scalars; removes prompt/summary/raw fallbacks); structured/text outcome exits/durations/denials with foreground bash 0, errors/denials 1, `Decision: deny`, no invented exits (cancelled bash executions suppress raw exit codes), explicit-over-delta durations; fractional epoch/RFC3339Nano timestamps and sidecar/mtime bounds.
 - Codex CLI/Desktop reads rollout JSONL under
   `${CODEX_HOME:-~/.codex}/sessions/YYYY/MM/DD` and `archived_sessions/`
   (live copies win over archived duplicates, including bounded
@@ -533,6 +542,7 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   without usage emit a zero-token `session_rollup` with model/tool-call
   metadata. Symlinked/non-regular rollouts and roots are refused; malformed
   JSONL/entries emit content-free diagnostics.
+  Forensic-depth hardening adds diagnostics-aware bounded walking (root/file symlink and non-regular refusal via `unsafe-session-artifact`, depth/file/size/event/action/turn/session limits, content-free diagnostics); rooted visible-human prompt gating excludes subagent/foreign-thread/hidden/visibility/synthetic/auto/hook/sender/source/raw-JSON and reminder wrappers; adds TurnID/SubAgentID lineage, deduped native/synthesized IDs, pending result pairing, artifact provenance and orphan/duplicate suppression; safe scalar-only inputs (shell `-lc`/local-shell arrays, patch headers, paths/URIs/queries, descriptions, AskUser, nested MCP scalars; no raw JSON/content fallbacks); structured/legacy outcome parsing with foreground bash 0, errors/denials 1, `Decision: deny`, no invented exits, explicit-over-delta durations; and fractional min/max timestamp bounds with mtime fallback.
 - OpenCode reads its SQLite store at
   `${XDG_DATA_HOME:-~/.local/share}/opencode/opencode.db`
   (`XDG_DATA_HOME` absolute overrides, `OPENCODE_DB` absolute/relative/
@@ -595,6 +605,7 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   without usage emit a zero-token `session_rollup`; child sessions carry
   `SubAgentId`/`ParentSessionId`. Malformed rows and snapshot/query failures
   emit content-free diagnostics.
+  Forensic-depth hardening adds SQLite/sidecar/parent/DB symlink/non-regular refusal (`unsafe-session-artifact`) with bounded WAL snapshots, 11-kind parse diagnostics and session/message/part/turn/action limits; adds message/part hidden/visibility/synthetic/auto/sender/hook/origin/custom-author gating and embedded reminder/XML/raw-JSON stripping; adds message `TurnID` and child `SubAgentId` provenance; safe scalar-only inputs (shell `-lc` reduction, paths/URIs, patterns/queries, descriptions, AskUser, patch headers, nested MCP scalars; no raw patch/content/prompt/summary fallbacks); structured/text outcomes with foreground bash 0, errors/denials 1, `Decision: deny`, no invented exits, explicit-over-delta durations; and fractional millisecond bounds with DB mtime fallback.
 - Letta Code reads local-backend conversation transcripts under
   `${LETTA_LOCAL_BACKEND_DIR:-${LETTA_CONFIG_DIR:-$HOME/.letta}/lc-local-backend}/conversations/`.
   An absolute `LETTA_CONFIG_DIR` overrides the default `~/.letta` config dir;
@@ -634,6 +645,7 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   (`parent_agent_id` is an agent id, not a conversation id, so
   `ParentSessionId` is not guessed). Symlinked/non-regular artifacts and roots
   are refused; malformed manifests/rows/JSONL emit content-free diagnostics.
+  Forensic-depth hardening adds 128 MiB transcript/size caps, consolidated parse-limit diagnostics (12-kind cap), symlink/non-regular root/dir/artifact refusal (`unsafe-session-artifact`) and malformed tool call/result diagnostics; hardens visible-root prompt gating (hidden/visibility/synthetic/auto/sender/hook/custom/origin/source flags, embedded reminder/XML/raw-JSON exclusion); adds message `TurnID` (inherited by results) and retains subagent lineage; safe scalar-only inputs with shell `-lc` reduction, paths, patterns/queries/URLs, descriptions, AskUser, patch headers, nested MCP scalars (no prompt/message/summary/title/content fallbacks); structured/text outcomes with foreground bash 0, errors/denials 1, `Decision: deny`, no invented exits, explicit-over-delta durations; fractional timestamps and mtime fallback.
 - Reasonix reads session transcripts under the state root
   (`REASONIX_STATE_HOME` when expanded/absolute, otherwise `REASONIX_HOME`
   expanded/absolute; Unix default `~/.reasonix`, Windows default
@@ -678,6 +690,7 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   wire/turn/context sidecars, and malformed/foreign event logs are not
   decoded; symlinked/non-regular artifacts and roots are refused and
   malformed artifacts emit content-free diagnostics.
+  Forensic-depth hardening adds 128 MiB primary/event transcript caps, meta/telemetry size limits, consolidated limit diagnostics (12-kind cap) and symlink/non-regular artifact refusal (`unsafe-session-artifact`); adds hidden/visibility/synthetic/auto/sender/hook/custom/origin flags and embedded reminder/XML/raw-JSON stripping; adds message TurnID (deterministic fallback), retains subagent lineage/dedupe/orphan handling and provenance; safe scalar-only inputs (shell `-lc` reduction, paths, queries/patterns/URLs, descriptions, AskUser, patch headers, nested MCP scalars; removes prompt/message/summary/title fallbacks); generic plus legacy tool_execution/tool_failure outcome parsing with foreground bash 0, errors/denials 1, `Decision: deny`, no invented exits, explicit-over-delta durations; fractional millisecond timestamp bounds.
 - DeepSeek Harness (`dsh`) reads local session logs under `<DSH_HOME>/sessions/`
   (`DSH_HOME` trimmed, tilde-expanded, and relative paths absolutized;
   default `~/.dsh` on every platform) in
@@ -721,6 +734,7 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   scanned. Symlinked/non-regular roots, project/session directories, and logs
   are refused; malformed headers, future versions, malformed JSONL lines or
   events, and unreadable/oversize logs emit content-free diagnostics.
+  Forensic-depth hardening adds bounded 64 MiB session-log reads, size/action/turn/session/limit diagnostics and non-regular artifact refusal with content-free diagnostics; excludes hidden/visibility/synthetic/auto/hook/sender/subagent/seeded-history prompts and embedded reminder/XML/raw JSON; removes prompt/message/summary/code input fallbacks in favor of safe scalar-only inputs (shell/argv `-lc` reduction, paths, patterns/queries/URLs, descriptions, AskUser, patch headers including double-encoded patches, nested MCP scalars); adds TurnID provenance and deduped call/result pairing with orphan suppression; adds structured metadata/text outcomes with foreground bash 0, errors/denials 1, denials `Decision: deny`, no invented exits for cancelled/timeout/background/in-progress/acknowledgements, explicit-over-delta durations, and fractional timestamps.
 - Paseo reads the daemon SQLite store `<PASEO_HOME>/paseo.db`
   (`PASEO_HOME` blank counts as unset, non-blank values expand `~/` and resolve
   relative paths, default `~/.paseo` on every platform) through bounded
@@ -755,6 +769,7 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   never scanned. Legacy JSON stores and migrated directories are not decoded;
   malformed rows, unsafe artifacts, and query failures emit content-free
   diagnostics.
+  Forensic-depth hardening adds resolved-home and SQLite `-wal`/`-shm` symlink/non-regular refusal (`unsafe-session-artifact`) alongside bounded WAL snapshots, 12-kind content-free diagnostics and query/limit bounds; row/item/metadata hidden/visibility/synthetic/auto/rejected/sender/hook/subagent/reminder/XML/raw-JSON prompt gating; safe scalar-only inputs (AskUser, nested MCP scalars, patch headers including typed detail rows, shell `-lc`/argv reduction; no prompt/text/output/metadata fallbacks or unknown-tool raw strings); TurnID/dedupe/running-to-terminal pairing, unique tool-call rollup counts and worktree command outcome lineage; structured/text outcomes with foreground bash 0, errors/denials 1, `Decision: deny`, no invented exits, explicit-over-delta durations and structured metadata timestamps; and fractional `RFC3339Nano` bounds.
 - Continue reads local chat sessions under
   `${CONTINUE_GLOBAL_DIR:-~/.continue}/sessions/<session-id>.json` with
   bounded `.json.zst`/`.json.zstd` compressed variants and the
@@ -935,6 +950,7 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   archived duplicates, symlinked rollouts are refused, malformed JSONL emits
   content-free diagnostics, and the Trae CLI 1.x CoCo store and Trae IDE
   SQLCipher database are not decoded.
+  Forensic-depth hardening adds bounded depth-limited walking with `unsafe-trae-artifact` symlink/non-regular refusal for roots/dirs/session files, transcript size and event/session/action/turn limits with content-free diagnostics; adds subagent and hidden/visibility/synthetic/auto/rejected/hook/sender/reminder/XML/runtime-injected prompt gating; removes raw JSON/content/old-new/patch/prompt/message input fallbacks for safe scalar-only extraction (shell `-lc`/argv reduction, paths, patterns/queries/URLs, descriptions, AskUser, spawn-agent `agent_type`, patch headers, nested MCP scalars); adds TurnID/subagent lineage, two-pass call/result pairing with duplicate/orphan suppression; structured/text outcome exits/durations/denials with foreground bash 0, errors/denials 1, `Decision: deny`, no invented exits, explicit-over-delta durations; and fractional bounds/mtime fallback.
 - CodeWhale reads one pretty JSON document per session under
   `${CODEWHALE_HOME:-~/.codewhale}/sessions/<id>.json`, with a read-only
   legacy fallback at `~/.deepseek/sessions/<id>.json` only while
@@ -957,6 +973,7 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   bookkeeping JSON (`offline_queue.json`, `session_boot_owners.json`, hidden
   files) and subdirectories are skipped; malformed JSON/metadata/messages
   produce content-free diagnostics.
+  Forensic-depth hardening refuses configured/default symlinked non-regular roots and session artifacts (`unsafe-codewhale-artifact`) with transcript/limit diagnostics, tightens prompt gating (hidden/visibility/synthetic/agent/hook/sender/compaction flags, embedded reminder/XML stripping, raw JSON/subagent-session exclusion), replaces raw JSON inputs with safe scalar-only extraction (shell `-lc` reduction, safe patch header paths, paths/queries/descriptions/questions/MCP scalars; never contents/old-new/prompts/outputs), adds provenance/TurnID/SourceRef, deduped call/result pairing with subagent lineage, structured/text outcome exits/durations/denials with `Decision: deny` and no invented exits, and fractional timestamp bounds.
 - Qoder CLI reads Claude-Code-shaped per-project session JSONL under
   `${QODER_CONFIG_DIR:-~/.qoder}/projects/<encoded-project>/<session-uuid>.jsonl`:
   user/assistant records with `message.content` text and `tool_use`/
@@ -971,6 +988,7 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   teammate records, injected reminder/command prefixes, reasoning, assistant
   text, and tool output excluded). The Qoder IDE `state.vscdb` store is not
   decoded.
+  Forensic-depth hardening adds bounded recursive discovery (file/depth/size/session/message/turn/action/call limits), `unsafe-qoder-artifact` symlink/non-regular refusal and content-free diagnostics; hardens prompt gating on record/message/block flags, reminders, raw JSON, sidechain/meta/compaction/teammate/hook/sender/automation/inter-agent records; removes raw JSON input fallbacks for safe scalar-only extraction (shell `-lc`/argv reduction, paths/patterns/URLs/descriptions/AskUser/patch headers/nested MCP scalars; no contents/old-new/prompts/outputs); adds provenance/TurnID, deduped native/synthesized call-result handling with first-result-wins duplicate suppression, orphan skipping and parent/subagent lineage; structured/text exits/durations/denials with `Decision: deny`, foreground bash 0, errors/denials 1, no invented exits; fixes no-usage assistant turn IDs/zero counters for schema v2; and preserves fractional timestamp bounds/mtime fallback.
 - CodeBuddy Code reads OpenAI Responses-style JSONL transcripts under
   `${CODEBUDDY_CONFIG_DIR:-~/.codebuddy}/projects/<mangled-cwd>/<session-id>.jsonl`
   plus subagent files at
@@ -988,6 +1006,7 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   are excluded. Malformed JSONL yields content-free diagnostics; symlinks are
   skipped; the legacy JSONL store is parsed (IDE 4.x separate history store is
   not decoded).
+  Forensic-depth hardening adds 32 MiB transcript caps, bounded discovery/action/message limits and `unsafe-codebuddy-artifact` symlink/non-regular refusal with content-free diagnostics; stricter root/visible-human prompt gating with hidden/visibility/synthetic/sender/compaction flags and embedded reminder/XML/raw-JSON exclusion; safe scalar-only inputs (shell `-lc` reduction, paths, patterns/URLs, descriptions, AskUser, patch headers, nested MCP scalars; never contents/old-new/prompts/outputs); deduped call/result IDs with pending/orphan handling and SubAgentID lineage; artifact provenance/TurnID/SourceRef; structured/text exits/durations/denials, foreground bash 0, errors/denials 1, `Decision: deny`, no invented exits, explicit-over-delta durations; and fractional timestamps/mtime bounds.
 - Mistral Vibe reads session directories under `~/.vibe/logs/session`
   (`VIBE_HOME`, `VIBE_SESSION_LOGGING__SAVE_DIR`, or an absolute
   `session_logging.save_dir` in `config.toml` override) containing `meta.json`
@@ -1005,6 +1024,7 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   store is parsed; the newer append-only unified layout is not decoded.
   Malformed JSON/JSONL/metadata produces content-free diagnostics; symlinks are
   skipped.
+  Forensic-depth hardening refuses symlinked/non-regular roots (including config save_dir), dirs, meta and messages with `unsafe-vibe-artifact`, size/session/message/action limits and content-free diagnostics; hardens prompt gating for hidden/visibility/synthetic/auto/injected/subagent/agent/hook/sender/automation/compaction/manual-shell flags with embedded reminder/XML/raw-JSON exclusion; removes raw JSON input fallback for safe scalar-only extraction (shell `-lc` reduction, paths, pattern/query/URL/description/question/patch-header/nested-MCP keys; rejects content/old-new/prompts/summaries/outputs); adds provenance/TurnID, deduped call/result handling with orphan suppression, child SubAgentID/ParentSessionID linkage; structured outcomes with foreground bash 0, errors/denials 1, `Decision: deny`, no invented exits, explicit/delta durations; and fractional timestamp bounds.
 - ZCode reads its session SQLite store (`~/.zcode/cli/db/db.sqlite`;
   `ZCODE_SESSION_DB_PATH`/`ZCODE_SESSION_DB` override, or an absolute
   `storage.sessionDbPath` in `~/.zcode/cli/config.json`) through
@@ -1020,6 +1040,7 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   message tokens) mapping input/output/cache write/cache read counters.
   Malformed rows/JSON/usage data produce content-free diagnostics; soft-deleted
   sessions (`time_deleted`) are skipped.
+  Forensic-depth hardening adds `unsafe-zcode-artifact` symlink/non-regular refusal for DB/sidecars/config/configured DB, config/session/message/part/tool-usage/usage/action/turn limits with content-free diagnostics and bounded WAL-safe snapshots; hardens root human-visible prompt gating (hidden/visibility/synthetic/auto/ignored/hook/sender/agent-runtime/subagent flags, embedded reminder/XML/raw-JSON exclusion); adds artifact provenance/SourceRef, message TurnID propagation, child SubAgentID actions, deduped call/result parts and unmatched-result skipping; removes raw JSON input fallback for safe scalar-only extraction (command/argv reduction, paths, patterns/queries/URLs, descriptions, AskUser, patch headers, nested MCP scalars); expands structured/text outcome exits/durations/status/denials/timeouts/background with foreground bash 0, errors/denials 1, `Decision: deny`, no invented exits, explicit-over-delta durations; and preserves fractional timestamp bounds/mtime fallback.
 - Hermes Agent reads Hermes homes (`~/.hermes`, `%LOCALAPPDATA%/hermes`,
   `HERMES_HOME`; `HERMES_DATA_DIR_SUFFIX` candidates and `profiles/*/`)
   through the `hermes.home` path bundle. `state.db` SQLite is read through
@@ -1041,6 +1062,7 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   prompts, reasoning, assistant text, and tool output are excluded). Missing
   timestamps fall back to session bounds or file mtime; malformed
   JSON/JSONL/tool-call/SQLite data produces content-free diagnostics.
+  Forensic-depth hardening adds symlink/non-regular home/profile/sessions/state-DB/legacy/divert refusal (`unsafe-hermes-artifact`), bounded row/session/file/message/usage limits, WAL-safe snapshots and content-free diagnostics; extends state-DB/legacy/divert prompt gating for visibility/hidden/synthetic/auto/sender/hook/source/display-kind/cron/subagent/raw-JSON and reminder wrappers; replaces raw inputs with safe scalar-only extraction (shell `-lc` reduction, paths, patterns/queries/URLs, descriptions, AskUser, patch headers, nested MCP scalars; never contents/old-new/prompts/outputs); adds provenance/TurnID/SourceRef and `SubAgentID`; pending/deduped call-result pairing with orphan suppression; structured/text outcomes with foreground bash 0, errors/denials 1, `Decision: deny`, no invented exits, explicit-over-delta durations; and fractional timestamps with mtime fallback.
 - Windsurf reads JSONL transcripts under `~/.windsurf/transcripts`
   (`~/.codeium/windsurf/transcripts` fallback) written by the
   `post_cascade_response_with_transcript` Cascade hook through the
@@ -1115,6 +1137,7 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   prompts, reasoning, assistant text, and tool output are never scanned or
   emitted; malformed JSONL, tool calls/results, usage tokens, and missing
   envelope headers produce content-free diagnostics.
+  Forensic-depth hardening adds `unsafe-musecode-artifact` symlink/non-regular refusal across root/year/month/day/session/subagent/log paths, unreadable/log-size/line/session/action/turn/subagent-depth limits and content-free diagnostics; hardens visible-root prompt gating (visibility/hidden/synthetic/auto/sender/hook/source flags, raw-JSON and reminder-wrapper stripping, subagent exclusion); safe scalar-only inputs (shell `-lc` reduction, paths, patterns/queries/URLs, descriptions, AskUser, patch headers, nested MCP scalars; no raw JSON/content fallbacks); pending/deduped/orphan call-result pairing with provenance/TurnID/SourceRef/SubAgentID; structured/text outcome exits/durations/denials with foreground bash 0, denied/error 1, `Decision: deny`, no invented exits, explicit-over-delta durations; and microsecond fractional timestamp bounds.
 - Grok Build reads `~/.grok` (or `GROK_HOME`) native session trees and
   unified agent-host stores. Native sessions under
   `sessions/<encoded-cwd>/<session-id>/` parse `summary.json` field-by-field
@@ -1143,6 +1166,7 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   and taking precedence over duplicate native session IDs. Malformed JSONL,
   summary/usage/subagent metadata, protobuf roots, message blobs, and
   oversize limits produce content-free diagnostics.
+  Forensic-depth hardening adds symlink/non-regular refusal (`unsafe-grok-artifact`) and size/record/action/usage/session limits across native JSONL and unified SQLite stores with content-free diagnostics; hardens prompt gating for hidden/visibility/synthetic/auto/hook/sender/subagent/raw-JSON and reminder/XML wrappers; safe scalar-only inputs (shell `-lc` reduction, paths/search patterns/descriptions/tasks/AskUser/patch headers/nested MCP scalars; never contents/old-new/prompts/outputs); pending/duplicate/orphan result handling with backend/generated call IDs, artifact provenance/TurnID/SourceRef and `SubAgentID` lineage; structured/text exits/durations/denials with foreground bash 0, errors/denials 1, `Decision: deny`, no invented exits, explicit-over-delta durations; and fractional `RFC3339Nano` bounds/mtime fallback.
 - Auggie (Augment Code CLI) reads current 1.x Pi-format session tree JSONL
   files under `~/.augment/sessions-v2` (or `AUGGIE_CODING_AGENT_DIR` /
   `AUGMENT_HOME`) by reusing the Pi session parser with the `auggie` slug
@@ -1157,6 +1181,7 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   result durations, and content-free malformed JSON/JSONL diagnostics.
   Prompt-secret scanning covers 1.x user text and legacy `request_message`
   only; assistant/thinking text, tool results, and shell output are excluded.
+  Forensic-depth hardening adds adapter-level bounded walking/size/session guards and `unsafe-auggie-artifact` symlink/non-regular refusal across both session roots (supporting `.jsonl.zst`/`.jsonl.zstd`), hardens the legacy JSON parser with root/visible-human prompt gating (hidden/visibility/synthetic/hook flags, reminder/XML stripping, raw JSON/non-text exclusion), safe scalar-only inputs (shell `-lc` reduction, paths, patterns/queries, descriptions, patch header paths, MCP scalars; never contents/old-new/prompts/outputs), deduped call/result IDs with pending/orphan-duplicate handling, artifact provenance/TurnID/SourceRef, structured/text exit/duration/denial outcomes with `Decision: deny`, optional `SubAgentId` lineage, and fractional timestamps with mtime fallback.
 - Factory Droid reads `~/.factory/sessions` (or `FACTORY_HOME` /
   `FACTORY_HOME_OVERRIDE`) per-project `<projectKey>/<sessionId>.jsonl`
   transcripts, legacy flat `sessions/<id>.jsonl` / `sessions/btw/` files, and
@@ -1211,6 +1236,7 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   messages, summaries, reasoning, tool results, and shell output are excluded.
   SQLite sessions are scanned before JSONL files and duplicate session ids are
   skipped.
+  Forensic-depth hardening adds `unsafe-openclaw-artifact` symlink/non-regular refusal across state/agents/stores/DB/sidecars/sessions/transcripts, bounded event/transcript sizes and session/event/action/turn/file/agent limits with consolidated content-free diagnostics; root-session visible-human prompt gating excludes hidden/visibility/synthetic/auto/hook/sender/inter-session/non-human flags, internal context markers and embedded XML reminders; adds artifact provenance/TurnID/SourceRef, native/synthesized deduped IDs with pending/duplicate/orphan result handling and child SubAgentID lineage; safe scalar-only inputs (shell `-lc`/argv reduction, paths/queries/descriptions/MCP scalars; no raw input/JSON fallbacks); structured/text outcomes with foreground bash 0, errors/denials 1, `Decision: deny`, no invented exits for cancelled/timeout/background/in-progress/acknowledgements, explicit-over-delta durations; and fractional SQL/file timestamp bounds.
 - Crush discovers per-project `crush.db` stores from the global
   `projects.json` registry (`~/.local/share/crush/projects.json`,
   `$XDG_DATA_HOME/crush`, `$CRUSH_GLOBAL_DATA`, or
@@ -1275,6 +1301,7 @@ The sensor verifier also accepts server-signed case bundles (`tool:
   system/context messages, subagent prompts, reasoning, tool results, and
   shell output are excluded. Malformed JSONL/state files produce content-free
   diagnostics.
+  Forensic-depth hardening adds `unsafe-kimi-code-artifact` symlink/non-regular refusal across state/workspace/session/agent/subagent/wire artifacts, bounded state/wire sizes and workspace/agent/session/action/turn limits with content-free diagnostics; main-agent visible-human prompt gating excludes hidden/visibility/synthetic/auto/hook/sender/injected origins and embedded reminder/XML/raw JSON; deduped `kimi:call:<agent>:<n>`/native call IDs with `parentUuid` result pairing and orphan/duplicate suppression; artifact provenance/TurnID/SourceRef; safe scalar-only inputs (shell `-lc` reduction, paths/URIs, patterns/queries, descriptions, AskUser, patch headers, MCP scalars; never raw JSON/contents/prompts/outputs); structured/text outcomes with foreground bash 0, errors/denials 1, `Decision: deny`, no invented exits for cancelled/timeout/background/in-progress/acknowledgements, explicit-over-delta durations; and fractional timestamps/wire-mtime bounds.
 - `.zst` compressed artifacts are supported where the source format is text:
   `.jsonl.zst` / `.json.zst` files are discovered by `WalkJSONL`, decompressed
   with explicit compressed and decompressed size bounds (32 MiB for JSONL,

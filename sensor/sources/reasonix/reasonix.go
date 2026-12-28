@@ -16,14 +16,15 @@
 // JSON per line. Duplicate snapshot rows are not expected in the native log;
 // legacy fallback rows are read as recorded.
 //
-// Prompt-secret scanning is limited to genuine human user text in root
-// sessions: it prefers raw_content (the user-authored text before host
-// injections), skips host_authored/origin=host rows, leading transient blocks,
-// executor handoffs, trailing delivery-runtime/execution-policy/memory-recall
-// blocks, plan-mode markers, synthetic host turns, mid-turn host notices, and
-// subagent/compaction prompts. Assistant text/reasoning, images, tool
-// arguments' file contents, tool results/outputs, and raw JSONL payloads are
-// never prompt-scanned or emitted as prompt text.
+// Prompt-secret scanning is limited to genuine visible human user text in
+// root sessions: it prefers raw_content (the user-authored text before host
+// injections), skips host_authored/origin=host rows, hidden/visibility/
+// synthetic/auto/hook/sender prompts, leading transient blocks, injected
+// reminder/XML wrappers, executor handoffs, trailing delivery-runtime/
+// execution-policy/memory-recall blocks, plan-mode markers, synthetic host
+// turns, mid-turn host notices, and subagent/compaction prompts. Assistant
+// text/reasoning, images, tool arguments' file contents, tool results/outputs,
+// and raw JSONL payloads are never prompt-scanned or emitted as prompt text.
 //
 // Per-session token usage comes only from <session>.jsonl.telemetry.json
 // (usage report version 1): fresh input = promptTokens - cacheHitTokens,
@@ -32,12 +33,18 @@
 // emitted session carries one aggregate session_rollup turn (zero-token when no
 // telemetry exists); the message format has no per-turn usage.
 //
-// Tool calls become classified actions with native tool_call_id pairing.
-// Shell aliases normalize to bash and web tools to an egress fetch; tool
-// arguments (raw JSON strings) provide command/path inputs; tool results carry
-// structured tool_execution exit codes/durations and tool_failure error state,
-// with bash exit-code text fallback, foreground-success exit 0, error exit 1,
-// and derived call-to-result durations when explicit metadata is absent.
+// Tool calls become classified actions with native or synthesized deduped
+// call IDs, message TurnID/SubAgentId provenance, and safe scalar inputs only
+// (commands/argv reduced for shell -lc, paths/URIs, patterns/queries/URLs,
+// descriptions, AskUser questions, patch header paths, safe MCP scalars; never
+// file contents, edit old/new strings, prompts, metadata bodies, summaries,
+// or outputs). Shell aliases normalize to bash and web tools to an egress
+// fetch; tool results carry structured exit/duration/status/error/denial/
+// cancellation/timeout/background/acknowledgement metadata and tool_execution
+// details, with bash exit-code text/JSON fallback, foreground-success exit 0,
+// errors/denials 1, Decision deny on denials, explicit durations over
+// call-to-result timestamp deltas, and no invented exits for cancelled/
+// timeout/background/in-progress/acknowledgement states.
 //
 // Reasonix upstream is archived/discontinued (final release v2.61.0); this
 // adapter decodes the final local format. Symlinked/non-regular artifacts and
@@ -52,6 +59,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -69,8 +77,10 @@ const (
 	maxEventRecords        = 100_000
 	maxActions             = 5000
 	maxMetaBytes           = 1 * 1024 * 1024
+	maxTranscriptBytes     = 128 * 1024 * 1024
 	maxTranscriptLineBytes = 32 * 1024 * 1024
 	maxDurationMS          = 31_536_000_000
+	maxResultText          = 256 * 1024
 )
 
 var exitCodeRe = regexp.MustCompile(`(?i)(?:(?:Command|Process) exited with code|Exit code|exited with code)\s*:?\s*(-?\d+)`)
@@ -315,7 +325,7 @@ func (Adapter) Scan(opts sources.ScanOpts) ([]contract.Session, error) {
 		}
 	}
 	if limitHit {
-		diag.AddCount("session-limit-reached", 1, "additional Reasonix sessions skipped")
+		diag.AddCount("parse-limit-reached", 1, "additional Reasonix sessions skipped")
 	}
 	return out, nil
 }
@@ -445,25 +455,52 @@ type rawToolFailure struct {
 }
 
 type rawMessage struct {
-	ID               string            `json:"id"`
-	Role             string            `json:"role"`
-	Content          string            `json:"content"`
-	RawContent       string            `json:"raw_content"`
-	HostAuthored     bool              `json:"host_authored"`
-	Origin           json.RawMessage   `json:"origin"`
-	ModelRef         string            `json:"modelRef"`
-	ReasoningContent string            `json:"reasoning_content"`
-	Images           []json.RawMessage `json:"images"`
-	ToolCalls        []rawToolCall     `json:"tool_calls"`
-	ToolCallID       string            `json:"tool_call_id"`
-	Name             string            `json:"name"`
-	CreatedAt        int64             `json:"createdAt"`
-	ToolExecution    *rawToolExecution `json:"tool_execution"`
-	ToolFailure      *rawToolFailure   `json:"tool_failure"`
+	ID                       string            `json:"id"`
+	Role                     string            `json:"role"`
+	Content                  string            `json:"content"`
+	RawContent               string            `json:"raw_content"`
+	HostAuthored             bool              `json:"host_authored"`
+	Origin                   json.RawMessage   `json:"origin"`
+	ModelRef                 string            `json:"modelRef"`
+	ReasoningContent         string            `json:"reasoning_content"`
+	Images                   []json.RawMessage `json:"images"`
+	ToolCalls                []rawToolCall     `json:"tool_calls"`
+	ToolCallID               string            `json:"tool_call_id"`
+	Name                     string            `json:"name"`
+	ErrorMessage             string            `json:"errorMessage"`
+	CreatedAt                int64             `json:"createdAt"`
+	ToolExecution            *rawToolExecution `json:"tool_execution"`
+	ToolFailure              *rawToolFailure   `json:"tool_failure"`
+	Hidden                   bool              `json:"hidden"`
+	IsHidden                 bool              `json:"isHidden"`
+	HiddenFromUserViews      bool              `json:"hiddenFromUserViews"`
+	HiddenFromUserViewsSnake bool              `json:"hidden_from_user_views"`
+	Visibility               string            `json:"visibility"`
+	Synthetic                bool              `json:"synthetic"`
+	IsSynthetic              bool              `json:"isSynthetic"`
+	IsSyntheticSnake         bool              `json:"is_synthetic"`
+	AutoGenerated            bool              `json:"auto_generated"`
+	AutoGeneratedCamel       bool              `json:"autoGenerated"`
+	IsAuto                   bool              `json:"isAuto"`
+	IsAutoSnake              bool              `json:"is_auto"`
+	IsAutomated              bool              `json:"isAutomated"`
+	IsAutomatedSnake         bool              `json:"is_automated"`
+	Sender                   json.RawMessage   `json:"sender"`
+	HookEventName            string            `json:"hookEventName"`
+	HookStatus               string            `json:"hookStatus"`
+	UserMessageSource        string            `json:"userMessageSource"`
+	Source                   string            `json:"source"`
+	CustomType               string            `json:"customType"`
+	CustomTypeSnake          string            `json:"custom_type"`
+	IsUserVisible            *bool             `json:"isUserVisible"`
+	IsUserVisibleSnake       *bool             `json:"is_user_visible"`
+	IsVisible                *bool             `json:"isVisible"`
+	IsVisibleSnake           *bool             `json:"is_visible"`
 }
 
 type transcriptMessage struct {
 	msg  rawMessage
+	raw  map[string]any
 	tsMS int64
 }
 
@@ -540,6 +577,10 @@ func readBranchMeta(transcriptPath string, diag *sources.Diagnostics) (branchMet
 		diag.AddCount("unsafe-session-artifact", 1, "symlinked or non-regular Reasonix branch metadata refused")
 		return branchMeta{}, false
 	}
+	if info.Size() > maxMetaBytes {
+		diag.AddCount("parse-limit-reached", 1, "Reasonix branch metadata exceeds size limit")
+		return branchMeta{}, false
+	}
 	data, err := sources.ReadFileBounded(path, maxMetaBytes)
 	if err != nil {
 		diag.AddCount("malformed-session-meta", 1, "Reasonix branch metadata unreadable")
@@ -563,6 +604,10 @@ func readSubagentMeta(path string, diag *sources.Diagnostics) subagentMeta {
 	}
 	if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
 		diag.AddCount("unsafe-session-artifact", 1, "symlinked or non-regular Reasonix subagent metadata refused")
+		return subagentMeta{}
+	}
+	if info.Size() > maxMetaBytes {
+		diag.AddCount("parse-limit-reached", 1, "Reasonix subagent metadata exceeds size limit")
 		return subagentMeta{}
 	}
 	data, err := sources.ReadFileBounded(path, maxMetaBytes)
@@ -589,6 +634,10 @@ func readTelemetry(transcriptPath string, diag *sources.Diagnostics) telemetryUs
 	}
 	if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
 		diag.AddCount("unsafe-session-artifact", 1, "symlinked or non-regular Reasonix telemetry refused")
+		return telemetryUsage{}
+	}
+	if info.Size() > maxMetaBytes {
+		diag.AddCount("parse-limit-reached", 1, "Reasonix telemetry exceeds size limit")
 		return telemetryUsage{}
 	}
 	data, err := sources.ReadFileBounded(path, maxMetaBytes)
@@ -622,11 +671,13 @@ func decodeRawMessages(raws []json.RawMessage, fallbackMS int64) ([]transcriptMe
 			malformed++
 			continue
 		}
+		var rawMap map[string]any
+		_ = json.Unmarshal(raw, &rawMap)
 		ts := msg.CreatedAt
 		if ts <= 0 {
 			ts = fallbackMS
 		}
-		out = append(out, transcriptMessage{msg: msg, tsMS: ts})
+		out = append(out, transcriptMessage{msg: msg, raw: rawMap, tsMS: ts})
 	}
 	return out, malformed
 }
@@ -662,6 +713,8 @@ func readTranscript(transcriptPath string, diag *sources.Diagnostics) (transcrip
 	if err == nil {
 		if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
 			diag.AddCount("unsafe-session-artifact", 1, "symlinked or non-regular Reasonix event log refused")
+		} else if info.Size() > maxTranscriptBytes {
+			diag.AddCount("parse-limit-reached", 1, "Reasonix event log exceeds size limit")
 		} else if res, ok := readEventLog(eventsPath, diag); ok {
 			res.sourcePath = eventsPath
 			return res, true
@@ -729,7 +782,7 @@ func readNativeEventLog(path string, diag *sources.Diagnostics) (transcriptResul
 		}
 		records++
 		if records > maxEventRecords {
-			diag.AddCount("event-limit-reached", 1, "additional Reasonix event records skipped")
+			diag.AddCount("parse-limit-reached", 1, "additional Reasonix event records skipped")
 			res.damaged = true
 			break
 		}
@@ -760,7 +813,7 @@ func readNativeEventLog(path string, diag *sources.Diagnostics) (transcriptResul
 			}
 			if len(msgs) > maxMessagesPerSession {
 				msgs = msgs[:maxMessagesPerSession]
-				diag.AddCount("message-limit-reached", 1, "additional Reasonix transcript entries skipped")
+				diag.AddCount("parse-limit-reached", 1, "additional Reasonix transcript entries skipped")
 				res.damaged = true
 			}
 			res.messages = msgs
@@ -788,7 +841,7 @@ func readNativeEventLog(path string, diag *sources.Diagnostics) (transcriptResul
 				if remaining > 0 {
 					res.messages = append(res.messages, msgs[:remaining]...)
 				}
-				diag.AddCount("message-limit-reached", 1, "additional Reasonix transcript entries skipped")
+				diag.AddCount("parse-limit-reached", 1, "additional Reasonix transcript entries skipped")
 				res.damaged = true
 				return res, true
 			}
@@ -800,7 +853,7 @@ func readNativeEventLog(path string, diag *sources.Diagnostics) (transcriptResul
 		}
 		if len(res.messages) > maxMessagesPerSession {
 			res.messages = res.messages[:maxMessagesPerSession]
-			diag.AddCount("message-limit-reached", 1, "additional Reasonix transcript entries skipped")
+			diag.AddCount("parse-limit-reached", 1, "additional Reasonix transcript entries skipped")
 			res.damaged = true
 			break
 		}
@@ -888,11 +941,13 @@ func decodeDAGMessage(raw json.RawMessage, atMS int64) (transcriptMessage, bool)
 	if err := json.Unmarshal(raws[0], &msg); err != nil || !validRole(msg.Role) {
 		return transcriptMessage{}, false
 	}
+	var rawMap map[string]any
+	_ = json.Unmarshal(raws[0], &rawMap)
 	ts := msg.CreatedAt
 	if ts <= 0 {
 		ts = atMS
 	}
-	return transcriptMessage{msg: msg, tsMS: ts}, true
+	return transcriptMessage{msg: msg, raw: rawMap, tsMS: ts}, true
 }
 
 func readDAGEventLog(path string, diag *sources.Diagnostics) (transcriptResult, bool) {
@@ -916,7 +971,7 @@ scanLoop:
 		}
 		records++
 		if records > maxEventRecords {
-			diag.AddCount("event-limit-reached", 1, "additional Reasonix event records skipped")
+			diag.AddCount("parse-limit-reached", 1, "additional Reasonix event records skipped")
 			res.damaged = true
 			break
 		}
@@ -1033,7 +1088,7 @@ scanLoop:
 	msgs := st.materialize()
 	if len(msgs) > maxMessagesPerSession {
 		msgs = msgs[:maxMessagesPerSession]
-		diag.AddCount("message-limit-reached", 1, "additional Reasonix transcript entries skipped")
+		diag.AddCount("parse-limit-reached", 1, "additional Reasonix transcript entries skipped")
 		res.damaged = true
 	}
 	res.messages = msgs
@@ -1121,6 +1176,10 @@ func readPrimaryJSONL(path string, diag *sources.Diagnostics) (transcriptResult,
 		diag.AddCount("unsafe-session-artifact", 1, "symlinked or non-regular Reasonix transcript refused")
 		return transcriptResult{}, false
 	}
+	if info.Size() > maxTranscriptBytes {
+		diag.AddCount("parse-limit-reached", 1, "Reasonix transcript exceeds size limit")
+		return transcriptResult{}, false
+	}
 	f, err := os.Open(path)
 	if err != nil {
 		diag.AddCount("unreadable-session", 1, "Reasonix transcript could not be opened")
@@ -1160,7 +1219,7 @@ func readPrimaryJSONL(path string, diag *sources.Diagnostics) (transcriptResult,
 		diag.AddCount("malformed-message-row", malformed, "malformed Reasonix transcript rows skipped")
 	}
 	if limitHit {
-		diag.AddCount("message-limit-reached", 1, "additional Reasonix transcript entries skipped")
+		diag.AddCount("parse-limit-reached", 1, "additional Reasonix transcript entries skipped")
 	}
 	if res.messages == nil {
 		return res, true
@@ -1256,11 +1315,17 @@ func buildSession(sessionID, extID, transcriptPath string, tr transcriptResult, 
 		sessionID:  sessionID,
 		sourcePath: tr.sourcePath,
 		subAgentID: subAgentID,
+		diag:       diag,
 	}
 	sawContent := false
-	for _, tm := range tr.messages {
+	for idx := range tr.messages {
+		tm := tr.messages[idx]
 		msg := tm.msg
 		ts := msToTS(tm.tsMS)
+		turnID := strings.TrimSpace(msg.ID)
+		if turnID == "" {
+			turnID = "reasonix:msg:" + strconv.Itoa(idx)
+		}
 		switch msg.Role {
 		case "user":
 			if messagePresent(msg) {
@@ -1292,7 +1357,7 @@ func buildSession(sessionID, extID, transcriptPath string, tr transcriptResult, 
 				if name == "" {
 					continue
 				}
-				b.addCall(name, call.ID, toolCallArgsString(call.Arguments), tm.tsMS, ts)
+				b.addCall(name, call.ID, call.Arguments, turnID, tm.tsMS, ts)
 			}
 		case "tool":
 			if messagePresent(msg) {
@@ -1301,30 +1366,10 @@ func buildSession(sessionID, extID, transcriptPath string, tr transcriptResult, 
 			if strings.TrimSpace(msg.ToolCallID) == "" {
 				continue
 			}
-			isError := msg.ToolFailure != nil
-			hasExit := false
-			exit := 0
-			var explicitDuration int64
-			if msg.ToolExecution != nil {
-				if stateIsFailure(msg.ToolExecution.State) {
-					isError = true
-				}
-				if msg.ToolExecution.ExitCode != nil {
-					hasExit = true
-					exit = *msg.ToolExecution.ExitCode
-				}
-				if msg.ToolExecution.DurationMs > 0 && msg.ToolExecution.DurationMs <= maxDurationMS {
-					explicitDuration = msg.ToolExecution.DurationMs
-				}
-			}
-			background := isBackgroundResultText(msg.Content)
-			if !hasExit && !isError {
-				if code, ok := lastExitCode(msg.Content); ok {
-					hasExit = true
-					exit = code
-				}
-			}
-			b.addResult(msg.ToolCallID, isError, hasExit, exit, background, explicitDuration, tm.tsMS, ts)
+			rr := inspectReasonixOutcome(msg, tm.raw, msg.Content)
+			rr.tsMS = tm.tsMS
+			rr.ts = ts
+			b.addResult(msg.ToolCallID, rr)
 		}
 	}
 	if !sawContent && len(b.actions) == 0 && scanner.Hits() == nil {
@@ -1405,6 +1450,25 @@ func messagePresent(msg rawMessage) bool {
 	}
 }
 
+func hasJSONValue(raw json.RawMessage) bool {
+	s := strings.TrimSpace(string(raw))
+	return s != "" && s != "null" && s != "{}" && s != "[]"
+}
+
+func hasSenderValue(raw json.RawMessage) bool {
+	s := strings.TrimSpace(string(raw))
+	return s != "" && s != "null" && s != "{}" && s != "[]" && s != `""`
+}
+
+func firstNonEmpty(vals ...string) string {
+	for _, v := range vals {
+		if strings.TrimSpace(v) != "" {
+			return strings.TrimSpace(v)
+		}
+	}
+	return ""
+}
+
 func originIsHost(raw json.RawMessage) bool {
 	trimmed := strings.TrimSpace(string(raw))
 	if trimmed == "" || trimmed == "null" {
@@ -1412,13 +1476,17 @@ func originIsHost(raw json.RawMessage) bool {
 	}
 	var str string
 	if json.Unmarshal(raw, &str) == nil {
-		return strings.EqualFold(strings.TrimSpace(str), "host")
+		s := strings.TrimSpace(str)
+		return strings.EqualFold(s, "host") || strings.EqualFold(s, "system")
 	}
 	var obj map[string]any
 	if json.Unmarshal(raw, &obj) == nil {
 		for _, key := range []string{"source", "kind", "origin"} {
-			if v, ok := obj[key].(string); ok && strings.EqualFold(strings.TrimSpace(v), "host") {
-				return true
+			if v, ok := obj[key].(string); ok {
+				s := strings.TrimSpace(v)
+				if strings.EqualFold(s, "host") || strings.EqualFold(s, "system") {
+					return true
+				}
 			}
 		}
 	}
@@ -1532,6 +1600,71 @@ func stripTrailingMemoryRecall(s string) string {
 	return s
 }
 
+var reminderBlocks = []string{
+	"system-reminder", "system_reminder", "system-notification", "system_notification",
+	"system_alert", "system-alert", "local-command", "local-command-stdout",
+	"local-command-stderr", "command-name", "command-message", "command-args",
+	"environment_details", "environment-details", "user_info", "rules",
+	"git_status", "attached_files", "memory", "context", "summary",
+	"conversation_summary", "agent_skills", "custom_subagents", "mcp",
+	"repository_info", "project_layout", "files", "folders", "external_links",
+	"skill", "skills", "skill-content", "skill_content", "timestamp",
+	"task-notification", "task_notification", "user_rules", "workspace_layout",
+	"active_file", "current_file", "cascade_rules", "cursor_rules",
+	"additional_data", "ide_state", "open_files", "warnings", "execution-policy",
+	"memory-recall", "delivery-runtime", "attachments", "attachment", "images",
+	"image", "documents", "document", "user_context", "project_context",
+	"context_files", "rules_applied", "relevant_memories", "memories",
+	"memories_applied",
+}
+
+func stripReminderBlocks(text string) string {
+	s := text
+	for steps := 0; steps < 32; steps++ {
+		low := strings.ToLower(s)
+		bestIdx := -1
+		bestName := ""
+		for _, name := range reminderBlocks {
+			open := "<" + name
+			idx := strings.Index(low, open)
+			if idx < 0 {
+				continue
+			}
+			after := idx + len(open)
+			if after < len(low) {
+				c := low[after]
+				if c != '>' && c != ' ' && c != '\t' && c != '\r' && c != '\n' {
+					continue
+				}
+			}
+			if bestIdx < 0 || idx < bestIdx {
+				bestIdx = idx
+				bestName = name
+			}
+		}
+		if bestIdx < 0 {
+			return strings.TrimSpace(s)
+		}
+		gtRel := strings.Index(low[bestIdx:], ">")
+		if gtRel < 0 {
+			return strings.TrimSpace(s[:bestIdx])
+		}
+		gt := bestIdx + gtRel
+		closeNeedle := "</" + bestName
+		closeRel := strings.Index(low[gt+1:], closeNeedle)
+		if closeRel < 0 {
+			return strings.TrimSpace(s[:bestIdx])
+		}
+		closeAbs := gt + 1 + closeRel + len(closeNeedle)
+		gt2 := strings.Index(low[closeAbs:], ">")
+		if gt2 < 0 {
+			return strings.TrimSpace(s[:bestIdx])
+		}
+		s = s[:bestIdx] + " " + s[closeAbs+gt2+1:]
+	}
+	return strings.TrimSpace(s)
+}
+
 func stripTransientUserBlocks(content string) string {
 	s := dropLeadingTransientBlocks(content)
 	s = stripTrailingDeliveryRuntime(s)
@@ -1562,8 +1695,10 @@ func handoffTask(s string) string {
 
 func userAuthoredText(content string) string {
 	s := stripTransientUserBlocks(content)
+	s = stripReminderBlocks(s)
 	s = handoffTask(s)
 	s = stripTransientUserBlocks(s)
+	s = stripReminderBlocks(s)
 	return strings.TrimSpace(s)
 }
 
@@ -1592,6 +1727,38 @@ func humanPromptText(msg rawMessage) string {
 	if msg.HostAuthored || originIsHost(msg.Origin) {
 		return ""
 	}
+	if msg.Hidden || msg.IsHidden || msg.HiddenFromUserViews || msg.HiddenFromUserViewsSnake ||
+		strings.TrimSpace(msg.Visibility) != "" ||
+		msg.Synthetic || msg.IsSynthetic || msg.IsSyntheticSnake ||
+		msg.AutoGenerated || msg.AutoGeneratedCamel || msg.IsAuto || msg.IsAutoSnake ||
+		msg.IsAutomated || msg.IsAutomatedSnake ||
+		hasSenderValue(msg.Sender) || strings.TrimSpace(msg.HookEventName) != "" ||
+		strings.TrimSpace(msg.HookStatus) != "" || strings.TrimSpace(msg.CustomType) != "" ||
+		strings.TrimSpace(msg.CustomTypeSnake) != "" {
+		return ""
+	}
+	if (msg.IsUserVisible != nil && !*msg.IsUserVisible) ||
+		(msg.IsUserVisibleSnake != nil && !*msg.IsUserVisibleSnake) ||
+		(msg.IsVisible != nil && !*msg.IsVisible) ||
+		(msg.IsVisibleSnake != nil && !*msg.IsVisibleSnake) {
+		return ""
+	}
+	if source := strings.ToLower(strings.TrimSpace(msg.UserMessageSource)); source != "" {
+		switch source {
+		case "web", "desktop", "cli_tui", "cli_exec", "cli_acp", "slack", "jira", "linear",
+			"microsoft-teams", "google-chat", "sessions_api", "api", "sdk", "ios", "imessage":
+		default:
+			return ""
+		}
+	}
+	if source := strings.ToLower(strings.TrimSpace(msg.Source)); source != "" {
+		switch source {
+		case "system", "automation", "automated", "scheduled", "hook", "tool", "subagent",
+			"agent", "synthetic", "background", "api", "sdk", "browser", "todo", "memory",
+			"context", "wiki", "readiness", "injected":
+			return ""
+		}
+	}
 	content := msg.RawContent
 	if content == "" {
 		content = msg.Content
@@ -1608,7 +1775,8 @@ func humanPromptText(msg rawMessage) string {
 		text = userAuthoredText(strings.TrimPrefix(rest, "\n"))
 	}
 	text = stripPlanModeMarker(text)
-	if text == "" {
+	text = strings.TrimSpace(stripReminderBlocks(text))
+	if text == "" || strings.HasPrefix(text, "<") {
 		return ""
 	}
 	if isSyntheticUserText(text) {
@@ -1617,106 +1785,326 @@ func humanPromptText(msg rawMessage) string {
 	return text
 }
 
-func toolCallArgsString(raw json.RawMessage) string {
-	trimmed := strings.TrimSpace(string(raw))
-	if trimmed == "" || trimmed == "null" {
-		return ""
-	}
-	var s string
-	if json.Unmarshal(raw, &s) == nil {
-		return strings.TrimSpace(s)
-	}
-	return trimmed
+var genericSafeInputKeys = []string{
+	"command", "cmd", "script", "argv", "commandLine", "command_line", "shell_command",
+	"working_directory", "workingDirectory", "cwd", "workdir", "directory", "dir",
+	"path", "paths", "file_path", "filePath", "absolute_path", "absolutePath",
+	"notebook_path", "target_file", "targetFile", "source_path", "destination_path",
+	"url", "uri", "query", "queries", "pattern", "patterns", "regex", "search_term",
+	"searchTerm", "glob", "include", "description", "name", "id", "target",
+	"agent_type", "agentType", "subagent_type", "subagentType", "server",
+	"serverName", "tool", "tool_name", "toolName", "resource", "resource_uri",
+	"skill", "mode", "operation", "question", "questionnaire", "capability",
+	"task_id", "taskId",
 }
 
-func parseToolArgs(raw string) map[string]any {
-	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" || trimmed == "null" {
-		return nil
-	}
-	var obj map[string]any
-	if json.Unmarshal([]byte(trimmed), &obj) == nil && obj != nil {
-		return obj
-	}
-	var s string
-	if json.Unmarshal([]byte(trimmed), &s) == nil {
-		if json.Unmarshal([]byte(strings.TrimSpace(s)), &obj) == nil && obj != nil {
-			return obj
+var mcpSafeKeys = []string{
+	"query", "queries", "search_term", "searchTerm", "path", "paths", "file_path",
+	"filePath", "url", "uri", "pattern", "patterns", "regex", "glob", "description",
+	"name", "id", "title", "target", "command", "cmd", "cwd", "workdir", "directory",
+	"mode", "server", "serverName", "tool", "tool_name", "toolName", "resource",
+	"resource_uri", "operation", "skill", "document_id", "documentId", "domain",
+	"question", "questionnaire", "task_id", "taskId", "capability",
+}
+
+func reasonixArgsMap(v any) (map[string]any, string) {
+	switch x := v.(type) {
+	case map[string]any:
+		return x, ""
+	case string:
+		raw := strings.TrimSpace(x)
+		if raw == "" {
+			return nil, ""
 		}
+		if strings.HasPrefix(raw, "{") || strings.HasPrefix(raw, "[") || strings.HasPrefix(raw, "\"") {
+			var parsed any
+			if json.Unmarshal([]byte(raw), &parsed) == nil {
+				if m, ok := parsed.(map[string]any); ok {
+					return m, ""
+				}
+				if s, ok := parsed.(string); ok {
+					if strings.HasPrefix(strings.TrimSpace(s), "{") {
+						var nested map[string]any
+						if json.Unmarshal([]byte(strings.TrimSpace(s)), &nested) == nil && nested != nil {
+							return nested, ""
+						}
+					}
+					return nil, strings.TrimSpace(s)
+				}
+				return nil, ""
+			}
+			return nil, ""
+		}
+		return nil, raw
 	}
-	return nil
+	return nil, ""
 }
 
-func toolInputFromArgs(name string, obj map[string]any) string {
-	if obj == nil {
-		return ""
-	}
-	candidates := []map[string]any{}
-	if op, ok := obj["operation"].(map[string]any); ok && op != nil {
-		candidates = append(candidates, op)
-	}
-	candidates = append(candidates, obj)
-	if inner, ok := obj["input"].(map[string]any); ok && inner != nil {
-		candidates = append(candidates, inner)
-	}
-	if args, ok := obj["args"].(map[string]any); ok && args != nil {
-		candidates = append(candidates, args)
-	}
-	lowerName := strings.ToLower(name)
-	for _, m := range candidates {
-		for _, key := range []string{"command", "cmd", "commandLine", "command_line", "shell_command"} {
-			if s := commandValue(m[key]); s != "" {
+func reasonixScalar(v any) string {
+	switch x := v.(type) {
+	case string:
+		return strings.TrimSpace(x)
+	case float64:
+		if math.IsNaN(x) || math.IsInf(x, 0) || x != math.Trunc(x) {
+			return ""
+		}
+		return strconv.FormatInt(int64(x), 10)
+	case int:
+		return strconv.Itoa(x)
+	case int64:
+		return strconv.FormatInt(x, 10)
+	case json.Number:
+		return strings.TrimSpace(x.String())
+	case []any:
+		for _, item := range x {
+			if s := reasonixScalar(item); s != "" {
 				return s
 			}
 		}
-		if strings.Contains(lowerName, "patch") {
-			for _, key := range []string{"input", "patch", "patch_text"} {
-				if s, ok := m[key].(string); ok && s != "" {
+	}
+	return ""
+}
+
+func reasonixFirstScalar(m map[string]any, keys ...string) string {
+	if m == nil {
+		return ""
+	}
+	for _, key := range keys {
+		if v, ok := m[key]; ok && v != nil {
+			if s := reasonixScalar(v); s != "" {
+				return s
+			}
+		}
+	}
+	return ""
+}
+
+func reasonixCandidates(m map[string]any) []map[string]any {
+	if m == nil {
+		return nil
+	}
+	var out []map[string]any
+	add := func(v any) {
+		if sub, _ := reasonixArgsMap(v); len(sub) > 0 {
+			out = append(out, sub)
+		}
+	}
+	add(m["operation"])
+	out = append(out, m)
+	add(m["input"])
+	add(m["args"])
+	add(m["arguments"])
+	return out
+}
+
+func reasonixFirstCandidates(candidates []map[string]any, keys ...string) string {
+	for _, obj := range candidates {
+		if s := reasonixFirstScalar(obj, keys...); s != "" {
+			return s
+		}
+	}
+	return ""
+}
+
+func isCommandToolName(lower, norm string) bool {
+	return norm == "bash" || strings.Contains(lower, "bash") || strings.Contains(lower, "shell") ||
+		strings.Contains(lower, "terminal") || lower == "execute" || lower == "exec" ||
+		strings.Contains(lower, "command") || strings.Contains(lower, "script") ||
+		strings.Contains(lower, "write_stdin")
+}
+
+func isReadToolName(lower, norm string) bool {
+	return norm == "read" || strings.Contains(lower, "read") || lower == "view" || lower == "cat"
+}
+
+func isSearchToolName(lower, norm string) bool {
+	return norm == "search" || strings.Contains(lower, "search") || strings.Contains(lower, "grep") ||
+		strings.Contains(lower, "glob") || strings.Contains(lower, "find") || lower == "ls" ||
+		strings.Contains(lower, "list")
+}
+
+func isWebToolName(lower, norm string) bool {
+	return norm == "web_fetch" || strings.Contains(lower, "fetch") || strings.Contains(lower, "web") ||
+		strings.Contains(lower, "http") || strings.Contains(lower, "browser") || lower == "curl"
+}
+
+func isTaskToolName(lower, norm string) bool {
+	return norm == "subagent_agent" || strings.Contains(lower, "task") || strings.Contains(lower, "agent") ||
+		strings.Contains(lower, "subagent") || strings.Contains(lower, "fleet") ||
+		strings.Contains(lower, "delegate") || lower == "handoff"
+}
+
+func toolInputFromArgs(name string, raw json.RawMessage) string {
+	trimmedRaw := strings.TrimSpace(string(raw))
+	if trimmedRaw == "" || trimmedRaw == "null" {
+		return ""
+	}
+	var rawAny any
+	if err := json.Unmarshal(raw, &rawAny); err != nil {
+		return ""
+	}
+	m, rawString := reasonixArgsMap(rawAny)
+	lower := strings.ToLower(strings.TrimSpace(name))
+	norm := strings.ToLower(classifyToolName(name))
+	isMCP := lower == "mcp" || strings.HasPrefix(lower, "mcp:") || strings.HasPrefix(lower, "mcp__") ||
+		strings.HasPrefix(lower, "mcp_") || strings.Contains(lower, "mcptool") || strings.HasPrefix(lower, "getmcptools")
+	if isMCP {
+		if len(m) == 0 {
+			return ""
+		}
+		for _, obj := range reasonixCandidates(m) {
+			for _, key := range mcpSafeKeys {
+				if s := reasonixScalar(obj[key]); s != "" {
+					return s
+				}
+			}
+			for _, container := range []string{"arguments", "argumentsJson", "args", "params", "parameters", "input", "operation"} {
+				if nested, _ := reasonixArgsMap(obj[container]); len(nested) > 0 {
+					for _, key := range mcpSafeKeys {
+						if s := reasonixScalar(nested[key]); s != "" {
+							return s
+						}
+					}
+				}
+			}
+		}
+		return ""
+	}
+	isPatch := strings.Contains(lower, "patch") || norm == "apply_patch"
+	if len(m) == 0 {
+		if rawString == "" {
+			return ""
+		}
+		if isPatch {
+			return extractPatchPath(rawString)
+		}
+		switch {
+		case isCommandToolName(lower, norm), isReadToolName(lower, norm), isSearchToolName(lower, norm),
+			isWebToolName(lower, norm):
+			return rawString
+		default:
+			return ""
+		}
+	}
+	if isPatch {
+		for _, obj := range reasonixCandidates(m) {
+			if p := reasonixFirstScalar(obj, "path", "file_path", "filePath", "absolute_path", "absolutePath"); p != "" {
+				return p
+			}
+			for _, key := range []string{"input", "patch", "patch_text", "patchText", "patch_content", "patchContent", "diff"} {
+				if s, ok := obj[key].(string); ok && s != "" {
 					if p := extractPatchPath(s); p != "" {
 						return p
 					}
 				}
 			}
 		}
-		for _, key := range []string{"path", "file_path", "filePath", "absolute_path", "notebook_path", "target_file", "source_path", "destination_path"} {
-			if s, ok := m[key].(string); ok && strings.TrimSpace(s) != "" {
-				return strings.TrimSpace(s)
+		return ""
+	}
+	if isCommandToolName(lower, norm) {
+		for _, obj := range reasonixCandidates(m) {
+			if s := reasonixCommandInput(obj); s != "" {
+				return s
 			}
 		}
-		for _, key := range []string{"paths", "file_paths", "files"} {
-			if arr, ok := m[key].([]any); ok {
-				for _, item := range arr {
-					if s, ok := item.(string); ok && strings.TrimSpace(s) != "" {
-						return strings.TrimSpace(s)
-					}
+		return ""
+	}
+	if norm == "subagent_agent" || isTaskToolName(lower, norm) {
+		return reasonixFirstCandidates(reasonixCandidates(m), "description", "name", "title", "agent_type", "agentType",
+			"subagent_type", "subagentType", "task_id", "taskId")
+	}
+	if strings.Contains(lower, "ask") || strings.Contains(lower, "question") {
+		if s := reasonixFirstCandidates(reasonixCandidates(m), "questionnaire", "question", "title", "name", "description"); s != "" {
+			return s
+		}
+	}
+	switch {
+	case isWebToolName(lower, norm):
+		queryFirst := strings.Contains(lower, "search")
+		for _, obj := range reasonixCandidates(m) {
+			if queryFirst {
+				if s := reasonixFirstScalar(obj, "query", "queries", "search_term", "searchTerm", "url", "uri"); s != "" {
+					return s
+				}
+			} else {
+				if s := reasonixFirstScalar(obj, "url", "uri", "query", "queries"); s != "" {
+					return s
 				}
 			}
 		}
-		if arr, ok := m["edits"].([]any); ok {
-			for _, item := range arr {
-				if edit, ok := item.(map[string]any); ok {
-					for _, key := range []string{"path", "file_path", "filePath"} {
-						if s, ok := edit[key].(string); ok && strings.TrimSpace(s) != "" {
-							return strings.TrimSpace(s)
+	case isSearchToolName(lower, norm):
+		for _, obj := range reasonixCandidates(m) {
+			if s := reasonixFirstScalar(obj, "query", "queries", "pattern", "patterns", "regex",
+				"search_term", "searchTerm", "glob", "include"); s != "" {
+				return s
+			}
+			if s := reasonixFirstScalar(obj, "path", "paths", "file_path", "filePath", "absolute_path",
+				"absolutePath", "directory", "dir", "cwd", "workdir"); s != "" {
+				return s
+			}
+		}
+	case isReadToolName(lower, norm), norm == "write", norm == "edit":
+		for _, obj := range reasonixCandidates(m) {
+			if s := reasonixFirstScalar(obj, "file_path", "filePath", "absolute_path", "absolutePath",
+				"path", "paths", "notebook_path", "target_file", "targetFile", "source_path",
+				"destination_path", "directory", "dir", "uri", "url"); s != "" {
+				return s
+			}
+			for _, key := range []string{"edits", "files", "file_paths"} {
+				if arr, ok := obj[key].([]any); ok {
+					for _, item := range arr {
+						if edit, ok := item.(map[string]any); ok {
+							if s := reasonixFirstScalar(edit, "path", "file_path", "filePath", "target_file"); s != "" {
+								return s
+							}
+						} else if s := reasonixScalar(item); s != "" {
+							return s
 						}
 					}
 				}
 			}
 		}
-		for _, key := range []string{"url", "uri", "query", "queries", "pattern", "summary", "description", "prompt", "message", "title", "tool", "capability", "name"} {
-			switch v := m[key].(type) {
-			case string:
-				if strings.TrimSpace(v) != "" {
-					return strings.TrimSpace(v)
-				}
-			case []any:
-				for _, item := range v {
-					if s, ok := item.(string); ok && strings.TrimSpace(s) != "" {
-						return strings.TrimSpace(s)
-					}
-				}
+	default:
+		for _, obj := range reasonixCandidates(m) {
+			if s := reasonixFirstScalar(obj, genericSafeInputKeys...); s != "" {
+				return s
 			}
 		}
+	}
+	return ""
+}
+
+func reasonixCommandInput(m map[string]any) string {
+	if s := reasonixFirstScalar(m, "command_line", "commandLine", "cmd", "shell_command", "shellCommand"); s != "" {
+		return s
+	}
+	if v, ok := m["command"]; ok && v != nil {
+		base := commandValue(v)
+		if base != "" {
+			if arr, ok := m["args"].([]any); ok && len(arr) > 0 {
+				tokens := []string{base}
+				for _, raw := range arr {
+					if s := reasonixScalar(raw); s != "" {
+						tokens = append(tokens, s)
+					} else {
+						return base
+					}
+				}
+				if reduced := reduceShellInvocation(tokens); reduced != "" {
+					return reduced
+				}
+				return strings.Join(tokens, " ")
+			}
+			return base
+		}
+	}
+	if v, ok := m["argv"]; ok && v != nil {
+		if s := commandValue(v); s != "" {
+			return s
+		}
+	}
+	if s := reasonixFirstScalar(m, "script", "command_text", "commandText"); s != "" {
+		return s
 	}
 	return ""
 }
@@ -1728,21 +2116,47 @@ func commandValue(v any) string {
 	case []any:
 		var parts []string
 		for _, raw := range c {
-			s, ok := raw.(string)
-			if !ok {
+			switch item := raw.(type) {
+			case string:
+				parts = append(parts, item)
+			case map[string]any:
+				if s := firstNonEmpty(sources.Str(item, "value"), sources.Str(item, "text"), sources.Str(item, "command")); s != "" {
+					parts = append(parts, s)
+				} else {
+					return ""
+				}
+			default:
 				return ""
 			}
-			parts = append(parts, s)
+		}
+		if len(parts) == 0 {
+			return ""
 		}
 		if len(parts) >= 3 {
-			for i := 1; i < len(parts)-1; i++ {
-				p := strings.TrimSpace(parts[i])
-				if strings.HasPrefix(p, "-") && strings.Contains(strings.ToLower(p), "c") {
-					return strings.Join(parts[i+1:], " ")
-				}
+			if reduced := reduceShellInvocation(parts); reduced != "" {
+				return reduced
 			}
 		}
 		return strings.Join(parts, " ")
+	}
+	return ""
+}
+
+func reduceShellInvocation(parts []string) string {
+	if len(parts) < 3 {
+		return ""
+	}
+	base := strings.ToLower(filepath.Base(strings.TrimSpace(parts[0])))
+	switch base {
+	case "bash", "sh", "zsh", "fish", "dash", "ksh":
+	default:
+		return ""
+	}
+	for i := 1; i < len(parts)-1; i++ {
+		p := strings.TrimSpace(parts[i])
+		if strings.HasPrefix(p, "-") && strings.Contains(strings.ToLower(p), "c") {
+			return strings.Join(parts[i+1:], " ")
+		}
 	}
 	return ""
 }
@@ -1776,10 +2190,21 @@ func isBackgroundResultText(text string) bool {
 }
 
 func lastExitCode(text string) (int, bool) {
-	if text == "" {
+	raw := strings.TrimSpace(text)
+	if raw == "" {
 		return 0, false
 	}
-	matches := exitCodeRe.FindAllStringSubmatch(text, -1)
+	var obj map[string]any
+	if strings.HasPrefix(raw, "{") && json.Unmarshal([]byte(raw), &obj) == nil && obj != nil {
+		for _, key := range []string{"exit", "exitCode", "exit_code", "exitStatus", "exit_status", "returncode", "returnCode"} {
+			if v, ok := obj[key]; ok {
+				if n, ok := signedInt(v); ok && n >= math.MinInt32 && n <= math.MaxInt32 {
+					return int(n), true
+				}
+			}
+		}
+	}
+	matches := exitCodeRe.FindAllStringSubmatch(raw, -1)
 	if len(matches) == 0 {
 		return 0, false
 	}
@@ -1794,40 +2219,371 @@ func lastExitCode(text string) (int, bool) {
 	return code, true
 }
 
+func inspectReasonixOutcome(msg rawMessage, rawMap map[string]any, text string) pendingResult {
+	var rr pendingResult
+	truthy := func(v any) bool {
+		switch x := v.(type) {
+		case nil:
+			return false
+		case bool:
+			return x
+		case float64:
+			return x != 0 && !math.IsNaN(x)
+		case int:
+			return x != 0
+		case int64:
+			return x != 0
+		case string:
+			s := strings.TrimSpace(x)
+			return s != "" && s != "0" && !strings.EqualFold(s, "false") && !strings.EqualFold(s, "null")
+		case map[string]any:
+			return len(x) > 0
+		case []any:
+			return len(x) > 0
+		}
+		return false
+	}
+	applyStatus := func(s string) {
+		l := strings.ToLower(strings.TrimSpace(s))
+		if l == "" {
+			return
+		}
+		switch {
+		case strings.Contains(l, "denied"), strings.Contains(l, "rejected"), strings.Contains(l, "declined"),
+			strings.Contains(l, "blocked"), strings.Contains(l, "refused"):
+			rr.denied = true
+		case strings.Contains(l, "cancel"), strings.Contains(l, "interrupt"), strings.Contains(l, "abort"):
+			rr.cancelled = true
+		case strings.Contains(l, "timeout"), strings.Contains(l, "timed_out"), strings.Contains(l, "timedout"):
+			rr.timedOut = true
+		case strings.Contains(l, "background"), strings.Contains(l, "async"):
+			rr.background = true
+		case strings.Contains(l, "error"), strings.Contains(l, "fail"):
+			rr.isError = true
+		case strings.Contains(l, "in_progress"), strings.Contains(l, "in-progress"),
+			strings.Contains(l, "running"), strings.Contains(l, "pending"),
+			strings.Contains(l, "queued"), strings.Contains(l, "waiting"), strings.Contains(l, "progress"),
+			strings.Contains(l, "started"):
+			rr.inProgress = true
+		}
+	}
+	if msg.ToolExecution != nil {
+		if stateIsFailure(msg.ToolExecution.State) {
+			rr.isError = true
+		}
+		if msg.ToolExecution.ExitCode != nil {
+			if v := *msg.ToolExecution.ExitCode; v >= math.MinInt32 && v <= math.MaxInt32 {
+				cv := v
+				rr.explicitExit = &cv
+			}
+		}
+		if msg.ToolExecution.DurationMs > 0 && msg.ToolExecution.DurationMs <= maxDurationMS {
+			v := msg.ToolExecution.DurationMs
+			rr.explicitDuration = &v
+		}
+	}
+	if msg.ToolFailure != nil {
+		rr.isError = true
+		if msg.ToolFailure.Blocked || strings.TrimSpace(msg.ToolFailure.RefusalCode) != "" {
+			rr.denied = true
+		}
+	}
+	if strings.TrimSpace(msg.ErrorMessage) != "" {
+		rr.isError = true
+	}
+	var walk func(any, int)
+	walk = func(v any, depth int) {
+		if v == nil || depth > 6 {
+			return
+		}
+		switch x := v.(type) {
+		case map[string]any:
+			keys := make([]string, 0, len(x))
+			for k := range x {
+				keys = append(keys, k)
+			}
+			sort.Strings(keys)
+			for _, key := range keys {
+				rawVal := x[key]
+				lower := strings.ToLower(key)
+				switch lower {
+				case "content", "output", "stdout", "stderr", "text", "diff", "patch",
+					"oldtext", "newtext", "old_string", "new_string", "fulloutputpath",
+					"prompt", "body", "reasoning_content", "arguments", "input":
+					continue
+				}
+				switch lower {
+				case "exit", "exitcode", "exit_code", "exitstatus", "exit_status", "returncode", "return_code":
+					if rawVal != nil {
+						if n, ok := signedInt(rawVal); ok && n >= math.MinInt32 && n <= math.MaxInt32 {
+							code := int(n)
+							rr.explicitExit = &code
+						}
+					}
+				case "durationms", "duration_ms", "duration", "elapsedms", "elapsed_ms", "elapsed", "totaldurationms", "latency_ms", "latencyms":
+					if n, ok := signedInt(rawVal); ok && n > 0 && n <= maxDurationMS {
+						ms := n
+						rr.explicitDuration = &ms
+					}
+				case "durationseconds", "duration_seconds", "elapsedseconds", "elapsed_seconds", "wall_time_seconds", "walltimeseconds":
+					if f, ok := reasonixFloat(rawVal); ok && f > 0 {
+						ms := int64(math.Round(f * 1000))
+						if ms > 0 && ms <= maxDurationMS {
+							v := ms
+							rr.explicitDuration = &v
+						}
+					}
+				case "timedout", "timed_out", "timeout":
+					if truthy(rawVal) || mapValueMap(rawVal) != nil {
+						rr.timedOut = true
+					}
+				case "cancelled", "canceled", "aborted", "interrupted":
+					if truthy(rawVal) || mapValueMap(rawVal) != nil {
+						rr.cancelled = true
+					}
+				case "background":
+					if truthy(rawVal) || mapValueMap(rawVal) != nil {
+						rr.background = true
+					}
+				case "isbackground", "is_background", "backgrounded", "runinbackground", "run_in_background":
+					if truthy(rawVal) {
+						rr.background = true
+					}
+				case "denied", "rejected", "user_rejected", "userrejected", "permissiondenied", "permission_denied", "blocked":
+					if truthy(rawVal) || mapValueMap(rawVal) != nil {
+						rr.denied = true
+					}
+				case "refusalcode", "refusal_code":
+					if s, ok := rawVal.(string); ok && strings.TrimSpace(s) != "" {
+						rr.denied = true
+					}
+				case "error", "failure", "spawnerror", "spawn_error":
+					if truthy(rawVal) || mapValueMap(rawVal) != nil {
+						rr.isError = true
+					}
+				case "iserror", "is_error":
+					if truthy(rawVal) {
+						rr.isError = true
+					}
+				case "success":
+					if b, ok := rawVal.(bool); ok && !b {
+						rr.isError = true
+					}
+				case "status", "outcome", "state":
+					if s := reasonixStatusString(rawVal); s != "" {
+						applyStatus(s)
+					}
+				case "acknowledgement_type", "acknowledgementtype", "acknowledgment_type", "acknowledgmenttype":
+					rr.ack = true
+					if s := reasonixStatusString(rawVal); s != "" {
+						applyStatus(s)
+					}
+				}
+				switch rawVal.(type) {
+				case map[string]any, []any:
+					walk(rawVal, depth+1)
+				}
+			}
+		case []any:
+			for _, item := range x {
+				walk(item, depth+1)
+			}
+		}
+	}
+	walk(rawMap, 0)
+	if len(text) > maxResultText {
+		text = text[:maxResultText]
+	}
+	lowerText := strings.ToLower(text)
+	for _, marker := range []string{
+		"the user has declined", "user declined", "declined by user", "the user has rejected",
+		"user rejected", "rejected by user", "permission denied", "denied by user",
+		"user denied", "request was rejected", "user denied permission",
+	} {
+		if strings.Contains(lowerText, marker) {
+			rr.denied = true
+			break
+		}
+	}
+	for _, marker := range []string{"command timed out", "timed out after", "operation timed out", "deadline exceeded", "timeout:"} {
+		if strings.Contains(lowerText, marker) {
+			rr.timedOut = true
+			break
+		}
+	}
+	for _, marker := range []string{
+		"command was aborted before completion", "command aborted", "operation aborted",
+		"command cancelled", "command canceled", "was cancelled", "was canceled", "interrupted",
+	} {
+		if strings.Contains(lowerText, marker) {
+			rr.cancelled = true
+			break
+		}
+	}
+	for _, marker := range []string{"command running in background", "background shell started", "moved to background", "running in background", "backgrounded"} {
+		if strings.Contains(lowerText, marker) {
+			rr.background = true
+			break
+		}
+	}
+	if isBackgroundResultText(text) {
+		rr.background = true
+	}
+	for _, marker := range []string{"exit code is undefined", "exit status is unknown", "unknown exit code", "terminated without an exit code"} {
+		if strings.Contains(lowerText, marker) {
+			rr.ack = true
+			break
+		}
+	}
+	if code, ok := lastExitCode(text); ok {
+		rr.hasExit = true
+		rr.exit = code
+	}
+	return rr
+}
+
+func reasonixStatusString(v any) string {
+	switch x := v.(type) {
+	case string:
+		return strings.TrimSpace(x)
+	case map[string]any:
+		for _, key := range []string{"status", "state", "value", "name", "type"} {
+			if s, ok := x[key].(string); ok && strings.TrimSpace(s) != "" {
+				return strings.TrimSpace(s)
+			}
+		}
+	}
+	return ""
+}
+
+func mapValueMap(v any) map[string]any {
+	if m, ok := v.(map[string]any); ok {
+		return m
+	}
+	return nil
+}
+
+func reasonixFloat(v any) (float64, bool) {
+	switch n := v.(type) {
+	case float64:
+		return n, !math.IsNaN(n) && !math.IsInf(n, 0)
+	case int:
+		return float64(n), true
+	case int64:
+		return float64(n), true
+	case json.Number:
+		f, err := n.Float64()
+		return f, err == nil && !math.IsNaN(f) && !math.IsInf(f, 0)
+	case string:
+		f, err := strconv.ParseFloat(strings.TrimSpace(n), 64)
+		return f, err == nil && !math.IsNaN(f) && !math.IsInf(f, 0)
+	}
+	return 0, false
+}
+
+func signedInt(v any) (int64, bool) {
+	switch n := v.(type) {
+	case float64:
+		if math.IsNaN(n) || math.IsInf(n, 0) || n != math.Trunc(n) || n < math.MinInt64 || n > math.MaxInt64 {
+			return 0, false
+		}
+		return int64(n), true
+	case int:
+		return int64(n), true
+	case int64:
+		return n, true
+	case json.Number:
+		i, err := n.Int64()
+		return i, err == nil
+	case string:
+		s := strings.TrimSpace(n)
+		if s == "" {
+			return 0, false
+		}
+		if i, err := strconv.ParseInt(s, 10, 64); err == nil {
+			return i, true
+		}
+		if f, err := strconv.ParseFloat(s, 64); err == nil {
+			if math.IsNaN(f) || math.IsInf(f, 0) || f != math.Trunc(f) || f < math.MinInt64 || f > math.MaxInt64 {
+				return 0, false
+			}
+			return int64(f), true
+		}
+	}
+	return 0, false
+}
+
 type actionMeta struct {
 	tool       string
 	kind       string
 	class      string
 	callID     string
+	turnID     string
 	tsMS       int64
 	background bool
 }
 
 type pendingResult struct {
-	isError    bool
-	hasExit    bool
-	exit       int
-	background bool
-	durationMS int64
-	tsMS       int64
-	ts         string
+	isError          bool
+	explicitExit     *int
+	hasExit          bool
+	exit             int
+	denied           bool
+	timedOut         bool
+	cancelled        bool
+	background       bool
+	inProgress       bool
+	ack              bool
+	explicitDuration *int64
+	tsMS             int64
+	ts               string
 }
 
 type actionBuilder struct {
-	sessionID  string
-	sourcePath string
-	subAgentID string
-	actions    []contract.ActionEvent
-	seq        int
-	callSeq    int
-	toolCalls  int
-	seenCalls  map[string]bool
-	calls      map[string]actionMeta
-	pending    map[string]pendingResult
-	resultSeen map[string]bool
+	sessionID     string
+	sourcePath    string
+	subAgentID    string
+	diag          *sources.Diagnostics
+	actions       []contract.ActionEvent
+	seq           int
+	callSeq       int
+	toolCalls     int
+	seenCalls     map[string]bool
+	calls         map[string]actionMeta
+	pending       map[string]pendingResult
+	resultSeen    map[string]bool
+	limitReported bool
 }
 
-func (b *actionBuilder) addCall(name, rawCallID, rawArgs string, tsMS int64, ts string) (string, bool) {
+func (b *actionBuilder) reportLimit() {
+	if b.limitReported || b.diag == nil {
+		return
+	}
+	b.limitReported = true
+	b.diag.AddCount("parse-limit-reached", 1, "additional Reasonix actions skipped")
+}
+
+func reasonixBackgroundArg(raw json.RawMessage) bool {
+	trimmed := strings.TrimSpace(string(raw))
+	if trimmed == "" || trimmed == "null" {
+		return false
+	}
+	var rawAny any
+	if json.Unmarshal(raw, &rawAny) != nil {
+		return false
+	}
+	m, _ := reasonixArgsMap(rawAny)
+	for _, obj := range reasonixCandidates(m) {
+		for _, key := range []string{"run_in_background", "runInBackground", "background", "isBackground", "is_background"} {
+			if v, ok := obj[key].(bool); ok && v {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (b *actionBuilder) addCall(name, rawCallID string, rawArgs json.RawMessage, turnID string, tsMS int64, ts string) (string, bool) {
 	b.callSeq++
 	name = strings.TrimSpace(name)
 	if name == "" {
@@ -1850,14 +2606,10 @@ func (b *actionBuilder) addCall(name, rawCallID, rawArgs string, tsMS int64, ts 
 		b.calls = map[string]actionMeta{}
 	}
 	normalized := classifyToolName(name)
-	argsObj := parseToolArgs(rawArgs)
-	input := toolInputFromArgs(name, argsObj)
-	background := false
-	if v, ok := argsObj["run_in_background"].(bool); ok && v {
-		background = true
-	}
+	input := toolInputFromArgs(name, rawArgs)
+	background := reasonixBackgroundArg(rawArgs)
 	kind, class, redactedInput, signals := sources.Classify(normalized, input)
-	meta := actionMeta{tool: name, kind: kind, class: class, callID: callID, tsMS: tsMS, background: background}
+	meta := actionMeta{tool: name, kind: kind, class: class, callID: callID, turnID: turnID, tsMS: tsMS, background: background}
 	b.calls[key] = meta
 	if ts == "" {
 		ts = msToTS(tsMS)
@@ -1866,6 +2618,7 @@ func (b *actionBuilder) addCall(name, rawCallID, rawArgs string, tsMS int64, ts 
 		action := contract.ActionEvent{
 			EventID:     sources.EventID(b.sessionID, "messages", b.seq),
 			SessionID:   b.sessionID,
+			TurnID:      redact.Cap(redact.Text(turnID), 200),
 			Seq:         b.seq,
 			TS:          ts,
 			ToolName:    redact.Cap(redact.Text(name), 200),
@@ -1890,6 +2643,8 @@ func (b *actionBuilder) addCall(name, rawCallID, rawArgs string, tsMS int64, ts 
 		}
 		b.actions = append(b.actions, action)
 		b.seq++
+	} else {
+		b.reportLimit()
 	}
 	if pending, ok := b.pending[key]; ok {
 		delete(b.pending, key)
@@ -1898,7 +2653,7 @@ func (b *actionBuilder) addCall(name, rawCallID, rawArgs string, tsMS int64, ts 
 	return callID, true
 }
 
-func (b *actionBuilder) addResult(callID string, isError, hasExit bool, exit int, background bool, explicitDurationMS, tsMS int64, ts string) {
+func (b *actionBuilder) addResult(callID string, rr pendingResult) {
 	callID = strings.TrimSpace(callID)
 	if callID == "" {
 		return
@@ -1909,10 +2664,6 @@ func (b *actionBuilder) addResult(callID string, isError, hasExit bool, exit int
 	}
 	if b.resultSeen[key] {
 		return
-	}
-	rr := pendingResult{
-		isError: isError, hasExit: hasExit, exit: exit, background: background,
-		durationMS: explicitDurationMS, tsMS: tsMS, ts: ts,
 	}
 	meta, ok := b.calls[key]
 	if !ok {
@@ -1936,6 +2687,7 @@ func (b *actionBuilder) emitResult(meta actionMeta, key string, rr pendingResult
 	}
 	b.resultSeen[key] = true
 	if len(b.actions) >= maxActions {
+		b.reportLimit()
 		return
 	}
 	ts := rr.ts
@@ -1952,6 +2704,7 @@ func (b *actionBuilder) emitResult(meta actionMeta, key string, rr pendingResult
 	action := contract.ActionEvent{
 		EventID:    sources.EventID(b.sessionID, "messages", b.seq),
 		SessionID:  b.sessionID,
+		TurnID:     redact.Cap(redact.Text(meta.turnID), 200),
 		Seq:        b.seq,
 		TS:         ts,
 		ToolName:   redact.Cap(redact.Text(meta.tool), 200),
@@ -1966,25 +2719,39 @@ func (b *actionBuilder) emitResult(meta actionMeta, key string, rr pendingResult
 	if b.subAgentID != "" {
 		action.SubAgentID = redact.Cap(b.subAgentID, 200)
 	}
+	background := rr.background || meta.background
 	var exitCode *int
 	switch {
-	case rr.hasExit:
-		v := rr.exit
+	case rr.explicitExit != nil && *rr.explicitExit >= math.MinInt32 && *rr.explicitExit <= math.MaxInt32:
+		v := *rr.explicitExit
 		exitCode = &v
-	case rr.isError:
+	case rr.denied:
 		v := 1
 		exitCode = &v
-	case meta.kind == "bash" && !meta.background && !rr.background:
-		v := 0
+		action.Decision = "deny"
+	case rr.timedOut || rr.cancelled || background || rr.inProgress || rr.ack:
+		exitCode = nil
+	case meta.kind == "bash":
+		if rr.hasExit && rr.exit >= math.MinInt32 && rr.exit <= math.MaxInt32 {
+			v := rr.exit
+			exitCode = &v
+		} else if rr.isError {
+			v := 1
+			exitCode = &v
+		} else {
+			v := 0
+			exitCode = &v
+		}
+	case rr.isError:
+		v := 1
 		exitCode = &v
 	}
 	if exitCode != nil {
 		action.ExitCode = exitCode
 	}
-	if rr.durationMS > 0 && rr.durationMS <= maxDurationMS {
-		if ms := rr.durationMS; ms > 0 {
-			action.DurationMS = &ms
-		}
+	if rr.explicitDuration != nil && *rr.explicitDuration > 0 && *rr.explicitDuration <= maxDurationMS {
+		v := *rr.explicitDuration
+		action.DurationMS = &v
 	} else if meta.tsMS > 0 && rr.tsMS > meta.tsMS {
 		if ms := rr.tsMS - meta.tsMS; ms > 0 && ms <= maxDurationMS {
 			action.DurationMS = &ms
@@ -1995,21 +2762,57 @@ func (b *actionBuilder) emitResult(meta actionMeta, key string, rr pendingResult
 }
 
 func classifyToolName(name string) string {
-	switch strings.ToLower(strings.TrimSpace(name)) {
+	trimmed := strings.TrimSpace(name)
+	lower := strings.ToLower(trimmed)
+	if lower == "" {
+		return ""
+	}
+	if lower == "mcp" || strings.HasPrefix(lower, "mcp:") || strings.HasPrefix(lower, "mcp__") ||
+		strings.HasPrefix(lower, "mcp_") || strings.Contains(lower, "mcptool") || strings.HasPrefix(lower, "getmcptools") {
+		if lower == "mcp" {
+			return "mcp"
+		}
+		rest := lower
+		switch {
+		case strings.HasPrefix(rest, "mcp:"):
+			rest = strings.TrimPrefix(rest, "mcp:")
+		case strings.HasPrefix(rest, "mcp__"):
+			rest = strings.TrimPrefix(rest, "mcp__")
+		case strings.HasPrefix(rest, "mcp_"):
+			rest = strings.TrimPrefix(rest, "mcp_")
+		}
+		rest = strings.NewReplacer("/", "__", ":", "__", ".", "__", "-", "_").Replace(rest)
+		rest = strings.TrimLeft(rest, "_")
+		if rest == "" {
+			return "mcp"
+		}
+		return "mcp__" + rest
+	}
+	switch lower {
 	case "bash", "exec_command", "execcommand", "write_stdin", "writestdin",
 		"kill_bash", "killbash", "bashoutput", "bash_output", "shell",
 		"shell_command", "shellcommand", "local_shell", "local_shell_call",
 		"kill_shell", "killshell":
 		return "bash"
-	case "web_search", "websearch", "webfetch", "web_fetch", "fetch_webpage",
-		"browser_open", "browser_act", "browser_read":
+	case "web_search", "websearch", "webfetch", "web_fetch", "fetch_webpage", "fetch",
+		"fetch_url", "fetchurl", "browser_open", "browser_act", "browser_read":
 		return "web_fetch"
 	case "task", "parallel_tasks", "fleet", "list_subagents", "listagents",
 		"read_subagent_result", "readsubagentresult", "send_peer_message",
-		"list_peers":
+		"list_peers", "agent", "subagent", "delegate", "handoff":
 		return "subagent_agent"
+	case "read", "read_file", "view", "cat", "readlints", "read_lints":
+		return "read"
+	case "write", "write_file", "create", "create_file":
+		return "write"
+	case "edit", "edit_file", "multiedit", "multi_edit", "str_replace", "strreplace", "delete":
+		return "edit"
+	case "apply_patch", "applypatch", "patch":
+		return "apply_patch"
+	case "grep", "search", "glob", "find", "ls", "list", "list_dir", "list_files":
+		return "search"
 	}
-	return name
+	return trimmed
 }
 
 func splitModelHandle(handle string) (string, string) {

@@ -212,7 +212,7 @@ func TestGrokNativeSessionForensics(t *testing.T) {
 	if s.SessionID != sources.SessionID(slug, sessionID) || s.ExternalSessionID != sessionID {
 		t.Fatalf("identity wrong: %+v", s)
 	}
-	if s.StartedAt != "2026-08-26T00:00:00Z" || s.EndedAt != "2026-08-26T00:05:00Z" {
+	if s.StartedAt != "2026-08-26T00:00:00.123456Z" || s.EndedAt != "2026-08-26T00:05:00.999Z" {
 		t.Fatalf("times wrong: %q -> %q", s.StartedAt, s.EndedAt)
 	}
 	if s.ParentSessionID != sources.SessionID(slug, "fork-parent") || s.SubAgentID != "" {
