@@ -26,15 +26,22 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Install Python-based agent CLI (Hermes)
+      - name: Install Python-based agent CLIs (Hermes, Tau, OpenHands)
         shell: bash
         run: |
-          VENV="$RUNNER_TEMP/hermes-venv"
-          if python3 -m venv "$VENV" && "$VENV/bin/python" -m pip install --quiet --disable-pip-version-check hermes-agent; then
-            echo "$VENV/bin" >> "$GITHUB_PATH"
-          else
-            echo "::warning::install failed: hermes-agent"
-          fi
+          install_venv() {
+            name="$1"
+            pkg="$2"
+            venv="$RUNNER_TEMP/$name-venv"
+            if python3 -m venv "$venv" && "$venv/bin/python" -m pip install --quiet --disable-pip-version-check "$pkg"; then
+              echo "$venv/bin" >> "$GITHUB_PATH"
+            else
+              echo "::warning::install failed: $pkg"
+            fi
+          }
+          install_venv hermes hermes-agent
+          install_venv tau tau
+          install_venv openhands openhands
       - name: Install npm-distributed agent CLIs
         shell: bash
         run: |
@@ -168,7 +175,10 @@ jobs:
               ("claude", ["mcp", "list"], 30),
               ("cline", ["history"], 30),
               ("codewhale", ["sessions"], 30),
+              ("tau", ["-p", "probe-init"], 30),
+              ("openhands", [], 30),
           ]
+          env.pop("OPENAI_API_KEY", None)
           for cmd, args, timeout in extra_inits:
               path = shutil.which(cmd)
               if not path:
@@ -188,6 +198,7 @@ jobs:
                       run_env["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"] = "1"
                   res = subprocess.run(
                       [path, *args], cwd=home, env=run_env, text=True,
+                      stdin=subprocess.DEVNULL,
                       capture_output=True, timeout=timeout,
                   )
                   for line in (res.stdout or "").splitlines()[:3]:
@@ -277,15 +288,22 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Install Python-based agent CLI (Hermes)
+      - name: Install Python-based agent CLIs (Hermes, Tau, OpenHands)
         shell: bash
         run: |
-          VENV="$RUNNER_TEMP/hermes-venv"
-          if python3 -m venv "$VENV" && "$VENV/bin/python" -m pip install --quiet --disable-pip-version-check hermes-agent; then
-            echo "$VENV/bin" >> "$GITHUB_PATH"
-          else
-            echo "::warning::install failed: hermes-agent"
-          fi
+          install_venv() {
+            name="$1"
+            pkg="$2"
+            venv="$RUNNER_TEMP/$name-venv"
+            if python3 -m venv "$venv" && "$venv/bin/python" -m pip install --quiet --disable-pip-version-check "$pkg"; then
+              echo "$venv/bin" >> "$GITHUB_PATH"
+            else
+              echo "::warning::install failed: $pkg"
+            fi
+          }
+          install_venv hermes hermes-agent
+          install_venv tau tau
+          install_venv openhands openhands
       - name: Install npm-distributed agent CLIs
         shell: bash
         run: |
@@ -419,7 +437,10 @@ jobs:
               ("claude", ["mcp", "list"], 30),
               ("cline", ["history"], 30),
               ("codewhale", ["sessions"], 30),
+              ("tau", ["-p", "probe-init"], 30),
+              ("openhands", [], 30),
           ]
+          env.pop("OPENAI_API_KEY", None)
           for cmd, args, timeout in extra_inits:
               path = shutil.which(cmd)
               if not path:
@@ -439,6 +460,7 @@ jobs:
                       run_env["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"] = "1"
                   res = subprocess.run(
                       [path, *args], cwd=home, env=run_env, text=True,
+                      stdin=subprocess.DEVNULL,
                       capture_output=True, timeout=timeout,
                   )
                   for line in (res.stdout or "").splitlines()[:3]:
