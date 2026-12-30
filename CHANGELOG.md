@@ -2016,6 +2016,18 @@ each released version.
   darwin/linux/windows. Registry notes, path docs, and coverage artifacts are
   updated.
 
+- Claude Code, Codewhale, and Cline CLI root probes: `unix-path-probe.yml`
+  and `windows-probe.yml` now install `cline`/`codewhale` and run
+  `claude mcp list`, `cline history`, and `codewhale sessions` (telemetry
+  suppressed for Claude Code/Codewhale). Dec 2026 runs discovered the Claude
+  Code settings bundle (`~/.claude.json`), the Codewhale sessions bundle
+  (`~/.codewhale/sessions`), and the Cline CLI `~/.cline` data root
+  (`data/db/sessions.db`) on Linux, macOS, and Windows. Claude Code and
+  Codewhale keep darwin/linux `verified` and move Windows to `partial`; Cline
+  standalone keeps darwin/linux `verified` and moves Windows to `partial`.
+  Windows deep-snapshot roots include `.cline`/`.codewhale`, and registry
+  notes/docs/coverage artifacts are updated.
+
 ## v0.13.0
 
 - Operational readiness doctor: validates tokens, ports, keypairs, Postgres

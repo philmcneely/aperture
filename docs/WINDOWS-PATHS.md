@@ -31,6 +31,9 @@ The `windows-probe.yml` workflow installed and ran the real npm CLIs on
 | Qwen Code | `%USERPROFILE%\.qwen\` root (`extensions\`, `extension-store\`) | root observed after `qwen -l`; `projects\` transcripts appear after a session |
 | Continue CLI | `%USERPROFILE%\.continue\sessions\` (`sessions.json`, `logs\cn.log`) | bundle discovered after `cn ls` (session rows not created) |
 | Hermes Agent | `%LOCALAPPDATA%\hermes\` root | home bundle discovered after `hermes --help`; `state.db` and session stores appear after a session |
+| Claude Code | `%USERPROFILE%\.claude.json` (+ `.claude\backups\`) | settings bundle discovered after `claude mcp list`; project/history/todo stores appear after a session |
+| Codewhale | `%USERPROFILE%\.codewhale\sessions\` | bundle discovered after `codewhale sessions` (session files not created) |
+| Cline CLI | `%USERPROFILE%\.cline\` root (`data\db\sessions.db`) | root observed after `cline history`; `data\tasks` appears after a session |
 | Amp | `%LOCALAPPDATA%\amp\` | directory + `logs\cli.log` created by `amp --version/--help`; registry expects `amp\threads` after a session |
 | iFlow CLI | `%USERPROFILE%\.iflow\` | `settings.json` + `log` created by `iflow --version/--help`; `projects` appears after a session |
 | Qoder CLI | `%USERPROFILE%\.qoder\` | auth/logs/tmp dirs created by `qodercli --version/--help`; `projects` appears after a session |
@@ -38,22 +41,22 @@ The `windows-probe.yml` workflow installed and ran the real npm CLIs on
 
 No installed probe CLI remained a headless non-observation: Qwen Code, Kimi
 Code, Crush, OpenClaw, MiniMax Code, Factory Droid, DeepSeek Harness, Continue
-CLI, and Hermes Agent all created Windows roots or bundles (table above)
-without auth.
+CLI, Hermes Agent, Claude Code, Codewhale, and Cline CLI all created Windows
+roots or bundles (table above) without auth.
 
 Session/history/config **rows** inside these dirs require an authenticated
 run; for some sources even bundle-level files stay unexercised until a real
 session exists. The Dec 2026 probes did create the Pi sessions directory and
 empty/initialized stores for Paseo, Devin CLI, Factory Droid, Kimi Code,
-OpenClaw, DeepSeek Harness, Continue CLI, and Hermes Agent without auth,
-exercising those bundle paths, but session rows are still unprobed — the
-directory/file locations themselves are confirmed, not assumed.
+OpenClaw, DeepSeek Harness, Continue CLI, Hermes Agent, Claude Code,
+Codewhale, and Cline CLI without auth, exercising those bundle paths, but
+session rows are still unprobed — the directory/file locations themselves are
+confirmed, not assumed.
 
 ## Verified against published app behavior (not yet probed)
 
 | Source | Windows path |
 |---|---|
-| Claude Code projects/history/settings | `%USERPROFILE%\.claude\{projects,history.jsonl}`, `%USERPROFILE%\.claude.json` |
 | Cursor ai-tracking | `%USERPROFILE%\.cursor\ai-tracking\ai-code-tracking.db` |
 | Cursor globalStorage | `%LOCALAPPDATA%\Cursor\User\globalStorage\state.vscdb` (Local is primary; Roaming also probed) |
 | Claude Desktop config | `%LOCALAPPDATA%\AnthropicClaude\claude_desktop_config.json` |

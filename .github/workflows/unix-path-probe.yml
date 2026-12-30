@@ -63,6 +63,8 @@ jobs:
             '@deepseek-ai/dsh@0.4.0-rc.1'
             'devin'
             '@continuedev/cli'
+            'cline'
+            'codewhale'
           )
           for p in "${packages[@]}"; do
             if ! npm install -g "$p" >/dev/null 2>&1; then
@@ -163,6 +165,9 @@ jobs:
               ("qwen", ["-l"], 30),
               ("cn", ["ls"], 30),
               ("hermes", ["--help"], 30),
+              ("claude", ["mcp", "list"], 30),
+              ("cline", ["history"], 30),
+              ("codewhale", ["sessions"], 30),
           ]
           for cmd, args, timeout in extra_inits:
               path = shutil.which(cmd)
@@ -175,6 +180,12 @@ jobs:
                   if cmd == "dsh":
                       run_env = env.copy()
                       run_env.pop("DEEPSEEK_API_KEY", None)
+                  elif cmd == "codewhale":
+                      run_env = env.copy()
+                      run_env["CODEWHALE_TELEMETRY"] = "0"
+                  elif cmd == "claude":
+                      run_env = env.copy()
+                      run_env["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"] = "1"
                   res = subprocess.run(
                       [path, *args], cwd=home, env=run_env, text=True,
                       capture_output=True, timeout=timeout,
@@ -303,6 +314,8 @@ jobs:
             '@deepseek-ai/dsh@0.4.0-rc.1'
             'devin'
             '@continuedev/cli'
+            'cline'
+            'codewhale'
           )
           for p in "${packages[@]}"; do
             if ! npm install -g "$p" >/dev/null 2>&1; then
@@ -403,6 +416,9 @@ jobs:
               ("qwen", ["-l"], 30),
               ("cn", ["ls"], 30),
               ("hermes", ["--help"], 30),
+              ("claude", ["mcp", "list"], 30),
+              ("cline", ["history"], 30),
+              ("codewhale", ["sessions"], 30),
           ]
           for cmd, args, timeout in extra_inits:
               path = shutil.which(cmd)
@@ -415,6 +431,12 @@ jobs:
                   if cmd == "dsh":
                       run_env = env.copy()
                       run_env.pop("DEEPSEEK_API_KEY", None)
+                  elif cmd == "codewhale":
+                      run_env = env.copy()
+                      run_env["CODEWHALE_TELEMETRY"] = "0"
+                  elif cmd == "claude":
+                      run_env = env.copy()
+                      run_env["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"] = "1"
                   res = subprocess.run(
                       [path, *args], cwd=home, env=run_env, text=True,
                       capture_output=True, timeout=timeout,
