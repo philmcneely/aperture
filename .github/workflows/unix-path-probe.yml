@@ -149,6 +149,8 @@ jobs:
               ("openclaw", ["setup", "--baseline"], 60),
               ("crush", ["models"], 30),
               ("mcode", ["provider", "list"], 30),
+              ("dsh", ["--profile", "headless", "probe-init"], 30),
+              ("qwen", ["-l"], 30),
           ]
           for cmd, args, timeout in extra_inits:
               path = shutil.which(cmd)
@@ -157,8 +159,12 @@ jobs:
                   continue
               print("---", cmd, " ".join(args), "(headless init)")
               try:
+                  run_env = env
+                  if cmd == "dsh":
+                      run_env = env.copy()
+                      run_env.pop("DEEPSEEK_API_KEY", None)
                   res = subprocess.run(
-                      [path, *args], cwd=home, env=env, text=True,
+                      [path, *args], cwd=home, env=run_env, text=True,
                       capture_output=True, timeout=timeout,
                   )
                   for line in (res.stdout or "").splitlines()[:3]:
@@ -371,6 +377,8 @@ jobs:
               ("openclaw", ["setup", "--baseline"], 60),
               ("crush", ["models"], 30),
               ("mcode", ["provider", "list"], 30),
+              ("dsh", ["--profile", "headless", "probe-init"], 30),
+              ("qwen", ["-l"], 30),
           ]
           for cmd, args, timeout in extra_inits:
               path = shutil.which(cmd)
@@ -379,8 +387,12 @@ jobs:
                   continue
               print("---", cmd, " ".join(args), "(headless init)")
               try:
+                  run_env = env
+                  if cmd == "dsh":
+                      run_env = env.copy()
+                      run_env.pop("DEEPSEEK_API_KEY", None)
                   res = subprocess.run(
-                      [path, *args], cwd=home, env=env, text=True,
+                      [path, *args], cwd=home, env=run_env, text=True,
                       capture_output=True, timeout=timeout,
                   )
                   for line in (res.stdout or "").splitlines()[:3]:

@@ -105,8 +105,13 @@ jobs:
             @('kimi', 'session', 'list'),
             @('openclaw', 'setup', '--baseline'),
             @('crush', 'models'),
-            @('mcode', 'provider', 'list')
+            @('mcode', 'provider', 'list'),
+            @('dsh', '--profile', 'headless', 'probe-init'),
+            @('qwen', '-l')
           )
+          $hadDshKey = Test-Path Env:DEEPSEEK_API_KEY
+          $savedDshKey = $env:DEEPSEEK_API_KEY
+          Remove-Item Env:DEEPSEEK_API_KEY -ErrorAction SilentlyContinue
           foreach ($entry in $extraInits) {
             $name = $entry[0]
             $entryArgs = @($entry | Select-Object -Skip 1)
@@ -121,6 +126,9 @@ jobs:
             } catch {
               Write-Host "::warning::$name init failed: $_"
             }
+          }
+          if ($hadDshKey) {
+            $env:DEEPSEEK_API_KEY = $savedDshKey
           }
 
       - name: Snapshot home directories
