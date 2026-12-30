@@ -197,7 +197,8 @@ jobs:
             "$env:USERPROFILE\.paseo", "$env:USERPROFILE\.dsh",
             "$env:APPDATA\devin", "$env:LOCALAPPDATA\devin",
             "$env:USERPROFILE\.continue", "$env:USERPROFILE\.hermes",
-            "$env:LOCALAPPDATA\hermes"
+            "$env:LOCALAPPDATA\hermes", "$env:USERPROFILE\.cline",
+            "$env:USERPROFILE\.codewhale"
           )
           $tree = @()
           foreach ($r in $roots) {
