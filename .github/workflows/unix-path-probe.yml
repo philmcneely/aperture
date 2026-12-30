@@ -26,6 +26,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - uses: oven-sh/setup-bun@v2
       - name: Install Python-based agent CLIs (Hermes, Tau, OpenHands)
         shell: bash
         run: |
@@ -72,6 +73,7 @@ jobs:
             '@continuedev/cli'
             'cline'
             'codewhale'
+            '@oh-my-pi/pi-coding-agent'
           )
           for p in "${packages[@]}"; do
             if ! npm install -g "$p" >/dev/null 2>&1; then
@@ -177,8 +179,10 @@ jobs:
               ("codewhale", ["sessions"], 30),
               ("tau", ["-p", "probe-init"], 30),
               ("openhands", [], 30),
+              ("omp", ["-p", "probe-init"], 30),
           ]
-          env.pop("OPENAI_API_KEY", None)
+          for key in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "XAI_API_KEY", "MISTRAL_API_KEY"):
+              env.pop(key, None)
           for cmd, args, timeout in extra_inits:
               path = shutil.which(cmd)
               if not path:
@@ -288,6 +292,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - uses: oven-sh/setup-bun@v2
       - name: Install Python-based agent CLIs (Hermes, Tau, OpenHands)
         shell: bash
         run: |
@@ -334,6 +339,7 @@ jobs:
             '@continuedev/cli'
             'cline'
             'codewhale'
+            '@oh-my-pi/pi-coding-agent'
           )
           for p in "${packages[@]}"; do
             if ! npm install -g "$p" >/dev/null 2>&1; then
@@ -439,8 +445,10 @@ jobs:
               ("codewhale", ["sessions"], 30),
               ("tau", ["-p", "probe-init"], 30),
               ("openhands", [], 30),
+              ("omp", ["-p", "probe-init"], 30),
           ]
-          env.pop("OPENAI_API_KEY", None)
+          for key in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "XAI_API_KEY", "MISTRAL_API_KEY"):
+              env.pop(key, None)
           for cmd, args, timeout in extra_inits:
               path = shutil.which(cmd)
               if not path:

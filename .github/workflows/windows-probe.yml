@@ -29,6 +29,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - uses: oven-sh/setup-bun@v2
 
       - name: Install Python-based agent CLIs (Hermes, Tau, OpenHands)
         shell: pwsh
@@ -90,7 +91,8 @@ jobs:
             'devin',
             '@continuedev/cli',
             'cline',
-            'codewhale'
+            'codewhale',
+            '@oh-my-pi/pi-coding-agent'
           )
           foreach ($p in $packages) {
             npm install -g $p 2>&1 | Out-Host
@@ -148,12 +150,15 @@ jobs:
             @('claude', 'mcp', 'list'),
             @('cline', 'history'),
             @('codewhale', 'sessions'),
-            @('tau', '-p', 'probe-init')
+            @('tau', '-p', 'probe-init'),
+            @('omp', '-p', 'probe-init')
           )
           $hadDshKey = Test-Path Env:DEEPSEEK_API_KEY
           $savedDshKey = $env:DEEPSEEK_API_KEY
           Remove-Item Env:DEEPSEEK_API_KEY -ErrorAction SilentlyContinue
-          Remove-Item Env:OPENAI_API_KEY -ErrorAction SilentlyContinue
+          foreach ($key in @('OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'GEMINI_API_KEY', 'XAI_API_KEY', 'MISTRAL_API_KEY')) {
+            Remove-Item "Env:$key" -ErrorAction SilentlyContinue
+          }
           $env:CODEWHALE_TELEMETRY = "0"
           $env:CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC = "1"
           foreach ($entry in $extraInits) {
@@ -223,7 +228,7 @@ jobs:
             "$env:USERPROFILE\.continue", "$env:USERPROFILE\.hermes",
             "$env:LOCALAPPDATA\hermes", "$env:USERPROFILE\.cline",
             "$env:USERPROFILE\.codewhale", "$env:USERPROFILE\.tau",
-            "$env:USERPROFILE\.openhands"
+            "$env:USERPROFILE\.openhands", "$env:USERPROFILE\.omp"
           )
           $tree = @()
           foreach ($r in $roots) {
