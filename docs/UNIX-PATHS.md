@@ -71,6 +71,16 @@ darwin/linux `verified` status with Windows evidence recorded separately).
 OpenHands remains `verified` on darwin/linux and `unverified` on Windows: the
 1.16.0 Windows CLI failed during startup before creating `~/.openhands`.
 
+## Residual unverified surfaces (not headlessly probeable)
+
+After the Dec 2026 probe waves, 54 of 56 surfaces have darwin/linux evidence
+(33 `verified`, 21 `partial`). The remaining two are:
+
+| Surface | Why the path store cannot be exercised headlessly |
+|---|---|
+| `windsurf` | Cascade is a GUI/IDE agent; `~/.windsurf/transcripts/<trajectory>.jsonl` is written only when a Cascade transcript hook is configured in the desktop app, and no official headless CLI creates that path. |
+| `junie` | The JetBrains Junie CLI runs headlessly but creates `~/.junie/sessions/` only after an authenticated session; a dead-proxy dummy-auth probe produced no `~/.junie` data directory. |
+
 ## Running the Unix probe
 
 `.github/workflows/unix-path-probe.yml` runs on manual dispatch and weekly

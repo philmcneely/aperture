@@ -2081,6 +2081,17 @@ each released version.
   notes, path docs, Windows deep snapshot roots (`.vibe`), and coverage
   artifacts are updated.
 
+- Verification backlog closure: after the Dec 2026 probe waves every
+  actionable headless path/bundle probe has been exercised. Remaining
+  OS-unverified surfaces are documented honestly: `windsurf` (GUI-only
+  Cascade transcript hook) and `junie` (auth-gated session store) on all
+  platforms, plus 21 Windows-unverified GUI/extension or authenticated CLI
+  surfaces (Claude Desktop/Cowork, Cursor, VS Code, Cline/Roo/Kilo extension
+  stores, Zed, Kiro, LM Studio, Warp, ChatGPT Desktop, Goose, OpenHands,
+  Aider, Cursor CLI, jcode, Trae, ZCode). Current OS evidence: darwin/linux
+  33 `verified`, 21 `partial`, 2 `unverified`; Windows 35 `partial`, 21
+  `unverified`.
+
 ## v0.13.0
 
 - Operational readiness doctor: validates tokens, ports, keypairs, Postgres
