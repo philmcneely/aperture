@@ -120,7 +120,7 @@ function post(urlString, payload) {
     const body = Buffer.from(JSON.stringify(payload), 'utf8')
     const headers = authHeaders()
     headers['Content-Length'] = String(body.length)
-    const req = transport.request(url, { method: 'POST', headers, timeout: 2000 }, (res) => {
+    const req = transport.request(url, { method: 'POST', headers, timeout: 10000 }, (res) => {
       let data = ''
       res.setEncoding('utf8')
       res.on('data', (chunk) => {

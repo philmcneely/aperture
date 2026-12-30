@@ -102,7 +102,7 @@ function _post(urlString, payload) {
     const body = Buffer.from(JSON.stringify(payload), 'utf8')
     const headers = _headers()
     headers['Content-Length'] = String(body.length)
-    const req = http.request(url, { method: 'POST', headers, timeout: 2000 }, (res) => {
+    const req = http.request(url, { method: 'POST', headers, timeout: 10000 }, (res) => {
       let data = ''
       res.setEncoding('utf8')
       res.on('data', (chunk) => {
