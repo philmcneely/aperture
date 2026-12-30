@@ -2300,7 +2300,7 @@
       "osVerification": {
         "darwin": "verified",
         "linux": "verified",
-        "windows": "unverified"
+        "windows": "partial"
       },
       "verification": "unverified",
       "labels": [
@@ -2309,7 +2309,7 @@
         "enforceable",
         "trust-gated",
         "unverified",
-        "windows-unverified"
+        "windows-partial"
       ],
       "hookAdapter": "vibe",
       "adapters": [
@@ -2325,7 +2325,7 @@
         "ML-DSA-65 signed policy bundle"
       ],
       "notes": [
-        "Reads Mistral Vibe session directories under ~/.vibe/logs/session (VIBE_HOME relocation, VIBE_SESSION_LOGGING__SAVE_DIR, or absolute session_logging.save_dir in config.toml) containing meta.json and messages.jsonl: session id/parent/git branch/bounds, child_sessions subagent lineage, system/user/assistant/tool LLMMessage rows (content strings or text-part arrays), assistant tool_calls into classified call/result actions with call IDs, tool_result duration (seconds converted to ms) and structured exit codes, and session_rollup usage from meta token_usage (cached_input_tokens split out of input) or legacy stats. Prompt-secret scanning is limited to human user prompts (injected/reminder messages, manual_shell context, system prompts, subagent prompts, reasoning, assistant text, and tool output excluded). Legacy JSONL stores are parsed; the newer append-only unified layout is not decoded. Live pre_tool + pre_agent hooks in ~/.vibe/hooks.toml (managed marker block; preserves foreign TOML; project hooks require folder trust): pre_tool sets strict:true and returns flat decision:deny JSON on deny/hold/unreachable errors; pre_agent matches main, blocks credential-shaped prompts with flat deny JSON without echoing, and fails open on outage by design. Windows paths unverified. Forensic-depth hardening refuses symlinked/non-regular roots (including config save_dir), dirs, meta and messages with `unsafe-vibe-artifact`, size/session/message/action limits and content-free diagnostics; hardens prompt gating for hidden/visibility/synthetic/auto/injected/subagent/agent/hook/sender/automation/compaction/manual-shell flags with embedded reminder/XML/raw-JSON exclusion; removes raw JSON input fallback for safe scalar-only extraction (shell `-lc` reduction, paths, pattern/query/URL/description/question/patch-header/nested-MCP keys; rejects content/old-new/prompts/summaries/outputs); adds provenance/TurnID, deduped call/result handling with orphan suppression, child SubAgentID/ParentSessionID linkage; structured outcomes with foreground bash 0, errors/denials 1, `Decision: deny`, no invented exits, explicit/delta durations; and fractional timestamp bounds."
+        "Reads Mistral Vibe session directories under ~/.vibe/logs/session (VIBE_HOME relocation, VIBE_SESSION_LOGGING__SAVE_DIR, or absolute session_logging.save_dir in config.toml) containing meta.json and messages.jsonl: session id/parent/git branch/bounds, child_sessions subagent lineage, system/user/assistant/tool LLMMessage rows (content strings or text-part arrays), assistant tool_calls into classified call/result actions with call IDs, tool_result duration (seconds converted to ms) and structured exit codes, and session_rollup usage from meta token_usage (cached_input_tokens split out of input) or legacy stats. Prompt-secret scanning is limited to human user prompts (injected/reminder messages, manual_shell context, system prompts, subagent prompts, reasoning, assistant text, and tool output excluded). Legacy JSONL stores are parsed; the newer append-only unified layout is not decoded. Live pre_tool + pre_agent hooks in ~/.vibe/hooks.toml (managed marker block; preserves foreign TOML; project hooks require folder trust): pre_tool sets strict:true and returns flat decision:deny JSON on deny/hold/unreachable errors; pre_agent matches main, blocks credential-shaped prompts with flat deny JSON without echoing, and fails open on outage by design. Hosted Windows probes observed the `~/.vibe` root (`logs/`, `trusted_folders.toml`, `vibehistory`) after `vibe -p probe-init` failed closed on missing Mistral API key; `logs/session` appears after a session. Forensic-depth hardening refuses symlinked/non-regular roots (including config save_dir), dirs, meta and messages with `unsafe-vibe-artifact`, size/session/message/action limits and content-free diagnostics; hardens prompt gating for hidden/visibility/synthetic/auto/injected/subagent/agent/hook/sender/automation/compaction/manual-shell flags with embedded reminder/XML/raw-JSON exclusion; removes raw JSON input fallback for safe scalar-only extraction (shell `-lc` reduction, paths, pattern/query/URL/description/question/patch-header/nested-MCP keys; rejects content/old-new/prompts/summaries/outputs); adds provenance/TurnID, deduped call/result handling with orphan suppression, child SubAgentID/ParentSessionID linkage; structured outcomes with foreground bash 0, errors/denials 1, `Decision: deny`, no invented exits, explicit/delta durations; and fractional timestamp bounds."
       ]
     },
     {

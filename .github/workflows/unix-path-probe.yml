@@ -79,6 +79,7 @@ jobs:
           install_venv tau tau
           install_venv openhands openhands
           install_venv freehand freehand-ai
+          install_venv vibe mistral-vibe
       - name: Install npm-distributed agent CLIs
         shell: bash
         run: |
@@ -222,6 +223,7 @@ jobs:
               ("agy", ["-p", "probe-init"], 30),
               ("muse", ["exec", "probe-init"], 30),
               ("interpreter", ["exec", "probe-init"], 20),
+              ("vibe", ["-p", "probe-init"], 30),
           ]
           for key in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "XAI_API_KEY", "MISTRAL_API_KEY", "META_API_KEY", "MODEL_API_KEY"):
               env.pop(key, None)
@@ -396,6 +398,7 @@ jobs:
           install_venv tau tau
           install_venv openhands openhands
           install_venv freehand freehand-ai
+          install_venv vibe mistral-vibe
       - name: Install npm-distributed agent CLIs
         shell: bash
         run: |
@@ -539,6 +542,7 @@ jobs:
               ("agy", ["-p", "probe-init"], 30),
               ("muse", ["exec", "probe-init"], 30),
               ("interpreter", ["exec", "probe-init"], 20),
+              ("vibe", ["-p", "probe-init"], 30),
           ]
           for key in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "XAI_API_KEY", "MISTRAL_API_KEY", "META_API_KEY", "MODEL_API_KEY"):
               env.pop(key, None)

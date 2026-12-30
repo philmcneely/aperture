@@ -42,6 +42,7 @@ registry. Confirmed on both platforms:
 | Antigravity CLI | `~/.gemini/antigravity-cli/brain` (+ config/cache/conversations) | bundle discovered after `agy -p probe-init` failed closed on authentication required; conversation rows not created |
 | Muse Code | `~/.local/share/muse/sessions` (+ runtime/local-tracing, `.config/muse` auth lock) | bundle discovered after `muse exec probe-init` failed closed on missing meta credentials; session rows not created |
 | Open Interpreter | `~/.openinterpreter` home root (`state_5.sqlite`, logs/memories/queue stores) | root observed after `interpreter exec probe-init` with dead proxy; the companion Windows probe also discovered the `sessions/` bundle with an initial rollout JSONL (session rows remain unprobed) |
+| Mistral Vibe | `~/.vibe` root (`logs/vibe.log`, `trusted_folders.toml`, `vibehistory`) | root observed after `vibe -p probe-init` failed closed on missing Mistral API key; `logs/session` appears after a session |
 | Amp | Linux/macOS `~/.cache/amp/logs/cli.log` data root | created by `amp --version/--help`; registry expects `amp/threads` after a session |
 | iFlow CLI | `~/.iflow` (`settings.json`, `log`) | created by `iflow --version/--help`; `projects` appears after a session |
 | Letta Code | `~/.letta/settings.json` | created by `letta --version/--help`; `lc-local-backend/conversations` appears after a session |
@@ -53,8 +54,8 @@ No installed probe CLI remained a headless non-observation after the
 store-init commands above: Qwen Code, Kimi Code, Crush, OpenClaw, MiniMax
 Code, Factory Droid, DeepSeek Harness, Continue CLI, Hermes Agent, Claude
 Code, Codewhale, Cline CLI, Tau, OpenHands, oh-my-pi (omp), Grok Build,
-Freehand, Antigravity CLI, Muse Code, and Open Interpreter all created roots
-or bundles on Linux and macOS. As with the Windows probe, session/history/config **rows** inside the
+Freehand, Antigravity CLI, Muse Code, Open Interpreter, and Mistral Vibe all
+created roots or bundles on Linux and macOS. As with the Windows probe, session/history/config **rows** inside the
 confirmed roots require an authenticated session, so OS verification marks
 these locations `partial` (location observed; file-level behavior unprobed)
 rather than `verified`.

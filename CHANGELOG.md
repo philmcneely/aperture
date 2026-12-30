@@ -2073,6 +2073,14 @@ each released version.
   path docs, Windows deep snapshot roots (`.openinterpreter`, `muse`), and
   coverage artifacts are updated.
 
+- Mistral Vibe path probe: `unix-path-probe.yml` and `windows-probe.yml` now
+  install `mistral-vibe` in a venv and run `vibe -p probe-init` with provider
+  keys cleared. Dec 2026 runs observed the `~/.vibe` root (`logs/`,
+  `trusted_folders.toml`, `vibehistory`) on Linux, macOS, and Windows; Vibe
+  keeps darwin/linux `verified` and moves Windows to `partial`. Registry
+  notes, path docs, Windows deep snapshot roots (`.vibe`), and coverage
+  artifacts are updated.
+
 ## v0.13.0
 
 - Operational readiness doctor: validates tokens, ports, keypairs, Postgres
