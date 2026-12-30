@@ -40,6 +40,8 @@ registry. Confirmed on both platforms:
 | Grok Build | `~/.grok/sessions` (+ `config.toml`, docs/plugins, `session_search.sqlite`) | bundle discovered after `grok -p probe-init` failed closed on missing credentials; session rows not created |
 | Freehand | `~/.freehand/sessions` (+ `trace`) | bundle discovered after `freehand -p probe-init` failed closed on missing sign-in; session files not created |
 | Antigravity CLI | `~/.gemini/antigravity-cli/brain` (+ config/cache/conversations) | bundle discovered after `agy -p probe-init` failed closed on authentication required; conversation rows not created |
+| Muse Code | `~/.local/share/muse/sessions` (+ runtime/local-tracing, `.config/muse` auth lock) | bundle discovered after `muse exec probe-init` failed closed on missing meta credentials; session rows not created |
+| Open Interpreter | `~/.openinterpreter` home root (`state_5.sqlite`, logs/memories/queue stores) | root observed after `interpreter exec probe-init` with dead proxy; `sessions/` rollouts appear on authenticated runs (unprobed) |
 | Amp | Linux/macOS `~/.cache/amp/logs/cli.log` data root | created by `amp --version/--help`; registry expects `amp/threads` after a session |
 | iFlow CLI | `~/.iflow` (`settings.json`, `log`) | created by `iflow --version/--help`; `projects` appears after a session |
 | Letta Code | `~/.letta/settings.json` | created by `letta --version/--help`; `lc-local-backend/conversations` appears after a session |
@@ -51,8 +53,8 @@ No installed probe CLI remained a headless non-observation after the
 store-init commands above: Qwen Code, Kimi Code, Crush, OpenClaw, MiniMax
 Code, Factory Droid, DeepSeek Harness, Continue CLI, Hermes Agent, Claude
 Code, Codewhale, Cline CLI, Tau, OpenHands, oh-my-pi (omp), Grok Build,
-Freehand, and Antigravity CLI all created roots or bundles on Linux and
-macOS. As with the Windows probe, session/history/config **rows** inside the
+Freehand, Antigravity CLI, Muse Code, and Open Interpreter all created roots
+or bundles on Linux and macOS. As with the Windows probe, session/history/config **rows** inside the
 confirmed roots require an authenticated session, so OS verification marks
 these locations `partial` (location observed; file-level behavior unprobed)
 rather than `verified`.
@@ -60,8 +62,8 @@ rather than `verified`.
 The registry reports `partial` on darwin/linux/windows for Auggie, iFlow CLI,
 Letta Code, MiMo Code, Pi, Reasonix, Paseo, Devin CLI, Crush, DeepSeek
 Harness, Factory Droid, Kimi Code, MiniMax Code, OpenClaw, Hermes Agent,
-Tau, Grok Build, Freehand, and Antigravity CLI based on the Windows and Unix
-probe root/bundle observations (Qwen Code,
+Tau, Grok Build, Freehand, Antigravity CLI, Muse Code, and Open Interpreter
+based on the Windows and Unix probe root/bundle observations (Qwen Code,
 Claude Code, Codewhale, and Cline standalone remain `verified` on
 darwin/linux with Windows evidence recorded separately; Continue keeps its
 darwin/linux `verified` status with Windows evidence recorded separately).

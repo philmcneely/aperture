@@ -2059,6 +2059,20 @@ each released version.
   timeout raised to 75 minutes; registry notes, path docs, Windows deep
   snapshot roots (`.grok`, `.freehand`), and coverage artifacts are updated.
 
+- Muse Code and Open Interpreter path probes: `unix-path-probe.yml` and
+  `windows-probe.yml` now install the official Muse Code (`muse`) and Open
+  Interpreter (`interpreter`) CLIs (isolated install homes on Unix, temp
+  install dirs on Windows), run `muse exec probe-init` with meta/provider
+  keys cleared, and run `interpreter exec probe-init` with external network
+  blocked (dead proxy + bounded timeout). Dec 2026 runs discovered the Muse
+  Code sessions bundle (`~/.local/share/muse/sessions`) and the Open
+  Interpreter home root (`~/.openinterpreter` SQLite state/logs) on Linux,
+  macOS, and Windows, moving both surfaces to `partial` on
+  darwin/linux/windows. Windows probe timeout raised to 90 minutes; Windows
+  seed step ignores intentional nonzero init exit codes; registry notes,
+  path docs, Windows deep snapshot roots (`.openinterpreter`, `muse`), and
+  coverage artifacts are updated.
+
 ## v0.13.0
 
 - Operational readiness doctor: validates tokens, ports, keypairs, Postgres
