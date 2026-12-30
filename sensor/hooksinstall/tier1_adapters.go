@@ -440,7 +440,7 @@ async function decide(event) {
     }),
   };
   if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
-    options.signal = AbortSignal.timeout(2000);
+    options.signal = AbortSignal.timeout(10000);
   }
   const res = await fetch(ENDPOINT + "/decide", options);
   if (!res.ok) throw new Error("decision endpoint " + res.status);
@@ -464,7 +464,7 @@ async function scanPrompt(text) {
     body: JSON.stringify({ prompt: text }),
   };
   if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
-    options.signal = AbortSignal.timeout(2000);
+    options.signal = AbortSignal.timeout(10000);
   }
   const res = await fetch(ENDPOINT + "/scan-prompt", options);
   if (!res.ok) throw new Error("scan-prompt endpoint " + res.status);
@@ -587,7 +587,7 @@ async function decide(event, ctx) {
     }),
   };
   if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
-    options.signal = AbortSignal.timeout(2000);
+    options.signal = AbortSignal.timeout(10000);
   }
   const res = await fetch(ENDPOINT + "/decide", options);
   if (!res.ok) throw new Error("decision endpoint " + res.status);
@@ -612,7 +612,7 @@ async function scanPrompt(event) {
     body: JSON.stringify({ prompt }),
   };
   if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
-    options.signal = AbortSignal.timeout(2000);
+    options.signal = AbortSignal.timeout(10000);
   }
   const res = await fetch(ENDPOINT + "/scan-prompt", options);
   if (!res.ok) throw new Error("scan-prompt endpoint " + res.status);
@@ -1478,7 +1478,7 @@ function authHeaders() {
 async function post(path, payload) {
   const options = { method: "POST", headers: authHeaders(), body: JSON.stringify(payload) };
   if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
-    options.signal = AbortSignal.timeout(2000);
+    options.signal = AbortSignal.timeout(10000);
   }
   const res = await fetch(ENDPOINT + path, options);
   if (!res.ok) throw new Error("Aperture endpoint " + res.status);
@@ -1633,7 +1633,7 @@ function authHeaders() {
 async function post(path, payload) {
   const options = { method: "POST", headers: authHeaders(), body: JSON.stringify(payload) };
   if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
-    options.signal = AbortSignal.timeout(2000);
+    options.signal = AbortSignal.timeout(10000);
   }
   const res = await fetch(ENDPOINT + path, options);
   if (!res.ok) throw new Error("Aperture endpoint " + res.status);

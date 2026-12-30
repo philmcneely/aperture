@@ -44,7 +44,7 @@ function authHeaders() {
 async function post(path, payload) {
   const options = { method: "POST", headers: authHeaders(), body: JSON.stringify(payload) };
   if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
-    options.signal = AbortSignal.timeout(2000);
+    options.signal = AbortSignal.timeout(10000);
   }
   const res = await fetch(ENDPOINT + path, options);
   if (!res.ok) throw new Error("Aperture endpoint " + res.status);
