@@ -213,6 +213,9 @@ jobs:
           if ($hadDshKey) {
             $env:DEEPSEEK_API_KEY = $savedDshKey
           }
+          # Native CLI init commands may intentionally exit nonzero (missing
+          # credentials); the probe records files, not their exit codes.
+          exit 0
 
       - name: Snapshot home directories
         shell: pwsh
