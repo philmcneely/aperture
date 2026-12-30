@@ -188,7 +188,9 @@ jobs:
             "$env:USERPROFILE\.mavis", "$env:USERPROFILE\.reasonix",
             "$env:APPDATA\reasonix", "$env:USERPROFILE\.factory",
             "$env:USERPROFILE\.paseo", "$env:USERPROFILE\.dsh",
-            "$env:APPDATA\devin", "$env:LOCALAPPDATA\devin"
+            "$env:APPDATA\devin", "$env:LOCALAPPDATA\devin",
+            "$env:USERPROFILE\.continue", "$env:USERPROFILE\.hermes",
+            "$env:LOCALAPPDATA\hermes"
           )
           $tree = @()
           foreach ($r in $roots) {
