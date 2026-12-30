@@ -1480,9 +1480,9 @@
         "windows"
       ],
       "osVerification": {
-        "darwin": "unverified",
-        "linux": "unverified",
-        "windows": "unverified"
+        "darwin": "partial",
+        "linux": "partial",
+        "windows": "partial"
       },
       "verification": "unverified",
       "labels": [
@@ -1491,7 +1491,7 @@
         "enforceable",
         "trust-gated",
         "unverified",
-        "windows-unverified"
+        "windows-partial"
       ],
       "hookAdapter": "grok",
       "adapters": [
@@ -1508,7 +1508,7 @@
         "ML-DSA-65 signed policy bundle"
       ],
       "notes": [
-        "Reads ~/.grok (or GROK_HOME) native sessions/<encoded-cwd>/<session-id>/ sidecars (summary.json), compact chat_history.jsonl transcripts, usage.json per-turn token counters, and parent-owned subagents/<child-id>/meta.json lineage, plus unified agent-host/sessions/<uuid>/ session.sqlite stores through bounded WAL-safe snapshots (ItemTable manifest/listing/turnModel, cursorDiskKV JSON message blobs ordered by a minimal protobuf root). Parses user prompts (genuine prompt_index/legacy <user_query> records only; synthetic/injected and subagent prompts excluded), assistant tool_calls (JSON-string or object arguments), paired tool_result actions by call id, backend_tool_call server-side tools, GitBranch/RepoRemote metadata, per-turn input/output/cache read/cache write usage with cached components split out of full prompt tokens, provider inference, parent/subagent lineage, and content-free malformed JSONL/usage/meta/store diagnostics. Reasoning, system prompts, assistant text, and tool output are never scanned or emitted. Live PreToolUse + UserPromptSubmit hooks via dedicated ~/.grok/hooks/aperture-policy.json (personal hook files are always trusted; project .grok/hooks hooks require folder trust). PreToolUse sets failClosed:true per host docs and prints allow/deny JSON; UserPromptSubmit scans prompts for credential shapes and fails open on outage by design. Windows paths unverified. Forensic-depth hardening adds symlink/non-regular refusal (`unsafe-grok-artifact`) and size/record/action/usage/session limits across native JSONL and unified SQLite stores with content-free diagnostics; hardens prompt gating for hidden/visibility/synthetic/auto/hook/sender/subagent/raw-JSON and reminder/XML wrappers; safe scalar-only inputs (shell `-lc` reduction, paths/search patterns/descriptions/tasks/AskUser/patch headers/nested MCP scalars; never contents/old-new/prompts/outputs); pending/duplicate/orphan result handling with backend/generated call IDs, artifact provenance/TurnID/SourceRef and `SubAgentID` lineage; structured/text exits/durations/denials with foreground bash 0, errors/denials 1, `Decision: deny`, no invented exits, explicit-over-delta durations; and fractional `RFC3339Nano` bounds/mtime fallback."
+        "Reads ~/.grok (or GROK_HOME) native sessions/<encoded-cwd>/<session-id>/ sidecars (summary.json), compact chat_history.jsonl transcripts, usage.json per-turn token counters, and parent-owned subagents/<child-id>/meta.json lineage, plus unified agent-host/sessions/<uuid>/ session.sqlite stores through bounded WAL-safe snapshots (ItemTable manifest/listing/turnModel, cursorDiskKV JSON message blobs ordered by a minimal protobuf root). Parses user prompts (genuine prompt_index/legacy <user_query> records only; synthetic/injected and subagent prompts excluded), assistant tool_calls (JSON-string or object arguments), paired tool_result actions by call id, backend_tool_call server-side tools, GitBranch/RepoRemote metadata, per-turn input/output/cache read/cache write usage with cached components split out of full prompt tokens, provider inference, parent/subagent lineage, and content-free malformed JSONL/usage/meta/store diagnostics. Reasoning, system prompts, assistant text, and tool output are never scanned or emitted. Live PreToolUse + UserPromptSubmit hooks via dedicated ~/.grok/hooks/aperture-policy.json (personal hook files are always trusted; project .grok/hooks hooks require folder trust). PreToolUse sets failClosed:true per host docs and prints allow/deny JSON; UserPromptSubmit scans prompts for credential shapes and fails open on outage by design. Hosted Windows, hosted Linux, and self-hosted macOS probes discovered the `~/.grok/sessions` bundle (`config.toml`, `session_search.sqlite`, docs/plugins) after `grok -p probe-init` failed closed on missing credentials; `agent-host/sessions` and session rows remain unprobed. Forensic-depth hardening adds symlink/non-regular refusal (`unsafe-grok-artifact`) and size/record/action/usage/session limits across native JSONL and unified SQLite stores with content-free diagnostics; hardens prompt gating for hidden/visibility/synthetic/auto/hook/sender/subagent/raw-JSON and reminder/XML wrappers; safe scalar-only inputs (shell `-lc` reduction, paths/search patterns/descriptions/tasks/AskUser/patch headers/nested MCP scalars; never contents/old-new/prompts/outputs); pending/duplicate/orphan result handling with backend/generated call IDs, artifact provenance/TurnID/SourceRef and `SubAgentID` lineage; structured/text exits/durations/denials with foreground bash 0, errors/denials 1, `Decision: deny`, no invented exits, explicit-over-delta durations; and fractional `RFC3339Nano` bounds/mtime fallback."
       ]
     },
     {
@@ -1524,9 +1524,9 @@
         "windows"
       ],
       "osVerification": {
-        "darwin": "unverified",
-        "linux": "unverified",
-        "windows": "unverified"
+        "darwin": "partial",
+        "linux": "partial",
+        "windows": "partial"
       },
       "verification": "unverified",
       "labels": [
@@ -1535,7 +1535,7 @@
         "enforceable",
         "trust-gated",
         "unverified",
-        "windows-unverified"
+        "windows-partial"
       ],
       "hookAdapter": "antigravity",
       "adapters": [
@@ -1551,7 +1551,7 @@
         "ML-DSA-65 signed policy bundle"
       ],
       "notes": [
-        "Reads CLI/desktop/IDE/backup brain transcripts under ~/.gemini/{antigravity-cli,antigravity,antigravity-ide,antigravity-backup}/brain/<conversation-id>/.system_generated/logs (prefers transcript_full.jsonl, then concatenated chunks/transcript_full/*.jsonl, then transcript.jsonl, then chunks/transcript/*.jsonl; symlinks/non-regular files refused). Parses step-indexed USER_INPUT/PLANNER_RESPONSE/tool-result records: unwraps <USER_REQUEST> and scans only visible USER_EXPLICIT prompts (USER_IMPLICIT, metadata/settings blocks, system/thinking/tool content, and results excluded); extracts model selection changes from the last <USER_SETTINGS_CHANGE> plus planner model overrides; maps input/cache_read/output tokens to usage turns with tool-call counts; classifies tool_calls (args objects or JSON strings) and pairs sequential tool-result records with derived durations/exit codes; content-free malformed JSONL/tool_calls/token/truncation diagnostics. Live PreToolUse + PreInvocation hooks via named aperture-policy group in ~/.gemini/config/hooks.json (shared by Antigravity App/CLI/IDE; workspace .agents/hooks.json and plugin hooks can add more). PreToolUse prints allow/ask/deny JSON exit 0 and maps hold to ask; PreInvocation scans lastUserInput and terminates before the model call on credential-shaped prompts, failing open on outage by design. Host execution failures are fail-open; generated script prints deny JSON on reachable errors. Windows paths unverified. Forensic-depth hardening adds bounded brain/transcript/chunk discovery with `unsafe-antigravity-artifact` symlink/non-regular refusal and size/parse limits, stricter root/visible-human prompt gating (hidden/visibility/synthetic/agent/hook flags, embedded reminder/XML stripping, raw JSON exclusion), safe scalar-only inputs (shell `-lc` reduction, paths/URIs/file targets, patch header paths, nested MCP scalars, AskUser questions; never contents/old-new/prompts/outputs), deduped call IDs with ID-based result pairing and orphan/duplicate suppression, artifact provenance/TurnID/SourceRef, structured/text outcome exits/durations/denials with `Decision: deny` and no invented exits, and fractional `RFC3339Nano` bounds."
+        "Reads CLI/desktop/IDE/backup brain transcripts under ~/.gemini/{antigravity-cli,antigravity,antigravity-ide,antigravity-backup}/brain/<conversation-id>/.system_generated/logs (prefers transcript_full.jsonl, then concatenated chunks/transcript_full/*.jsonl, then transcript.jsonl, then chunks/transcript/*.jsonl; symlinks/non-regular files refused). Parses step-indexed USER_INPUT/PLANNER_RESPONSE/tool-result records: unwraps <USER_REQUEST> and scans only visible USER_EXPLICIT prompts (USER_IMPLICIT, metadata/settings blocks, system/thinking/tool content, and results excluded); extracts model selection changes from the last <USER_SETTINGS_CHANGE> plus planner model overrides; maps input/cache_read/output tokens to usage turns with tool-call counts; classifies tool_calls (args objects or JSON strings) and pairs sequential tool-result records with derived durations/exit codes; content-free malformed JSONL/tool_calls/token/truncation diagnostics. Live PreToolUse + PreInvocation hooks via named aperture-policy group in ~/.gemini/config/hooks.json (shared by Antigravity App/CLI/IDE; workspace .agents/hooks.json and plugin hooks can add more). PreToolUse prints allow/ask/deny JSON exit 0 and maps hold to ask; PreInvocation scans lastUserInput and terminates before the model call on credential-shaped prompts, failing open on outage by design. Host execution failures are fail-open; generated script prints deny JSON on reachable errors. Hosted Windows, hosted Linux, and self-hosted macOS probes discovered the `~/.gemini/antigravity-cli/brain` bundle after `agy -p probe-init` failed closed on authentication required; conversation rows remain unprobed. Forensic-depth hardening adds bounded brain/transcript/chunk discovery with `unsafe-antigravity-artifact` symlink/non-regular refusal and size/parse limits, stricter root/visible-human prompt gating (hidden/visibility/synthetic/agent/hook flags, embedded reminder/XML stripping, raw JSON exclusion), safe scalar-only inputs (shell `-lc` reduction, paths/URIs/file targets, patch header paths, nested MCP scalars, AskUser questions; never contents/old-new/prompts/outputs), deduped call IDs with ID-based result pairing and orphan/duplicate suppression, artifact provenance/TurnID/SourceRef, structured/text outcome exits/durations/denials with `Decision: deny` and no invented exits, and fractional `RFC3339Nano` bounds."
       ]
     },
     {
@@ -1782,9 +1782,9 @@
         "windows"
       ],
       "osVerification": {
-        "darwin": "unverified",
-        "linux": "unverified",
-        "windows": "unverified"
+        "darwin": "partial",
+        "linux": "partial",
+        "windows": "partial"
       },
       "verification": "unverified",
       "labels": [
@@ -1793,7 +1793,7 @@
         "enforceable",
         "trust-gated",
         "unverified",
-        "windows-unverified"
+        "windows-partial"
       ],
       "hookAdapter": "freehand",
       "adapters": [
@@ -1809,7 +1809,7 @@
         "ML-DSA-65 signed policy bundle"
       ],
       "notes": [
-        "Reads Freehand session directories under ${FREEHAND_HOME:-~/.freehand}/sessions/<session-id>/: session.json identity/created bound/worktree branch, config.json provider/model metadata, task.md headless task, and append-only log/journal.jsonl events. Prompt-secret scanning is limited to visible human user text: journal user entries with context_only=true (shared shell/context content) are skipped, leading <context>...</context> blocks are stripped from user text and task.md, and assistant text, reasoning, tool arguments' file contents/descriptions, tool results/output files, finish/turn summaries, and other synthetic/internal events are never scanned or emitted. Journal tool_call records are classified with synthesized stable call IDs (the host journal omits call IDs), paired sequentially by tool name with tool_result/tool_error events retaining exit_code and duration_s (rounded seconds converted to milliseconds); finish pseudo-tool calls are ignored. model_call records become usage turns with cached_tokens and cache_write_tokens split out of input_tokens (input_tokens includes both in Freehand's normalized usage), provider inferred from session config.json (openai-responses/openai-chat -> openai, anthropic, copilot), and per-response tool-call counts; sessions without usage emit a zero-token session_rollup with model/tool-call metadata. Symlinked/non-regular session artifacts and roots are refused; malformed session.json/config.json/JSONL emits content-free diagnostics. Live user-only pre_bash hook in $FREEHAND_HOME/config.json adds a marker-identified pre_bash entry plus Python script <config dir>/hooks/aperture-decision-hook-pre-bash.py (strict JSON only; preserves foreign settings and hook entries; refuses malformed JSON, non-regular files, or foreign scripts). pre_bash receives {event,session,cwd,command} on stdin (bash is the only tool; MCP calls run through bash), posts to /decide, writes deny/hold/unreachable reasons to stderr without echoing the command and exits 2 on deny/hold/unreachable; exit 0 stays silent. Freehand hook timeouts, crashes, missing binaries, and runner errors fail closed by design, so pre_bash enforcement is fail-closed at host-contract and script levels. Freehand has no synchronous prompt-submit hook and no project/managed config layer, so no prompt-secret gate is claimed and no managed scope is invented. Windows runs through WSL/Git Bash with unverified paths. Forensic-depth hardening refuses symlinked/non-regular roots, session dirs, journals, metadata and task artifacts (`unsafe-session-artifact`) with size/limit diagnostics; hardens visible-root prompt gating (hidden/visibility/synthetic/auto/hook/sender/inter-agent/subagent flags, reminder/XML/raw-JSON exclusion); adds safe scalar-only inputs (shell `-lc` reduction, patch header paths, paths/queries/descriptions/questions/nested MCP scalars; never prompt/summary/content/output keys or raw fallbacks); adds provenance/TurnID/SubAgent lineage, optional native call/command ID pairing with dedupe/orphan suppression, structured/text outcome exits/durations/denials with foreground bash 0, errors/denials 1, `Decision: deny`, no invented exits, explicit-over-delta durations, and fractional timestamps."
+        "Reads Freehand session directories under ${FREEHAND_HOME:-~/.freehand}/sessions/<session-id>/: session.json identity/created bound/worktree branch, config.json provider/model metadata, task.md headless task, and append-only log/journal.jsonl events. Prompt-secret scanning is limited to visible human user text: journal user entries with context_only=true (shared shell/context content) are skipped, leading <context>...</context> blocks are stripped from user text and task.md, and assistant text, reasoning, tool arguments' file contents/descriptions, tool results/output files, finish/turn summaries, and other synthetic/internal events are never scanned or emitted. Journal tool_call records are classified with synthesized stable call IDs (the host journal omits call IDs), paired sequentially by tool name with tool_result/tool_error events retaining exit_code and duration_s (rounded seconds converted to milliseconds); finish pseudo-tool calls are ignored. model_call records become usage turns with cached_tokens and cache_write_tokens split out of input_tokens (input_tokens includes both in Freehand's normalized usage), provider inferred from session config.json (openai-responses/openai-chat -> openai, anthropic, copilot), and per-response tool-call counts; sessions without usage emit a zero-token session_rollup with model/tool-call metadata. Symlinked/non-regular session artifacts and roots are refused; malformed session.json/config.json/JSONL emits content-free diagnostics. Live user-only pre_bash hook in $FREEHAND_HOME/config.json adds a marker-identified pre_bash entry plus Python script <config dir>/hooks/aperture-decision-hook-pre-bash.py (strict JSON only; preserves foreign settings and hook entries; refuses malformed JSON, non-regular files, or foreign scripts). pre_bash receives {event,session,cwd,command} on stdin (bash is the only tool; MCP calls run through bash), posts to /decide, writes deny/hold/unreachable reasons to stderr without echoing the command and exits 2 on deny/hold/unreachable; exit 0 stays silent. Freehand hook timeouts, crashes, missing binaries, and runner errors fail closed by design, so pre_bash enforcement is fail-closed at host-contract and script levels. Freehand has no synchronous prompt-submit hook and no project/managed config layer, so no prompt-secret gate is claimed and no managed scope is invented. Hosted Windows, hosted Linux, and self-hosted macOS probes discovered the `~/.freehand/sessions` bundle after `freehand -p probe-init` failed closed on missing sign-in; session files remain unprobed. Forensic-depth hardening refuses symlinked/non-regular roots, session dirs, journals, metadata and task artifacts (`unsafe-session-artifact`) with size/limit diagnostics; hardens visible-root prompt gating (hidden/visibility/synthetic/auto/hook/sender/inter-agent/subagent flags, reminder/XML/raw-JSON exclusion); adds safe scalar-only inputs (shell `-lc` reduction, patch header paths, paths/queries/descriptions/questions/nested MCP scalars; never prompt/summary/content/output keys or raw fallbacks); adds provenance/TurnID/SubAgent lineage, optional native call/command ID pairing with dedupe/orphan suppression, structured/text outcome exits/durations/denials with foreground bash 0, errors/denials 1, `Decision: deny`, no invented exits, explicit-over-delta durations, and fractional timestamps."
       ]
     },
     {
