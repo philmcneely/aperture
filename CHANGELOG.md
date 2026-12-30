@@ -2028,6 +2028,17 @@ each released version.
   Windows deep-snapshot roots include `.cline`/`.codewhale`, and registry
   notes/docs/coverage artifacts are updated.
 
+- Tau and OpenHands path probes: `unix-path-probe.yml` and
+  `windows-probe.yml` now create venvs for `tau` and `openhands` alongside
+  Hermes, run `tau -p probe-init` with provider keys cleared, and run
+  non-TTY `openhands` in clean environments. Dec 2026 runs discovered the Tau
+  sessions bundle (`~/.tau/sessions` with session JSONL + `index.jsonl`) on
+  Linux, macOS, and Windows, moving Tau to `partial` on all three platforms.
+  OpenHands created the `~/.openhands` root on Linux/macOS; the 1.16.0
+  Windows CLI failed during startup before creating the directory, so
+  OpenHands keeps darwin/linux `verified` and remains Windows `unverified`.
+  Registry notes, path docs, and coverage artifacts are updated.
+
 ## v0.13.0
 
 - Operational readiness doctor: validates tokens, ports, keypairs, Postgres

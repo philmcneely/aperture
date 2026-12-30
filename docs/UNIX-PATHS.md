@@ -34,6 +34,8 @@ registry. Confirmed on both platforms:
 | Claude Code | `~/.claude.json` (+ `.claude/backups/`) | settings bundle discovered after `claude mcp list`; project/history transcripts remain unprobed |
 | Codewhale | `~/.codewhale/sessions` | bundle discovered after `codewhale sessions`; session files not created |
 | Cline CLI | `~/.cline` root (`data/db/sessions.db`) | root observed after `cline history`; `data/tasks` appears after a session |
+| Tau | `~/.tau/sessions/<project>/<session>.jsonl` + `index.jsonl` | bundle discovered after `tau -p probe-init` failed closed on missing provider key; session log created |
+| OpenHands | `~/.openhands` root | root observed after non-TTY `openhands`; `conversations/` appears after a session |
 | Amp | Linux/macOS `~/.cache/amp/logs/cli.log` data root | created by `amp --version/--help`; registry expects `amp/threads` after a session |
 | iFlow CLI | `~/.iflow` (`settings.json`, `log`) | created by `iflow --version/--help`; `projects` appears after a session |
 | Letta Code | `~/.letta/settings.json` | created by `letta --version/--help`; `lc-local-backend/conversations` appears after a session |
@@ -44,19 +46,21 @@ registry. Confirmed on both platforms:
 No installed probe CLI remained a headless non-observation after the
 store-init commands above: Qwen Code, Kimi Code, Crush, OpenClaw, MiniMax
 Code, Factory Droid, DeepSeek Harness, Continue CLI, Hermes Agent, Claude
-Code, Codewhale, and Cline CLI all created roots or bundles on Linux and
-macOS. As with the Windows probe, session/history/config **rows** inside the
+Code, Codewhale, Cline CLI, Tau, and OpenHands all created roots or bundles
+on Linux and macOS. As with the Windows probe, session/history/config **rows** inside the
 confirmed roots require an authenticated session, so OS verification marks
 these locations `partial` (location observed; file-level behavior unprobed)
 rather than `verified`.
 
 The registry reports `partial` on darwin/linux/windows for Auggie, iFlow CLI,
 Letta Code, MiMo Code, Pi, Reasonix, Paseo, Devin CLI, Crush, DeepSeek
-Harness, Factory Droid, Kimi Code, MiniMax Code, OpenClaw, and Hermes Agent
-based on the Windows and Unix probe root/bundle observations (Qwen Code,
+Harness, Factory Droid, Kimi Code, MiniMax Code, OpenClaw, Hermes Agent, and
+Tau based on the Windows and Unix probe root/bundle observations (Qwen Code,
 Claude Code, Codewhale, and Cline standalone remain `verified` on
 darwin/linux with Windows evidence recorded separately; Continue keeps its
 darwin/linux `verified` status with Windows evidence recorded separately).
+OpenHands remains `verified` on darwin/linux and `unverified` on Windows: the
+1.16.0 Windows CLI failed during startup before creating `~/.openhands`.
 
 ## Running the Unix probe
 
