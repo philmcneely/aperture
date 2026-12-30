@@ -1612,7 +1612,7 @@
       "osVerification": {
         "darwin": "verified",
         "linux": "verified",
-        "windows": "unverified"
+        "windows": "partial"
       },
       "verification": "unverified",
       "labels": [
@@ -1621,7 +1621,7 @@
         "enforceable",
         "trust-gated",
         "unverified",
-        "windows-unverified"
+        "windows-partial"
       ],
       "hookAdapter": "omp",
       "adapters": [
@@ -1637,7 +1637,7 @@
         "ML-DSA-65 signed policy bundle"
       ],
       "notes": [
-        "Reads oh-my-pi (omp) Pi-format session JSONL transcripts under ~/.omp/agent/sessions (PI_CODING_AGENT_DIR override), named profiles under ~/.omp/profiles/<name>/agent/sessions, and XDG roots under $XDG_DATA_HOME/omp[/profiles/<name>]/sessions, reusing the deepened shared Pi session parser with the omp slug: active-branch tree reconstruction, headers/version guards, model_change, user/assistant/toolResult/developer/bashExecution messages (developer and tool results never scanned), usage/compaction turns, paired tool-call/result actions with safe scalar inputs and structured/text exit outcomes plus durations, paired bashExecution actions, parentSession lineage, and prompt-secret scanning limited to user text via the shared Pi parser; symlinks refused; malformed headers/entries/JSONL produce content-free diagnostics. Live extension module at <agentDir>/hooks/pre/aperture-decision.js (default ~/.omp/agent, OMP_PROFILE/PI_PROFILE and PI_CODING_AGENT_DIR aware): tool_call blocks fail closed on deny/hold/unreachable errors (handler throw also fails closed in host); input scans interactive/RPC prompt submissions, returns handled:true with a warning on credential shapes, and fails open on endpoint outage by design; print/ACP input is outside omp input interception while tool_call still gates tools. Windows paths unverified. Forensic-depth hardening adds bounded wrapper discovery/walking, file/session/size/entry limits, candidate-root probing including dangling symlinks, named-profile/XDG preservation and `unsafe-omp-artifact` symlink/non-regular refusal diagnostics without modifying the shared Pi parser; wrapper-side validation re-derives visible root-session prompts with hidden/visibility/synthetic/hook/sender/reminder/XML/image/subagent exclusions and replaces prompt hits; recomputes safe scalar-only inputs (shell `-lc` reduction, paths, patterns/queries/URLs, descriptions, AskUser, patch headers, nested MCP scalars; no raw fallback for unknown/content tools), normalizes structured/text outcomes with foreground bash 0, errors/denials 1, `Decision: deny`, no invented exits, explicit-duration precedence, preserves orphan/duplicate suppression, and restores fractional `RFC3339Nano` bounds and `beforeSince`."
+        "Reads oh-my-pi (omp) Pi-format session JSONL transcripts under ~/.omp/agent/sessions (PI_CODING_AGENT_DIR override), named profiles under ~/.omp/profiles/<name>/agent/sessions, and XDG roots under $XDG_DATA_HOME/omp[/profiles/<name>]/sessions, reusing the deepened shared Pi session parser with the omp slug: active-branch tree reconstruction, headers/version guards, model_change, user/assistant/toolResult/developer/bashExecution messages (developer and tool results never scanned), usage/compaction turns, paired tool-call/result actions with safe scalar inputs and structured/text exit outcomes plus durations, paired bashExecution actions, parentSession lineage, and prompt-secret scanning limited to user text via the shared Pi parser; symlinks refused; malformed headers/entries/JSONL produce content-free diagnostics. Live extension module at <agentDir>/hooks/pre/aperture-decision.js (default ~/.omp/agent, OMP_PROFILE/PI_PROFILE and PI_CODING_AGENT_DIR aware): tool_call blocks fail closed on deny/hold/unreachable errors (handler throw also fails closed in host); input scans interactive/RPC prompt submissions, returns handled:true with a warning on credential shapes, and fails open on endpoint outage by design; print/ACP input is outside omp input interception while tool_call still gates tools. Hosted Windows probes discovered the `~/.omp/agent/sessions` bundle after `omp -p probe-init` failed closed on missing model credentials; session rows remain unprobed. Forensic-depth hardening adds bounded wrapper discovery/walking, file/session/size/entry limits, candidate-root probing including dangling symlinks, named-profile/XDG preservation and `unsafe-omp-artifact` symlink/non-regular refusal diagnostics without modifying the shared Pi parser; wrapper-side validation re-derives visible root-session prompts with hidden/visibility/synthetic/hook/sender/reminder/XML/image/subagent exclusions and replaces prompt hits; recomputes safe scalar-only inputs (shell `-lc` reduction, paths, patterns/queries/URLs, descriptions, AskUser, patch headers, nested MCP scalars; no raw fallback for unknown/content tools), normalizes structured/text outcomes with foreground bash 0, errors/denials 1, `Decision: deny`, no invented exits, explicit-duration precedence, preserves orphan/duplicate suppression, and restores fractional `RFC3339Nano` bounds and `beforeSince`."
       ]
     },
     {

@@ -2039,6 +2039,14 @@ each released version.
   OpenHands keeps darwin/linux `verified` and remains Windows `unverified`.
   Registry notes, path docs, and coverage artifacts are updated.
 
+- oh-my-pi (omp) path probe: `unix-path-probe.yml` and `windows-probe.yml`
+  now install Bun via `oven-sh/setup-bun@v2`, install
+  `@oh-my-pi/pi-coding-agent`, and run `omp -p probe-init` with provider keys
+  cleared. Dec 2026 runs discovered the `~/.omp/agent/sessions` bundle on
+  Linux, macOS, and Windows; omp keeps darwin/linux `verified` and moves
+  Windows to `partial`. Registry notes, path docs, and coverage artifacts are
+  updated.
+
 ## v0.13.0
 
 - Operational readiness doctor: validates tokens, ports, keypairs, Postgres

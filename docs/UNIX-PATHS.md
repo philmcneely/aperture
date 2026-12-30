@@ -36,6 +36,7 @@ registry. Confirmed on both platforms:
 | Cline CLI | `~/.cline` root (`data/db/sessions.db`) | root observed after `cline history`; `data/tasks` appears after a session |
 | Tau | `~/.tau/sessions/<project>/<session>.jsonl` + `index.jsonl` | bundle discovered after `tau -p probe-init` failed closed on missing provider key; session log created |
 | OpenHands | `~/.openhands` root | root observed after non-TTY `openhands`; `conversations/` appears after a session |
+| oh-my-pi (omp) | `~/.omp/agent/sessions` (+ `agent.db`, logs) | bundle discovered after `omp -p probe-init` failed closed on missing model credentials; session files not created |
 | Amp | Linux/macOS `~/.cache/amp/logs/cli.log` data root | created by `amp --version/--help`; registry expects `amp/threads` after a session |
 | iFlow CLI | `~/.iflow` (`settings.json`, `log`) | created by `iflow --version/--help`; `projects` appears after a session |
 | Letta Code | `~/.letta/settings.json` | created by `letta --version/--help`; `lc-local-backend/conversations` appears after a session |
@@ -46,8 +47,8 @@ registry. Confirmed on both platforms:
 No installed probe CLI remained a headless non-observation after the
 store-init commands above: Qwen Code, Kimi Code, Crush, OpenClaw, MiniMax
 Code, Factory Droid, DeepSeek Harness, Continue CLI, Hermes Agent, Claude
-Code, Codewhale, Cline CLI, Tau, and OpenHands all created roots or bundles
-on Linux and macOS. As with the Windows probe, session/history/config **rows** inside the
+Code, Codewhale, Cline CLI, Tau, OpenHands, and oh-my-pi (omp) all created
+roots or bundles on Linux and macOS. As with the Windows probe, session/history/config **rows** inside the
 confirmed roots require an authenticated session, so OS verification marks
 these locations `partial` (location observed; file-level behavior unprobed)
 rather than `verified`.
