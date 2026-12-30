@@ -2047,6 +2047,18 @@ each released version.
   Windows to `partial`. Registry notes, path docs, and coverage artifacts are
   updated.
 
+- Grok Build, Freehand, and Antigravity CLI path probes: `unix-path-probe.yml`
+  and `windows-probe.yml` now install `@xai-official/grok` (npm),
+  `freehand-ai` (venv), and the official Antigravity CLI installer (`agy`),
+  then run `grok -p probe-init`, `freehand -p probe-init` (update check
+  disabled), and `agy -p probe-init` with provider keys cleared. Dec 2026
+  runs discovered the Grok `sessions` bundle (`~/.grok/sessions`), Freehand
+  `sessions` bundle (`~/.freehand/sessions`), and Antigravity `brain` bundle
+  (`~/.gemini/antigravity-cli/brain`) on Linux, macOS, and Windows, moving
+  all three surfaces to `partial` on darwin/linux/windows. Windows probe
+  timeout raised to 75 minutes; registry notes, path docs, Windows deep
+  snapshot roots (`.grok`, `.freehand`), and coverage artifacts are updated.
+
 ## v0.13.0
 
 - Operational readiness doctor: validates tokens, ports, keypairs, Postgres
