@@ -142,6 +142,31 @@ jobs:
                               proc.wait(timeout=3)
                           except Exception:
                               pass
+
+          extra_inits = [
+              ("droid", ["doctor"], 60),
+              ("kimi", ["session", "list"], 30),
+              ("openclaw", ["setup", "--baseline"], 60),
+              ("crush", ["models"], 30),
+              ("mcode", ["provider", "list"], 30),
+          ]
+          for cmd, args, timeout in extra_inits:
+              path = shutil.which(cmd)
+              if not path:
+                  print(f"::warning::not on PATH: {cmd}")
+                  continue
+              print("---", cmd, " ".join(args), "(headless init)")
+              try:
+                  res = subprocess.run(
+                      [path, *args], cwd=home, env=env, text=True,
+                      capture_output=True, timeout=timeout,
+                  )
+                  for line in (res.stdout or "").splitlines()[:3]:
+                      print(line)
+              except subprocess.TimeoutExpired:
+                  print(f"::warning::{cmd} {' '.join(args)} timed out")
+              except Exception as exc:
+                  print(f"::warning::{cmd} {' '.join(args)} failed: {exc}")
           PY
       - name: Snapshot probe HOME
         shell: bash
@@ -339,6 +364,31 @@ jobs:
                               proc.wait(timeout=3)
                           except Exception:
                               pass
+
+          extra_inits = [
+              ("droid", ["doctor"], 60),
+              ("kimi", ["session", "list"], 30),
+              ("openclaw", ["setup", "--baseline"], 60),
+              ("crush", ["models"], 30),
+              ("mcode", ["provider", "list"], 30),
+          ]
+          for cmd, args, timeout in extra_inits:
+              path = shutil.which(cmd)
+              if not path:
+                  print(f"::warning::not on PATH: {cmd}")
+                  continue
+              print("---", cmd, " ".join(args), "(headless init)")
+              try:
+                  res = subprocess.run(
+                      [path, *args], cwd=home, env=env, text=True,
+                      capture_output=True, timeout=timeout,
+                  )
+                  for line in (res.stdout or "").splitlines()[:3]:
+                      print(line)
+              except subprocess.TimeoutExpired:
+                  print(f"::warning::{cmd} {' '.join(args)} timed out")
+              except Exception as exc:
+                  print(f"::warning::{cmd} {' '.join(args)} failed: {exc}")
           PY
       - name: Snapshot probe HOME
         shell: bash
