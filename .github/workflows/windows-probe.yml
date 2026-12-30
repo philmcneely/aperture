@@ -100,6 +100,36 @@ jobs:
               & taskkill /PID $p.Id /T /F 2>&1 | Out-Null
             }
           }
+          $extraInits = @(
+            @('droid', 'doctor'),
+            @('kimi', 'session', 'list'),
+            @('openclaw', 'setup', '--baseline'),
+            @('crush', 'models'),
+            @('mcode', 'provider', 'list'),
+            @('dsh', '--profile', 'headless', 'probe-init'),
+            @('qwen', '-l')
+          )
+          $hadDshKey = Test-Path Env:DEEPSEEK_API_KEY
+          $savedDshKey = $env:DEEPSEEK_API_KEY
+          Remove-Item Env:DEEPSEEK_API_KEY -ErrorAction SilentlyContinue
+          foreach ($entry in $extraInits) {
+            $name = $entry[0]
+            $entryArgs = @($entry | Select-Object -Skip 1)
+            $exe = Get-Command $name -ErrorAction SilentlyContinue
+            if (-not $exe) {
+              Write-Host "::warning::not on PATH: $name"
+              continue
+            }
+            Write-Host "--- $name $($entryArgs -join ' ') (headless init)"
+            try {
+              & $name @entryArgs 2>&1 | Select-Object -First 5 | Out-Host
+            } catch {
+              Write-Host "::warning::$name init failed: $_"
+            }
+          }
+          if ($hadDshKey) {
+            $env:DEEPSEEK_API_KEY = $savedDshKey
+          }
 
       - name: Snapshot home directories
         shell: pwsh

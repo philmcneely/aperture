@@ -22,20 +22,27 @@ The `windows-probe.yml` workflow installed and ran the real npm CLIs on
 | Reasonix | `%APPDATA%\reasonix\` (Roaming state root) | root observed after `reasonix --version/--help`; `sessions`/`projects` appear after a session |
 | Paseo | `%USERPROFILE%\.paseo\paseo.db` (+ `-wal`/`-shm`) | bundle discovered after a brief `paseo daemon run` initialization (agent/session rows not created) |
 | Devin CLI | `%APPDATA%\devin\cli\sessions.db` (+ `-wal`/`-shm`, `installation_id`, logs) | bundle discovered after `devin list` (session rows not created) |
+| Factory Droid | `%USERPROFILE%\.factory\sessions\` (+ cache/logs/telemetry) | bundle discovered after `droid doctor` (session files not created) |
+| Kimi Code | `%USERPROFILE%\.kimi-code\` (`sessions\`, `projects.json`, logs) | bundle discovered after `kimi session list` (session rows not created) |
+| OpenClaw | `%USERPROFILE%\.openclaw\` (`openclaw.json`, `agents\main\sessions`, `state\openclaw.sqlite`, workspace) | bundle discovered after `openclaw setup --baseline` (no conversation rows created) |
+| DeepSeek Harness | `%USERPROFILE%\.dsh\sessions\...\session.v4.jsonl.zstd` (+ `profiles\headless`, `storages\`) | bundle discovered after `dsh --profile headless probe-init` failed closed on missing model credentials; session log created |
+| Crush | `%LOCALAPPDATA%\crush\` root (`providers.json`, `hyper.json`) | root observed after `crush models`; `projects.json`/`crush.db` appear after a session |
+| MiniMax Code | `%USERPROFILE%\.minimax\` root (`config.yaml`, `.builtin-skills`, `v2\sqlite\runtime-state.sqlite`) | root observed after `mcode provider list`; `v2\sessions` appears after a session |
+| Qwen Code | `%USERPROFILE%\.qwen\` root (`extensions\`, `extension-store\`) | root observed after `qwen -l`; `projects\` transcripts appear after a session |
 | Amp | `%LOCALAPPDATA%\amp\` | directory + `logs\cli.log` created by `amp --version/--help`; registry expects `amp\threads` after a session |
 | iFlow CLI | `%USERPROFILE%\.iflow\` | `settings.json` + `log` created by `iflow --version/--help`; `projects` appears after a session |
 | Qoder CLI | `%USERPROFILE%\.qoder\` | auth/logs/tmp dirs created by `qodercli --version/--help`; `projects` appears after a session |
 | Letta Code | `%USERPROFILE%\.letta\` | `settings.json` created by `letta --version/--help`; `lc-local-backend\conversations` appears after a session |
 
-Alongside Pi, Paseo, and Devin CLI above, the expanded Dec 2026 probe also
-ran Qwen Code, Kimi Code, Crush, OpenClaw, MiniMax Code, Factory Droid, and
-DeepSeek Harness headlessly. Those CLIs did not create their home data
-directories without a session; their Windows paths remain unverified.
+No installed probe CLI remained a headless non-observation: Qwen Code, Kimi
+Code, Crush, OpenClaw, MiniMax Code, Factory Droid, and DeepSeek Harness all
+created Windows roots or bundles (table above) without auth.
 
 Session/history/config **rows** inside these dirs require an authenticated
-run; for most sources even bundle-level files stay unexercised until a real
+run; for some sources even bundle-level files stay unexercised until a real
 session exists. The Dec 2026 probes did create the Pi sessions directory and
-empty Paseo/Devin SQLite stores without auth, exercising those bundle paths,
+empty/initialized stores for Paseo, Devin CLI, Factory Droid, Kimi Code,
+OpenClaw, and DeepSeek Harness without auth, exercising those bundle paths,
 but session rows are still unprobed — the directory/file locations themselves
 are confirmed, not assumed.
 
