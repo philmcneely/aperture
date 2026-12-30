@@ -92,7 +92,8 @@ jobs:
             @('hermes', 'hermes-agent'),
             @('tau', 'tau'),
             @('openhands', 'openhands'),
-            @('freehand', 'freehand-ai')
+            @('freehand', 'freehand-ai'),
+            @('vibe', 'mistral-vibe')
           )
           foreach ($item in $installs) {
             $name = $item[0]
@@ -211,7 +212,8 @@ jobs:
             @('grok', '-p', 'probe-init'),
             @('freehand', '-p', 'probe-init'),
             @('agy', '-p', 'probe-init'),
-            @('muse', 'exec', 'probe-init')
+            @('muse', 'exec', 'probe-init'),
+            @('vibe', '-p', 'probe-init')
           )
           $hadDshKey = Test-Path Env:DEEPSEEK_API_KEY
           $savedDshKey = $env:DEEPSEEK_API_KEY
@@ -322,7 +324,7 @@ jobs:
             "$env:USERPROFILE\.openhands", "$env:USERPROFILE\.omp",
             "$env:USERPROFILE\.grok", "$env:USERPROFILE\.freehand",
             "$env:USERPROFILE\.openinterpreter", "$env:LOCALAPPDATA\muse",
-            "$env:APPDATA\muse"
+            "$env:APPDATA\muse", "$env:USERPROFILE\.vibe"
           )
           $tree = @()
           foreach ($r in $roots) {
