@@ -65,6 +65,24 @@ CLI, Muse Code, Open Interpreter, and Mistral Vibe without auth, exercising
 those bundle paths, but session rows are still unprobed — the directory/file
 locations themselves are confirmed, not assumed.
 
+## Remaining Windows-unverified surfaces (21)
+
+All actionable headless probes have been exercised; the remaining Windows
+paths require a real GUI install/session or an authenticated CLI session:
+
+- **GUI/IDE desktop apps and extensions:** `claude-desktop`, `claude-cowork`,
+  `cursor`, `vscode`, `cline`, `roo`, `kilo`, `zed`, `kiro`, `lmstudio`,
+  `warp`, `chatgpt-desktop`, and `windsurf` (Cascade GUI-only transcripts).
+- **Authenticated or non-headless CLIs:** `junie` (no store before auth),
+  `goose`, `openhands` (1.16.0 CLI fails at startup on Windows before
+  creating `%USERPROFILE%\.openhands`), `aider` (opt-in analytics log only),
+  `cursor-cli`, `jcode`, `trae`, and `zcode` (no official headless
+  npm/PyPI init path found that creates their stores without a session).
+
+With these residuals, Windows has 35 `partial` surfaces and 21 `unverified`
+surfaces; Linux and macOS each have 33 `verified`, 21 `partial`, and 2
+`unverified` (Windsurf and Junie).
+
 ## Verified against published app behavior (not yet probed)
 
 | Source | Windows path |
