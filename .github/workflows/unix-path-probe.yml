@@ -17,7 +17,7 @@ jobs:
   probe-linux:
     name: Probe Linux CLI paths
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -27,7 +27,16 @@ jobs:
         with:
           node-version: '22'
       - uses: oven-sh/setup-bun@v2
-      - name: Install Python-based agent CLIs (Hermes, Tau, OpenHands)
+      - name: Install Antigravity CLI
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/agy-bin" "$RUNNER_TEMP/agy-install-home"
+          if curl -fsSL --max-time 180 https://antigravity.google/cli/install.sh | HOME="$RUNNER_TEMP/agy-install-home" bash -s -- --dir "$RUNNER_TEMP/agy-bin"; then
+            echo "$RUNNER_TEMP/agy-bin" >> "$GITHUB_PATH"
+          else
+            echo "::warning::install failed: antigravity-cli"
+          fi
+      - name: Install Python-based agent CLIs (Hermes, Tau, OpenHands, Freehand)
         shell: bash
         run: |
           install_venv() {
@@ -43,6 +52,7 @@ jobs:
           install_venv hermes hermes-agent
           install_venv tau tau
           install_venv openhands openhands
+          install_venv freehand freehand-ai
       - name: Install npm-distributed agent CLIs
         shell: bash
         run: |
@@ -74,6 +84,7 @@ jobs:
             'cline'
             'codewhale'
             '@oh-my-pi/pi-coding-agent'
+            '@xai-official/grok'
           )
           for p in "${packages[@]}"; do
             if ! npm install -g "$p" >/dev/null 2>&1; then
@@ -180,6 +191,9 @@ jobs:
               ("tau", ["-p", "probe-init"], 30),
               ("openhands", [], 30),
               ("omp", ["-p", "probe-init"], 30),
+              ("grok", ["-p", "probe-init"], 30),
+              ("freehand", ["-p", "probe-init"], 30),
+              ("agy", ["-p", "probe-init"], 30),
           ]
           for key in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "XAI_API_KEY", "MISTRAL_API_KEY"):
               env.pop(key, None)
@@ -200,6 +214,9 @@ jobs:
                   elif cmd == "claude":
                       run_env = env.copy()
                       run_env["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"] = "1"
+                  elif cmd == "freehand":
+                      run_env = env.copy()
+                      run_env["FREEHAND_NO_UPDATE_CHECK"] = "1"
                   res = subprocess.run(
                       [path, *args], cwd=home, env=run_env, text=True,
                       stdin=subprocess.DEVNULL,
@@ -283,7 +300,7 @@ jobs:
     # Manual/scheduled only: PR code must never execute on private hardware.
     if: github.event_name != 'pull_request'
     runs-on: [self-hosted, macOS, ARM64]
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -293,7 +310,16 @@ jobs:
         with:
           node-version: '22'
       - uses: oven-sh/setup-bun@v2
-      - name: Install Python-based agent CLIs (Hermes, Tau, OpenHands)
+      - name: Install Antigravity CLI
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/agy-bin" "$RUNNER_TEMP/agy-install-home"
+          if curl -fsSL --max-time 180 https://antigravity.google/cli/install.sh | HOME="$RUNNER_TEMP/agy-install-home" bash -s -- --dir "$RUNNER_TEMP/agy-bin"; then
+            echo "$RUNNER_TEMP/agy-bin" >> "$GITHUB_PATH"
+          else
+            echo "::warning::install failed: antigravity-cli"
+          fi
+      - name: Install Python-based agent CLIs (Hermes, Tau, OpenHands, Freehand)
         shell: bash
         run: |
           install_venv() {
@@ -309,6 +335,7 @@ jobs:
           install_venv hermes hermes-agent
           install_venv tau tau
           install_venv openhands openhands
+          install_venv freehand freehand-ai
       - name: Install npm-distributed agent CLIs
         shell: bash
         run: |
@@ -340,6 +367,7 @@ jobs:
             'cline'
             'codewhale'
             '@oh-my-pi/pi-coding-agent'
+            '@xai-official/grok'
           )
           for p in "${packages[@]}"; do
             if ! npm install -g "$p" >/dev/null 2>&1; then
@@ -446,6 +474,9 @@ jobs:
               ("tau", ["-p", "probe-init"], 30),
               ("openhands", [], 30),
               ("omp", ["-p", "probe-init"], 30),
+              ("grok", ["-p", "probe-init"], 30),
+              ("freehand", ["-p", "probe-init"], 30),
+              ("agy", ["-p", "probe-init"], 30),
           ]
           for key in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "XAI_API_KEY", "MISTRAL_API_KEY"):
               env.pop(key, None)
@@ -466,6 +497,9 @@ jobs:
                   elif cmd == "claude":
                       run_env = env.copy()
                       run_env["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"] = "1"
+                  elif cmd == "freehand":
+                      run_env = env.copy()
+                      run_env["FREEHAND_NO_UPDATE_CHECK"] = "1"
                   res = subprocess.run(
                       [path, *args], cwd=home, env=run_env, text=True,
                       stdin=subprocess.DEVNULL,
