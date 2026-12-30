@@ -2065,10 +2065,10 @@ each released version.
   install dirs on Windows), run `muse exec probe-init` with meta/provider
   keys cleared, and run `interpreter exec probe-init` with external network
   blocked (dead proxy + bounded timeout). Dec 2026 runs discovered the Muse
-  Code sessions bundle (`~/.local/share/muse/sessions`) and the Open
-  Interpreter home root (`~/.openinterpreter` SQLite state/logs) on Linux,
-  macOS, and Windows, moving both surfaces to `partial` on
-  darwin/linux/windows. Windows probe timeout raised to 90 minutes; Windows
+  Code sessions bundle (`~/.local/share/muse/sessions`) on Linux, macOS, and
+  Windows and the Open Interpreter home root/SQLite stores on Linux and macOS
+  plus its `sessions` bundle with an initial rollout JSONL on Windows, moving
+  both surfaces to `partial` on darwin/linux/windows. Windows probe timeout raised to 90 minutes; Windows
   seed step ignores intentional nonzero init exit codes; registry notes,
   path docs, Windows deep snapshot roots (`.openinterpreter`, `muse`), and
   coverage artifacts are updated.

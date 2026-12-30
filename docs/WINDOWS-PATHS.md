@@ -40,7 +40,7 @@ The `windows-probe.yml` workflow installed and ran the real npm CLIs on
 | Freehand | `%USERPROFILE%\.freehand\sessions\` (+ `trace`) | bundle discovered after `freehand -p probe-init` failed closed on missing sign-in (session files not created) |
 | Antigravity CLI | `%USERPROFILE%\.gemini\antigravity-cli\brain\` (+ config/cache/conversations) | bundle discovered after `agy -p probe-init` failed closed on authentication required (conversation rows not created) |
 | Muse Code | `%USERPROFILE%\.local\share\muse\sessions\` (+ runtime/local-tracing, `.config\muse` auth lock) | bundle discovered after `muse exec probe-init` failed closed on missing meta credentials (session rows not created) |
-| Open Interpreter | `%USERPROFILE%\.openinterpreter\` home root (`state_5.sqlite`, logs/memories/queue stores) | root observed after `interpreter exec probe-init` with dead proxy; `sessions\` rollouts appear on authenticated runs (unprobed) |
+| Open Interpreter | `%USERPROFILE%\.openinterpreter\sessions\` (`rollout-*.jsonl` + SQLite `state_5.sqlite`, logs/memories/queue stores) | sessions bundle discovered after `interpreter exec probe-init` with dead proxy (session rows unprobed) |
 | Amp | `%LOCALAPPDATA%\amp\` | directory + `logs\cli.log` created by `amp --version/--help`; registry expects `amp\threads` after a session |
 | iFlow CLI | `%USERPROFILE%\.iflow\` | `settings.json` + `log` created by `iflow --version/--help`; `projects` appears after a session |
 | Qoder CLI | `%USERPROFILE%\.qoder\` | auth/logs/tmp dirs created by `qodercli --version/--help`; `projects` appears after a session |

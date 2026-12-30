@@ -41,7 +41,7 @@ registry. Confirmed on both platforms:
 | Freehand | `~/.freehand/sessions` (+ `trace`) | bundle discovered after `freehand -p probe-init` failed closed on missing sign-in; session files not created |
 | Antigravity CLI | `~/.gemini/antigravity-cli/brain` (+ config/cache/conversations) | bundle discovered after `agy -p probe-init` failed closed on authentication required; conversation rows not created |
 | Muse Code | `~/.local/share/muse/sessions` (+ runtime/local-tracing, `.config/muse` auth lock) | bundle discovered after `muse exec probe-init` failed closed on missing meta credentials; session rows not created |
-| Open Interpreter | `~/.openinterpreter` home root (`state_5.sqlite`, logs/memories/queue stores) | root observed after `interpreter exec probe-init` with dead proxy; `sessions/` rollouts appear on authenticated runs (unprobed) |
+| Open Interpreter | `~/.openinterpreter` home root (`state_5.sqlite`, logs/memories/queue stores) | root observed after `interpreter exec probe-init` with dead proxy; the companion Windows probe also discovered the `sessions/` bundle with an initial rollout JSONL (session rows remain unprobed) |
 | Amp | Linux/macOS `~/.cache/amp/logs/cli.log` data root | created by `amp --version/--help`; registry expects `amp/threads` after a session |
 | iFlow CLI | `~/.iflow` (`settings.json`, `log`) | created by `iflow --version/--help`; `projects` appears after a session |
 | Letta Code | `~/.letta/settings.json` | created by `letta --version/--help`; `lc-local-backend/conversations` appears after a session |
