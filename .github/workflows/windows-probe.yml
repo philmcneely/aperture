@@ -17,7 +17,7 @@ jobs:
   probe:
     name: Probe real Windows app paths
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -26,6 +26,27 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Python-based agent CLI (Hermes)
+        shell: pwsh
+        run: |
+          $venv = Join-Path $env:RUNNER_TEMP "hermes-venv"
+          if ((Test-Path "$venv\Scripts\python.exe") -eq $false) {
+            python -m venv $venv
+          }
+          if ($LASTEXITCODE -eq 0 -and (Test-Path "$venv\Scripts\python.exe")) {
+            & "$venv\Scripts\python.exe" -m pip install --quiet --disable-pip-version-check hermes-agent
+            if ($LASTEXITCODE -eq 0) {
+              Add-Content -Path $env:GITHUB_PATH -Value "$venv\Scripts"
+            } else {
+              Write-Host "::warning::install failed: hermes-agent"
+            }
+          } else {
+            Write-Host "::warning::install failed: hermes-agent (python venv)"
+          }
 
       - name: Install npm-distributed agent CLIs
         shell: pwsh
@@ -55,7 +76,8 @@ jobs:
             'droid',
             '@getpaseo/cli',
             '@deepseek-ai/dsh@0.4.0-rc.1',
-            'devin'
+            'devin',
+            '@continuedev/cli'
           )
           foreach ($p in $packages) {
             npm install -g $p 2>&1 | Out-Host
@@ -107,7 +129,9 @@ jobs:
             @('crush', 'models'),
             @('mcode', 'provider', 'list'),
             @('dsh', '--profile', 'headless', 'probe-init'),
-            @('qwen', '-l')
+            @('qwen', '-l'),
+            @('cn', 'ls'),
+            @('hermes', '--help')
           )
           $hadDshKey = Test-Path Env:DEEPSEEK_API_KEY
           $savedDshKey = $env:DEEPSEEK_API_KEY
@@ -164,7 +188,9 @@ jobs:
             "$env:USERPROFILE\.mavis", "$env:USERPROFILE\.reasonix",
             "$env:APPDATA\reasonix", "$env:USERPROFILE\.factory",
             "$env:USERPROFILE\.paseo", "$env:USERPROFILE\.dsh",
-            "$env:APPDATA\devin", "$env:LOCALAPPDATA\devin"
+            "$env:APPDATA\devin", "$env:LOCALAPPDATA\devin",
+            "$env:USERPROFILE\.continue", "$env:USERPROFILE\.hermes",
+            "$env:LOCALAPPDATA\hermes"
           )
           $tree = @()
           foreach ($r in $roots) {

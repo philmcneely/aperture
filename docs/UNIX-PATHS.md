@@ -29,6 +29,8 @@ registry. Confirmed on both platforms:
 | Crush | `~/.local/share/crush` root (`providers.json`, `hyper.json`, `projects.json.lock`) | root observed after `crush models`; `projects.json`/`crush.db` appear after a session |
 | MiniMax Code | `~/.minimax` root (`config.yaml`, `.builtin-skills`, `v2/sqlite/runtime-state.sqlite`) | root observed after `mcode provider list`; `v2/sessions` appears after a session |
 | Qwen Code | `~/.qwen` root (`extensions/`, `extension-store/`) | root observed after `qwen -l`; `projects/` transcripts appear after a session |
+| Continue CLI | `~/.continue/sessions` (`sessions.json`, `logs/cn.log`) | bundle discovered after `cn ls`; session rows not created |
+| Hermes Agent | `~/.hermes` root (`logs/agent.log`, `logs/errors.log`) | root observed after `hermes --help`; `state.db` and session stores appear after a session |
 | Amp | Linux/macOS `~/.cache/amp/logs/cli.log` data root | created by `amp --version/--help`; registry expects `amp/threads` after a session |
 | iFlow CLI | `~/.iflow` (`settings.json`, `log`) | created by `iflow --version/--help`; `projects` appears after a session |
 | Letta Code | `~/.letta/settings.json` | created by `letta --version/--help`; `lc-local-backend/conversations` appears after a session |
@@ -38,17 +40,19 @@ registry. Confirmed on both platforms:
 
 No installed probe CLI remained a headless non-observation after the
 store-init commands above: Qwen Code, Kimi Code, Crush, OpenClaw, MiniMax
-Code, Factory Droid, and DeepSeek Harness all created roots or bundles on
-Linux and macOS. As with the Windows probe, session/history/config **rows**
-inside the confirmed roots require an authenticated session, so OS
-verification marks these locations `partial` (location observed; file-level
-behavior unprobed) rather than `verified`.
+Code, Factory Droid, DeepSeek Harness, Continue CLI, and Hermes Agent all
+created roots or bundles on Linux and macOS. As with the Windows probe,
+session/history/config **rows** inside the confirmed roots require an
+authenticated session, so OS verification marks these locations `partial`
+(location observed; file-level behavior unprobed) rather than `verified`.
 
 The registry reports `partial` on darwin/linux/windows for Auggie, iFlow CLI,
 Letta Code, MiMo Code, Pi, Reasonix, Paseo, Devin CLI, Crush, DeepSeek
-Harness, Factory Droid, Kimi Code, MiniMax Code, and OpenClaw based on the
-Windows and Unix probe root/bundle observations (Qwen Code remains `verified`
-on darwin/linux with Windows evidence recorded separately).
+Harness, Factory Droid, Kimi Code, MiniMax Code, OpenClaw, and Hermes Agent
+based on the Windows and Unix probe root/bundle observations (Qwen Code
+remains `verified` on darwin/linux with Windows evidence recorded separately;
+Continue keeps its darwin/linux `verified` status with Windows evidence
+recorded separately).
 
 ## Running the Unix probe
 

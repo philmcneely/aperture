@@ -2005,6 +2005,17 @@ each released version.
   to Windows `partial` (keeping darwin/linux `verified`), with notes/docs and
   coverage artifacts updated.
 
+- Continue CLI and Hermes path probes: `unix-path-probe.yml` and
+  `windows-probe.yml` now install `@continuedev/cli` and a venv-based
+  `hermes-agent` (host `python3` on Unix, setup-python on Windows), then run
+  `cn ls` and `hermes --help` in clean probe environments. Dec 2026 runs
+  discovered the Continue `sessions` bundle on Linux, macOS, and Windows and
+  the Hermes home bundle (`~/.hermes` on Unix, `%LOCALAPPDATA%/hermes` on
+  Windows) on all three. Continue OS verification keeps darwin/linux
+  `verified` and gains Windows `partial`; Hermes moves to `partial` on
+  darwin/linux/windows. Registry notes, path docs, and coverage artifacts are
+  updated.
+
 ## v0.13.0
 
 - Operational readiness doctor: validates tokens, ports, keypairs, Postgres

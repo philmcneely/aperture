@@ -29,22 +29,25 @@ The `windows-probe.yml` workflow installed and ran the real npm CLIs on
 | Crush | `%LOCALAPPDATA%\crush\` root (`providers.json`, `hyper.json`) | root observed after `crush models`; `projects.json`/`crush.db` appear after a session |
 | MiniMax Code | `%USERPROFILE%\.minimax\` root (`config.yaml`, `.builtin-skills`, `v2\sqlite\runtime-state.sqlite`) | root observed after `mcode provider list`; `v2\sessions` appears after a session |
 | Qwen Code | `%USERPROFILE%\.qwen\` root (`extensions\`, `extension-store\`) | root observed after `qwen -l`; `projects\` transcripts appear after a session |
+| Continue CLI | `%USERPROFILE%\.continue\sessions\` (`sessions.json`, `logs\cn.log`) | bundle discovered after `cn ls` (session rows not created) |
+| Hermes Agent | `%LOCALAPPDATA%\hermes\` root | home bundle discovered after `hermes --help`; `state.db` and session stores appear after a session |
 | Amp | `%LOCALAPPDATA%\amp\` | directory + `logs\cli.log` created by `amp --version/--help`; registry expects `amp\threads` after a session |
 | iFlow CLI | `%USERPROFILE%\.iflow\` | `settings.json` + `log` created by `iflow --version/--help`; `projects` appears after a session |
 | Qoder CLI | `%USERPROFILE%\.qoder\` | auth/logs/tmp dirs created by `qodercli --version/--help`; `projects` appears after a session |
 | Letta Code | `%USERPROFILE%\.letta\` | `settings.json` created by `letta --version/--help`; `lc-local-backend\conversations` appears after a session |
 
 No installed probe CLI remained a headless non-observation: Qwen Code, Kimi
-Code, Crush, OpenClaw, MiniMax Code, Factory Droid, and DeepSeek Harness all
-created Windows roots or bundles (table above) without auth.
+Code, Crush, OpenClaw, MiniMax Code, Factory Droid, DeepSeek Harness, Continue
+CLI, and Hermes Agent all created Windows roots or bundles (table above)
+without auth.
 
 Session/history/config **rows** inside these dirs require an authenticated
 run; for some sources even bundle-level files stay unexercised until a real
 session exists. The Dec 2026 probes did create the Pi sessions directory and
 empty/initialized stores for Paseo, Devin CLI, Factory Droid, Kimi Code,
-OpenClaw, and DeepSeek Harness without auth, exercising those bundle paths,
-but session rows are still unprobed — the directory/file locations themselves
-are confirmed, not assumed.
+OpenClaw, DeepSeek Harness, Continue CLI, and Hermes Agent without auth,
+exercising those bundle paths, but session rows are still unprobed — the
+directory/file locations themselves are confirmed, not assumed.
 
 ## Verified against published app behavior (not yet probed)
 

@@ -17,7 +17,7 @@ jobs:
   probe-linux:
     name: Probe Linux CLI paths
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -26,6 +26,15 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Install Python-based agent CLI (Hermes)
+        shell: bash
+        run: |
+          VENV="$RUNNER_TEMP/hermes-venv"
+          if python3 -m venv "$VENV" && "$VENV/bin/python" -m pip install --quiet --disable-pip-version-check hermes-agent; then
+            echo "$VENV/bin" >> "$GITHUB_PATH"
+          else
+            echo "::warning::install failed: hermes-agent"
+          fi
       - name: Install npm-distributed agent CLIs
         shell: bash
         run: |
@@ -53,6 +62,7 @@ jobs:
             '@getpaseo/cli'
             '@deepseek-ai/dsh@0.4.0-rc.1'
             'devin'
+            '@continuedev/cli'
           )
           for p in "${packages[@]}"; do
             if ! npm install -g "$p" >/dev/null 2>&1; then
@@ -151,6 +161,8 @@ jobs:
               ("mcode", ["provider", "list"], 30),
               ("dsh", ["--profile", "headless", "probe-init"], 30),
               ("qwen", ["-l"], 30),
+              ("cn", ["ls"], 30),
+              ("hermes", ["--help"], 30),
           ]
           for cmd, args, timeout in extra_inits:
               path = shutil.which(cmd)
@@ -245,7 +257,7 @@ jobs:
     # Manual/scheduled only: PR code must never execute on private hardware.
     if: github.event_name != 'pull_request'
     runs-on: [self-hosted, macOS, ARM64]
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -254,6 +266,15 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Install Python-based agent CLI (Hermes)
+        shell: bash
+        run: |
+          VENV="$RUNNER_TEMP/hermes-venv"
+          if python3 -m venv "$VENV" && "$VENV/bin/python" -m pip install --quiet --disable-pip-version-check hermes-agent; then
+            echo "$VENV/bin" >> "$GITHUB_PATH"
+          else
+            echo "::warning::install failed: hermes-agent"
+          fi
       - name: Install npm-distributed agent CLIs
         shell: bash
         run: |
@@ -281,6 +302,7 @@ jobs:
             '@getpaseo/cli'
             '@deepseek-ai/dsh@0.4.0-rc.1'
             'devin'
+            '@continuedev/cli'
           )
           for p in "${packages[@]}"; do
             if ! npm install -g "$p" >/dev/null 2>&1; then
@@ -379,6 +401,8 @@ jobs:
               ("mcode", ["provider", "list"], 30),
               ("dsh", ["--profile", "headless", "probe-init"], 30),
               ("qwen", ["-l"], 30),
+              ("cn", ["ls"], 30),
+              ("hermes", ["--help"], 30),
           ]
           for cmd, args, timeout in extra_inits:
               path = shutil.which(cmd)
