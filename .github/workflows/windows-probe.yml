@@ -17,7 +17,7 @@ jobs:
   probe:
     name: Probe real Windows app paths
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -30,22 +30,33 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Install Python-based agent CLI (Hermes)
+      - name: Install Python-based agent CLIs (Hermes, Tau, OpenHands)
         shell: pwsh
         run: |
-          $venv = Join-Path $env:RUNNER_TEMP "hermes-venv"
-          if ((Test-Path "$venv\Scripts\python.exe") -eq $false) {
-            python -m venv $venv
-          }
-          if ($LASTEXITCODE -eq 0 -and (Test-Path "$venv\Scripts\python.exe")) {
-            & "$venv\Scripts\python.exe" -m pip install --quiet --disable-pip-version-check hermes-agent
-            if ($LASTEXITCODE -eq 0) {
-              Add-Content -Path $env:GITHUB_PATH -Value "$venv\Scripts"
-            } else {
-              Write-Host "::warning::install failed: hermes-agent"
+          $installs = @(
+            @('hermes', 'hermes-agent'),
+            @('tau', 'tau'),
+            @('openhands', 'openhands')
+          )
+          foreach ($item in $installs) {
+            $name = $item[0]
+            $pkg = $item[1]
+            $venv = Join-Path $env:RUNNER_TEMP "$name-venv"
+            $venvOk = Test-Path "$venv\Scripts\python.exe"
+            if (-not $venvOk) {
+              python -m venv $venv
+              $venvOk = ($LASTEXITCODE -eq 0) -and (Test-Path "$venv\Scripts\python.exe")
             }
-          } else {
-            Write-Host "::warning::install failed: hermes-agent (python venv)"
+            if ($venvOk) {
+              & "$venv\Scripts\python.exe" -m pip install --quiet --disable-pip-version-check $pkg
+              if ($LASTEXITCODE -eq 0) {
+                Add-Content -Path $env:GITHUB_PATH -Value "$venv\Scripts"
+              } else {
+                Write-Host "::warning::install failed: $pkg"
+              }
+            } else {
+              Write-Host "::warning::install failed: $pkg (python venv)"
+            }
           }
 
       - name: Install npm-distributed agent CLIs
@@ -136,11 +147,13 @@ jobs:
             @('hermes', '--help'),
             @('claude', 'mcp', 'list'),
             @('cline', 'history'),
-            @('codewhale', 'sessions')
+            @('codewhale', 'sessions'),
+            @('tau', '-p', 'probe-init')
           )
           $hadDshKey = Test-Path Env:DEEPSEEK_API_KEY
           $savedDshKey = $env:DEEPSEEK_API_KEY
           Remove-Item Env:DEEPSEEK_API_KEY -ErrorAction SilentlyContinue
+          Remove-Item Env:OPENAI_API_KEY -ErrorAction SilentlyContinue
           $env:CODEWHALE_TELEMETRY = "0"
           $env:CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC = "1"
           foreach ($entry in $extraInits) {
@@ -153,10 +166,21 @@ jobs:
             }
             Write-Host "--- $name $($entryArgs -join ' ') (headless init)"
             try {
-              & $name @entryArgs 2>&1 | Select-Object -First 5 | Out-Host
+              $null | & $name @entryArgs 2>&1 | Select-Object -First 5 | Out-Host
             } catch {
               Write-Host "::warning::$name init failed: $_"
             }
+          }
+          $openhands = Get-Command openhands -ErrorAction SilentlyContinue
+          if ($openhands) {
+            Write-Host "--- openhands (headless init)"
+            try {
+              $null | & openhands 2>&1 | Select-Object -First 5 | Out-Host
+            } catch {
+              Write-Host "::warning::openhands init failed: $_"
+            }
+          } else {
+            Write-Host "::warning::not on PATH: openhands"
           }
           if ($hadDshKey) {
             $env:DEEPSEEK_API_KEY = $savedDshKey
@@ -198,7 +222,8 @@ jobs:
             "$env:APPDATA\devin", "$env:LOCALAPPDATA\devin",
             "$env:USERPROFILE\.continue", "$env:USERPROFILE\.hermes",
             "$env:LOCALAPPDATA\hermes", "$env:USERPROFILE\.cline",
-            "$env:USERPROFILE\.codewhale"
+            "$env:USERPROFILE\.codewhale", "$env:USERPROFILE\.tau",
+            "$env:USERPROFILE\.openhands"
           )
           $tree = @()
           foreach ($r in $roots) {
