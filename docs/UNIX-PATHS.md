@@ -22,6 +22,13 @@ registry. Confirmed on both platforms:
 | Reasonix | `~/.reasonix` state root | root observed after `reasonix --version/--help`; `sessions`/`projects` appear after a session |
 | Paseo | `~/.paseo/paseo.db` (+ `-wal`/`-shm`) | bundle discovered after a brief `paseo daemon run` initialization; agent/session rows not created |
 | Devin CLI | `~/.local/share/devin/cli` (`sessions.db` + WAL/SHM, `installation_id`, logs; Linux also `.config/devin/cli`) | bundle discovered after `devin list`; session rows not created. On macOS the CLI uses this XDG-style path, not `~/Library/Application Support/devin/cli` |
+| Factory Droid | `~/.factory/sessions` (+ cache/logs/telemetry) | bundle discovered after `droid doctor`; session files not created |
+| Kimi Code | `~/.kimi-code` (`sessions/`, `projects.json`, `device_id`, logs) | bundle discovered after `kimi session list`; session rows not created |
+| OpenClaw | `~/.openclaw` (`openclaw.json`, `agents/main/sessions`, `state/openclaw.sqlite`, `workspace/`) | bundle discovered after `openclaw setup --baseline`; no conversation rows created |
+| DeepSeek Harness | `~/.dsh/sessions/.../session.v4.jsonl.zstd` (+ `profiles/headless`, `storages/`) | bundle discovered after `dsh --profile headless probe-init` failed closed on missing model credentials; session log created |
+| Crush | `~/.local/share/crush` root (`providers.json`, `hyper.json`, `projects.json.lock`) | root observed after `crush models`; `projects.json`/`crush.db` appear after a session |
+| MiniMax Code | `~/.minimax` root (`config.yaml`, `.builtin-skills`, `v2/sqlite/runtime-state.sqlite`) | root observed after `mcode provider list`; `v2/sessions` appears after a session |
+| Qwen Code | `~/.qwen` root (`extensions/`, `extension-store/`) | root observed after `qwen -l`; `projects/` transcripts appear after a session |
 | Amp | Linux/macOS `~/.cache/amp/logs/cli.log` data root | created by `amp --version/--help`; registry expects `amp/threads` after a session |
 | iFlow CLI | `~/.iflow` (`settings.json`, `log`) | created by `iflow --version/--help`; `projects` appears after a session |
 | Letta Code | `~/.letta/settings.json` | created by `letta --version/--help`; `lc-local-backend/conversations` appears after a session |
@@ -29,18 +36,19 @@ registry. Confirmed on both platforms:
 | OpenCode | `~/.local/share/opencode`, `~/.config/opencode`, `~/.cache/opencode`, `~/.local/state/opencode` | XDG dirs created by `opencode --version` |
 | Copilot CLI | `~/.copilot/logs` + Linux `~/.cache/copilot/pkg`, macOS `~/Library/Caches/copilot/pkg` | logs + versioned runtime cache observed |
 
-Alongside Pi, Paseo, and Devin CLI above, the same Dec 2026 probe ran Qwen
-Code, Kimi Code, Crush, OpenClaw, MiniMax Code, Factory Droid, and DeepSeek
-Harness headlessly on Linux and macOS, but those CLIs did not create their
-home data directories without a session; their paths remain unverified on all
-three OS families. As with the Windows probe, session/history/config **rows**
+No installed probe CLI remained a headless non-observation after the
+store-init commands above: Qwen Code, Kimi Code, Crush, OpenClaw, MiniMax
+Code, Factory Droid, and DeepSeek Harness all created roots or bundles on
+Linux and macOS. As with the Windows probe, session/history/config **rows**
 inside the confirmed roots require an authenticated session, so OS
 verification marks these locations `partial` (location observed; file-level
 behavior unprobed) rather than `verified`.
 
-The registry now reports `partial` on darwin/linux/windows for Auggie, iFlow
-CLI, Letta Code, MiMo Code, Pi, Reasonix, Paseo, and Devin CLI based on the
-Windows and Unix probe root/bundle observations.
+The registry reports `partial` on darwin/linux/windows for Auggie, iFlow CLI,
+Letta Code, MiMo Code, Pi, Reasonix, Paseo, Devin CLI, Crush, DeepSeek
+Harness, Factory Droid, Kimi Code, MiniMax Code, and OpenClaw based on the
+Windows and Unix probe root/bundle observations (Qwen Code remains `verified`
+on darwin/linux with Windows evidence recorded separately).
 
 ## Running the Unix probe
 

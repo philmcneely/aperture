@@ -1992,6 +1992,19 @@ each released version.
   coverage artifacts updated; remaining headless non-observations stay
   unverified.
 
+- Additional headless store-init probes: `unix-path-probe.yml` and
+  `windows-probe.yml` now also run `droid doctor` (Factory Droid),
+  `kimi session list` (Kimi Code), `openclaw setup --baseline` (OpenClaw),
+  `crush models` (Crush), `mcode provider list` (MiniMax Code),
+  `dsh --profile headless probe-init` with model credentials cleared
+  (DeepSeek Harness), and `qwen -l` (Qwen Code). Dec 2026 runs discovered the
+  Factory Droid, Kimi Code, OpenClaw, and DeepSeek Harness bundles plus the
+  Crush, MiniMax Code, and Qwen roots on Linux, macOS, and Windows; OS
+  verification moved Factory Droid, Kimi Code, OpenClaw, DeepSeek Harness,
+  Crush, and MiniMax Code to `partial` on darwin/linux/windows and Qwen Code
+  to Windows `partial` (keeping darwin/linux `verified`), with notes/docs and
+  coverage artifacts updated.
+
 ## v0.13.0
 
 - Operational readiness doctor: validates tokens, ports, keypairs, Postgres
