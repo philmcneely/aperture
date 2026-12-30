@@ -17,7 +17,7 @@ jobs:
   probe:
     name: Probe real Windows app paths
     runs-on: windows-latest
-    timeout-minutes: 75
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -46,6 +46,43 @@ jobs:
             }
           } catch {
             Write-Host "::warning::install failed: antigravity-cli: $_"
+          }
+
+      - name: Install Muse Code CLI
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP "muse-bin"
+          $script = Join-Path $env:RUNNER_TEMP "install-muse.ps1"
+          $env:MUSE_INSTALL_DIR = $dir
+          try {
+            Invoke-WebRequest -Uri "https://dev.meta.ai/install.ps1" -OutFile $script -UseBasicParsing
+            & $script
+            if ((Test-Path (Join-Path $dir "muse.cmd")) -or (Test-Path (Join-Path $dir "muse.exe")) -or (Test-Path (Join-Path $dir "muse.ps1"))) {
+              Add-Content -Path $env:GITHUB_PATH -Value $dir
+            } else {
+              Write-Host "::warning::install failed: muse-code (launcher missing)"
+            }
+          } catch {
+            Write-Host "::warning::install failed: muse-code: $_"
+          }
+
+      - name: Install Open Interpreter CLI
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP "interpreter-bin"
+          $script = Join-Path $env:RUNNER_TEMP "install-interpreter.ps1"
+          $env:OPEN_INTERPRETER_INSTALL_DIR = $dir
+          $env:OPEN_INTERPRETER_NONINTERACTIVE = "1"
+          try {
+            Invoke-WebRequest -Uri "https://www.openinterpreter.com/install.ps1" -OutFile $script -UseBasicParsing
+            & $script
+            if ((Test-Path (Join-Path $dir "interpreter.exe")) -or (Test-Path (Join-Path $dir "interpreter.cmd")) -or (Test-Path (Join-Path $dir "interpreter.ps1"))) {
+              Add-Content -Path $env:GITHUB_PATH -Value $dir
+            } else {
+              Write-Host "::warning::install failed: open-interpreter (launcher missing)"
+            }
+          } catch {
+            Write-Host "::warning::install failed: open-interpreter: $_"
           }
 
       - name: Install Python-based agent CLIs (Hermes, Tau, OpenHands, Freehand)
@@ -173,12 +210,13 @@ jobs:
             @('omp', '-p', 'probe-init'),
             @('grok', '-p', 'probe-init'),
             @('freehand', '-p', 'probe-init'),
-            @('agy', '-p', 'probe-init')
+            @('agy', '-p', 'probe-init'),
+            @('muse', 'exec', 'probe-init')
           )
           $hadDshKey = Test-Path Env:DEEPSEEK_API_KEY
           $savedDshKey = $env:DEEPSEEK_API_KEY
           Remove-Item Env:DEEPSEEK_API_KEY -ErrorAction SilentlyContinue
-          foreach ($key in @('OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'GEMINI_API_KEY', 'XAI_API_KEY', 'MISTRAL_API_KEY')) {
+          foreach ($key in @('OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'GEMINI_API_KEY', 'XAI_API_KEY', 'MISTRAL_API_KEY', 'META_API_KEY', 'MODEL_API_KEY')) {
             Remove-Item "Env:$key" -ErrorAction SilentlyContinue
           }
           $env:CODEWHALE_TELEMETRY = "0"
@@ -198,6 +236,33 @@ jobs:
             } catch {
               Write-Host "::warning::$name init failed: $_"
             }
+          }
+          $interpreter = Get-Command interpreter -ErrorAction SilentlyContinue
+          if ($interpreter) {
+            Write-Host "--- interpreter exec probe-init (headless init)"
+            $savedHttp = $env:HTTP_PROXY
+            $savedHttps = $env:HTTPS_PROXY
+            $savedAll = $env:ALL_PROXY
+            $savedNo = $env:NO_PROXY
+            $env:HTTP_PROXY = "http://127.0.0.1:1"
+            $env:HTTPS_PROXY = "http://127.0.0.1:1"
+            $env:ALL_PROXY = "http://127.0.0.1:1"
+            $env:NO_PROXY = ""
+            try {
+              $p = Start-Process -FilePath "cmd.exe" -ArgumentList "/c", "interpreter exec probe-init >nul 2>&1" -PassThru -WindowStyle Hidden
+              if (-not $p.WaitForExit(20000)) {
+                & taskkill /PID $p.Id /T /F 2>&1 | Out-Null
+              }
+            } catch {
+              Write-Host "::warning::interpreter init failed: $_"
+            } finally {
+              $env:HTTP_PROXY = $savedHttp
+              $env:HTTPS_PROXY = $savedHttps
+              $env:ALL_PROXY = $savedAll
+              $env:NO_PROXY = $savedNo
+            }
+          } else {
+            Write-Host "::warning::not on PATH: interpreter"
           }
           $openhands = Get-Command openhands -ErrorAction SilentlyContinue
           if ($openhands) {
@@ -255,7 +320,9 @@ jobs:
             "$env:LOCALAPPDATA\hermes", "$env:USERPROFILE\.cline",
             "$env:USERPROFILE\.codewhale", "$env:USERPROFILE\.tau",
             "$env:USERPROFILE\.openhands", "$env:USERPROFILE\.omp",
-            "$env:USERPROFILE\.grok", "$env:USERPROFILE\.freehand"
+            "$env:USERPROFILE\.grok", "$env:USERPROFILE\.freehand",
+            "$env:USERPROFILE\.openinterpreter", "$env:LOCALAPPDATA\muse",
+            "$env:APPDATA\muse"
           )
           $tree = @()
           foreach ($r in $roots) {
