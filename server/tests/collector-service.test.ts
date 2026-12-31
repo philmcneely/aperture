@@ -282,6 +282,36 @@ describe('collector HTTP service', () => {
       .toContain('sensor signing public key not provided');
   });
 
+  it('enforces per-sensor write tokens bound to each sensor key fingerprint', async () => {
+    const keyA = generateSignKey(65);
+    const keyB = generateSignKey(65);
+    const fpA = auditKeyFingerprint(keyA.publicKey);
+    const fpB = auditKeyFingerprint(keyB.publicKey);
+    const chainA = `sensor-${fpA}-${'1'.repeat(12)}`;
+    const chainB = `sensor-${fpB}-${'2'.repeat(12)}`;
+    const tokenA = 'a'.repeat(48);
+    const tokenB = 'b'.repeat(48);
+    const f = setup({
+      sensorPublicKeys: [
+        { fingerprint: fpA, publicKey: keyA.publicKey },
+        { fingerprint: fpB, publicKey: keyB.publicKey },
+      ],
+      sensorWriteTokens: { [fpA]: tokenA, [fpB]: tokenB },
+    });
+    const entries = makeEntries(2);
+    const post = (chain: string, token: string, body: unknown) => f.app.request(`/v1/chains/${chain}/entries`, {
+      method: 'POST', headers: headers(token), body: JSON.stringify(body),
+    });
+    const batchA = makeBatch(keyA.privateSeed, chainA, entries);
+    const batchB = makeBatch(keyB.privateSeed, chainB, entries);
+    expect((await post(chainA, tokenA, batchA)).status).toBe(201);
+    expect((await post(chainA, tokenB, batchA)).status).toBe(403);
+    expect((await post(chainA, WRITE_TOKEN, batchA)).status).toBe(403);
+    expect((await post(chainB, tokenB, batchB)).status).toBe(201);
+    expect((await post(chainB, tokenA, batchB)).status).toBe(403);
+    expect((await post(chainId, tokenA, makeBatch(f.serverSeed, chainId, entries))).status).toBe(403);
+  });
+
   it('rejects checkpoints until their entries are collected and enforces a pinned chain id', async () => {
     const f = setup();
     const entries = makeEntries(2);

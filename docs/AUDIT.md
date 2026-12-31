@@ -73,10 +73,14 @@ continuity, writes them once, and returns ML-DSA-65-signed receipts.
 - Optional sensor chains are namespaced
   `sensor-<sensor-key-fingerprint16>-<machine-hash12>`. Their signer must be a
   pinned `APERTURE_COLLECTOR_SENSOR_PUBLIC_KEYS` (`_FILE`) key matching the
-  fingerprint in the chain id, and POST mutations require the distinct
-  `APERTURE_COLLECTOR_SENSOR_WRITE_TOKEN` (`_FILE`). Sensor tokens/keys cannot
-  mutate server chains and vice versa. See `docs/RECORDS.md` for the sensor
-  ledger and direct-shipping CLI.
+  fingerprint in the chain id, and POST mutations require that sensor's write
+  token. Per-sensor tokens are configured as `fingerprint16=token` entries in
+  `APERTURE_COLLECTOR_SENSOR_WRITE_TOKENS` (`_FILE`); a token for sensor A
+  cannot mutate sensor B's chain. The legacy single
+  `APERTURE_COLLECTOR_SENSOR_WRITE_TOKEN` (`_FILE`) is supported only when no
+  per-sensor token map is configured. Sensor tokens/keys cannot mutate server
+  chains and vice versa. See `docs/RECORDS.md` for the sensor ledger and
+  direct-shipping CLI.
 - Server and collector have separate signing keys. Use
   `aperture-collector keygen [--seed-file PATH] [--public-key-file PATH]`
   to generate an ML-DSA-65 receipt key (seed stays in the collector; public
@@ -128,8 +132,10 @@ Configuration (non-secret unless noted):
 - `APERTURE_COLLECTOR_SERVER_PUBLIC_KEY_FILE`, `APERTURE_COLLECTOR_SIGNING_SEED_FILE`,
   `APERTURE_COLLECTOR_WRITE_TOKEN_FILE`, `APERTURE_COLLECTOR_READ_TOKEN_FILE`
 - Optional sensor direct-chain config: `APERTURE_COLLECTOR_SENSOR_PUBLIC_KEYS` /
-  `_FILE` (comma/newline-separated base64 sensor ML-DSA-65 public keys) and
-  `APERTURE_COLLECTOR_SENSOR_WRITE_TOKEN` / `_FILE`
+  `_FILE` (comma/newline-separated base64 sensor ML-DSA-65 public keys),
+  `APERTURE_COLLECTOR_SENSOR_WRITE_TOKENS` / `_FILE` (per-sensor
+  `fingerprint16=token` entries), and legacy
+  `APERTURE_COLLECTOR_SENSOR_WRITE_TOKEN` / `_FILE` fallback
 - Optional network probe: `aperture-collector doctor --check-s3` (only
   explicit; default doctor stays offline)
 - `APERTURE_COLLECTOR_MAX_BATCH_ROWS` (default 1000, max 2000),
@@ -253,8 +259,9 @@ The server routes through the optional `audit-collector` profile when
 - shared mounted secrets: `collector_write_token` (server + collector) and
   `collector_public_key` (server); collector also mounts
   `collector_server_public_key`, `collector_signing_seed`, `collector_read_token`,
-  and optional sensor-chain secrets `collector_sensor_public_keys` +
-  `collector_sensor_write_token`.
+  and optional sensor-chain secrets `collector_sensor_public_keys`,
+  `collector_sensor_write_tokens` (per-sensor map), and
+  `collector_sensor_write_token` (legacy fallback).
 - `APERTURE_AUDIT_COLLECTOR_URL=http://collector:8789` defaults to explicit
   internal-network plaintext (`APERTURE_AUDIT_COLLECTOR_ALLOW_PLAINTEXT=1`);
   use an HTTPS endpoint or TLS-terminating proxy for production.

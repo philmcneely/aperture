@@ -37,6 +37,8 @@ export interface CollectorConfig {
   sensorPublicKeys: CollectorSensorKey[];
   writeToken: string;
   sensorWriteToken?: string;
+  /** Per-sensor write tokens keyed by sensor signing-key fingerprint. */
+  sensorWriteTokens: Record<string, string>;
   readToken: string;
   signingSeed: Uint8Array;
   collectorPublicKey: Uint8Array;
@@ -173,6 +175,36 @@ export function collectorConfigFromResolvedEnv(env: Record<string, string | unde
     seenSensorKeys.add(fingerprint);
     sensorPublicKeys.push({ fingerprint, publicKey: key });
   }
+  const sensorWriteTokensRaw = env['APERTURE_COLLECTOR_SENSOR_WRITE_TOKENS'] ?? '';
+  const sensorWriteTokens: Record<string, string> = {};
+  const seenSensorTokenValues = new Set<string>();
+  for (const piece of sensorWriteTokensRaw.split(/[\s,]+/).map((s) => s.trim()).filter((s) => s !== '')) {
+    const eq = piece.indexOf('=');
+    if (eq <= 0 || eq >= piece.length - 1) {
+      throw new Error('APERTURE_COLLECTOR_SENSOR_WRITE_TOKENS must contain fingerprint=token entries');
+    }
+    const fingerprint = piece.slice(0, eq).toLowerCase();
+    const token = piece.slice(eq + 1);
+    if (!/^[0-9a-f]{16}$/.test(fingerprint)) {
+      throw new Error('APERTURE_COLLECTOR_SENSOR_WRITE_TOKENS entries require a 16-hex sensor key fingerprint');
+    }
+    if (token.length < 32) {
+      throw new Error('APERTURE_COLLECTOR_SENSOR_WRITE_TOKENS tokens must be at least 32 characters');
+    }
+    if (sensorWriteTokens[fingerprint] !== undefined) {
+      throw new Error('APERTURE_COLLECTOR_SENSOR_WRITE_TOKENS has a duplicate sensor fingerprint');
+    }
+    if (token === writeToken || token === readToken || token === sensorWriteToken || seenSensorTokenValues.has(token)) {
+      throw new Error('collector sensor write tokens must be distinct from other bearer tokens');
+    }
+    seenSensorTokenValues.add(token);
+    sensorWriteTokens[fingerprint] = token;
+  }
+  for (const fingerprint of Object.keys(sensorWriteTokens)) {
+    if (!seenSensorKeys.has(fingerprint)) {
+      throw new Error(`APERTURE_COLLECTOR_SENSOR_WRITE_TOKENS references sensor key ${fingerprint} not present in APERTURE_COLLECTOR_SENSOR_PUBLIC_KEYS`);
+    }
+  }
 
   const serverPublicKey = decodeBase64Strict(env['APERTURE_COLLECTOR_SERVER_PUBLIC_KEY'], 'APERTURE_COLLECTOR_SERVER_PUBLIC_KEY', 1952);
   const signingSeed = decodeBase64Strict(env['APERTURE_COLLECTOR_SIGNING_SEED'], 'APERTURE_COLLECTOR_SIGNING_SEED', 32);
@@ -196,6 +228,7 @@ export function collectorConfigFromResolvedEnv(env: Record<string, string | unde
     sensorPublicKeys,
     writeToken,
     ...(sensorWriteToken ? { sensorWriteToken } : {}),
+    sensorWriteTokens,
     readToken,
     signingSeed,
     collectorPublicKey,

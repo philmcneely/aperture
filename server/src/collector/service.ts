@@ -69,9 +69,12 @@ export function createCollectorApp(opts: {
     }
     const token = bearer(c.req.header('Authorization'));
     if (!token) return c.json({ error: 'unauthorized' }, 401);
+    const sensorTokens = Object.keys(config.sensorWriteTokens).length > 0
+      ? Object.values(config.sensorWriteTokens)
+      : (config.sensorWriteToken ? [config.sensorWriteToken] : []);
+    const matchesSensorWrite = sensorTokens.some((expected) => sameToken(expected, token));
     if (method === 'POST') {
-      const validWrite = sameToken(config.writeToken, token) ||
-        (config.sensorWriteToken !== undefined && sameToken(config.sensorWriteToken, token));
+      const validWrite = sameToken(config.writeToken, token) || matchesSensorWrite;
       if (!validWrite) {
         if (sameToken(config.readToken, token)) return c.json({ error: 'write token required' }, 403);
         return c.json({ error: 'unauthorized' }, 401);
@@ -79,8 +82,7 @@ export function createCollectorApp(opts: {
       return bodyLimit({ maxSize: config.maxBodyBytes })(c, next);
     }
     if (!sameToken(config.readToken, token)) {
-      const isWrite = sameToken(config.writeToken, token) ||
-        (config.sensorWriteToken !== undefined && sameToken(config.sensorWriteToken, token));
+      const isWrite = sameToken(config.writeToken, token) || matchesSensorWrite;
       return c.json({ error: isWrite ? 'read token required' : 'unauthorized' }, isWrite ? 403 : 401);
     }
     return next();
@@ -141,7 +143,9 @@ export function createCollectorApp(opts: {
     collectorKeyFingerprint: config.collectorKeyFingerprint,
     serverKeyFingerprint: config.serverKeyFingerprint,
     sensorKeyFingerprints: config.sensorPublicKeys.map((k) => k.fingerprint),
-    sensorWriteTokenConfigured: Boolean(config.sensorWriteToken),
+    sensorWriteTokenConfigured: Boolean(config.sensorWriteToken) || Object.keys(config.sensorWriteTokens).length > 0,
+    sensorWriteTokenCount: Object.keys(config.sensorWriteTokens).length > 0
+      ? Object.keys(config.sensorWriteTokens).length : (config.sensorWriteToken ? 1 : 0),
     storage: { backend: store.backend },
     formats: STORED_FORMATS,
     ...(config.chainId ? { chainId: config.chainId } : {}),
@@ -156,7 +160,11 @@ export function createCollectorApp(opts: {
       if (!signer) return c.json({ error: 'unknown sensor chain signer' }, 422);
       const token = bearer(c.req.header('Authorization'));
       if (signer.kind === 'sensor') {
-        if (!config.sensorWriteToken || !sameToken(config.sensorWriteToken, token)) {
+        const perSensor = Object.keys(config.sensorWriteTokens).length > 0;
+        const expected = perSensor
+          ? config.sensorWriteTokens[signer.fingerprint]
+          : config.sensorWriteToken;
+        if (!expected || !sameToken(expected, token)) {
           return c.json({ error: 'sensor write token required' }, 403);
         }
       } else if (!sameToken(config.writeToken, token)) {
@@ -233,7 +241,11 @@ export function createCollectorApp(opts: {
       if (!signer) return c.json({ error: 'unknown sensor chain signer' }, 422);
       const token = bearer(c.req.header('Authorization'));
       if (signer.kind === 'sensor') {
-        if (!config.sensorWriteToken || !sameToken(config.sensorWriteToken, token)) {
+        const perSensor = Object.keys(config.sensorWriteTokens).length > 0;
+        const expected = perSensor
+          ? config.sensorWriteTokens[signer.fingerprint]
+          : config.sensorWriteToken;
+        if (!expected || !sameToken(expected, token)) {
           return c.json({ error: 'sensor write token required' }, 403);
         }
       } else if (!sameToken(config.writeToken, token)) {

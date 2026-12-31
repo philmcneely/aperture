@@ -126,6 +126,7 @@ shasum -a 256 -c SHA256SUMS.txt
 ./aperture-sensor ship               # durable sealed-ingest spool shipping
 ./aperture-sensor chain keygen       # sensor ML-DSA-65 record-chain signing key (0600 files)
 ./aperture-sensor chain status|verify|checkpoint|ship  # local hash chain + direct collector shipping
+./aperture-sensor sync               # scheduled cycle: server push + direct chain ship
 ./aperture-sensor agents --all       # local agent/artifact/hook inventory
 ./aperture-sensor timeline --json    # offline chronological session reconstruction
 ./aperture-sensor capabilities       # generated coverage registry (labels, OS verification, trust gates)
@@ -186,7 +187,7 @@ value. The file pointer and the direct value are mutually exclusive.
 | `slack_webhook_url`, `oidc_client_secret` | optional integrations |
 | `anthropic_admin_key`, `openai_admin_key` | optional provider billing |
 | `aws_credentials` | standard AWS credential file |
-| `collector_server_public_key`, `collector_signing_seed`, `collector_write_token`, `collector_read_token`, `collector_public_key`, `collector_sensor_public_keys`, `collector_sensor_write_token` | optional standalone collector pin/tokens/keypair (server mounts write token + collector public key; optional sensor-chain direct shipping uses sensor public keys + separate sensor write token) |
+| `collector_server_public_key`, `collector_signing_seed`, `collector_write_token`, `collector_read_token`, `collector_public_key`, `collector_sensor_public_keys`, `collector_sensor_write_tokens`, `collector_sensor_write_token` | optional standalone collector pin/tokens/keypair (server mounts write token + collector public key; optional sensor-chain direct shipping uses sensor public keys + per-sensor write tokens in `collector_sensor_write_tokens`, legacy single-token fallback) |
 | `demo_token` | quickstart-reused dashboard token (not read by the server) |
 
 Empty optional files leave their feature disabled. Keep host files owned by

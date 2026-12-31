@@ -158,7 +158,10 @@ def main():
         write_secret(secrets_dir / "collector_write_token", collector_write_token, newline=True)
         write_secret(secrets_dir / "collector_read_token", collector_read_token, newline=True)
         collector_sensor_write_token = "e2e-collector-sensor-write-" + pysecrets.token_hex(20)
-        write_secret(secrets_dir / "collector_sensor_write_token", collector_sensor_write_token, newline=True)
+        sensor_write_token_file = tmp / "sensor-collector-write.token"
+        write_secret(sensor_write_token_file, collector_sensor_write_token, newline=True)
+        # Legacy single-token secret stays empty; collector uses per-sensor map.
+        write_secret(secrets_dir / "collector_sensor_write_token", "")
         sensor_chain_seed_file = tmp / "sensor-chain.seed"
         sensor_chain_pub_file = tmp / "sensor-chain.pub"
         run([
@@ -166,8 +169,16 @@ def main():
             "--seed-file", str(sensor_chain_seed_file),
             "--public-key-file", str(sensor_chain_pub_file),
         ])
-        sensor_chain_pub_b64 = base64.b64encode(sensor_chain_pub_file.read_bytes()).decode("ascii")
+        sensor_chain_pub_bytes = sensor_chain_pub_file.read_bytes()
+        sensor_chain_pub_b64 = base64.b64encode(sensor_chain_pub_bytes).decode("ascii")
         write_secret(secrets_dir / "collector_sensor_public_keys", sensor_chain_pub_b64, newline=True)
+        import hashlib
+        sensor_fingerprint = hashlib.sha256(sensor_chain_pub_bytes).hexdigest()[:16]
+        write_secret(
+            secrets_dir / "collector_sensor_write_tokens",
+            f"{sensor_fingerprint}={collector_sensor_write_token}",
+            newline=True,
+        )
 
         ingest_out = run([str(SENSOR), "capture", "keygen"])
         ingest_values = {}
@@ -492,7 +503,7 @@ def main():
             APERTURE_STATE_DIR=str(fake_home / ".aperture"),
             APERTURE_SENSOR_CHAIN_SEED_FILE=str(sensor_chain_seed_file),
             APERTURE_COLLECTOR_URL=f"http://127.0.0.1:{collector_port}",
-            APERTURE_COLLECTOR_WRITE_TOKEN_FILE=str(secrets_dir / "collector_sensor_write_token"),
+            APERTURE_COLLECTOR_WRITE_TOKEN_FILE=str(sensor_write_token_file),
             APERTURE_COLLECTOR_PUBLIC_KEY_FILE=str(secrets_dir / "collector_public_key"),
         )
         run([str(SENSOR), "scan", "--spool"], env=chain_env)

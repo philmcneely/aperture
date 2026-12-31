@@ -50,7 +50,7 @@ export function runCollectorDoctor(env: Record<string, string | undefined> = pro
   checks.push({
     name: 'tokens',
     status: 'pass',
-    detail: `distinct read/write bearer tokens${config.sensorWriteToken ? ' and sensor write token' : ''} configured (values never printed)`,
+    detail: `distinct read/write bearer tokens${config.sensorWriteToken || Object.keys(config.sensorWriteTokens).length > 0 ? ' and sensor write token(s)' : ''} configured (values never printed)`,
   });
   if (config.store.kind === 'dir') {
     const dir = resolve(config.store.dir);

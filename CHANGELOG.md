@@ -6,6 +6,16 @@ each released version.
 
 ## v0.14.0 (upcoming)
 
+- Sensor chain hardening + background delivery: collector background schedule
+  now runs `aperture-sensor sync` (server push when configured + direct chain
+  ship when configured; captures chain env pointers and preserves env on
+  self-heal/repair), per-sensor collector write tokens bound to sensor key
+  fingerprints (`collector_sensor_write_tokens`, token for sensor A cannot
+  write sensor B; legacy single token fallback retained), and enforce-process
+  warnings when local chain ledger appends fail without changing fail-closed
+  decisions
+- Dependency security updates: hono 4.13.28, js-yaml 4.3.3, minimatch 11.0.31
+  (npm audit clean; resolves open Dependabot advisories)
 - Sensor-side direct hash-chain: private SQLite sensor ledger (`chain.db`)
   chaining digest-only manifests of redacted record-stream records (`scan
   --spool`) and metadata-only enforcement decisions (`enforce` recorder hook +

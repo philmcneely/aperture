@@ -115,6 +115,7 @@ export function makeCollectorConfig(
     serverKeyFingerprint,
     sensorPublicKeys: [],
     writeToken: WRITE_TOKEN,
+    sensorWriteTokens: {},
     readToken: READ_TOKEN,
     signingSeed: collector.privateSeed,
     collectorPublicKey: collector.publicKey,

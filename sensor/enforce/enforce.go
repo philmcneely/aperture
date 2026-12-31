@@ -91,9 +91,10 @@ type Engine struct {
 	policy *Policy
 	// records queues evaluated decisions for server reporting (STEP_UP).
 	// Bounded; overflow drops OLDEST (detection plane still has events).
-	recMu    sync.Mutex
-	records  []DecisionRecord
-	recorder func(DecisionRecord) error
+	recMu       sync.Mutex
+	records     []DecisionRecord
+	recorder    func(DecisionRecord) error
+	recordError func(error)
 }
 
 func NewEngine(p *Policy) *Engine {
@@ -205,9 +206,12 @@ func (e *Engine) record(req Request, d Decision) {
 		e.records = e.records[len(e.records)-500:]
 	}
 	recorder := e.recorder
+	onErr := e.recordError
 	e.recMu.Unlock()
 	if recorder != nil {
-		_ = recorder(rec)
+		if err := recorder(rec); err != nil && onErr != nil {
+			onErr(err)
+		}
 	}
 }
 
@@ -218,6 +222,15 @@ func (e *Engine) record(req Request, d Decision) {
 func (e *Engine) SetRecordRecorder(fn func(DecisionRecord) error) {
 	e.recMu.Lock()
 	e.recorder = fn
+	e.recMu.Unlock()
+}
+
+// SetRecordErrorHandler registers an optional callback for durable recorder
+// errors (for example local ledger disk exhaustion) so they are surfaced to
+// the operator without changing the fail-closed decision.
+func (e *Engine) SetRecordErrorHandler(fn func(error)) {
+	e.recMu.Lock()
+	e.recordError = fn
 	e.recMu.Unlock()
 }
 

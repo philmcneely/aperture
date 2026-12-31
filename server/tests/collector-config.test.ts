@@ -43,7 +43,23 @@ describe('collector configuration and doctor', () => {
     }));
     expect(sensorCfg.sensorWriteToken).toBe(sensorToken);
     expect(sensorCfg.sensorPublicKeys).toHaveLength(1);
-    expect(sensorCfg.sensorPublicKeys[0]?.fingerprint).toMatch(/^[0-9a-f]{16}$/);
+    const sensorFp = sensorCfg.sensorPublicKeys[0]!.fingerprint;
+    expect(sensorFp).toMatch(/^[0-9a-f]{16}$/);
+    const perSensorToken = 'p'.repeat(48);
+    const perSensorCfg = collectorConfigFromEnv(envForCollector(dir, server.publicKey, collector.privateSeed, {
+      APERTURE_COLLECTOR_SENSOR_PUBLIC_KEYS: b64(sensor.publicKey),
+      APERTURE_COLLECTOR_SENSOR_WRITE_TOKENS: `${sensorFp}=${perSensorToken}`,
+    }));
+    expect(perSensorCfg.sensorWriteTokens).toEqual({ [sensorFp]: perSensorToken });
+    expect(() => collectorConfigFromEnv(envForCollector(dir, server.publicKey, collector.privateSeed, {
+      APERTURE_COLLECTOR_SENSOR_WRITE_TOKENS: `${sensorFp}=short`,
+    }))).toThrow(/at least 32/);
+    expect(() => collectorConfigFromEnv(envForCollector(dir, server.publicKey, collector.privateSeed, {
+      APERTURE_COLLECTOR_SENSOR_WRITE_TOKENS: `not-a-fingerprint=${perSensorToken}`,
+    }))).toThrow(/fingerprint/);
+    expect(() => collectorConfigFromEnv(envForCollector(dir, server.publicKey, collector.privateSeed, {
+      APERTURE_COLLECTOR_SENSOR_WRITE_TOKENS: `${'a'.repeat(16)}=${perSensorToken}`,
+    }))).toThrow(/not present/);
     expect(() => collectorConfigFromEnv(envForCollector(dir, server.publicKey, collector.privateSeed, {
       APERTURE_COLLECTOR_SENSOR_WRITE_TOKEN: 'short',
     }))).toThrow(/SENSOR_WRITE_TOKEN/);
