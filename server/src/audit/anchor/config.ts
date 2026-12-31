@@ -16,9 +16,28 @@ export interface CollectorSinkConfig {
   allowPlaintext: boolean;
 }
 
+export interface S3SinkConfig {
+  kind: 's3';
+  sinkId: string;
+  bucket: string;
+  prefix: string;
+  region: string;
+  endpoint?: string;
+  objectLockMode: 'governance' | 'compliance';
+  retentionDays: number;
+}
+
+export interface DirectorySinkConfig {
+  kind: 'directory';
+  sinkId: string;
+  dir: string;
+}
+
+export type AnchorSinkConfig = CollectorSinkConfig | S3SinkConfig | DirectorySinkConfig;
+
 export interface AuditAnchorConfig {
   enabled: boolean;
-  sinks: CollectorSinkConfig[];
+  sinks: AnchorSinkConfig[];
   checkpointIntervalMs: number;
   syncIntervalMs: number;
 }
@@ -90,29 +109,56 @@ export function auditAnchorConfigFromEnv(env: Record<string, string | undefined>
     return { enabled: false, sinks: [], checkpointIntervalMs, syncIntervalMs };
   }
   const unique = [...new Set(rawSinks)];
-  const unsupported = unique.filter((s) => s !== 'collector');
+  const unsupported = unique.filter((s) => s !== 'collector' && s !== 's3' && s !== 'directory');
   if (unsupported.length > 0) {
-    throw new Error(`APERTURE_AUDIT_ANCHOR_SINKS supports "collector" in this build (got: ${unsupported.join(', ')})`);
+    throw new Error(`APERTURE_AUDIT_ANCHOR_SINKS supports collector, s3, directory (got: ${unsupported.join(', ')})`);
   }
-  const allowPlaintext = env['APERTURE_AUDIT_COLLECTOR_ALLOW_PLAINTEXT'] === '1';
-  const url = parseCollectorUrl(env['APERTURE_AUDIT_COLLECTOR_URL'], allowPlaintext);
-  const writeToken = env['APERTURE_AUDIT_COLLECTOR_WRITE_TOKEN'] ?? '';
-  if (writeToken.length < 32) throw new Error('APERTURE_AUDIT_COLLECTOR_WRITE_TOKEN must be at least 32 characters');
-  const collectorPublicKey = decodeBase64Strict(
-    env['APERTURE_AUDIT_COLLECTOR_PUBLIC_KEY'], 'APERTURE_AUDIT_COLLECTOR_PUBLIC_KEY', 1952,
-  );
-  const collectorKeyFingerprint = auditKeyFingerprint(collectorPublicKey);
-  const sink: CollectorSinkConfig = {
-    kind: 'collector',
-    sinkId: 'collector',
-    url,
-    writeToken,
-    collectorPublicKey,
-    collectorKeyFingerprint,
-    timeoutMs: intEnv(env, 'APERTURE_AUDIT_COLLECTOR_TIMEOUT_SECONDS', 10, 1, 120) * 1000,
-    batchRows: intEnv(env, 'APERTURE_AUDIT_COLLECTOR_BATCH_ROWS', 500, 1, 2000),
-    allowPlaintext,
-  };
-  return { enabled: true, sinks: [sink], checkpointIntervalMs, syncIntervalMs };
+  const sinks: AnchorSinkConfig[] = [];
+  for (const kind of unique) {
+    if (kind === 'collector') {
+      const allowPlaintext = env['APERTURE_AUDIT_COLLECTOR_ALLOW_PLAINTEXT'] === '1';
+      const url = parseCollectorUrl(env['APERTURE_AUDIT_COLLECTOR_URL'], allowPlaintext);
+      const writeToken = env['APERTURE_AUDIT_COLLECTOR_WRITE_TOKEN'] ?? '';
+      if (writeToken.length < 32) throw new Error('APERTURE_AUDIT_COLLECTOR_WRITE_TOKEN must be at least 32 characters');
+      const collectorPublicKey = decodeBase64Strict(
+        env['APERTURE_AUDIT_COLLECTOR_PUBLIC_KEY'], 'APERTURE_AUDIT_COLLECTOR_PUBLIC_KEY', 1952,
+      );
+      const collectorKeyFingerprint = auditKeyFingerprint(collectorPublicKey);
+      sinks.push({
+        kind: 'collector',
+        sinkId: 'collector',
+        url,
+        writeToken,
+        collectorPublicKey,
+        collectorKeyFingerprint,
+        timeoutMs: intEnv(env, 'APERTURE_AUDIT_COLLECTOR_TIMEOUT_SECONDS', 10, 1, 120) * 1000,
+        batchRows: intEnv(env, 'APERTURE_AUDIT_COLLECTOR_BATCH_ROWS', 500, 1, 2000),
+        allowPlaintext,
+      });
+    } else if (kind === 's3') {
+      const bucket = env['APERTURE_AUDIT_ANCHOR_S3_BUCKET']?.trim();
+      if (!bucket) throw new Error('APERTURE_AUDIT_ANCHOR_S3_BUCKET is required for the s3 sink');
+      const mode = env['APERTURE_AUDIT_ANCHOR_S3_OBJECT_LOCK_MODE']?.trim() || 'governance';
+      if (mode !== 'governance' && mode !== 'compliance') {
+        throw new Error('APERTURE_AUDIT_ANCHOR_S3_OBJECT_LOCK_MODE must be governance or compliance');
+      }
+      const endpoint = env['APERTURE_AUDIT_ANCHOR_S3_ENDPOINT']?.trim();
+      sinks.push({
+        kind: 's3',
+        sinkId: 's3',
+        bucket,
+        prefix: env['APERTURE_AUDIT_ANCHOR_S3_PREFIX']?.trim() || 'aperture-audit-anchors',
+        region: env['APERTURE_AUDIT_ANCHOR_S3_REGION']?.trim() || 'us-east-1',
+        ...(endpoint ? { endpoint } : {}),
+        objectLockMode: mode,
+        retentionDays: intEnv(env, 'APERTURE_AUDIT_ANCHOR_S3_RETENTION_DAYS', 3650, 1, 36500),
+      });
+    } else {
+      const dir = env['APERTURE_AUDIT_ANCHOR_DIR']?.trim();
+      if (!dir) throw new Error('APERTURE_AUDIT_ANCHOR_DIR is required for the directory sink');
+      sinks.push({ kind: 'directory', sinkId: 'directory', dir });
+    }
+  }
+  return { enabled: true, sinks, checkpointIntervalMs, syncIntervalMs };
 }
 

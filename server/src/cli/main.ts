@@ -26,7 +26,8 @@ Usage:
   aperture-server demo token            mint a demo human-admin dashboard token (APERTURE_DB_URL[_FILE])
   aperture-server doctor                 check configuration, keys, DB, and dashboard assets
   aperture-server audit verify-export <bundle.json> --server-public-key FILE
-                                         verify an audit export offline (ML-DSA-65 + chain)
+                                         [--collector-public-key FILE] [--expected-chain-id ID]
+                                         verify chain/checkpoints/anchor receipts offline
   aperture-server audit checkpoint [--json]
                                          sign the current audit chain head (DB + audit seed)
   aperture-server audit anchors [--json]  show external anchor cursor/delivery status
@@ -176,12 +177,15 @@ async function main(): Promise<void> {
   }
   if (cmd === 'audit' && sub === 'verify-export') {
     const pubPath = flagValue(rest, '--server-public-key');
+    const collectorPubPath = flagValue(rest, '--collector-public-key');
     const expectedChainId = flagValue(rest, '--expected-chain-id');
     const positional: string[] = [];
     for (let i = 0; i < rest.length; i++) {
       const arg = rest[i]!;
       if (arg === '--no-require-checkpoint') continue;
-      if (arg === '--server-public-key' || arg === '--expected-chain-id') { i++; continue; }
+      if (arg === '--server-public-key' || arg === '--collector-public-key' || arg === '--expected-chain-id') {
+        i++; continue;
+      }
       if (!arg.startsWith('-')) positional.push(arg);
     }
     const bundlePath = positional[0];
@@ -196,6 +200,7 @@ async function main(): Promise<void> {
     }
     const result = verifyExportBundle(raw as Record<string, unknown>, {
       publicKey: readPublicKey(pubPath),
+      ...(collectorPubPath ? { collectorPublicKey: readPublicKey(collectorPubPath) } : {}),
       expectedChainId,
       requireCheckpoint: !rest.includes('--no-require-checkpoint'),
     });

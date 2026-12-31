@@ -57,7 +57,7 @@ contains hashes, counts, and status only.
   independent copy and head to detect database rollback/tampering; see the
   deployment configuration in later sections as those services are enabled.
 
-## Standalone append-only collector (directory backend)
+## Standalone append-only collector (directory and S3 Object Lock backends)
 
 The `aperture-collector` process is a separate service (own container image
 target, no Postgres/dashboard dependency) that receives signed audit batches
@@ -86,7 +86,14 @@ continuity, writes them once, and returns ML-DSA-65-signed receipts.
   refused. A directory on the same host/account is **not** an independent
   trust boundary; mount it on separate/WORM-controlled storage for a real
   boundary. The collector process is a single-writer per directory; run one
-  replica per store (HA/object-storage backend is a separate deployment mode).
+  replica per store (use the S3 backend for HA/object storage).
+- S3 Object Lock store: uses the same key layout under the configured bucket/
+  prefix, conditional PutObject (`IfNoneMatch: "*"`), bucket Versioning +
+  Object Lock (`GOVERNANCE` or `COMPLIANCE`), and per-object retention from
+  `APERTURE_COLLECTOR_S3_RETENTION_DAYS`. Existing objects are verified but
+  never overwritten; no DeleteObject command is imported or called. IAM
+  credentials should allow only `s3:PutObject` (with Object Lock headers),
+  `s3:GetObject`, and `s3:ListBucket` on the configured bucket/prefix.
 
 ### Wire API
 
@@ -105,9 +112,15 @@ Configuration (non-secret unless noted):
 
 - `APERTURE_COLLECTOR_LISTEN` (default `127.0.0.1:8789`)
 - `APERTURE_COLLECTOR_CHAIN_ID` optional pinned namespace
-- `APERTURE_COLLECTOR_STORE=dir` (default), `APERTURE_COLLECTOR_DIR`
+- `APERTURE_COLLECTOR_STORE=dir|s3` (default `dir`), `APERTURE_COLLECTOR_DIR`
+- S3 store: `APERTURE_COLLECTOR_S3_BUCKET`, `APERTURE_COLLECTOR_S3_PREFIX`
+  (default `aperture-collector`), `APERTURE_COLLECTOR_S3_REGION`,
+  `APERTURE_COLLECTOR_S3_ENDPOINT` (S3-compatible/MinIO), `_OBJECT_LOCK_MODE`
+  (`governance` default / `compliance`), `_RETENTION_DAYS` (default 3650)
 - `APERTURE_COLLECTOR_SERVER_PUBLIC_KEY_FILE`, `APERTURE_COLLECTOR_SIGNING_SEED_FILE`,
   `APERTURE_COLLECTOR_WRITE_TOKEN_FILE`, `APERTURE_COLLECTOR_READ_TOKEN_FILE`
+- Optional network probe: `aperture-collector doctor --check-s3` (only
+  explicit; default doctor stays offline)
 - `APERTURE_COLLECTOR_MAX_BATCH_ROWS` (default 1000, max 2000),
   `APERTURE_COLLECTOR_MAX_BODY_BYTES` (default 8 MiB),
   `APERTURE_COLLECTOR_READ_LIMIT` (default 1000, max 5000),
@@ -129,7 +142,9 @@ aperture-collector verify --dir /var/lib/aperture-collector \
 `verify` checks entry hashes/sequence continuity, checkpoint signatures and
 links, checkpoint prefix consistency against stored entries, and signed
 receipts for every stored batch/checkpoint when public keys are supplied.
-Output is content-free (counts/hashes/status only); nonzero exit on failure.
+Use `--s3` instead of `--dir` to verify the configured S3 Object Lock store
+(uses the same `APERTURE_COLLECTOR_S3_*` env/credentials). Output is
+content-free (counts/hashes/status only); nonzero exit on failure.
 
 ### Compose profile
 
@@ -234,3 +249,104 @@ The server routes through the optional `audit-collector` profile when
   value mounted to server and collector), plus `collector_read_token` for
   auditors. Keep the server audit signing seed separate from the collector
   receipt seed.
+
+
+## Additional external checkpoint sinks (S3 Object Lock and directory)
+
+In addition to the standalone collector, `APERTURE_AUDIT_ANCHOR_SINKS` can
+include `s3` and/or `directory` so checkpoints are independently published as
+signed JSON artifacts without requiring the collector service:
+
+- **s3**: `APERTURE_AUDIT_ANCHOR_S3_BUCKET`, `_PREFIX` (default
+  `aperture-audit-anchors`), `_REGION`, `_ENDPOINT`,
+  `_OBJECT_LOCK_MODE` (`governance` default / `compliance`), `_RETENTION_DAYS`
+  (default 3650). Keys are deterministic
+  `<prefix>/<chainId>/checkpoints/<seq>-<checkpointId>.json`; writes use
+  `PutObject` with `IfNoneMatch: "*"`, Object Lock mode + `RetainUntilDate`,
+  and AES256 server-side encryption. Existing objects are verified by content
+  and never overwritten/deleted. AWS credentials use the standard chain
+  (mounted `aws_credentials` / env / IRSA); no secrets are stored in Aperture.
+- **directory**: `APERTURE_AUDIT_ANCHOR_DIR`; same deterministic layout,
+  `0700` dirs / `0600` files, temp file + `fsync` + exclusive hardlink +
+  directory `fsync`, symlink refusal, and existing-content verification. Use
+  it only on a separately mounted, WORM-controlled volume for a real trust
+  boundary.
+- Delivery rows in `audit_anchor_deliveries` record deterministic anchor
+  receipts (`format: aperture-audit-anchor-receipt-v1`, checkpoint fields,
+  storage URI/version/etag, and `artifactSha256` over canonical checkpoint
+  JSON). `GET /api/v1/audit/anchors` reports all configured/recorded sinks.
+- Offline `audit verify-export --collector-public-key FILE` verifies both
+  signed collector receipts and WORM-anchor artifact digests, checks entry/
+  checkpoint prefix consistency, and flags `ROLLBACK_OR_TRUNCATION` / `FORK`
+  mismatches and unanchored exports. Use the S3/directory public retrieval or
+  collector read APIs to independently compare the externally held head.
+
+## Operations runbook
+
+### Backup, restore, and divergence
+
+1. Keep the primary Postgres backup and the external collector/WORM copy in
+   separate failure/trust domains; back up the audit signing key and collector
+   receipt key separately from the database.
+2. Restoring an old primary DB backup is allowed, but never delete or rewind
+   the collector or Object Lock bucket to match it. On the next sync the
+   collector rejects conflicting ranges/checkpoint sequences (`409`), and the
+   worker records a content-free hard error in `audit_anchor_cursors` and
+   `/api/v1/audit/anchors`.
+3. On a rollback/fork conflict: preserve the collector/WORM evidence, compare
+   `/api/v1/audit/export` and collector export/head, restore the primary from
+   the latest consistent backup if available, or start a new database/chain
+   namespace (new `chainId`) and retain the old collector namespace for
+   investigation. Never delete collector objects or lower Object Lock
+   retention to hide divergence.
+4. Collector/S3 unavailability never blocks audit writes; delivery retries
+   with exponential backoff and startup catch-up. Operator-triggered catch-up:
+   `POST /api/v1/audit/anchors/run` or `aperture-server audit anchor run`.
+
+### Object Lock / IAM and retention
+
+- Enable S3 Versioning + Object Lock when creating the bucket; Object Lock
+  cannot be enabled retroactively without recreating/reconfiguring the bucket.
+- `COMPLIANCE` mode cannot be shortened or bypassed by any principal until
+  retain-until date (including account root); choose retention days carefully.
+  `GOVERNANCE` mode can be bypassed only by principals with
+  `s3:BypassGovernanceRetention` — do not grant that to the server/collector
+  credentials. After retention expires, immutability depends on IAM/bucket
+  policy denying `s3:DeleteObject` / `s3:DeleteObjectVersion` on the prefix.
+- Grant write credentials only `s3:PutObject` (Object Lock headers),
+  `s3:GetObject`, and `s3:ListBucket` scoped to the configured bucket/prefix;
+  audit/read credentials get only the read actions. Do not grant delete,
+  lifecycle-expiry, replication-overwrite, or bucket-policy mutation rights to
+  the collector/server identities.
+- S3 is not a substitute for an independent account/region/credential
+  boundary: an account administrator with delete/bypass rights can still
+  tamper. Use separate credentials, least privilege, and version/retention
+  monitoring for stronger separation.
+
+### Key management and rotation
+
+- Keep the server audit signing seed (`APERTURE_AUDIT_SIGNING_SEED`) separate
+  from the collector receipt signing seed (`APERTURE_COLLECTOR_SIGNING_SEED`)
+  and from the collector write/read bearer tokens. Compose mounts each via
+  `_FILE`; container environment entries contain only `_FILE` pointers.
+- Collectors pin the server public key; servers pin the collector public key.
+  Rotating either signing key requires a deliberate migration: keep verification
+  public keys for historical data, start a new collector/prefix or chain
+  namespace for new keys, and never rewrite old receipts/checkpoints.
+- Never place raw seeds, tokens, passwords, or private keys in `.env`, Compose
+  environment values, logs, or git. Run `aperture-server doctor` and
+  `aperture-collector doctor` after configuration changes.
+
+### Honest limits
+
+- Aperture provides tamper-evident hash chaining + ML-DSA-65 checkpoints plus
+  external append-only copies. It does **not** make Postgres itself WORM, and a
+  server process holding the audit signing seed can sign future entries from
+  the current head.
+- A same-host collector directory or same-account S3 bucket without retention/
+  least-privilege controls is not a separate trust boundary. True append-only
+  guarantees depend on the chosen storage's Object Lock/versioning/IAM or
+  independent WORM media and key/credential separation.
+- Offline verification proves consistency with pinned public keys and the
+  exported/anchored history; it cannot prove no future signed entries were
+  created by a compromised server key.

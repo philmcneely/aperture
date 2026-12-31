@@ -12,6 +12,7 @@ import type { AuditCheckpointV2, CheckpointLike } from './core.js';
 export const AUDIT_BATCH_FORMAT = 'aperture-audit-batch-v1' as const;
 export const AUDIT_CHECKPOINT_FORMAT = 'aperture-audit-checkpoint-v2' as const;
 export const COLLECTOR_RECEIPT_FORMAT = 'aperture-collector-receipt-v1' as const;
+export const ANCHOR_RECEIPT_FORMAT = 'aperture-audit-anchor-receipt-v1' as const;
 
 export type StorageBackend = 'dir' | 's3';
 
@@ -52,6 +53,19 @@ export interface AuditBatchEnvelope extends AuditBatchFields {
 
 export interface CheckpointArtifact extends AuditCheckpointV2 {
   format: typeof AUDIT_CHECKPOINT_FORMAT;
+}
+
+export interface AnchorReceiptRecord {
+  format: typeof ANCHOR_RECEIPT_FORMAT;
+  sinkId: string;
+  chainId: string;
+  checkpointId: string;
+  checkpointSeq: number;
+  headHash: string;
+  rowCount: number;
+  storedAt: string;
+  storage: StorageRef;
+  artifactSha256: string;
 }
 
 export interface CollectorReceiptFields {

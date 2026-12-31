@@ -1,8 +1,13 @@
 import type { CollectorStoreConfig } from './config.js';
 import type { CollectorStore } from './store.js';
 import { DirCollectorStore } from './dir-store.js';
+import { S3CollectorStore } from './s3-store.js';
+import type { S3StoreClient } from './s3-store.js';
 
-export function createCollectorStore(config: CollectorStoreConfig): CollectorStore {
+export async function createCollectorStore(
+  config: CollectorStoreConfig,
+  opts: { s3Client?: S3StoreClient; now?: () => Date } = {},
+): Promise<CollectorStore> {
   if (config.kind === 'dir') return new DirCollectorStore(config.dir);
-  throw new Error('collector s3 store backend is not available in this build');
+  return new S3CollectorStore(config, opts);
 }

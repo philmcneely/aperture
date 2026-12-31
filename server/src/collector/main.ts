@@ -8,12 +8,14 @@ import { serve } from '@hono/node-server';
 import { generateSignKey } from '../crypto/sign.js';
 import { auditKeyFingerprint } from '../audit/core.js';
 import { createLogger } from '../observability/logger.js';
-import { collectorConfigFromEnv } from './config.js';
+import { collectorConfigFromResolvedEnv, collectorS3ConfigFromEnv } from './config.js';
+import { loadSecretFiles } from '../config/secrets.js';
 import { createCollectorStore } from './store-factory.js';
 import { createCollectorApp } from './service.js';
-import { runCollectorDoctor, formatCollectorDoctor } from './doctor.js';
+import { runCollectorDoctor, formatCollectorDoctor, checkCollectorS3Connectivity } from './doctor.js';
 import { verifyCollectorStore } from './verify.js';
 import { DirCollectorStore } from './dir-store.js';
+import { S3CollectorStore } from './s3-store.js';
 
 function usage(): void {
   process.stderr.write(`aperture-collector — append-only audit collector
@@ -21,8 +23,8 @@ function usage(): void {
 Usage:
   aperture-collector keygen [--seed-file PATH] [--public-key-file PATH]
   aperture-collector serve
-  aperture-collector doctor [--json]
-  aperture-collector verify --dir PATH [--server-public-key FILE] [--collector-public-key FILE] [--chain-id ID] [--json]
+  aperture-collector doctor [--json] [--check-s3]
+  aperture-collector verify (--dir PATH | --s3) [--server-public-key FILE] [--collector-public-key FILE] [--chain-id ID] [--json]
 `);
 }
 
@@ -88,6 +90,11 @@ async function main(): Promise<void> {
   }
   if (cmd === 'doctor') {
     const report = runCollectorDoctor(process.env);
+    if (rest.includes('--check-s3')) {
+      const check = await checkCollectorS3Connectivity(process.env);
+      report.checks.push(check);
+      report.ok = report.checks.every((c) => c.status !== 'fail');
+    }
     if (rest.includes('--json')) console.log(JSON.stringify(report, null, 2));
     else console.log(formatCollectorDoctor(report));
     if (!report.ok) process.exitCode = 1;
@@ -95,8 +102,9 @@ async function main(): Promise<void> {
   }
   if (cmd === 'verify') {
     const dir = flagValue(rest, '--dir');
-    if (!dir) {
-      process.stderr.write('aperture-collector verify: --dir PATH is required\n');
+    const useS3 = rest.includes('--s3');
+    if (!dir && !useS3) {
+      process.stderr.write('aperture-collector verify: --dir PATH or --s3 is required\n');
       process.exit(2);
     }
     const serverKeyPath = flagValue(rest, '--server-public-key');
@@ -104,7 +112,13 @@ async function main(): Promise<void> {
     const chainId = flagValue(rest, '--chain-id');
     const positional = positionalArgs(rest, ['--dir', '--server-public-key', '--collector-public-key', '--chain-id']);
     if (positional.length > 0) throw new Error(`unexpected argument: ${positional[0]}`);
-    const store = new DirCollectorStore(dir);
+    let store;
+    if (useS3) {
+      loadSecretFiles();
+      store = new S3CollectorStore(collectorS3ConfigFromEnv(process.env));
+    } else {
+      store = new DirCollectorStore(dir!);
+    }
     const result = await verifyCollectorStore({
       store,
       ...(serverKeyPath ? { serverPublicKey: readPublicKeyFile(serverKeyPath) } : {}),
@@ -130,8 +144,10 @@ async function main(): Promise<void> {
     let config;
     let store;
     try {
-      config = collectorConfigFromEnv(process.env);
-      store = createCollectorStore(config.store);
+      const loaded = loadSecretFiles();
+      if (loaded.length > 0) log.info('secret_files.loaded', { count: loaded.length });
+      config = collectorConfigFromResolvedEnv(process.env);
+      store = await createCollectorStore(config.store);
     } catch (err) {
       log.error('collector.startup_failed', { error: err instanceof Error ? err.message : String(err) });
       process.exit(1);

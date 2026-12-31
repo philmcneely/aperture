@@ -33,7 +33,7 @@ def fail(message):
     raise RuntimeError(message)
 
 
-def run(cmd, *, env=None, input_text=None, check=True, cwd=None):
+def run(cmd, *, env=None, input_text=None, check=True, cwd=None, return_proc=False):
     proc = subprocess.run(
         cmd,
         input=input_text,
@@ -46,6 +46,8 @@ def run(cmd, *, env=None, input_text=None, check=True, cwd=None):
     if check and proc.returncode != 0:
         detail = "\n".join(part for part in (proc.stdout.strip(), proc.stderr.strip()) if part)
         raise RuntimeError(f"command failed ({Path(cmd[0]).name} {cmd[1:3]}): {detail[-3000:]}")
+    if return_proc:
+        return proc
     return proc.stdout.strip()
 
 
@@ -83,6 +85,7 @@ def main():
     project = f"aperture-e2e-{os.getpid()}-{pysecrets.token_hex(3)}"
     server_port = free_port()
     postgres_port = free_port()
+    collector_port = free_port()
     enforce_port = free_port()
     base_url = f"http://127.0.0.1:{server_port}"
 
@@ -96,10 +99,17 @@ def main():
         "APERTURE_DEMO": "0",
         "APERTURE_UID": str(os.getuid()),
         "APERTURE_GID": str(os.getgid()),
+        "APERTURE_COLLECTOR_PORT": str(collector_port),
+        "APERTURE_AUDIT_ANCHOR_SINKS": "collector",
+        "APERTURE_AUDIT_COLLECTOR_URL": "http://collector:8789",
+        "APERTURE_AUDIT_COLLECTOR_ALLOW_PLAINTEXT": "1",
+        "APERTURE_AUDIT_COLLECTOR_SYNC_SECONDS": "2",
+        "APERTURE_AUDIT_CHECKPOINT_INTERVAL_SECONDS": "2",
+        "APERTURE_COLLECTOR_ALLOW_PLAINTEXT": "1",
         "COMPOSE_ANSI": "never",
     })
 
-    def compose(*args, check=True):
+    def compose(*args, check=True, return_proc=False):
         return run(
             [
                 "docker", "compose", "-p", project, "--env-file", str(empty_env),
@@ -107,6 +117,7 @@ def main():
             ],
             env=compose_env,
             check=check,
+            return_proc=return_proc,
         )
 
     enforce_proc = None
@@ -127,8 +138,6 @@ def main():
         for name in (
             "capture_public_key", "capture_private_seed", "slack_webhook_url",
             "oidc_client_secret", "anthropic_admin_key", "openai_admin_key", "aws_credentials",
-            "collector_server_public_key", "collector_public_key", "collector_signing_seed",
-            "collector_write_token", "collector_read_token",
         ):
             write_secret(secrets_dir / name, "")
 
@@ -143,6 +152,11 @@ def main():
         policy_pub_b64 = base64.b64encode(policy_pub_file.read_bytes()).decode("ascii")
         write_secret(secrets_dir / "policy_signing_seed", policy_seed, newline=True)
         write_secret(secrets_dir / "audit_signing_seed", policy_seed, newline=True)
+        collector_write_token = "e2e-collector-write-" + pysecrets.token_hex(20)
+        collector_read_token = "e2e-collector-read-" + pysecrets.token_hex(20)
+        write_secret(secrets_dir / "collector_server_public_key", policy_pub_b64, newline=True)
+        write_secret(secrets_dir / "collector_write_token", collector_write_token, newline=True)
+        write_secret(secrets_dir / "collector_read_token", collector_read_token, newline=True)
 
         ingest_out = run([str(SENSOR), "capture", "keygen"])
         ingest_values = {}
@@ -158,12 +172,22 @@ def main():
 
         # ── start disposable Compose stack ──────────────────────────────
         if os.environ.get("APERTURE_E2E_SKIP_BUILD") != "1":
-            log("building server image")
-            compose("build", "server")
-        log("starting Postgres + server")
+            log("building server + collector images")
+            compose("--profile", "audit-collector", "build", "server", "collector")
+        # Generate the collector receipt keypair into the mounted secrets dir.
+        run([
+            "docker", "run", "--rm", "--user", f"{os.getuid()}:{os.getgid()}",
+            "-v", f"{secrets_dir}:/out",
+            "--entrypoint", "node", "aperture-collector:local",
+            "dist/collector/main.js", "keygen",
+            "--seed-file", "/out/collector_signing_seed",
+            "--public-key-file", "/out/collector_public_key",
+        ])
+        log("starting Postgres + server + collector")
         up_attempted = True
-        compose("up", "-d", "--wait", "--wait-timeout", "120", "server")
+        compose("--profile", "audit-collector", "up", "-d", "--wait", "--wait-timeout", "120", "server", "collector")
         wait_http(f"{base_url}/readyz", timeout=90)
+        wait_http(f"http://127.0.0.1:{collector_port}/healthz", timeout=30)
 
         admin_out = compose("exec", "-T", "server", "node", "dist/cli/main.js", "demo", "token")
         admin_token = ""
@@ -395,6 +419,74 @@ def main():
         if prompt_secret in enforce_log:
             fail("enforcement log persisted the raw prompt secret")
         log("live prompt-secret hook ok")
+
+        # ── external audit anchoring + offline verification + tamper check ──
+        _, anchor_run = http_json(
+            base_url, "POST", "/api/v1/audit/anchors/run", admin_token, body={}, expect=200,
+        )
+        if anchor_run.get("errors") or any(s.get("errors") for s in anchor_run.get("sinks", [])):
+            fail(f"audit anchor run reported errors: {anchor_run}")
+        _, anchors = http_json(base_url, "GET", "/api/v1/audit/anchors", admin_token, expect=200)
+        sinks = {s.get("sinkId"): s for s in anchors.get("sinks", [])}
+        collector_sink = sinks.get("collector") or {}
+        if collector_sink.get("lastCollectedSeq", 0) < 1 or not collector_sink.get("lastAnchorCheckpointId"):
+            fail(f"collector anchor cursor did not advance: {anchors}")
+        _, audit_export = http_json(base_url, "GET", "/api/v1/audit/export", admin_token, expect=200)
+        if not audit_export.get("anchors"):
+            fail("audit export missing anchor receipts")
+        chain_id = audit_export.get("chainId")
+        if not chain_id:
+            fail("audit export missing chainId")
+        _, collector_head = http_json(
+            f"http://127.0.0.1:{collector_port}", "GET", f"/v1/chains/{chain_id}/head",
+            collector_read_token, expect=200,
+        )
+        if (collector_head.get("entries") or {}).get("headHash") != collector_sink.get("lastCollectedHeadHash"):
+            fail("collector head does not match server anchor cursor")
+
+        export_path = tmp / "audit-export.json"
+        export_path.write_text(json.dumps(audit_export), encoding="utf-8")
+        compose("cp", str(export_path), "server:/tmp/audit-export.json")
+        compose("cp", str(policy_pub_file), "server:/tmp/audit-server.pub")
+        compose("cp", str(secrets_dir / "collector_public_key"), "server:/tmp/audit-collector.pub")
+        verified_out = compose(
+            "exec", "-T", "server", "node", "dist/cli/main.js", "audit", "verify-export",
+            "/tmp/audit-export.json", "--server-public-key", "/tmp/audit-server.pub",
+            "--collector-public-key", "/tmp/audit-collector.pub",
+            "--expected-chain-id", str(chain_id),
+        )
+        verified = json.loads(verified_out)
+        if not (verified.get("ok") and verified.get("anchored") and verified.get("anchorsChecked", 0) > 0):
+            fail(f"offline audit export verification failed: {verified}")
+
+        tampered = json.loads(json.dumps(audit_export))
+        for entry in tampered.get("entries", []):
+            if entry.get("entryHash"):
+                entry["action"] = "e2e.tampered"
+                break
+        tampered_path = tmp / "audit-export-tampered.json"
+        tampered_path.write_text(json.dumps(tampered), encoding="utf-8")
+        compose("cp", str(tampered_path), "server:/tmp/audit-export-tampered.json")
+        tamper_proc = compose(
+            "exec", "-T", "server", "node", "dist/cli/main.js", "audit", "verify-export",
+            "/tmp/audit-export-tampered.json", "--server-public-key", "/tmp/audit-server.pub",
+            "--collector-public-key", "/tmp/audit-collector.pub", "--expected-chain-id", str(chain_id),
+            check=False, return_proc=True,
+        )
+        if tamper_proc.returncode == 0:
+            fail("tampered audit export unexpectedly verified")
+
+        compose("cp", str(secrets_dir / "collector_public_key"), "collector:/tmp/collector.pub")
+        collector_verify = compose(
+            "exec", "-T", "collector", "node", "dist/collector/main.js", "verify",
+            "--dir", "/var/lib/aperture-collector",
+            "--server-public-key", "/run/secrets/collector_server_public_key",
+            "--collector-public-key", "/tmp/collector.pub",
+            check=False, return_proc=True,
+        )
+        if collector_verify.returncode != 0:
+            fail(f"collector offline verify failed: {collector_verify.stdout[-1000:]} {collector_verify.stderr[-1000:]}")
+        log("external audit anchoring + offline verification + tamper detection ok")
         log("all end-to-end checks passed")
     except Exception as exc:
         print(f"e2e FAILED: {exc}", file=sys.stderr)
@@ -404,6 +496,10 @@ def main():
                 if logs:
                     print("--- server logs (tail) ---", file=sys.stderr)
                     print(logs[-6000:], file=sys.stderr)
+                c_logs = compose("logs", "--tail", "40", "collector", check=False)
+                if c_logs:
+                    print("--- collector logs (tail) ---", file=sys.stderr)
+                    print(c_logs[-4000:], file=sys.stderr)
             except Exception:
                 pass
         raise
@@ -419,7 +515,7 @@ def main():
             enforce_log_handle.close()
         if up_attempted:
             try:
-                compose("down", "-v", "--remove-orphans", check=False)
+                compose("--profile", "audit-collector", "down", "-v", "--remove-orphans", check=False)
             except Exception:
                 pass
         shutil.rmtree(tmp, ignore_errors=True)

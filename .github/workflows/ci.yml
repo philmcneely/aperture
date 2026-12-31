@@ -170,8 +170,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.head_ref || github.ref }}
-      - name: Build image
-        run: docker build -t aperture-server:ci .
+      - name: Build images
+        run: |
+          docker build -t aperture-server:ci .
+          docker build -t aperture-collector:ci --target collector \
+            --build-arg APERTURE_UID="$(id -u)" --build-arg APERTURE_GID="$(id -g)" .
       - name: Verify Compose keeps secret values out of environment entries
         shell: bash
         run: |
@@ -249,6 +252,7 @@ jobs:
           APERTURE_E2E_SKIP_BUILD: '1'
         run: |
           docker tag aperture-server:ci aperture-server:local
+          docker tag aperture-collector:ci aperture-collector:local
           python3 scripts/e2e-live.py
 
   contract-interop:
