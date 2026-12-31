@@ -1,0 +1,174 @@
+/**
+ * Standalone append-only collector configuration. Secrets are loaded through
+ * the shared <NAME>_FILE convention; validation errors never include secret
+ * values. No server database or dashboard configuration is read here.
+ */
+import { resolveSecretEnv, secretEnvViolations } from '../config/secrets.js';
+import { auditKeyFingerprint } from '../audit/core.js';
+import { signPublicKey } from '../crypto/sign.js';
+import { safeChainId } from '../audit/protocol.js';
+
+export type CollectorStoreConfig =
+  | { kind: 'dir'; dir: string }
+  | {
+      kind: 's3';
+      bucket: string;
+      prefix: string;
+      region: string;
+      endpoint?: string;
+      objectLockMode: 'governance' | 'compliance';
+      retentionDays: number;
+    };
+
+export interface CollectorConfig {
+  listenHost: string;
+  listenPort: number;
+  chainId?: string;
+  store: CollectorStoreConfig;
+  serverPublicKey: Uint8Array;
+  serverKeyFingerprint: string;
+  writeToken: string;
+  readToken: string;
+  signingSeed: Uint8Array;
+  collectorPublicKey: Uint8Array;
+  collectorKeyFingerprint: string;
+  collectorId: string;
+  maxBatchRows: number;
+  maxBodyBytes: number;
+  readLimit: number;
+  exportMaxRows: number;
+  tlsTerminated: boolean;
+  allowPlaintext: boolean;
+}
+
+function decodeBase64Strict(raw: string | undefined, key: string, expectedLength: number): Uint8Array {
+  if (!raw || raw.trim() === '') throw new Error(`${key} is required`);
+  const text = raw.trim();
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(text)) throw new Error(`${key} must be base64`);
+  const bytes = Buffer.from(text, 'base64');
+  if (bytes.toString('base64').replace(/=+$/, '') !== text.replace(/=+$/, '')) {
+    throw new Error(`${key} must be base64`);
+  }
+  if (bytes.length !== expectedLength) {
+    throw new Error(`${key} must decode to ${expectedLength} bytes`);
+  }
+  return Uint8Array.from(bytes);
+}
+
+function intEnv(
+  env: Record<string, string | undefined>,
+  key: string,
+  def: number,
+  min: number,
+  max: number,
+): number {
+  const raw = env[key]?.trim();
+  if (!raw) return def;
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < min || n > max) {
+    throw new Error(`${key} must be an integer ${min}..${max}`);
+  }
+  return n;
+}
+
+export function parseListen(raw: string): { host: string; port: number } {
+  const text = raw.trim();
+  let host: string;
+  let portText: string;
+  if (text.startsWith('[')) {
+    const close = text.indexOf(']:');
+    if (close < 0) throw new Error('APERTURE_COLLECTOR_LISTEN must be host:port');
+    host = text.slice(1, close);
+    portText = text.slice(close + 2);
+  } else {
+    const idx = text.lastIndexOf(':');
+    if (idx <= 0) throw new Error('APERTURE_COLLECTOR_LISTEN must be host:port');
+    host = text.slice(0, idx);
+    portText = text.slice(idx + 1);
+  }
+  const port = Number(portText);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error('APERTURE_COLLECTOR_LISTEN port must be 1..65535');
+  }
+  return { host, port };
+}
+
+export function isLoopbackHost(host: string): boolean {
+  return host === '127.0.0.1' || host === '::1' || host === 'localhost';
+}
+
+export function collectorConfigFromEnv(rawEnv: Record<string, string | undefined> = process.env): CollectorConfig {
+  const env = resolveSecretEnv(rawEnv);
+  const violations = secretEnvViolations(env);
+  if (violations.length > 0) throw new Error(violations.join('; '));
+  const listen = parseListen(env['APERTURE_COLLECTOR_LISTEN']?.trim() || '127.0.0.1:8789');
+  const chainIdRaw = env['APERTURE_COLLECTOR_CHAIN_ID']?.trim();
+  if (chainIdRaw && !safeChainId(chainIdRaw)) {
+    throw new Error('APERTURE_COLLECTOR_CHAIN_ID must match [A-Za-z0-9][A-Za-z0-9._-]{0,127}');
+  }
+  const storeKind = env['APERTURE_COLLECTOR_STORE']?.trim() || 'dir';
+  let store: CollectorStoreConfig;
+  if (storeKind === 'dir') {
+    const dir = env['APERTURE_COLLECTOR_DIR']?.trim();
+    if (!dir) throw new Error('APERTURE_COLLECTOR_DIR is required for the directory store');
+    store = { kind: 'dir', dir };
+  } else if (storeKind === 's3') {
+    const bucket = env['APERTURE_COLLECTOR_S3_BUCKET']?.trim();
+    if (!bucket) throw new Error('APERTURE_COLLECTOR_S3_BUCKET is required for the s3 store');
+    const endpoint = env['APERTURE_COLLECTOR_S3_ENDPOINT']?.trim();
+    const mode = env['APERTURE_COLLECTOR_S3_OBJECT_LOCK_MODE']?.trim() || 'governance';
+    if (mode !== 'governance' && mode !== 'compliance') {
+      throw new Error('APERTURE_COLLECTOR_S3_OBJECT_LOCK_MODE must be governance or compliance');
+    }
+    store = {
+      kind: 's3',
+      bucket,
+      prefix: env['APERTURE_COLLECTOR_S3_PREFIX']?.trim() || 'aperture-collector',
+      region: env['APERTURE_COLLECTOR_S3_REGION']?.trim() || 'us-east-1',
+      ...(endpoint ? { endpoint } : {}),
+      objectLockMode: mode,
+      retentionDays: intEnv(env, 'APERTURE_COLLECTOR_S3_RETENTION_DAYS', 3650, 1, 36500),
+    };
+  } else {
+    throw new Error('APERTURE_COLLECTOR_STORE must be dir or s3');
+  }
+
+  const writeToken = env['APERTURE_COLLECTOR_WRITE_TOKEN'] ?? '';
+  const readToken = env['APERTURE_COLLECTOR_READ_TOKEN'] ?? '';
+  if (writeToken.length < 32) throw new Error('APERTURE_COLLECTOR_WRITE_TOKEN must be at least 32 characters');
+  if (readToken.length < 32) throw new Error('APERTURE_COLLECTOR_READ_TOKEN must be at least 32 characters');
+  if (writeToken === readToken) throw new Error('collector write and read tokens must be distinct');
+
+  const serverPublicKey = decodeBase64Strict(env['APERTURE_COLLECTOR_SERVER_PUBLIC_KEY'], 'APERTURE_COLLECTOR_SERVER_PUBLIC_KEY', 1952);
+  const signingSeed = decodeBase64Strict(env['APERTURE_COLLECTOR_SIGNING_SEED'], 'APERTURE_COLLECTOR_SIGNING_SEED', 32);
+  const collectorPublicKey = signPublicKey(65, signingSeed);
+  const collectorKeyFingerprint = auditKeyFingerprint(collectorPublicKey);
+  const serverKeyFingerprint = auditKeyFingerprint(serverPublicKey);
+
+  const tlsTerminated = env['APERTURE_COLLECTOR_TLS_TERMINATED'] === '1';
+  const allowPlaintext = env['APERTURE_COLLECTOR_ALLOW_PLAINTEXT'] === '1';
+  if (!isLoopbackHost(listen.host) && !tlsTerminated && !allowPlaintext) {
+    throw new Error('plaintext non-loopback collector listener refused; set APERTURE_COLLECTOR_TLS_TERMINATED=1 behind a TLS proxy, bind loopback, or explicitly set APERTURE_COLLECTOR_ALLOW_PLAINTEXT=1 for controlled development');
+  }
+
+  return {
+    listenHost: listen.host,
+    listenPort: listen.port,
+    ...(chainIdRaw ? { chainId: chainIdRaw } : {}),
+    store,
+    serverPublicKey,
+    serverKeyFingerprint,
+    writeToken,
+    readToken,
+    signingSeed,
+    collectorPublicKey,
+    collectorKeyFingerprint,
+    collectorId: `collector_${collectorKeyFingerprint}`,
+    maxBatchRows: intEnv(env, 'APERTURE_COLLECTOR_MAX_BATCH_ROWS', 1000, 1, 2000),
+    maxBodyBytes: intEnv(env, 'APERTURE_COLLECTOR_MAX_BODY_BYTES', 8 * 1024 * 1024, 1024, 64 * 1024 * 1024),
+    readLimit: intEnv(env, 'APERTURE_COLLECTOR_READ_LIMIT', 1000, 1, 5000),
+    exportMaxRows: intEnv(env, 'APERTURE_COLLECTOR_EXPORT_MAX_ROWS', 50_000, 1, 200_000),
+    tlsTerminated,
+    allowPlaintext,
+  };
+}

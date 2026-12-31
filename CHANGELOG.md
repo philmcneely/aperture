@@ -6,6 +6,14 @@ each released version.
 
 ## v0.14.0 (upcoming)
 
+- Standalone append-only audit collector (`aperture-collector`): separate
+  service/container target with read/write token separation, pinned server
+  ML-DSA-65 key verification, signed batch/checkpoint envelopes, ML-DSA-65
+  receipts, contiguous sequence/fork/rollback/overwrite rejection, bounded
+  read/export APIs (GET/POST only; 405 otherwise), private atomic directory
+  storage (exclusive hardlink writes, fsync, symlink refusal), keygen/doctor/
+  offline verify commands, Compose `audit-collector` profile, and shared pure
+  audit/protocol modules
 - Audit checkpoint v2 foundation: stable per-database `chainId`, monotonic
   checkpoint sequence and previous-checkpoint links, deterministic checkpoint
   ids, atomic head/count snapshots under the audit append lock, legacy v1
