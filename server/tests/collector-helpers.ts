@@ -113,6 +113,7 @@ export function makeCollectorConfig(
     store: { kind: 'dir', dir },
     serverPublicKey: server.publicKey,
     serverKeyFingerprint,
+    sensorPublicKeys: [],
     writeToken: WRITE_TOKEN,
     readToken: READ_TOKEN,
     signingSeed: collector.privateSeed,

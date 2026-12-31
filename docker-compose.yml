@@ -129,15 +129,19 @@ services:
       APERTURE_COLLECTOR_ALLOW_PLAINTEXT: ${APERTURE_COLLECTOR_ALLOW_PLAINTEXT:-1}
       APERTURE_COLLECTOR_TLS_TERMINATED: ${APERTURE_COLLECTOR_TLS_TERMINATED:-0}
       APERTURE_COLLECTOR_SERVER_PUBLIC_KEY_FILE: /run/secrets/collector_server_public_key
+      APERTURE_COLLECTOR_SENSOR_PUBLIC_KEYS_FILE: /run/secrets/collector_sensor_public_keys
       APERTURE_COLLECTOR_SIGNING_SEED_FILE: /run/secrets/collector_signing_seed
       APERTURE_COLLECTOR_WRITE_TOKEN_FILE: /run/secrets/collector_write_token
+      APERTURE_COLLECTOR_SENSOR_WRITE_TOKEN_FILE: /run/secrets/collector_sensor_write_token
       APERTURE_COLLECTOR_READ_TOKEN_FILE: /run/secrets/collector_read_token
       AWS_SHARED_CREDENTIALS_FILE: /run/secrets/aws_credentials
       APERTURE_LOG_FORMAT: ${APERTURE_LOG_FORMAT:-text}
     secrets:
       - collector_server_public_key
+      - collector_sensor_public_keys
       - collector_signing_seed
       - collector_write_token
+      - collector_sensor_write_token
       - collector_read_token
       - aws_credentials
     volumes:
@@ -185,8 +189,12 @@ secrets:
     file: ${APERTURE_SECRETS_DIR:-./.secrets}/collector_server_public_key
   collector_signing_seed:
     file: ${APERTURE_SECRETS_DIR:-./.secrets}/collector_signing_seed
+  collector_sensor_public_keys:
+    file: ${APERTURE_SECRETS_DIR:-./.secrets}/collector_sensor_public_keys
   collector_write_token:
     file: ${APERTURE_SECRETS_DIR:-./.secrets}/collector_write_token
+  collector_sensor_write_token:
+    file: ${APERTURE_SECRETS_DIR:-./.secrets}/collector_sensor_write_token
   collector_public_key:
     file: ${APERTURE_SECRETS_DIR:-./.secrets}/collector_public_key
   collector_read_token:

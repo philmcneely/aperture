@@ -70,13 +70,21 @@ continuity, writes them once, and returns ML-DSA-65-signed receipts.
   Batches/checkpoints with a bad signature, wrong key fingerprint, sequence
   gap, fork, rollback, overwrite, or checkpoint whose entries were not
   collected are rejected (`422`/`409`).
+- Optional sensor chains are namespaced
+  `sensor-<sensor-key-fingerprint16>-<machine-hash12>`. Their signer must be a
+  pinned `APERTURE_COLLECTOR_SENSOR_PUBLIC_KEYS` (`_FILE`) key matching the
+  fingerprint in the chain id, and POST mutations require the distinct
+  `APERTURE_COLLECTOR_SENSOR_WRITE_TOKEN` (`_FILE`). Sensor tokens/keys cannot
+  mutate server chains and vice versa. See `docs/RECORDS.md` for the sensor
+  ledger and direct-shipping CLI.
 - Server and collector have separate signing keys. Use
   `aperture-collector keygen [--seed-file PATH] [--public-key-file PATH]`
   to generate an ML-DSA-65 receipt key (seed stays in the collector; public
   key is pinned by the server/auditors).
 - Write and read bearer tokens are distinct, required, file-backed in
   Compose, and compared in constant time. `GET` requires the read token;
-  `POST` requires the write token.
+  `POST` requires the write token (or the separate sensor write token for
+  `sensor-*` chains when configured).
 - Only `GET` and `POST` are accepted under `/v1/*`; `PUT`, `PATCH`, `DELETE`,
   and unknown `DELETE`-style methods return `405`. No delete, retention, or
   overwrite API exists.
@@ -119,6 +127,9 @@ Configuration (non-secret unless noted):
   (`governance` default / `compliance`), `_RETENTION_DAYS` (default 3650)
 - `APERTURE_COLLECTOR_SERVER_PUBLIC_KEY_FILE`, `APERTURE_COLLECTOR_SIGNING_SEED_FILE`,
   `APERTURE_COLLECTOR_WRITE_TOKEN_FILE`, `APERTURE_COLLECTOR_READ_TOKEN_FILE`
+- Optional sensor direct-chain config: `APERTURE_COLLECTOR_SENSOR_PUBLIC_KEYS` /
+  `_FILE` (comma/newline-separated base64 sensor ML-DSA-65 public keys) and
+  `APERTURE_COLLECTOR_SENSOR_WRITE_TOKEN` / `_FILE`
 - Optional network probe: `aperture-collector doctor --check-s3` (only
   explicit; default doctor stays offline)
 - `APERTURE_COLLECTOR_MAX_BATCH_ROWS` (default 1000, max 2000),
@@ -136,12 +147,15 @@ Readiness and offline verification:
 aperture-collector doctor
 aperture-collector verify --dir /var/lib/aperture-collector \
   --server-public-key server-audit-public.bin \
+  --sensor-public-key sensor-chain-public.bin \
   --collector-public-key collector-public.bin
 ```
 
 `verify` checks entry hashes/sequence continuity, checkpoint signatures and
 links, checkpoint prefix consistency against stored entries, and signed
 receipts for every stored batch/checkpoint when public keys are supplied.
+Repeat `--sensor-public-key` to verify pinned sensor chains; server chains use
+`--server-public-key`.
 Use `--s3` instead of `--dir` to verify the configured S3 Object Lock store
 (uses the same `APERTURE_COLLECTOR_S3_*` env/credentials). Output is
 content-free (counts/hashes/status only); nonzero exit on failure.
@@ -238,8 +252,9 @@ The server routes through the optional `audit-collector` profile when
 
 - shared mounted secrets: `collector_write_token` (server + collector) and
   `collector_public_key` (server); collector also mounts
-  `collector_server_public_key`, `collector_signing_seed`, and
-  `collector_read_token`.
+  `collector_server_public_key`, `collector_signing_seed`, `collector_read_token`,
+  and optional sensor-chain secrets `collector_sensor_public_keys` +
+  `collector_sensor_write_token`.
 - `APERTURE_AUDIT_COLLECTOR_URL=http://collector:8789` defaults to explicit
   internal-network plaintext (`APERTURE_AUDIT_COLLECTOR_ALLOW_PLAINTEXT=1`);
   use an HTTPS endpoint or TLS-terminating proxy for production.

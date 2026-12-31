@@ -59,7 +59,7 @@ binaries.
 
 | Component | What ships |
 |---|---|
-| `sensor/` (Go) | **56 source surfaces** (Claude Code, Codex, Cursor IDE + CLI, OpenCode, Gemini CLI, Copilot CLI, VS Code/Copilot Chat, Roo/Cline/Kilo family, Goose, Aider, Warp, Zed, Continue, Amp, LM Studio, Qwen Code, Kiro, OpenHands, Claude Desktop/Cowork, ChatGPT Desktop, and more; see [`docs/COVERAGE.md`](docs/COVERAGE.md)); WAL-safe SQLite snapshots + bounded `.zst` artifact support; browser/OS-assistant usage metadata; MCP/credential/hook/skill/inventory discovery; **prompt-secret detection + prevention hook**; on-device redaction; lossless sealed push; self-healing collector (launchd/systemd/Scheduled Task); sealed capture; opt-in enforcement (decision endpoint, kill switch, MCP proxy with result redaction); decoy planting/watch; **vault migration** (Bitwarden MCP preferred, bw/op CLI); release verification |
+| `sensor/` (Go) | **56 source surfaces** (Claude Code, Codex, Cursor IDE + CLI, OpenCode, Gemini CLI, Copilot CLI, VS Code/Copilot Chat, Roo/Cline/Kilo family, Goose, Aider, Warp, Zed, Continue, Amp, LM Studio, Qwen Code, Kiro, OpenHands, Claude Desktop/Cowork, ChatGPT Desktop, and more; see [`docs/COVERAGE.md`](docs/COVERAGE.md)); WAL-safe SQLite snapshots + bounded `.zst` artifact support; browser/OS-assistant usage metadata; MCP/credential/hook/skill/inventory discovery; **prompt-secret detection + prevention hook**; on-device redaction; lossless sealed push; self-healing collector (launchd/systemd/Scheduled Task); sealed capture; local sensor hash-chain ledger + direct collector shipping for record digests/enforcement decisions (sensor-owned ML-DSA-65 key, separate collector sensor write token); opt-in enforcement (decision endpoint, kill switch, MCP proxy with result redaction); decoy planting/watch; **vault migration** (Bitwarden MCP preferred, bw/op CLI); release verification |
 | `server/` (TypeScript) | Sealed ingest (dedup, fail-closed, per-batch volume caps); Postgres persistence + append-only migrations; identity graph + Agent 360; findings engine; observe-mode policy + projections; signed policy bundles + session capabilities; signed rule catalog distribution (validate/preview/rollout/rollback, historical dry-run + review, audit-logged); generated coverage matrix + checkin telemetry; destination policy; governance (holds, decoys, access reviews); tamper-evident audit chain + ML-DSA-65 checkpoints; external checkpoint anchoring + standalone append-only collector (directory/S3 Object Lock); credential-posture grades; RBAC + OIDC; export registry (13 datasets); Slack alerts; bounded configurable retention; trends; bounded OTLP ingest; Docker image + dashboard |
 | `web/` (React) | Token-gated SPA at `/app`: overview with trend sparklines, paginated sessions/actions browsers with machine/tool/user/date filters, findings + evidence drawer, agents, machines, posture, policy, holds, governance, billing, coverage matrix/telemetry, indicators/cases, rule catalog rollout/preview/historical dry-run + false-positive review; automated accessibility and role/viewer-scope page tests |
 | `client/` (TS) | `@aperture/client` — zero-dependency SDK; OpenAPI 3.1 at `/api/openapi.json`; read-only MCP tools at `/mcp` |
@@ -124,6 +124,8 @@ shasum -a 256 -c SHA256SUMS.txt
 ./aperture-sensor scan --spool       # write redacted records to private local spool
 ./aperture-sensor collect            # loopback OTLP/HTTP GenAI/tool logs collector
 ./aperture-sensor ship               # durable sealed-ingest spool shipping
+./aperture-sensor chain keygen       # sensor ML-DSA-65 record-chain signing key (0600 files)
+./aperture-sensor chain status|verify|checkpoint|ship  # local hash chain + direct collector shipping
 ./aperture-sensor agents --all       # local agent/artifact/hook inventory
 ./aperture-sensor timeline --json    # offline chronological session reconstruction
 ./aperture-sensor capabilities       # generated coverage registry (labels, OS verification, trust gates)
@@ -184,7 +186,7 @@ value. The file pointer and the direct value are mutually exclusive.
 | `slack_webhook_url`, `oidc_client_secret` | optional integrations |
 | `anthropic_admin_key`, `openai_admin_key` | optional provider billing |
 | `aws_credentials` | standard AWS credential file |
-| `collector_server_public_key`, `collector_signing_seed`, `collector_write_token`, `collector_read_token`, `collector_public_key` | optional standalone collector pin/tokens/keypair (server mounts write token + collector public key) |
+| `collector_server_public_key`, `collector_signing_seed`, `collector_write_token`, `collector_read_token`, `collector_public_key`, `collector_sensor_public_keys`, `collector_sensor_write_token` | optional standalone collector pin/tokens/keypair (server mounts write token + collector public key; optional sensor-chain direct shipping uses sensor public keys + separate sensor write token) |
 | `demo_token` | quickstart-reused dashboard token (not read by the server) |
 
 Empty optional files leave their feature disabled. Keep host files owned by

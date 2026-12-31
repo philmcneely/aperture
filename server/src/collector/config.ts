@@ -22,6 +22,11 @@ export type CollectorStoreConfig =
   | { kind: 'dir'; dir: string }
   | CollectorS3StoreConfig;
 
+export interface CollectorSensorKey {
+  fingerprint: string;
+  publicKey: Uint8Array;
+}
+
 export interface CollectorConfig {
   listenHost: string;
   listenPort: number;
@@ -29,7 +34,9 @@ export interface CollectorConfig {
   store: CollectorStoreConfig;
   serverPublicKey: Uint8Array;
   serverKeyFingerprint: string;
+  sensorPublicKeys: CollectorSensorKey[];
   writeToken: string;
+  sensorWriteToken?: string;
   readToken: string;
   signingSeed: Uint8Array;
   collectorPublicKey: Uint8Array;
@@ -148,6 +155,24 @@ export function collectorConfigFromResolvedEnv(env: Record<string, string | unde
   if (writeToken.length < 32) throw new Error('APERTURE_COLLECTOR_WRITE_TOKEN must be at least 32 characters');
   if (readToken.length < 32) throw new Error('APERTURE_COLLECTOR_READ_TOKEN must be at least 32 characters');
   if (writeToken === readToken) throw new Error('collector write and read tokens must be distinct');
+  const sensorWriteTokenRaw = env['APERTURE_COLLECTOR_SENSOR_WRITE_TOKEN'] ?? '';
+  const sensorWriteToken = sensorWriteTokenRaw.trim();
+  if (sensorWriteToken !== '') {
+    if (sensorWriteToken.length < 32) throw new Error('APERTURE_COLLECTOR_SENSOR_WRITE_TOKEN must be at least 32 characters');
+    if (sensorWriteToken === writeToken || sensorWriteToken === readToken) {
+      throw new Error('collector sensor write token must be distinct from server write and read tokens');
+    }
+  }
+  const sensorPublicKeysRaw = env['APERTURE_COLLECTOR_SENSOR_PUBLIC_KEYS'] ?? '';
+  const sensorPublicKeys: CollectorSensorKey[] = [];
+  const seenSensorKeys = new Set<string>();
+  for (const piece of sensorPublicKeysRaw.split(/[\s,]+/).map((s) => s.trim()).filter((s) => s !== '')) {
+    const key = decodeBase64Strict(piece, 'APERTURE_COLLECTOR_SENSOR_PUBLIC_KEYS', 1952);
+    const fingerprint = auditKeyFingerprint(key);
+    if (seenSensorKeys.has(fingerprint)) continue;
+    seenSensorKeys.add(fingerprint);
+    sensorPublicKeys.push({ fingerprint, publicKey: key });
+  }
 
   const serverPublicKey = decodeBase64Strict(env['APERTURE_COLLECTOR_SERVER_PUBLIC_KEY'], 'APERTURE_COLLECTOR_SERVER_PUBLIC_KEY', 1952);
   const signingSeed = decodeBase64Strict(env['APERTURE_COLLECTOR_SIGNING_SEED'], 'APERTURE_COLLECTOR_SIGNING_SEED', 32);
@@ -168,7 +193,9 @@ export function collectorConfigFromResolvedEnv(env: Record<string, string | unde
     store,
     serverPublicKey,
     serverKeyFingerprint,
+    sensorPublicKeys,
     writeToken,
+    ...(sensorWriteToken ? { sensorWriteToken } : {}),
     readToken,
     signingSeed,
     collectorPublicKey,

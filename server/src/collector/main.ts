@@ -24,7 +24,7 @@ Usage:
   aperture-collector keygen [--seed-file PATH] [--public-key-file PATH]
   aperture-collector serve
   aperture-collector doctor [--json] [--check-s3]
-  aperture-collector verify (--dir PATH | --s3) [--server-public-key FILE] [--collector-public-key FILE] [--chain-id ID] [--json]
+  aperture-collector verify (--dir PATH | --s3) [--server-public-key FILE] [--sensor-public-key FILE]... [--collector-public-key FILE] [--chain-id ID] [--json]
 `);
 }
 
@@ -49,6 +49,17 @@ function flagValue(args: string[], name: string): string | undefined {
   const value = args[i + 1];
   if (!value || value.startsWith('--')) throw new Error(`${name} requires a value`);
   return value;
+}
+
+function flagValues(args: string[], name: string): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] !== name) continue;
+    const value = args[i + 1];
+    if (!value || value.startsWith('--')) throw new Error(`${name} requires a value`);
+    out.push(value);
+  }
+  return out;
 }
 
 function positionalArgs(args: string[], valueFlags: string[]): string[] {
@@ -108,9 +119,10 @@ async function main(): Promise<void> {
       process.exit(2);
     }
     const serverKeyPath = flagValue(rest, '--server-public-key');
+    const sensorKeyPaths = flagValues(rest, '--sensor-public-key');
     const collectorKeyPath = flagValue(rest, '--collector-public-key');
     const chainId = flagValue(rest, '--chain-id');
-    const positional = positionalArgs(rest, ['--dir', '--server-public-key', '--collector-public-key', '--chain-id']);
+    const positional = positionalArgs(rest, ['--dir', '--server-public-key', '--sensor-public-key', '--collector-public-key', '--chain-id']);
     if (positional.length > 0) throw new Error(`unexpected argument: ${positional[0]}`);
     let store;
     if (useS3) {
@@ -122,6 +134,7 @@ async function main(): Promise<void> {
     const result = await verifyCollectorStore({
       store,
       ...(serverKeyPath ? { serverPublicKey: readPublicKeyFile(serverKeyPath) } : {}),
+      ...(sensorKeyPaths.length > 0 ? { sensorPublicKeys: sensorKeyPaths.map(readPublicKeyFile) } : {}),
       ...(collectorKeyPath ? { collectorPublicKey: readPublicKeyFile(collectorKeyPath) } : {}),
       ...(chainId ? { chainIds: [chainId] } : {}),
     });

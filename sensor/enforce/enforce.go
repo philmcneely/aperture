@@ -91,8 +91,9 @@ type Engine struct {
 	policy *Policy
 	// records queues evaluated decisions for server reporting (STEP_UP).
 	// Bounded; overflow drops OLDEST (detection plane still has events).
-	recMu   sync.Mutex
-	records []DecisionRecord
+	recMu    sync.Mutex
+	records  []DecisionRecord
+	recorder func(DecisionRecord) error
 }
 
 func NewEngine(p *Policy) *Engine {
@@ -199,11 +200,25 @@ func (e *Engine) record(req Request, d Decision) {
 		rec.TargetHost = hosts[0]
 	}
 	e.recMu.Lock()
-	defer e.recMu.Unlock()
 	e.records = append(e.records, rec)
 	if len(e.records) > 500 {
 		e.records = e.records[len(e.records)-500:]
 	}
+	recorder := e.recorder
+	e.recMu.Unlock()
+	if recorder != nil {
+		_ = recorder(rec)
+	}
+}
+
+// SetRecordRecorder registers an optional durable local sink (for example
+// the sensor hash-chain ledger). The callback runs synchronously after a
+// decision is evaluated, outside the queue lock; errors are ignored so a
+// local storage failure can never change or block the fail-closed decision.
+func (e *Engine) SetRecordRecorder(fn func(DecisionRecord) error) {
+	e.recMu.Lock()
+	e.recorder = fn
+	e.recMu.Unlock()
 }
 
 // DrainRecords returns and clears the queued decision records.
