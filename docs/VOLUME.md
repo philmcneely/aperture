@@ -35,6 +35,10 @@ Authorization: Bearer <admin-token>
   effective configuration, counts, and whether any table hit its cap.
 - Findings, sessions, audit log, governance records, and rule review labels
   are not pruned automatically (they are evidence/configuration planes).
+- Audit-anchor delivery state (`audit_anchor_cursors` and immutable
+  `audit_anchor_deliveries` receipts) and external collector/WORM objects are
+  retained outside the retention job; do not prune them to resolve anchoring
+  conflicts (see `docs/AUDIT.md` runbook).
 - Keep the ingest batch ledger window at least as long as the longest sensor
   replay window so a very old batch replay cannot be reprocessed.
 

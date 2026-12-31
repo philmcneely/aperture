@@ -8,17 +8,19 @@ import { auditKeyFingerprint } from '../audit/core.js';
 import { signPublicKey } from '../crypto/sign.js';
 import { safeChainId } from '../audit/protocol.js';
 
+export interface CollectorS3StoreConfig {
+  kind: 's3';
+  bucket: string;
+  prefix: string;
+  region: string;
+  endpoint?: string;
+  objectLockMode: 'governance' | 'compliance';
+  retentionDays: number;
+}
+
 export type CollectorStoreConfig =
   | { kind: 'dir'; dir: string }
-  | {
-      kind: 's3';
-      bucket: string;
-      prefix: string;
-      region: string;
-      endpoint?: string;
-      objectLockMode: 'governance' | 'compliance';
-      retentionDays: number;
-    };
+  | CollectorS3StoreConfig;
 
 export interface CollectorConfig {
   listenHost: string;
@@ -97,8 +99,31 @@ export function isLoopbackHost(host: string): boolean {
   return host === '127.0.0.1' || host === '::1' || host === 'localhost';
 }
 
+export function collectorS3ConfigFromEnv(env: Record<string, string | undefined> = process.env): CollectorS3StoreConfig {
+  const bucket = env['APERTURE_COLLECTOR_S3_BUCKET']?.trim();
+  if (!bucket) throw new Error('APERTURE_COLLECTOR_S3_BUCKET is required for the s3 store');
+  const endpoint = env['APERTURE_COLLECTOR_S3_ENDPOINT']?.trim();
+  const mode = env['APERTURE_COLLECTOR_S3_OBJECT_LOCK_MODE']?.trim() || 'governance';
+  if (mode !== 'governance' && mode !== 'compliance') {
+    throw new Error('APERTURE_COLLECTOR_S3_OBJECT_LOCK_MODE must be governance or compliance');
+  }
+  return {
+    kind: 's3',
+    bucket,
+    prefix: env['APERTURE_COLLECTOR_S3_PREFIX']?.trim() || 'aperture-collector',
+    region: env['APERTURE_COLLECTOR_S3_REGION']?.trim() || 'us-east-1',
+    ...(endpoint ? { endpoint } : {}),
+    objectLockMode: mode,
+    retentionDays: intEnv(env, 'APERTURE_COLLECTOR_S3_RETENTION_DAYS', 3650, 1, 36500),
+  };
+}
+
 export function collectorConfigFromEnv(rawEnv: Record<string, string | undefined> = process.env): CollectorConfig {
-  const env = resolveSecretEnv(rawEnv);
+  return collectorConfigFromResolvedEnv(resolveSecretEnv(rawEnv));
+}
+
+/** Config from env already resolved with resolveSecretEnv/loadSecretFiles. */
+export function collectorConfigFromResolvedEnv(env: Record<string, string | undefined>): CollectorConfig {
   const violations = secretEnvViolations(env);
   if (violations.length > 0) throw new Error(violations.join('; '));
   const listen = parseListen(env['APERTURE_COLLECTOR_LISTEN']?.trim() || '127.0.0.1:8789');
@@ -113,22 +138,7 @@ export function collectorConfigFromEnv(rawEnv: Record<string, string | undefined
     if (!dir) throw new Error('APERTURE_COLLECTOR_DIR is required for the directory store');
     store = { kind: 'dir', dir };
   } else if (storeKind === 's3') {
-    const bucket = env['APERTURE_COLLECTOR_S3_BUCKET']?.trim();
-    if (!bucket) throw new Error('APERTURE_COLLECTOR_S3_BUCKET is required for the s3 store');
-    const endpoint = env['APERTURE_COLLECTOR_S3_ENDPOINT']?.trim();
-    const mode = env['APERTURE_COLLECTOR_S3_OBJECT_LOCK_MODE']?.trim() || 'governance';
-    if (mode !== 'governance' && mode !== 'compliance') {
-      throw new Error('APERTURE_COLLECTOR_S3_OBJECT_LOCK_MODE must be governance or compliance');
-    }
-    store = {
-      kind: 's3',
-      bucket,
-      prefix: env['APERTURE_COLLECTOR_S3_PREFIX']?.trim() || 'aperture-collector',
-      region: env['APERTURE_COLLECTOR_S3_REGION']?.trim() || 'us-east-1',
-      ...(endpoint ? { endpoint } : {}),
-      objectLockMode: mode,
-      retentionDays: intEnv(env, 'APERTURE_COLLECTOR_S3_RETENTION_DAYS', 3650, 1, 36500),
-    };
+    store = collectorS3ConfigFromEnv(env);
   } else {
     throw new Error('APERTURE_COLLECTOR_STORE must be dir or s3');
   }

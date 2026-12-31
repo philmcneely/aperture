@@ -4,13 +4,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { generateCaptureKey } from '../src/crypto/seal.js';
 import { generateSignKey } from '../src/crypto/sign.js';
-import { auditKeyFingerprint } from '../src/audit/core.js';
+import { auditKeyFingerprint, canonical, sha256Hex } from '../src/audit/core.js';
 import {
   auditAnchorConfigFromEnv, parseCollectorUrl,
 } from '../src/audit/anchor/config.js';
 import { CollectorClient, CollectorDeliveryError } from '../src/audit/anchor/collector-client.js';
 import { runDoctor } from '../src/doctor/doctor.js';
-import { signCollectorReceipt } from '../src/audit/protocol.js';
+import { signCollectorReceipt, ANCHOR_RECEIPT_FORMAT } from '../src/audit/protocol.js';
+import { verifyExportBundle } from '../src/audit/verify.js';
 import {
   makeBatch, makeCheckpointArtifact, makeEntries, b64,
 } from './collector-helpers.js';
@@ -53,10 +54,28 @@ describe('server audit anchor config', () => {
     } catch (err) {
       expect(String(err)).not.toContain('short-secret');
     }
-    expect(() => auditAnchorConfigFromEnv(env({ APERTURE_AUDIT_ANCHOR_SINKS: 's3' })))
-      .toThrow(/supports "collector"/);
+    expect(() => auditAnchorConfigFromEnv(env({ APERTURE_AUDIT_ANCHOR_SINKS: 'unknown' })))
+      .toThrow(/supports collector, s3, directory/);
     expect(() => auditAnchorConfigFromEnv(env({ APERTURE_AUDIT_COLLECTOR_BATCH_ROWS: '0' })))
       .toThrow(/BATCH_ROWS/);
+    expect(() => auditAnchorConfigFromEnv(env({ APERTURE_AUDIT_ANCHOR_SINKS: 's3' })))
+      .toThrow(/ANCHOR_S3_BUCKET/);
+    expect(() => auditAnchorConfigFromEnv(env({ APERTURE_AUDIT_ANCHOR_SINKS: 'directory' })))
+      .toThrow(/ANCHOR_DIR/);
+    const multi = auditAnchorConfigFromEnv(env({
+      APERTURE_AUDIT_ANCHOR_SINKS: 'collector,s3,directory',
+      APERTURE_AUDIT_ANCHOR_S3_BUCKET: 'audit-bucket',
+      APERTURE_AUDIT_ANCHOR_S3_PREFIX: 'anchors/prod',
+      APERTURE_AUDIT_ANCHOR_S3_OBJECT_LOCK_MODE: 'compliance',
+      APERTURE_AUDIT_ANCHOR_S3_RETENTION_DAYS: '2555',
+      APERTURE_AUDIT_ANCHOR_DIR: '/var/lib/aperture-anchors',
+    }));
+    expect(multi.sinks.map((s) => s.kind)).toEqual(['collector', 's3', 'directory']);
+    expect(multi.sinks[1]).toMatchObject({
+      kind: 's3', bucket: 'audit-bucket', prefix: 'anchors/prod',
+      objectLockMode: 'compliance', retentionDays: 2555,
+    });
+    expect(multi.sinks[2]).toMatchObject({ kind: 'directory', dir: '/var/lib/aperture-anchors' });
   });
 
   it('enforces https for non-loopback URLs and rejects URL credentials/queries', () => {
@@ -201,5 +220,119 @@ describe('collector client', () => {
       err.name = 'TimeoutError';
       throw err;
     }).postEntries(batch)).rejects.toThrow(/timed out/);
+  });
+});
+
+describe('offline export anchor verification', () => {
+  const server = generateSignKey(65);
+  const collector = generateSignKey(65);
+  const fp = auditKeyFingerprint(collector.publicKey);
+  const chainId = 'chain_verify_anchor';
+  const entries = makeEntries(3);
+  const head = entries[2]!;
+  const cp = makeCheckpointArtifact(server.privateSeed, {
+    chainId, checkpointSeq: 1, headEntry: head, rowCount: 3, previous: null,
+  });
+  const collectorReceipt = signCollectorReceipt(collector.privateSeed, {
+    collectorId: `collector_${fp}`,
+    collectorKeyFingerprint: fp,
+    chainId,
+    kind: 'entries',
+    firstSeq: 1,
+    lastSeq: 3,
+    rowCount: 3,
+    headHash: head.entryHash,
+    checkpointId: null,
+    storage: { backend: 'dir', uri: '/collector/entries/1-3.ndjson' },
+    storedAt: '2026-12-30T12:00:00.000Z',
+  });
+  const checkpointCollectorReceipt = signCollectorReceipt(collector.privateSeed, {
+    collectorId: `collector_${fp}`,
+    collectorKeyFingerprint: fp,
+    chainId,
+    kind: 'checkpoint',
+    firstSeq: null,
+    lastSeq: null,
+    rowCount: 3,
+    headHash: cp.headHash,
+    checkpointId: cp.checkpointId,
+    storage: { backend: 'dir', uri: '/collector/checkpoints/cp.json' },
+    storedAt: '2026-12-30T12:00:00.000Z',
+  });
+  const anchorReceipt = {
+    format: ANCHOR_RECEIPT_FORMAT,
+    sinkId: 's3',
+    chainId,
+    checkpointId: cp.checkpointId,
+    checkpointSeq: cp.checkpointSeq,
+    headHash: cp.headHash,
+    rowCount: cp.rowCount,
+    storedAt: '2026-12-30T12:00:00.000Z',
+    storage: { backend: 's3', uri: 's3://bucket/aperture-audit-anchors/chain/cp.json', versionId: 'v1' },
+    artifactSha256: sha256Hex(canonical(cp)),
+  };
+  const bundle = {
+    format: 'aperture-audit-chain-v1',
+    chainId,
+    entries,
+    checkpoint: cp,
+    checkpoints: [cp],
+    anchors: [
+      { sinkId: 'collector', kind: 'entries', receipt: collectorReceipt },
+      { sinkId: 'collector', kind: 'checkpoint', receipt: checkpointCollectorReceipt },
+      { sinkId: 's3', kind: 'checkpoint', receipt: anchorReceipt },
+    ],
+  };
+
+  it('verifies collector and WORM-anchor receipts and flags unanchored exports', () => {
+    const ok = verifyExportBundle(bundle, {
+      publicKey: server.publicKey,
+      collectorPublicKey: collector.publicKey,
+      expectedChainId: chainId,
+    });
+    expect(ok.ok, JSON.stringify(ok)).toBe(true);
+    expect(ok.anchored).toBe(true);
+    expect(ok.anchorsChecked).toBe(3);
+    expect(ok.errors).toEqual([]);
+    const unanchored = verifyExportBundle({ ...bundle, anchors: undefined }, { publicKey: server.publicKey });
+    expect(unanchored.ok).toBe(true);
+    expect(unanchored.anchored).toBe(false);
+    expect(unanchored.warnings.join(' ')).toContain('unanchored');
+  });
+
+  it('detects truncation/rollback, forks, bad receipts, and bad artifact digests', () => {
+    const rollback = verifyExportBundle({ ...bundle, entries: entries.slice(0, 2) }, {
+      publicKey: server.publicKey,
+      collectorPublicKey: collector.publicKey,
+    });
+    expect(rollback.ok).toBe(false);
+    expect(rollback.errors.join(' ')).toContain('ROLLBACK_OR_TRUNCATION');
+
+    const forkEntries = makeEntries(3, { tag: 'fork' });
+    const forkCp = makeCheckpointArtifact(server.privateSeed, {
+      chainId, checkpointSeq: 1, headEntry: forkEntries[2]!, rowCount: 3, previous: null,
+    });
+    const fork = verifyExportBundle({
+      ...bundle,
+      entries: forkEntries,
+      checkpoint: forkCp,
+      checkpoints: [forkCp],
+    }, { publicKey: server.publicKey, collectorPublicKey: collector.publicKey });
+    expect(fork.ok).toBe(false);
+    expect(fork.errors.join(' ')).toContain('FORK');
+
+    const badSig = verifyExportBundle(bundle, {
+      publicKey: server.publicKey,
+      collectorPublicKey: generateSignKey(65).publicKey,
+    });
+    expect(badSig.ok).toBe(false);
+    expect(badSig.errors.join(' ')).toContain('collector receipt signature invalid');
+
+    const badDigest = verifyExportBundle({
+      ...bundle,
+      anchors: [{ ...bundle.anchors[2], receipt: { ...anchorReceipt, artifactSha256: '0'.repeat(64) } }],
+    }, { publicKey: server.publicKey, collectorPublicKey: collector.publicKey });
+    expect(badDigest.ok).toBe(false);
+    expect(badDigest.errors.join(' ')).toContain('anchor artifact digest mismatch');
   });
 });

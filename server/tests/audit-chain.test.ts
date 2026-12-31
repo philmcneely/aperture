@@ -8,7 +8,7 @@
 import { describe, expect, it, beforeAll, afterAll } from 'vitest';
 import { eq, sql, and } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openDb } from '../src/db/client.js';
@@ -305,10 +305,13 @@ describe.skipIf(!url)('audit chain + checkpoints', () => {
 
   it('external anchoring streams signed entries/checkpoints to collector, retries, and exposes RBAC APIs', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'aperture-anchor-worker-'));
+    const checkpointDir = mkdtempSync(join(tmpdir(), 'aperture-anchor-dir-'));
     const createdCheckpointIds: string[] = [];
     const clearAnchorRows = async () => {
-      await db.delete(auditAnchorDeliveries).where(eq(auditAnchorDeliveries.sinkId, 'collector'));
-      await db.delete(auditAnchorCursors).where(eq(auditAnchorCursors.sinkId, 'collector'));
+      for (const sinkId of ['collector', 'directory']) {
+        await db.delete(auditAnchorDeliveries).where(eq(auditAnchorDeliveries.sinkId, sinkId));
+        await db.delete(auditAnchorCursors).where(eq(auditAnchorCursors.sinkId, sinkId));
+      }
     };
     try {
       await clearAnchorRows();
@@ -341,12 +344,15 @@ describe.skipIf(!url)('audit chain + checkpoints', () => {
         allowPlaintext: true,
       };
       const anchorConfig: AuditAnchorConfig = {
-        enabled: true, sinks: [sink], checkpointIntervalMs: 3_600_000, syncIntervalMs: 60_000,
+        enabled: true,
+        sinks: [sink, { kind: 'directory', sinkId: 'directory', dir: checkpointDir }],
+        checkpointIntervalMs: 3_600_000,
+        syncIntervalMs: 60_000,
       };
       let clock = Date.parse('2026-12-30T12:00:00.000Z');
       const worker = new AuditAnchorWorker({
         db, signingSeed: kp.privateSeed, config: anchorConfig, fetchImpl,
-        now: () => clock, backoffBaseMs: 1000, backoffMaxMs: 4000,
+        now: () => clock, backoffBaseMs: 1000, backoffMaxMs: 4000, maxBatchesPerRun: 10_000,
       });
 
       await append('test.anchor.a');
@@ -359,6 +365,9 @@ describe.skipIf(!url)('audit chain + checkpoints', () => {
       expect(sinkSummary.entriesDelivered).toBeGreaterThan(0);
       expect(sinkSummary.batches).toBeGreaterThan(0);
       expect(sinkSummary.checkpointsDelivered).toBeGreaterThan(0);
+      const dirSummary = summary.sinks.find((s) => s.sinkId === 'directory');
+      expect(dirSummary?.errors).toEqual([]);
+      expect(dirSummary?.checkpointsDelivered).toBeGreaterThan(0);
 
       const [cursor] = await db.select().from(auditAnchorCursors).where(eq(auditAnchorCursors.sinkId, 'collector'));
       expect(cursor).toBeTruthy();
@@ -369,6 +378,7 @@ describe.skipIf(!url)('audit chain + checkpoints', () => {
       const latest = await latestCheckpoint(db);
       expect(cursor!.lastAnchorCheckpointId).toBe(latest?.id);
       const chainId = await getAuditChainId(db);
+      expect(existsSync(join(checkpointDir, chainId, 'checkpoints'))).toBe(true);
       const cHead = await store.getEntriesHead(chainId);
       expect(cHead?.headHash).toBe(cursor!.lastCollectedHeadHash);
       const verified = await verifyCollectorStore({
@@ -399,7 +409,7 @@ describe.skipIf(!url)('audit chain + checkpoints', () => {
       await append('test.anchor.fail');
       const failWorker = new AuditAnchorWorker({
         db, signingSeed: kp.privateSeed, config: anchorConfig, now: () => clock,
-        backoffBaseMs: 1000, backoffMaxMs: 4000,
+        backoffBaseMs: 1000, backoffMaxMs: 4000, maxBatchesPerRun: 10_000,
         fetchImpl: async () => new Response(JSON.stringify({ error: 'unavailable' }), {
           status: 503, headers: { 'content-type': 'application/json' },
         }),
@@ -440,7 +450,7 @@ describe.skipIf(!url)('audit chain + checkpoints', () => {
       };
       const apiApp = auditRoutes({
         db, authenticate: auth, signingSeed: kp.privateSeed, publicKey: kp.publicKey,
-        anchorStatus: () => auditAnchorStatus(db, ['collector']),
+        anchorStatus: () => auditAnchorStatus(db, ['collector', 'directory']),
         anchorRun: async () => {
           const r = await worker.runOnce({ checkpoint: true, force: true });
           if (r.checkpoint?.id) createdCheckpointIds.push(r.checkpoint.id);
@@ -450,9 +460,12 @@ describe.skipIf(!url)('audit chain + checkpoints', () => {
       expect((await apiApp.request('/api/v1/audit/anchors', { headers: { Authorization: 'Bearer viewer' } })).status).toBe(403);
       const anchorsRes = await apiApp.request('/api/v1/audit/anchors', { headers: { Authorization: 'Bearer analyst' } });
       expect(anchorsRes.status).toBe(200);
-      const anchorsBody = await anchorsRes.json() as { sinks: { sinkId: string; lastCollectedSeq: number }[] };
-      expect(anchorsBody.sinks[0]?.sinkId).toBe('collector');
-      expect(anchorsBody.sinks[0]?.lastCollectedSeq).toBe(goodCursor!.lastCollectedSeq);
+      const anchorsBody = await anchorsRes.json() as { sinks: { sinkId: string; lastCollectedSeq: number; lastAnchorCheckpointId: string | null }[] };
+      expect(anchorsBody.sinks.map((s) => s.sinkId)).toEqual(['collector', 'directory']);
+      const collectorStatus = anchorsBody.sinks.find((s) => s.sinkId === 'collector');
+      const directoryStatus = anchorsBody.sinks.find((s) => s.sinkId === 'directory');
+      expect(collectorStatus?.lastCollectedSeq).toBe(goodCursor!.lastCollectedSeq);
+      expect(directoryStatus?.lastAnchorCheckpointId).toBeTruthy();
       expect(JSON.stringify(anchorsBody)).not.toContain(WRITE_TOKEN);
       expect((await apiApp.request('/api/v1/audit/anchors/run', {
         method: 'POST', headers: { Authorization: 'Bearer analyst' },
@@ -470,13 +483,21 @@ describe.skipIf(!url)('audit chain + checkpoints', () => {
         ok: boolean; anchored?: { sinks: unknown[] }; latestCheckpoint?: { id: string } | null; headHash?: string | null;
       };
       expect(verifyBody.ok).toBe(true);
-      expect(verifyBody.anchored?.sinks).toHaveLength(1);
+      expect(verifyBody.anchored?.sinks).toHaveLength(2);
       expect(verifyBody.latestCheckpoint?.id).toBeTruthy();
 
       const exportRes = await apiApp.request('/api/v1/audit/export', { headers: { Authorization: 'Bearer analyst' } });
-      const exportBody = await exportRes.json() as { anchors: { receipt: unknown }[] };
+      const exportBody = await exportRes.json() as { anchors: { receipt: unknown }[]; chainId: string };
       expect(exportBody.anchors.length).toBeGreaterThan(0);
       expect(JSON.stringify(exportBody)).not.toContain(WRITE_TOKEN);
+      const exportVerify = verifyExportBundle(exportBody, {
+        publicKey: kp.publicKey,
+        collectorPublicKey: collectorCfg.collectorPublicKey,
+        expectedChainId: chainId,
+      });
+      expect(exportVerify.ok, JSON.stringify(exportVerify)).toBe(true);
+      expect(exportVerify.anchored).toBe(true);
+      expect(exportVerify.anchorsChecked).toBeGreaterThan(0);
 
       const unconfigured = auditRoutes({
         db, authenticate: auth, signingSeed: kp.privateSeed, publicKey: kp.publicKey,
@@ -488,6 +509,7 @@ describe.skipIf(!url)('audit chain + checkpoints', () => {
       await clearAnchorRows();
       for (const id of [...createdCheckpointIds].reverse()) await deleteIfTail(id);
       rmSync(dir, { recursive: true, force: true });
+      rmSync(checkpointDir, { recursive: true, force: true });
     }
   });
 

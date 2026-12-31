@@ -6,6 +6,18 @@ each released version.
 
 ## v0.14.0 (upcoming)
 
+- External audit sinks + S3 Object Lock collector + end-to-end verification:
+  server checkpoint publication to S3 Object Lock (`IfNoneMatch: "*"` conditional
+  writes, Object Lock retention, AES256, no DeleteObject, deterministic keys)
+  and write-once directory sinks with deterministic anchor receipts; collector
+  S3 Object Lock store and `verify --s3`; offline `audit verify-export` now
+  verifies collector and WORM-anchor receipts, artifact digests, rollback/
+  truncation/fork mismatches, and unanchored warnings (`--collector-public-key`);
+  explicit `collector doctor --check-s3`; Compose profile/environment wiring
+  for S3/dir sinks; live e2e retest extended with collector startup, anchoring,
+  collector-head consistency, offline export verification, tamper detection,
+  and collector offline verify; docs runbook covers backup/restore divergence,
+  Object Lock/IAM/retention caveats, key management, and honest limits
 - Server audit anchoring worker + delivery state: signed entry-batch
   streaming and checkpoint publication to the standalone collector, verified
   receipts stored in append-only delivery rows, receipt-gated cursors with

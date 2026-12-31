@@ -5,7 +5,8 @@
  */
 import { existsSync, lstatSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { collectorConfigFromEnv, isLoopbackHost } from './config.js';
+import { collectorConfigFromEnv, isLoopbackHost, collectorS3ConfigFromEnv } from './config.js';
+import { resolveSecretEnv } from '../config/secrets.js';
 
 export type CollectorCheckStatus = 'pass' | 'warn' | 'fail';
 export interface CollectorDoctorCheck {
@@ -76,8 +77,8 @@ export function runCollectorDoctor(env: Record<string, string | undefined> = pro
   } else {
     checks.push({
       name: 'storage',
-      status: 'warn',
-      detail: `s3 store s3://${config.store.bucket}/${config.store.prefix} configured (${config.store.objectLockMode}, ${config.store.retentionDays}d); backend availability is validated at serve startup`,
+      status: 'pass',
+      detail: `s3 Object Lock store s3://${config.store.bucket}/${config.store.prefix} configured (${config.store.objectLockMode}, ${config.store.retentionDays}d retention; network/IAM not checked unless --check-s3)`,
     });
   }
   if (!isLoopbackHost(config.listenHost)) {
@@ -100,4 +101,40 @@ export function formatCollectorDoctor(report: CollectorDoctorReport): string {
   for (const c of report.checks) lines.push(`${icon[c.status]} ${c.name}: ${c.detail}`);
   lines.push('', report.ok ? 'No blocking issues. Warnings are safe to review before deployment.' : 'Fix the ✗ checks before starting the collector.');
   return lines.join('\n');
+}
+
+/** Explicit optional network check (`doctor --check-s3`); never runs by default. */
+export async function checkCollectorS3Connectivity(
+  env: Record<string, string | undefined> = process.env,
+): Promise<CollectorDoctorCheck> {
+  let cfg;
+  try {
+    const resolved = resolveSecretEnv(env);
+    cfg = collectorS3ConfigFromEnv(resolved);
+  } catch (err) {
+    return {
+      name: 's3-connectivity',
+      status: 'fail',
+      detail: err instanceof Error ? err.message : String(err),
+    };
+  }
+  try {
+    const sdk = await import('@aws-sdk/client-s3');
+    const client = new sdk.S3Client({
+      region: cfg.region,
+      ...(cfg.endpoint ? { endpoint: cfg.endpoint, forcePathStyle: true } : {}),
+    });
+    await client.send(new sdk.HeadBucketCommand({ Bucket: cfg.bucket }));
+    return {
+      name: 's3-connectivity',
+      status: 'pass',
+      detail: `bucket reachable and readable for prefix ${cfg.prefix}`,
+    };
+  } catch {
+    return {
+      name: 's3-connectivity',
+      status: 'fail',
+      detail: 's3 bucket/network check failed (credentials, endpoint, bucket, or permissions)',
+    };
+  }
 }

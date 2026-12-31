@@ -23,8 +23,10 @@ import type {
 } from '../protocol.js';
 import { checkpointChain, getAuditChainId } from '../chain.js';
 import type { Logger } from '../../observability/logger.js';
-import type { AuditAnchorConfig, CollectorSinkConfig } from './config.js';
+import type { AnchorSinkConfig, AuditAnchorConfig, CollectorSinkConfig } from './config.js';
 import { CollectorClient, CollectorDeliveryError } from './collector-client.js';
+import { DirectoryAnchorSink, S3AnchorSink } from './sinks.js';
+import type { PublishedAnchor } from './sinks.js';
 
 
 const WORKER_LOCK = 7241902;
@@ -50,6 +52,7 @@ export interface AnchorWorkerOptions {
   now?: () => number;
   fetchImpl?: FetchLike;
   clientFactory?: (sink: CollectorSinkConfig) => CollectorClient;
+  s3Client?: { send(command: unknown): Promise<unknown> };
   maxBatchesPerRun?: number;
   maxCheckpointsPerRun?: number;
   maxCheckpointRows?: number;
@@ -106,6 +109,28 @@ function toAuditEntry(row: typeof auditLog.$inferSelect): AuditExportEntry | nul
   };
 }
 
+function toCheckpointArtifact(row: typeof auditCheckpoints.$inferSelect): CheckpointArtifact | null {
+  if (row.version !== 2 || !row.chainId || row.checkpointSeq == null || row.headSeq == null ||
+      !row.keyFingerprint) return null;
+  return {
+    format: AUDIT_CHECKPOINT_FORMAT,
+    version: 2,
+    chainId: row.chainId,
+    checkpointSeq: row.checkpointSeq,
+    checkpointId: row.id,
+    headHash: row.headHash,
+    headSeq: row.headSeq,
+    rowCount: row.rowCount,
+    previousCheckpointId: row.previousCheckpointId ?? null,
+    previousHeadHash: row.previousHeadHash ?? null,
+    previousRowCount: row.previousRowCount ?? null,
+    createdAt: row.createdAt instanceof Date ? row.createdAt.toISOString() : new Date(row.createdAt).toISOString(),
+    keyFingerprint: row.keyFingerprint,
+    algorithm: 'ML-DSA-65',
+    signature: row.signature,
+  };
+}
+
 export class AuditAnchorWorker {
   private readonly db: Db;
   private readonly signingSeed?: Uint8Array;
@@ -113,6 +138,7 @@ export class AuditAnchorWorker {
   private readonly log?: Logger;
   private readonly now: () => number;
   private readonly clients = new Map<string, CollectorClient>();
+  private readonly checkpointSinks = new Map<string, DirectoryAnchorSink | S3AnchorSink>();
   private readonly maxBatches: number;
   private readonly maxCheckpoints: number;
   private readonly maxCheckpointRows: number;
@@ -135,14 +161,26 @@ export class AuditAnchorWorker {
       this.serverKeyFingerprint = auditKeyFingerprint(signPublicKey(65, this.signingSeed));
     }
     for (const sink of this.config.sinks) {
-      const client = opts.clientFactory?.(sink) ?? new CollectorClient({
-        baseUrl: sink.url,
-        writeToken: sink.writeToken,
-        collectorPublicKey: sink.collectorPublicKey,
-        timeoutMs: sink.timeoutMs,
-        ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}),
-      });
-      this.clients.set(sink.sinkId, client);
+      if (sink.kind === 'collector') {
+        const client = opts.clientFactory?.(sink) ?? new CollectorClient({
+          baseUrl: sink.url,
+          writeToken: sink.writeToken,
+          collectorPublicKey: sink.collectorPublicKey,
+          timeoutMs: sink.timeoutMs,
+          ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}),
+        });
+        this.clients.set(sink.sinkId, client);
+      } else if (sink.kind === 'directory') {
+        this.checkpointSinks.set(sink.sinkId, new DirectoryAnchorSink({
+          dir: sink.dir, sinkId: sink.sinkId, now: () => new Date(this.now()),
+        }));
+      } else {
+        this.checkpointSinks.set(sink.sinkId, new S3AnchorSink({
+          config: sink,
+          ...(opts.s3Client ? { client: opts.s3Client } : {}),
+          now: () => new Date(this.now()),
+        }));
+      }
     }
   }
 
@@ -239,8 +277,10 @@ export class AuditAnchorWorker {
     sinkId: string,
     chainId: string,
     checkpointId: string,
+    headHash: string,
     rowCount: number,
-    receipt: CollectorReceipt,
+    receipt: Record<string, unknown>,
+    externalRef: string,
   ): Promise<void> {
     const now = new Date(this.now());
     const id = deliveryId(['checkpoint', sinkId, chainId, checkpointId]);
@@ -253,10 +293,10 @@ export class AuditAnchorWorker {
         checkpointId,
         firstSeq: null,
         lastSeq: null,
-        headHash: receipt.headHash,
-        rowCount: receipt.rowCount,
-        externalRef: receipt.storage.uri,
-        receipt: receipt as unknown as Record<string, unknown>,
+        headHash,
+        rowCount,
+        externalRef,
+        receipt,
       }).onConflictDoNothing();
       await tx.insert(auditAnchorCursors).values({
         sinkId,
@@ -278,7 +318,6 @@ export class AuditAnchorWorker {
         },
       });
     });
-    void rowCount;
   }
 
   private async recordFailure(sinkId: string, chainId: string, message: string): Promise<void> {
@@ -442,28 +481,12 @@ export class AuditAnchorWorker {
     let deliveredThisRun = 0;
     for (const cp of checkpoints) {
       if (delivered.has(cp.id)) continue;
-      if (cp.checkpointSeq == null || cp.headSeq == null || !cp.keyFingerprint || !cp.chainId) {
+      const artifact = toCheckpointArtifact(cp);
+      if (!artifact) {
         summary.errors.push(`checkpoint ${cp.id} is missing v2 fields`);
         break;
       }
-      if (cp.headSeq > cursor.lastCollectedSeq) break;
-      const artifact: CheckpointArtifact = {
-        format: AUDIT_CHECKPOINT_FORMAT,
-        version: 2,
-        chainId: cp.chainId,
-        checkpointSeq: cp.checkpointSeq,
-        checkpointId: cp.id,
-        headHash: cp.headHash,
-        headSeq: cp.headSeq,
-        rowCount: cp.rowCount,
-        previousCheckpointId: cp.previousCheckpointId ?? null,
-        previousHeadHash: cp.previousHeadHash ?? null,
-        previousRowCount: cp.previousRowCount ?? null,
-        createdAt: cp.createdAt instanceof Date ? cp.createdAt.toISOString() : new Date(cp.createdAt).toISOString(),
-        keyFingerprint: cp.keyFingerprint,
-        algorithm: 'ML-DSA-65',
-        signature: cp.signature,
-      };
+      if (artifact.headSeq > cursor.lastCollectedSeq) break;
       let receipt: CollectorReceipt;
       let duplicate = false;
       try {
@@ -479,7 +502,10 @@ export class AuditAnchorWorker {
         });
         break;
       }
-      await this.recordCheckpointSuccess(sink.sinkId, chainId, cp.id, cp.rowCount, receipt);
+      await this.recordCheckpointSuccess(
+        sink.sinkId, chainId, cp.id, receipt.headHash, receipt.rowCount,
+        receipt as unknown as Record<string, unknown>, receipt.storage.uri,
+      );
       cursor = {
         ...cursor,
         lastAnchorCheckpointId: cp.id,
@@ -491,6 +517,83 @@ export class AuditAnchorWorker {
       deliveredThisRun++;
       this.log?.info('audit.anchor_checkpoint_delivered', {
         sinkId: sink.sinkId, checkpointId: cp.id, checkpointSeq: cp.checkpointSeq, duplicate,
+      });
+      if (deliveredThisRun >= this.maxCheckpoints) break;
+    }
+    return summary;
+  }
+
+  private async syncCheckpointSink(
+    sink: Exclude<AnchorSinkConfig, CollectorSinkConfig>,
+    chainId: string,
+    force: boolean,
+  ): Promise<AnchorSinkSummary> {
+    const summary: AnchorSinkSummary = {
+      sinkId: sink.sinkId,
+      entriesDelivered: 0,
+      batches: 0,
+      checkpointsDelivered: 0,
+      errors: [],
+    };
+    const emitter = this.checkpointSinks.get(sink.sinkId);
+    if (!emitter) {
+      summary.errors.push('checkpoint sink not initialized');
+      return summary;
+    }
+    let cursor = await this.ensureCursor(sink.sinkId, chainId);
+    const nowMs = this.now();
+    if (!force && cursor.nextAttemptAt && cursor.nextAttemptAt.getTime() > nowMs) {
+      summary.skipped = 'backoff';
+      return summary;
+    }
+    const checkpoints = await this.db.select().from(auditCheckpoints)
+      .where(and(eq(auditCheckpoints.version, 2), eq(auditCheckpoints.chainId, chainId)))
+      .orderBy(asc(auditCheckpoints.checkpointSeq))
+      .limit(this.maxCheckpointRows);
+    const deliveredRows = await this.db.select({ checkpointId: auditAnchorDeliveries.checkpointId })
+      .from(auditAnchorDeliveries)
+      .where(and(
+        eq(auditAnchorDeliveries.sinkId, sink.sinkId),
+        eq(auditAnchorDeliveries.chainId, chainId),
+        eq(auditAnchorDeliveries.kind, 'checkpoint'),
+      ))
+      .limit(this.maxCheckpointRows);
+    const delivered = new Set(deliveredRows.map((r) => r.checkpointId).filter((id): id is string => Boolean(id)));
+    let deliveredThisRun = 0;
+    for (const cp of checkpoints) {
+      if (delivered.has(cp.id)) continue;
+      const artifact = toCheckpointArtifact(cp);
+      if (!artifact) {
+        summary.errors.push(`checkpoint ${cp.id} is missing v2 fields`);
+        break;
+      }
+      let published: PublishedAnchor;
+      try {
+        published = await emitter.publishCheckpoint(chainId, artifact);
+      } catch (err) {
+        const message = errorMessage(err);
+        await this.recordFailure(sink.sinkId, chainId, message);
+        summary.errors.push(message);
+        this.log?.warn('audit.anchor_delivery_failed', {
+          sinkId: sink.sinkId, kind: 'checkpoint', checkpointId: cp.id, error: message,
+        });
+        break;
+      }
+      await this.recordCheckpointSuccess(
+        sink.sinkId, chainId, cp.id, artifact.headHash, artifact.rowCount,
+        published.receipt as unknown as Record<string, unknown>, published.storage.uri,
+      );
+      cursor = {
+        ...cursor,
+        lastAnchorCheckpointId: cp.id,
+        consecutiveFailures: 0,
+        lastError: null,
+        nextAttemptAt: null,
+      };
+      summary.checkpointsDelivered++;
+      deliveredThisRun++;
+      this.log?.info('audit.anchor_checkpoint_delivered', {
+        sinkId: sink.sinkId, checkpointId: cp.id, checkpointSeq: cp.checkpointSeq,
       });
       if (deliveredThisRun >= this.maxCheckpoints) break;
     }
@@ -537,7 +640,9 @@ export class AuditAnchorWorker {
         const chainId = await getAuditChainId(this.db);
         for (const sink of this.config.sinks) {
           try {
-            const sinkSummary = await this.syncCollectorSink(sink, chainId, opts.force ?? false);
+            const sinkSummary = sink.kind === 'collector'
+              ? await this.syncCollectorSink(sink, chainId, opts.force ?? false)
+              : await this.syncCheckpointSink(sink, chainId, opts.force ?? false);
             summary.sinks.push(sinkSummary);
             if (sinkSummary.errors.length > 0) summary.errors.push(...sinkSummary.errors);
           } catch (err) {
