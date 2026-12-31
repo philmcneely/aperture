@@ -288,6 +288,9 @@ func cmdChainShip(args []string) error {
 		IgnoreBackoff: *ignoreBackoff,
 		MaxAttempts:   *maxAttempts,
 	})
+	if shipErr == nil && !result.Deferred {
+		repairCollectorIfInstalled()
+	}
 	if *jsonOut {
 		if err := emitJSON(result); err != nil {
 			return err

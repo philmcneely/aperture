@@ -133,6 +133,7 @@ services:
       APERTURE_COLLECTOR_SIGNING_SEED_FILE: /run/secrets/collector_signing_seed
       APERTURE_COLLECTOR_WRITE_TOKEN_FILE: /run/secrets/collector_write_token
       APERTURE_COLLECTOR_SENSOR_WRITE_TOKEN_FILE: /run/secrets/collector_sensor_write_token
+      APERTURE_COLLECTOR_SENSOR_WRITE_TOKENS_FILE: /run/secrets/collector_sensor_write_tokens
       APERTURE_COLLECTOR_READ_TOKEN_FILE: /run/secrets/collector_read_token
       AWS_SHARED_CREDENTIALS_FILE: /run/secrets/aws_credentials
       APERTURE_LOG_FORMAT: ${APERTURE_LOG_FORMAT:-text}
@@ -142,6 +143,7 @@ services:
       - collector_signing_seed
       - collector_write_token
       - collector_sensor_write_token
+      - collector_sensor_write_tokens
       - collector_read_token
       - aws_credentials
     volumes:
@@ -195,6 +197,8 @@ secrets:
     file: ${APERTURE_SECRETS_DIR:-./.secrets}/collector_write_token
   collector_sensor_write_token:
     file: ${APERTURE_SECRETS_DIR:-./.secrets}/collector_sensor_write_token
+  collector_sensor_write_tokens:
+    file: ${APERTURE_SECRETS_DIR:-./.secrets}/collector_sensor_write_tokens
   collector_public_key:
     file: ${APERTURE_SECRETS_DIR:-./.secrets}/collector_public_key
   collector_read_token:

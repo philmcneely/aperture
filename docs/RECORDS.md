@@ -164,6 +164,9 @@ aperture-sensor chain status [--json]
 aperture-sensor chain verify [--public-key FILE] [--json]
 aperture-sensor chain checkpoint [--json]
 aperture-sensor chain ship [--dry-run] [--max-attempts N] [--ignore-backoff] [--json]
+
+# Scheduled cycle used by `collector install` (push when configured + chain ship when configured)
+aperture-sensor sync
 ```
 
 What is chained:
@@ -176,8 +179,17 @@ What is chained:
 - `aperture-sensor enforce` appends a metadata-only `enforcement.decision`
   entry for each evaluated tool call (agent/tool/class/decision/rule/host/
   timestamp) via a recorder hook; the callback runs outside the queue lock and
-  cannot change or block the fail-closed decision. If collector config is
-  present, the enforcement process also runs a background direct-ship loop.
+  cannot change or block the fail-closed decision. Local ledger append errors
+  are surfaced to stderr as warnings without altering the decision. If
+  collector config is present, the enforcement process also runs a background
+  direct-ship loop.
+- Background schedule: `aperture-sensor collector install` now schedules
+  `aperture-sensor sync`, which runs server `push` when server env is
+  configured and direct `chain ship` when collector config is present (failures
+  are attempted independently and surfaced). The schedule captures the same
+  trusted env pointers as install (`APERTURE_SERVER_URL`/`TOKEN`/ingest key and
+  chain collector env paths); secrets remain in 0600 files. Scan-only/spool
+  deployments no longer need a separate cron/timer for chain shipping.
 - `chain ship` creates and signs a v2 checkpoint for new entries, ships pending
   entries in signed `aperture-audit-batch-v1` batches, then ships pending
   checkpoints, verifying the collector's ML-DSA-65 receipt with the pinned
@@ -193,8 +205,11 @@ Configuration (values stay in 0600 files; never passed in args or logged):
   non-loopback (loopback HTTP allowed; `APERTURE_COLLECTOR_ALLOW_PLAINTEXT=1`
   permits non-loopback plaintext for controlled development)
 - `APERTURE_COLLECTOR_WRITE_TOKEN_FILE` — 0600 sensor write token file
-  (default `<state>/collector-write.token`); configure the matching value in
-  the collector's `collector_sensor_write_token` secret
+  (default `<state>/collector-write.token`); for per-sensor credentials use the
+  collector's `collector_sensor_write_tokens` secret line
+  `<sensor-fingerprint16>=<token>` (one line per sensor; the legacy
+  `collector_sensor_write_token` value remains a fallback only when no
+  per-sensor map is configured)
 - `APERTURE_COLLECTOR_PUBLIC_KEY_FILE` — pinned collector receipt public key
   (raw 1952 bytes or base64; default `<state>/collector.pub`)
 

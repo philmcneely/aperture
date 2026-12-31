@@ -192,12 +192,16 @@ export class AuditAnchorWorker {
     return this.config.sinks.map((s) => s.sinkId);
   }
 
-  private async withWorkerLock<T>(fn: () => Promise<T>): Promise<T | null> {
+  private async withWorkerLock<T>(fn: () => Promise<T>, wait = false): Promise<T | null> {
     const client = (this.db as unknown as { $client: { reserve: () => Promise<Reserved> } }).$client;
     const conn = await client.reserve();
     try {
-      const rows = await conn<{ ok: boolean }[]>`SELECT pg_try_advisory_lock(${WORKER_LOCK}) AS ok`;
-      if (!rows[0]?.ok) return null;
+      if (wait) {
+        await conn`SELECT pg_advisory_lock(${WORKER_LOCK})`;
+      } else {
+        const rows = await conn<{ ok: boolean }[]>`SELECT pg_try_advisory_lock(${WORKER_LOCK}) AS ok`;
+        if (!rows[0]?.ok) return null;
+      }
       try {
         return await fn();
       } finally {
@@ -600,7 +604,7 @@ export class AuditAnchorWorker {
     return summary;
   }
 
-  async runOnce(opts: { checkpoint?: boolean; force?: boolean } = {}): Promise<AnchorRunSummary> {
+  async runOnce(opts: { checkpoint?: boolean; force?: boolean; waitForLock?: boolean } = {}): Promise<AnchorRunSummary> {
     if (!this.signingSeed) {
       return {
         configured: false,
@@ -662,7 +666,7 @@ export class AuditAnchorWorker {
         this.log?.error('audit.anchor_run_failed', { error: message });
       }
       return summary;
-    });
+    }, opts.waitForLock === true);
     if (locked === null) {
       return {
         configured: this.config.sinks.length > 0,

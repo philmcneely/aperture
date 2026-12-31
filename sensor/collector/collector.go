@@ -1,4 +1,5 @@
-// Package collector installs and self-heals the background push schedule:
+// Package collector installs and self-heals the background sensor sync schedule
+// (server push when configured + direct chain shipping when configured):
 // launchd (macOS), systemd user timer (Linux), Scheduled Task (Windows).
 //
 // Contract: the install is verified end-to-end — the schedule must exist
@@ -16,6 +17,9 @@ import (
 )
 
 const label = "ai.aperture.sensor"
+
+// ScheduledCommand runs one bounded sync cycle (push + direct chain ship).
+const ScheduledCommand = "sync"
 
 // IntervalMinutes is the push cadence.
 type Options struct {
@@ -135,7 +139,7 @@ func installLaunchd(opts Options) (string, error) {
   <key>ProgramArguments</key>
   <array>
     <string>%s</string>
-    <string>push</string>
+    <string>%s</string>
   </array>
   <key>StartInterval</key><integer>%d</integer>
   <key>RunAtLoad</key><true/>
@@ -143,7 +147,7 @@ func installLaunchd(opts Options) (string, error) {
   <key>StandardErrorPath</key><string>%s</string>
 </dict>
 </plist>
-`, label, xmlEscape(opts.BinaryPath), opts.IntervalMinutes*60, envXML(opts.Env),
+`, label, xmlEscape(opts.BinaryPath), ScheduledCommand, opts.IntervalMinutes*60, envXML(opts.Env),
 		xmlEscape(logPath()), xmlEscape(logPath()))
 	path := launchdPath()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -180,15 +184,15 @@ func installSystemd(opts Options) (string, error) {
 		return "", err
 	}
 	service := fmt.Sprintf(`[Unit]
-Description=Aperture sensor push
+Description=Aperture sensor sync (push + optional chain shipping)
 
 [Service]
 Type=oneshot
-ExecStart=%s push
+ExecStart=%s %s
 %sTimeoutStartSec=1800
-`, opts.BinaryPath, envLines(opts.Env))
+`, opts.BinaryPath, ScheduledCommand, envLines(opts.Env))
 	timer := fmt.Sprintf(`[Unit]
-Description=Aperture sensor push schedule
+Description=Aperture sensor sync schedule
 
 [Timer]
 OnBootSec=2min
@@ -222,7 +226,7 @@ func installSchtasks(opts Options) (string, error) {
 	for k, v := range opts.Env {
 		fmt.Fprintf(&setEnv, "set \"%s=%s\" && ", k, v)
 	}
-	cmdLine := fmt.Sprintf("%s\"%s\" push", setEnv.String(), opts.BinaryPath)
+	cmdLine := fmt.Sprintf("%s\"%s\" %s", setEnv.String(), opts.BinaryPath, ScheduledCommand)
 	out, err := exec.Command("schtasks", "/Create", "/TN", label, "/SC", "MINUTE",
 		"/MO", fmt.Sprint(opts.IntervalMinutes), "/TR", cmdLine, "/F").CombinedOutput()
 	if err != nil {

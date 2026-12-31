@@ -110,8 +110,9 @@ Usage:
                                               local sensor hash-chain ledger + direct collector shipping
   aperture-sensor collect [--bind 127.0.0.1] [--port 4318] [--token-file PATH]
                                               loopback OTLP/HTTP logs collector -> v2 events/spool
+  aperture-sensor sync                        scheduled cycle: server push + direct chain ship
   aperture-sensor collector install|status|repair|uninstall
-                                              background push schedule (launchd/systemd/schtasks)
+                                              background sync schedule (launchd/systemd/schtasks)
   aperture-sensor enforce [--port N] [--token-file PATH]
                                               loopback decision endpoint (opt-in, fail-closed)
   aperture-sensor mcp-proxy -- <cmd> [args…]  MCP stdio enforcement shim (opt-in)
@@ -165,6 +166,8 @@ func main() {
 		err = cmdShip(args[1:])
 	case "chain":
 		err = cmdChain(args[1:])
+	case "sync":
+		err = cmdSync(args[1:])
 	case "collect":
 		err = cmdCollect(args[1:])
 	case "collector":
@@ -574,9 +577,7 @@ func cmdPush(args []string) error {
 	fmt.Printf("pushed: %d batch(es) acked\n", len(acked))
 
 	// Self-heal: re-arm the schedule if it was disabled (best-effort).
-	if installed, _, _ := collector.Status(); installed {
-		_ = collector.Repair(collector.Options{})
-	}
+	repairCollectorIfInstalled()
 
 	// Checkin: report the outcome so the fleet panel sees this machine.
 	attr := sources.LocalAttribution("sensor")
@@ -598,6 +599,72 @@ func cmdPush(args []string) error {
 	return nil
 }
 
+// collectorEnv captures the non-secret/pointer configuration needed by the
+// scheduled sync cycle. Secret values stay in 0600 files referenced by *_FILE
+// pointers (existing APERTURE_TOKEN is retained for backward compatibility).
+func collectorEnv() map[string]string {
+	keys := []string{
+		"APERTURE_SERVER_URL", "APERTURE_TOKEN", "APERTURE_INGEST_PUBLIC_KEY", "APERTURE_USER_EMAIL",
+		"APERTURE_STATE_DIR",
+		chain.SeedFileEnv, chain.CollectorURLEnv, chain.CollectorWriteTokenFileEnv,
+		chain.CollectorPublicKeyFileEnv, chain.CollectorAllowPlaintextEnv,
+	}
+	env := map[string]string{}
+	for _, k := range keys {
+		if v := os.Getenv(k); v != "" {
+			env[k] = v
+		}
+	}
+	return env
+}
+
+func repairCollectorIfInstalled() {
+	if installed, _, _ := collector.Status(); installed {
+		_ = collector.Repair(collector.Options{Env: collectorEnv()})
+	}
+}
+
+// cmdSync runs one bounded background cycle: server push when configured,
+// then direct sensor hash-chain shipping when collector config is present.
+// Failures in one path do not skip the other; the returned error reports both.
+func cmdSync(args []string) error {
+	fs := flag.NewFlagSet("sync", flag.ContinueOnError)
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() > 0 {
+		return fmt.Errorf("sync: unexpected argument %q", fs.Arg(0))
+	}
+	var errs []string
+	serverConfigured := os.Getenv("APERTURE_SERVER_URL") != "" && os.Getenv("APERTURE_INGEST_PUBLIC_KEY") != ""
+	if serverConfigured {
+		if err := cmdPush(nil); err != nil {
+			errs = append(errs, "push: "+err.Error())
+		}
+	}
+	if key, ledger, chainErr := openOptionalChainLedger(); chainErr != nil {
+		errs = append(errs, "chain: "+chainErr.Error())
+	} else if ledger != nil {
+		defer ledger.Close()
+		if cfg, cfgErr := chain.LoadCollectorClientConfig(stateDir()); cfgErr == nil {
+			if client, cErr := chain.NewCollectorClient(*cfg); cErr != nil {
+				errs = append(errs, "chain collector: "+cErr.Error())
+			} else if result, shipErr := chain.Ship(context.Background(), ledger, key, client, chain.ShipOptions{}); shipErr != nil {
+				errs = append(errs, "chain ship: "+shipErr.Error())
+			} else if result.EntriesDelivered > 0 || result.CheckpointsDelivered > 0 {
+				fmt.Printf("chain shipped: %d entry(ies) in %d batch(es), %d checkpoint(s)\n",
+					result.EntriesDelivered, result.BatchesAcked, result.CheckpointsDelivered)
+			}
+		} else if os.Getenv(chain.CollectorURLEnv) != "" {
+			errs = append(errs, "chain collector: "+cfgErr.Error())
+		}
+	}
+	if len(errs) > 0 {
+		return fmt.Errorf("sync: %s", strings.Join(errs, "; "))
+	}
+	return nil
+}
+
 func cmdCollector(args []string) error {
 	if len(args) == 0 {
 		return fmt.Errorf("collector: install|status|repair|uninstall")
@@ -605,16 +672,11 @@ func cmdCollector(args []string) error {
 	switch args[0] {
 	case "install":
 		fs := flag.NewFlagSet("collector install", flag.ContinueOnError)
-		interval := fs.Int("interval", 30, "push interval minutes")
+		interval := fs.Int("interval", 30, "sync interval minutes")
 		if err := fs.Parse(args[1:]); err != nil {
 			return err
 		}
-		env := map[string]string{}
-		for _, k := range []string{"APERTURE_SERVER_URL", "APERTURE_TOKEN", "APERTURE_INGEST_PUBLIC_KEY", "APERTURE_USER_EMAIL"} {
-			if v := os.Getenv(k); v != "" {
-				env[k] = v
-			}
-		}
+		env := collectorEnv()
 		id, err := collector.Install(collector.Options{IntervalMinutes: *interval, Env: env})
 		if err != nil {
 			return err
@@ -642,7 +704,7 @@ func cmdCollector(args []string) error {
 		}
 		return nil
 	case "repair":
-		if err := collector.Repair(collector.Options{}); err != nil {
+		if err := collector.Repair(collector.Options{Env: collectorEnv()}); err != nil {
 			return err
 		}
 		fmt.Println("collector re-armed")
@@ -677,6 +739,9 @@ func cmdEnforce(args []string) error {
 		e.SetRecordRecorder(func(rec enforce.DecisionRecord) error {
 			_, err := ledger.AppendDecision(rec.AgentID, rec.ToolName, rec.ToolClass, rec.Decision, rec.Rule, rec.TargetHost, rec.Ts)
 			return err
+		})
+		e.SetRecordErrorHandler(func(err error) {
+			fmt.Fprintln(os.Stderr, "warning: chain ledger append:", err)
 		})
 		if cfg, cfgErr := chain.LoadCollectorClientConfig(stateDir()); cfgErr == nil {
 			if client, cErr := chain.NewCollectorClient(*cfg); cErr == nil {
