@@ -21,3 +21,4 @@
 0017_coverage_telemetry
 0018_rule_catalog
 0019_rule_dryrun_reviews
+0020_audit_checkpoint_v2
