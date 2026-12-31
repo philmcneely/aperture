@@ -118,7 +118,8 @@ fi
 # configured _FILE pointer. Empty files mean "not configured".
 for name in ingest_private_seed capture_public_key capture_private_seed policy_signing_seed \
   audit_signing_seed host_policy slack_webhook_url oidc_client_secret \
-  anthropic_admin_key openai_admin_key aws_credentials; do
+  anthropic_admin_key openai_admin_key aws_credentials \
+  collector_server_public_key collector_signing_seed collector_write_token collector_read_token; do
   if [[ ! -e "$SECRETS_DIR/$name" ]]; then : > "$SECRETS_DIR/$name"; fi
   chmod 600 "$SECRETS_DIR/$name"
 done

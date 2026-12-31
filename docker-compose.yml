@@ -85,6 +85,47 @@ services:
       retries: 6
       start_period: 20s
 
+  collector:
+    profiles: ["audit-collector"]
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: collector
+      args:
+        APERTURE_UID: ${APERTURE_UID:-1000}
+        APERTURE_GID: ${APERTURE_GID:-1000}
+    image: aperture-collector:local
+    environment:
+      # Non-secret settings only; secret material is mounted via _FILE.
+      APERTURE_REQUIRE_SECRET_FILES: '1'
+      APERTURE_COLLECTOR_LISTEN: 0.0.0.0:8789
+      APERTURE_COLLECTOR_STORE: ${APERTURE_COLLECTOR_STORE:-dir}
+      APERTURE_COLLECTOR_DIR: /var/lib/aperture-collector
+      APERTURE_COLLECTOR_CHAIN_ID: ${APERTURE_COLLECTOR_CHAIN_ID:-}
+      APERTURE_COLLECTOR_ALLOW_PLAINTEXT: ${APERTURE_COLLECTOR_ALLOW_PLAINTEXT:-1}
+      APERTURE_COLLECTOR_TLS_TERMINATED: ${APERTURE_COLLECTOR_TLS_TERMINATED:-0}
+      APERTURE_COLLECTOR_SERVER_PUBLIC_KEY_FILE: /run/secrets/collector_server_public_key
+      APERTURE_COLLECTOR_SIGNING_SEED_FILE: /run/secrets/collector_signing_seed
+      APERTURE_COLLECTOR_WRITE_TOKEN_FILE: /run/secrets/collector_write_token
+      APERTURE_COLLECTOR_READ_TOKEN_FILE: /run/secrets/collector_read_token
+      APERTURE_LOG_FORMAT: ${APERTURE_LOG_FORMAT:-text}
+    secrets:
+      - collector_server_public_key
+      - collector_signing_seed
+      - collector_write_token
+      - collector_read_token
+    volumes:
+      - aperture-collector-data:/var/lib/aperture-collector
+    ports:
+      - '127.0.0.1:${APERTURE_COLLECTOR_PORT:-8789}:8789'
+    restart: unless-stopped
+    healthcheck:
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:8789/healthz').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+
 secrets:
   postgres_password:
     file: ${APERTURE_SECRETS_DIR:-./.secrets}/postgres_password
@@ -114,6 +155,15 @@ secrets:
     file: ${APERTURE_SECRETS_DIR:-./.secrets}/openai_admin_key
   aws_credentials:
     file: ${APERTURE_SECRETS_DIR:-./.secrets}/aws_credentials
+  collector_server_public_key:
+    file: ${APERTURE_SECRETS_DIR:-./.secrets}/collector_server_public_key
+  collector_signing_seed:
+    file: ${APERTURE_SECRETS_DIR:-./.secrets}/collector_signing_seed
+  collector_write_token:
+    file: ${APERTURE_SECRETS_DIR:-./.secrets}/collector_write_token
+  collector_read_token:
+    file: ${APERTURE_SECRETS_DIR:-./.secrets}/collector_read_token
 
 volumes:
   aperture-pg:
+  aperture-collector-data:
