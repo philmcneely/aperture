@@ -414,7 +414,7 @@ async function main(): Promise<void> {
     const anchorSinkIds = anchorConfig.sinks.map((s) => s.sinkId);
     const anchorStatus = () => auditAnchorStatus(pgDb, anchorSinkIds);
     const anchorRun = startedAnchor.worker.isConfigured()
-      ? () => startedAnchor.worker.runOnce({ checkpoint: true, force: true })
+      ? () => startedAnchor.worker.runOnce({ checkpoint: true, force: true, waitForLock: true })
       : undefined;
     app.route('/', auditRoutes({
       db: pgDb,

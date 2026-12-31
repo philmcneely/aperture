@@ -160,7 +160,7 @@ async function main(): Promise<void> {
       if (!anchorConfig.enabled) throw new Error('audit anchoring not configured (APERTURE_AUDIT_ANCHOR_SINKS unset)');
       if (!signingSeed) throw new Error('audit anchor run: APERTURE_AUDIT_SIGNING_SEED (or policy fallback) must decode to 32 bytes');
       const worker = new AuditAnchorWorker({ db: opened.db, signingSeed, config: anchorConfig });
-      const summary = await worker.runOnce({ checkpoint: true, force: true });
+      const summary = await worker.runOnce({ checkpoint: true, force: true, waitForLock: true });
       if (jsonOut) console.log(JSON.stringify(summary, null, 2));
       else {
         console.log(`checkpoint: ${summary.checkpoint?.created ? summary.checkpoint.id : 'none created'}`);

@@ -446,6 +446,8 @@ def main():
         _, anchor_run = http_json(
             base_url, "POST", "/api/v1/audit/anchors/run", admin_token, body={}, expect=200,
         )
+        if not anchor_run.get("sinks") or anchor_run.get("skipped"):
+            fail(f"audit anchor run did not execute: {anchor_run}")
         if anchor_run.get("errors") or any(s.get("errors") for s in anchor_run.get("sinks", [])):
             fail(f"audit anchor run reported errors: {anchor_run}")
         _, anchors = http_json(base_url, "GET", "/api/v1/audit/anchors", admin_token, expect=200)
