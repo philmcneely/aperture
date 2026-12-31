@@ -6,6 +6,14 @@ each released version.
 
 ## v0.14.0 (upcoming)
 
+- Server audit anchoring worker + delivery state: signed entry-batch
+  streaming and checkpoint publication to the standalone collector, verified
+  receipts stored in append-only delivery rows, receipt-gated cursors with
+  crash replay idempotence, startup/scheduled catch-up, Postgres advisory-lock
+  single-flight, exponential backoff/jitter with content-free persisted errors,
+  mounted collector write-token/public-key secrets, anchor status/run APIs +
+  CLI commands, enhanced audit verify/export anchor visibility, OpenAPI/SDK
+  updates, Compose profile wiring, and doctor checks
 - Standalone append-only audit collector (`aperture-collector`): separate
   service/container target with read/write token separation, pinned server
   ML-DSA-65 key verification, signed batch/checkpoint envelopes, ML-DSA-65

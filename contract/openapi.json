@@ -705,7 +705,61 @@
     },
     "/api/v1/audit/export": {
       "get": {
-        "summary": "Full audit chain + checkpoint for offline verification (analyst+)",
+        "summary": "Full audit chain + checkpoints + anchor receipts for offline verification (analyst+)",
+        "tags": [
+          "governance"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
+          }
+        }
+      }
+    },
+    "/api/v1/audit/anchors": {
+      "get": {
+        "summary": "External audit anchor sink status and recent delivery receipts (analyst+)",
+        "tags": [
+          "governance"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/AuthenticationThrottled"
+          }
+        }
+      }
+    },
+    "/api/v1/audit/anchors/run": {
+      "post": {
+        "summary": "Create an audit checkpoint and run external anchoring now (human admin; 503 when unconfigured)",
         "tags": [
           "governance"
         ],

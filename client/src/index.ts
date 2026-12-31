@@ -168,6 +168,8 @@ export class ApertureClient {
   auditCheckpoint(): Promise<unknown> { return this.get('/api/v1/audit/checkpoint'); }
   checkpointAudit(): Promise<unknown> { return this.post('/api/v1/audit/checkpoint'); }
   exportAudit(): Promise<unknown> { return this.get('/api/v1/audit/export'); }
+  auditAnchors(): Promise<unknown> { return this.get('/api/v1/audit/anchors'); }
+  runAuditAnchors(): Promise<unknown> { return this.post('/api/v1/audit/anchors/run'); }
 
   // ── capture / enforcement ──────────────────────────────────────────
   captureLedger(): Promise<unknown> { return this.get('/api/v1/capture'); }

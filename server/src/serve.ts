@@ -40,8 +40,10 @@ import { sendWeeklyDigest } from './alerts/digest.js';
 import { fingerprint } from './findings/engine.js';
 import { governanceRoutes } from './governance/api.js';
 import { createHolds, expireHolds } from './governance/holds.js';
-import { checkpointChain } from './audit/chain.js';
 import { auditRoutes } from './audit/api.js';
+import { auditAnchorConfigFromEnv } from './audit/anchor/config.js';
+import { startAuditAnchorWorker } from './audit/anchor/worker.js';
+import { auditAnchorStatus } from './audit/anchor/status.js';
 import { trendsRoutes } from './api/trends.js';
 import { otlpRoutes } from './api/otlp.js';
 import { coverageRoutes } from './api/coverage.js';
@@ -276,18 +278,10 @@ async function main(): Promise<void> {
     // tick checks the day/hour so replicas and restarts never double-post.
     const digestDb = db;
     const digestSink = sink;
-    // Audit checkpointing (plan E6): sign the chain head hourly when a
-    // seed is configured. Idempotent per head — replicas never duplicate.
-    const auditSeedB64 = process.env['APERTURE_AUDIT_SIGNING_SEED'] ?? process.env['APERTURE_POLICY_SIGNING_SEED'];
-    const auditSeed = auditSeedB64 ? Uint8Array.from(Buffer.from(auditSeedB64, 'base64')) : undefined;
     const digestTick = async (): Promise<void> => {
       const now = new Date();
       if (now.getUTCDay() === 1 && now.getUTCHours() === 9) {
         await sendWeeklyDigest(digestDb, digestSink, now);
-      }
-      if (auditSeed) {
-        const ckpt = await checkpointChain(digestDb, auditSeed);
-        if (ckpt) log.info('audit.checkpoint_created', { checkpointId: ckpt.id, rows: ckpt.rows });
       }
     };
     setInterval(() => { void digestTick().catch(() => undefined); }, 3_600_000).unref();
@@ -398,13 +392,38 @@ async function main(): Promise<void> {
     }));
     app.route('/', coverageRoutes({ db: pgDb, authenticate }));
     app.route('/', indicatorRoutes({ db: pgDb, authenticate }));
-    // Audit chain (plan E6): verify/checkpoint/export. Reuses the
-    // operational ML-DSA-65 key (policy seed) unless a dedicated audit
-    // seed is set.
+    // Audit chain (plan E6): verify/checkpoint/export + external anchoring.
+    // Reuses the operational ML-DSA-65 key (policy seed) unless a dedicated
+    // audit seed is set.
     const auditSeedB64Routes = process.env['APERTURE_AUDIT_SIGNING_SEED'] ?? process.env['APERTURE_POLICY_SIGNING_SEED'];
     const auditSeedRoutes = auditSeedB64Routes ? Uint8Array.from(Buffer.from(auditSeedB64Routes, 'base64')) : undefined;
     const auditPub = auditSeedRoutes ? ml_dsa65.keygen(auditSeedRoutes).publicKey : undefined;
-    app.route('/', auditRoutes({ db: pgDb, authenticate, signingSeed: auditSeedRoutes, publicKey: auditPub }));
+    let anchorConfig;
+    try {
+      anchorConfig = auditAnchorConfigFromEnv(process.env);
+    } catch (err) {
+      log.error('audit.anchor_config_invalid', { error: err instanceof Error ? err.message.slice(0, 240) : String(err).slice(0, 240) });
+      process.exit(1);
+    }
+    const startedAnchor = startAuditAnchorWorker({
+      db: pgDb,
+      signingSeed: auditSeedRoutes,
+      config: anchorConfig,
+      log,
+    });
+    const anchorSinkIds = anchorConfig.sinks.map((s) => s.sinkId);
+    const anchorStatus = () => auditAnchorStatus(pgDb, anchorSinkIds);
+    const anchorRun = startedAnchor.worker.isConfigured()
+      ? () => startedAnchor.worker.runOnce({ checkpoint: true, force: true })
+      : undefined;
+    app.route('/', auditRoutes({
+      db: pgDb,
+      authenticate,
+      signingSeed: auditSeedRoutes,
+      publicKey: auditPub,
+      anchorStatus,
+      ...(anchorRun ? { anchorRun } : {}),
+    }));
     app.route('/', casesRoutes({ db: pgDb, authenticate, signingSeed: auditSeedRoutes }));
     // Signed rule catalog distribution uses the policy signing key first
     // (embedded in the sensor) with the audit key as the same operational
