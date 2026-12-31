@@ -24,6 +24,12 @@ export function generateSignKey(p: SignParams): SignKeyPair {
   return { publicKey, privateSeed: seed };
 }
 
+/** Derive the raw public key for a 32-byte ML-DSA seed. */
+export function signPublicKey(p: SignParams, privateSeed: Uint8Array): Uint8Array {
+  if (privateSeed.length !== 32) throw new Error('sign: private seed must be 32 bytes');
+  return scheme(p).keygen(privateSeed).publicKey;
+}
+
 /** Expand a 32-byte seed to noble's internal expanded secret key. */
 function expandSeed(p: SignParams, privateSeed: Uint8Array): Uint8Array {
   if (privateSeed.length !== 32) throw new Error('sign: private seed must be 32 bytes');

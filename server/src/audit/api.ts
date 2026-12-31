@@ -16,7 +16,7 @@ import type { Db } from '../db/client.js';
 import { auditLog } from '../db/schema2.js';
 import { requireRole } from '../auth/auth.js';
 import type { Principal } from '../auth/auth.js';
-import { verifyChain, checkpointChain, latestCheckpoint, verifyCheckpoint } from './chain.js';
+import { verifyChain, checkpointChain, latestCheckpoint, listCheckpoints, verifyCheckpoint, getAuditChainId } from './chain.js';
 
 export interface AuditApiOptions {
   db: Db;
@@ -36,7 +36,9 @@ export function auditRoutes(opts: AuditApiOptions): Hono {
   app.get('/api/v1/audit/verify', async (c) => {
     const p = await principal(c);
     if (!p || !requireRole(p, 'analyst')) return c.json({ error: 'analyst required' }, 403);
-    return c.json(await verifyChain(db));
+    const result = await verifyChain(db);
+    const chainId = await getAuditChainId(db);
+    return c.json({ ...result, chainId });
   });
 
   app.get('/api/v1/audit/checkpoint', async (c) => {
@@ -62,9 +64,12 @@ export function auditRoutes(opts: AuditApiOptions): Hono {
     if (!p || !requireRole(p, 'analyst')) return c.json({ error: 'analyst required' }, 403);
     const rows = await db.select().from(auditLog).orderBy(auditLog.seq).limit(100_000);
     const ckpt = await latestCheckpoint(db);
+    const checkpoints = await listCheckpoints(db);
+    const chainId = await getAuditChainId(db);
     return c.json({
       format: 'aperture-audit-chain-v1',
       genesis: '0'.repeat(64),
+      chainId,
       hash: 'sha256(prevHash + canonicalJSON({id,ts,actor,action,target,detail}))',
       entries: rows.map((r) => ({
         seq: r.seq, id: r.id, ts: r.ts.toISOString(), actor: r.actor,
@@ -72,6 +77,7 @@ export function auditRoutes(opts: AuditApiOptions): Hono {
         prevHash: r.prevHash, entryHash: r.entryHash,
       })),
       checkpoint: ckpt,
+      checkpoints,
       note: 'legacy rows (pre-chain migration) carry null hashes and are excluded from chaining',
     });
   });

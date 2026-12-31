@@ -6,6 +6,12 @@ each released version.
 
 ## v0.14.0 (upcoming)
 
+- Audit checkpoint v2 foundation: stable per-database `chainId`, monotonic
+  checkpoint sequence and previous-checkpoint links, deterministic checkpoint
+  ids, atomic head/count snapshots under the audit append lock, legacy v1
+  checkpoint compatibility, additive export/verify fields, and offline
+  `aperture-server audit verify-export` verification of chain, signatures,
+  links, and truncation/rollback mismatches
 - Zero-dependency SDK brought current with the full public API surface
 - Committed OpenAPI snapshot + CI route-coverage gate; new API operations
   fail CI until wrapped in the SDK or explicitly classified as machine/
