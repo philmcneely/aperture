@@ -148,6 +148,13 @@
       "when": 1797888000000,
       "tag": "0020_audit_checkpoint_v2",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797974400000,
+      "tag": "0021_audit_anchor_delivery",
+      "breakpoints": true
     }
   ]
 }

@@ -140,3 +140,97 @@ mounted secret files (`collector_server_public_key`, `collector_signing_seed`,
 and start with `docker compose --profile audit-collector up -d collector`.
 The profile defaults to internal-network plaintext for local/dev; terminate
 TLS at a trusted proxy for non-local use.
+
+## Server anchor worker and collector delivery state
+
+The server runs an audit-anchor worker (replacing the old hourly checkpoint-only
+timer) when an audit signing seed is configured. It:
+
+1. creates a v2 checkpoint if the chain head advanced (atomic snapshot under the
+   audit append advisory lock);
+2. streams chained `audit_log` rows in bounded signed
+   `aperture-audit-batch-v1` batches (`seq > cursor.last_collected_seq`);
+3. publishes pending v2 checkpoints once their entry prefix is collected;
+4. verifies the collector's ML-DSA-65 receipt with the pinned
+   `APERTURE_AUDIT_COLLECTOR_PUBLIC_KEY` before recording an immutable receipt
+   in `audit_anchor_deliveries` and advancing `audit_anchor_cursors`.
+
+Ordering and failure behavior:
+
+- Cursors advance only after a verified receipt is stored; replay after a crash
+  is idempotent because the collector accepts exact retries and returns the
+  existing signed receipt.
+- Checkpoints wait until entries up to their `head_seq` are collected; the
+  collector verifies the checkpoint against the collected entry prefix.
+- Collector unavailability never blocks audit writes or server startup.
+  Delivery failures persist a content-free `last_error`, increment
+  `consecutive_failures`, and set an exponential backoff+jitter
+  `next_attempt_at`; startup and scheduled ticks catch up automatically.
+- `405`/`409`/`422` collector conflicts are surfaced as hard delivery errors
+  requiring operator attention; the worker never rewinds the collector.
+- Replicas coordinate through Postgres advisory lock `7241902`; only one worker
+  cycle runs at a time.
+
+### Server configuration
+
+Non-secret settings:
+
+- `APERTURE_AUDIT_ANCHOR_SINKS=collector` (empty/unset disables external
+  anchoring; local hourly checkpoints still run when a signing seed exists)
+- `APERTURE_AUDIT_CHECKPOINT_INTERVAL_SECONDS` (default 3600)
+- `APERTURE_AUDIT_COLLECTOR_SYNC_SECONDS` (default 60)
+- `APERTURE_AUDIT_COLLECTOR_BATCH_ROWS` (default 500, max 2000)
+- `APERTURE_AUDIT_COLLECTOR_TIMEOUT_SECONDS` (default 10, max 120)
+- `APERTURE_AUDIT_COLLECTOR_URL` (HTTPS required for non-loopback; HTTP is
+  allowed for loopback or with explicit `APERTURE_AUDIT_COLLECTOR_ALLOW_PLAINTEXT=1`
+  for controlled development/internal Compose networking)
+- `APERTURE_AUDIT_COLLECTOR_ALLOW_PLAINTEXT=1` (dev/internal only)
+
+Mounted secret files (`_FILE`; values never printed/logged):
+
+- `APERTURE_AUDIT_COLLECTOR_WRITE_TOKEN_FILE` (collector write token)
+- `APERTURE_AUDIT_COLLECTOR_PUBLIC_KEY_FILE` (collector receipt public key,
+  base64 ML-DSA-65)
+
+The server client rejects URL credentials/queries, redirects, oversized
+responses, malformed JSON, and bad/mismatched receipts.
+
+### APIs and CLI
+
+- `GET /api/v1/audit/anchors` (analyst+) — configured/recorded sink cursor
+  status, failure/backoff state, latest delivery summaries, and bounded recent
+  receipts (no tokens/secrets).
+- `POST /api/v1/audit/anchors/run` (human admin) — create a checkpoint and run
+  delivery immediately (force retry); `503` when no sinks/signing seed are
+  configured.
+- `GET /api/v1/audit/verify` now also returns `headHash`, `headSeq`,
+  `rowCount`, `latestCheckpoint`, and an `anchored.sinks` summary.
+- `GET /api/v1/audit/export` keeps `aperture-audit-chain-v1` and adds bounded
+  `anchors` delivery/receipt records for offline verification.
+
+CLI (DB URL and audit seed from mounted env/files):
+
+```bash
+aperture-server audit checkpoint [--json]
+aperture-server audit anchors [--json]
+aperture-server audit anchor run [--json]
+```
+
+### Compose wiring
+
+The server routes through the optional `audit-collector` profile when
+`APERTURE_AUDIT_ANCHOR_SINKS=collector` is set:
+
+- shared mounted secrets: `collector_write_token` (server + collector) and
+  `collector_public_key` (server); collector also mounts
+  `collector_server_public_key`, `collector_signing_seed`, and
+  `collector_read_token`.
+- `APERTURE_AUDIT_COLLECTOR_URL=http://collector:8789` defaults to explicit
+  internal-network plaintext (`APERTURE_AUDIT_COLLECTOR_ALLOW_PLAINTEXT=1`);
+  use an HTTPS endpoint or TLS-terminating proxy for production.
+- Generate the collector keypair with
+  `aperture-collector keygen --seed-file .secrets/collector_signing_seed --public-key-file .secrets/collector_public_key`
+  and populate `collector_write_token` with a 32+ character random value (same
+  value mounted to server and collector), plus `collector_read_token` for
+  auditors. Keep the server audit signing seed separate from the collector
+  receipt seed.

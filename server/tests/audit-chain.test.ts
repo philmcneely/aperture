@@ -8,10 +8,14 @@
 import { describe, expect, it, beforeAll, afterAll } from 'vitest';
 import { eq, sql, and } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { openDb } from '../src/db/client.js';
 import type { Db } from '../src/db/client.js';
 import { auditLog } from '../src/db/schema2.js';
 import { auditCheckpoints } from '../src/db/schema9.js';
+import { auditAnchorCursors, auditAnchorDeliveries } from '../src/db/schema19.js';
 import {
   appendAudit, verifyChain, verifyEntries, checkpointChain, verifyCheckpoint,
   verifyCheckpointV2, verifyCheckpointLinks, checkpointV2Message, checkpointIdFor,
@@ -20,6 +24,13 @@ import {
 } from '../src/audit/chain.js';
 import type { AuditCheckpointV2, CheckpointLike, CheckpointV2Fields } from '../src/audit/chain.js';
 import { verifyExportBundle } from '../src/audit/verify.js';
+import { AuditAnchorWorker } from '../src/audit/anchor/worker.js';
+import { auditAnchorStatus } from '../src/audit/anchor/status.js';
+import type { AuditAnchorConfig, CollectorSinkConfig } from '../src/audit/anchor/config.js';
+import { createCollectorApp } from '../src/collector/service.js';
+import { DirCollectorStore } from '../src/collector/dir-store.js';
+import { verifyCollectorStore } from '../src/collector/verify.js';
+import { WRITE_TOKEN, makeCollectorConfig } from './collector-helpers.js';
 import { auditRoutes } from '../src/audit/api.js';
 import { generateSignKey, sign, signPublicKey } from '../src/crypto/sign.js';
 
@@ -289,6 +300,194 @@ describe.skipIf(!url)('audit chain + checkpoints', () => {
       }
     } finally {
       await deleteIfTail(created.id);
+    }
+  });
+
+  it('external anchoring streams signed entries/checkpoints to collector, retries, and exposes RBAC APIs', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'aperture-anchor-worker-'));
+    const createdCheckpointIds: string[] = [];
+    const clearAnchorRows = async () => {
+      await db.delete(auditAnchorDeliveries).where(eq(auditAnchorDeliveries.sinkId, 'collector'));
+      await db.delete(auditAnchorCursors).where(eq(auditAnchorCursors.sinkId, 'collector'));
+    };
+    try {
+      await clearAnchorRows();
+      const collectorCfg = makeCollectorConfig(dir, {
+        serverPublicKey: kp.publicKey,
+        serverKeyFingerprint: auditKeyFingerprint(kp.publicKey),
+      });
+      const store = new DirCollectorStore(dir);
+      const collectorApp = createCollectorApp({ config: collectorCfg.config, store });
+      const fetchImpl = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
+        const raw = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+        const parsed = new URL(raw);
+        const body = typeof init?.body === 'string' ? init.body : undefined;
+        const req = new Request(`http://collector.test${parsed.pathname}${parsed.search}`, {
+          method: init?.method ?? 'GET',
+          ...(init?.headers ? { headers: init.headers } : {}),
+          ...(body !== undefined ? { body } : {}),
+        });
+        return collectorApp.request(req);
+      };
+      const sink: CollectorSinkConfig = {
+        kind: 'collector',
+        sinkId: 'collector',
+        url: 'http://collector.test',
+        writeToken: WRITE_TOKEN,
+        collectorPublicKey: collectorCfg.collectorPublicKey,
+        collectorKeyFingerprint: auditKeyFingerprint(collectorCfg.collectorPublicKey),
+        timeoutMs: 5000,
+        batchRows: 1,
+        allowPlaintext: true,
+      };
+      const anchorConfig: AuditAnchorConfig = {
+        enabled: true, sinks: [sink], checkpointIntervalMs: 3_600_000, syncIntervalMs: 60_000,
+      };
+      let clock = Date.parse('2026-12-30T12:00:00.000Z');
+      const worker = new AuditAnchorWorker({
+        db, signingSeed: kp.privateSeed, config: anchorConfig, fetchImpl,
+        now: () => clock, backoffBaseMs: 1000, backoffMaxMs: 4000,
+      });
+
+      await append('test.anchor.a');
+      const summary = await worker.runOnce({ checkpoint: true, force: true });
+      if (summary.checkpoint?.id) createdCheckpointIds.push(summary.checkpoint.id);
+      expect(summary.errors).toEqual([]);
+      expect(summary.checkpoint?.created).toBe(true);
+      const sinkSummary = summary.sinks[0]!;
+      expect(sinkSummary.errors).toEqual([]);
+      expect(sinkSummary.entriesDelivered).toBeGreaterThan(0);
+      expect(sinkSummary.batches).toBeGreaterThan(0);
+      expect(sinkSummary.checkpointsDelivered).toBeGreaterThan(0);
+
+      const [cursor] = await db.select().from(auditAnchorCursors).where(eq(auditAnchorCursors.sinkId, 'collector'));
+      expect(cursor).toBeTruthy();
+      expect(cursor!.consecutiveFailures).toBe(0);
+      expect(cursor!.lastError).toBeNull();
+      const [headRow] = await db.select().from(auditLog).where(eq(auditLog.seq, cursor!.lastCollectedSeq));
+      expect(headRow?.entryHash).toBe(cursor!.lastCollectedHeadHash);
+      const latest = await latestCheckpoint(db);
+      expect(cursor!.lastAnchorCheckpointId).toBe(latest?.id);
+      const chainId = await getAuditChainId(db);
+      const cHead = await store.getEntriesHead(chainId);
+      expect(cHead?.headHash).toBe(cursor!.lastCollectedHeadHash);
+      const verified = await verifyCollectorStore({
+        store, serverPublicKey: kp.publicKey, collectorPublicKey: collectorCfg.collectorPublicKey,
+      });
+      expect(verified.ok, JSON.stringify(verified)).toBe(true);
+
+      // Crash replay: resetting only the collected cursor replays batches;
+      // collector idempotency keeps the same delivered head and receipts.
+      const beforeReplayDeliveries = await db.select().from(auditAnchorDeliveries)
+        .where(eq(auditAnchorDeliveries.sinkId, 'collector'));
+      await db.update(auditAnchorCursors).set({ lastCollectedSeq: 0, lastCollectedHeadHash: null })
+        .where(eq(auditAnchorCursors.sinkId, 'collector'));
+      const replay = await worker.runOnce({ checkpoint: false, force: true });
+      expect(replay.errors).toEqual([]);
+      expect(replay.sinks[0]?.entriesDelivered).toBeGreaterThan(0);
+      const [afterReplayCursor] = await db.select().from(auditAnchorCursors)
+        .where(eq(auditAnchorCursors.sinkId, 'collector'));
+      expect(afterReplayCursor!.lastCollectedHeadHash).toBe((await store.getEntriesHead(chainId))?.headHash);
+      const afterReplayDeliveries = await db.select().from(auditAnchorDeliveries)
+        .where(eq(auditAnchorDeliveries.sinkId, 'collector'));
+      expect(afterReplayDeliveries.length).toBeGreaterThanOrEqual(beforeReplayDeliveries.length);
+      const afterReplayIds = new Set(afterReplayDeliveries.map((d) => d.id));
+      for (const prior of beforeReplayDeliveries) expect(afterReplayIds.has(prior.id)).toBe(true);
+
+      // Failure/backoff: a 503 keeps the cursor and persists a content-free error.
+      const headBeforeFailure = await store.getEntriesHead(chainId);
+      await append('test.anchor.fail');
+      const failWorker = new AuditAnchorWorker({
+        db, signingSeed: kp.privateSeed, config: anchorConfig, now: () => clock,
+        backoffBaseMs: 1000, backoffMaxMs: 4000,
+        fetchImpl: async () => new Response(JSON.stringify({ error: 'unavailable' }), {
+          status: 503, headers: { 'content-type': 'application/json' },
+        }),
+      });
+      const failed = await failWorker.runOnce({ checkpoint: false, force: true });
+      expect(failed.sinks[0]?.entriesDelivered).toBe(0);
+      expect(failed.errors.length).toBeGreaterThan(0);
+      const [failedCursor] = await db.select().from(auditAnchorCursors)
+        .where(eq(auditAnchorCursors.sinkId, 'collector'));
+      expect(failedCursor!.consecutiveFailures).toBe(1);
+      expect(failedCursor!.lastError).toContain('503');
+      expect(failedCursor!.lastError).not.toContain(WRITE_TOKEN);
+      expect(failedCursor!.nextAttemptAt?.getTime()).toBeGreaterThan(clock);
+      expect((await store.getEntriesHead(chainId))?.headHash).toBe(headBeforeFailure?.headHash);
+      expect((await failWorker.runOnce({ checkpoint: false, force: false })).sinks[0]?.skipped).toBe('backoff');
+
+      // Manual/forced catch-up clears the failure and advances to the new head.
+      const caughtUp = await worker.runOnce({ checkpoint: false, force: true });
+      expect(caughtUp.errors).toEqual([]);
+      expect(caughtUp.sinks[0]?.entriesDelivered).toBeGreaterThan(0);
+      const [goodCursor] = await db.select().from(auditAnchorCursors)
+        .where(eq(auditAnchorCursors.sinkId, 'collector'));
+      expect(goodCursor!.consecutiveFailures).toBe(0);
+      expect(goodCursor!.lastError).toBeNull();
+      expect(goodCursor!.nextAttemptAt).toBeNull();
+      expect((await store.getEntriesHead(chainId))?.headHash).toBe(goodCursor!.lastCollectedHeadHash);
+      const afterCatchup = await verifyCollectorStore({
+        store, serverPublicKey: kp.publicKey, collectorPublicKey: collectorCfg.collectorPublicKey,
+      });
+      expect(afterCatchup.ok, JSON.stringify(afterCatchup)).toBe(true);
+
+      // API status/run RBAC + verify/export anchor visibility.
+      const auth = async (h: string) => {
+        if (h === 'Bearer admin') return { userId: 'a', email: 'admin@example.com', role: 'admin' as const };
+        if (h === 'Bearer analyst') return { userId: 'b', email: 'analyst@example.com', role: 'analyst' as const };
+        if (h === 'Bearer viewer') return { userId: 'v', email: 'v@example.com', role: 'viewer' as const };
+        return null;
+      };
+      const apiApp = auditRoutes({
+        db, authenticate: auth, signingSeed: kp.privateSeed, publicKey: kp.publicKey,
+        anchorStatus: () => auditAnchorStatus(db, ['collector']),
+        anchorRun: async () => {
+          const r = await worker.runOnce({ checkpoint: true, force: true });
+          if (r.checkpoint?.id) createdCheckpointIds.push(r.checkpoint.id);
+          return r;
+        },
+      });
+      expect((await apiApp.request('/api/v1/audit/anchors', { headers: { Authorization: 'Bearer viewer' } })).status).toBe(403);
+      const anchorsRes = await apiApp.request('/api/v1/audit/anchors', { headers: { Authorization: 'Bearer analyst' } });
+      expect(anchorsRes.status).toBe(200);
+      const anchorsBody = await anchorsRes.json() as { sinks: { sinkId: string; lastCollectedSeq: number }[] };
+      expect(anchorsBody.sinks[0]?.sinkId).toBe('collector');
+      expect(anchorsBody.sinks[0]?.lastCollectedSeq).toBe(goodCursor!.lastCollectedSeq);
+      expect(JSON.stringify(anchorsBody)).not.toContain(WRITE_TOKEN);
+      expect((await apiApp.request('/api/v1/audit/anchors/run', {
+        method: 'POST', headers: { Authorization: 'Bearer analyst' },
+      })).status).toBe(403);
+      const runRes = await apiApp.request('/api/v1/audit/anchors/run', {
+        method: 'POST', headers: { Authorization: 'Bearer admin' },
+      });
+      expect(runRes.status).toBe(200);
+      const runBody = await runRes.json() as { errors: string[]; checkpoint?: { id?: string } };
+      expect(runBody.errors).toEqual([]);
+      if (runBody.checkpoint?.id) createdCheckpointIds.push(runBody.checkpoint.id);
+
+      const verifyRes = await apiApp.request('/api/v1/audit/verify', { headers: { Authorization: 'Bearer analyst' } });
+      const verifyBody = await verifyRes.json() as {
+        ok: boolean; anchored?: { sinks: unknown[] }; latestCheckpoint?: { id: string } | null; headHash?: string | null;
+      };
+      expect(verifyBody.ok).toBe(true);
+      expect(verifyBody.anchored?.sinks).toHaveLength(1);
+      expect(verifyBody.latestCheckpoint?.id).toBeTruthy();
+
+      const exportRes = await apiApp.request('/api/v1/audit/export', { headers: { Authorization: 'Bearer analyst' } });
+      const exportBody = await exportRes.json() as { anchors: { receipt: unknown }[] };
+      expect(exportBody.anchors.length).toBeGreaterThan(0);
+      expect(JSON.stringify(exportBody)).not.toContain(WRITE_TOKEN);
+
+      const unconfigured = auditRoutes({
+        db, authenticate: auth, signingSeed: kp.privateSeed, publicKey: kp.publicKey,
+      });
+      expect((await unconfigured.request('/api/v1/audit/anchors/run', {
+        method: 'POST', headers: { Authorization: 'Bearer admin' },
+      })).status).toBe(503);
+    } finally {
+      await clearAnchorRows();
+      for (const id of [...createdCheckpointIds].reverse()) await deleteIfTail(id);
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 

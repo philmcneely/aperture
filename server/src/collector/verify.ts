@@ -110,8 +110,8 @@ export async function verifyCollectorStore(opts: VerifyCollectorOptions): Promis
         chainErrors.push(`audit chain invalid at ${chain.brokenAt ?? 'unknown'}: ${chain.reason ?? 'unknown reason'}`);
       }
       for (let i = 1; i < entries.length; i++) {
-        if (entries[i]!.seq !== entries[i - 1]!.seq + 1) {
-          chainErrors.push(`audit entry sequence gap at ${entries[i]!.id}`);
+        if (entries[i]!.seq <= entries[i - 1]!.seq) {
+          chainErrors.push(`audit entry sequence order invalid at ${entries[i]!.id}`);
           break;
         }
       }

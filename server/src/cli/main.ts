@@ -10,6 +10,11 @@ import { addUser, mintToken } from '../auth/auth.js';
 import { runDoctor, formatDoctor } from '../doctor/doctor.js';
 import { resolveSecretEnv } from '../config/secrets.js';
 import { verifyExportBundle } from '../audit/verify.js';
+import { checkpointChain } from '../audit/chain.js';
+import { auditAnchorConfigFromEnv } from '../audit/anchor/config.js';
+import { AuditAnchorWorker } from '../audit/anchor/worker.js';
+import { auditAnchorStatus } from '../audit/anchor/status.js';
+import type { AuditAnchorConfig } from '../audit/anchor/config.js';
 
 function usage(): void {
   process.stderr.write(`aperture-server — agentic security observability
@@ -22,6 +27,11 @@ Usage:
   aperture-server doctor                 check configuration, keys, DB, and dashboard assets
   aperture-server audit verify-export <bundle.json> --server-public-key FILE
                                          verify an audit export offline (ML-DSA-65 + chain)
+  aperture-server audit checkpoint [--json]
+                                         sign the current audit chain head (DB + audit seed)
+  aperture-server audit anchors [--json]  show external anchor cursor/delivery status
+  aperture-server audit anchor run [--json]
+                                         create checkpoint + run external anchoring now
   aperture-server validate <batch.json> validate an ingest batch against schema v1
 `);
 }
@@ -106,6 +116,63 @@ async function main(): Promise<void> {
     console.log(formatDoctor(report));
     if (!report.ok) process.exitCode = 1;
     return;
+  }
+  if (cmd === 'audit' && (sub === 'checkpoint' || sub === 'anchors' || (sub === 'anchor' && rest[0] === 'run'))) {
+    const jsonOut = rest.includes('--json');
+    const env = resolveSecretEnv();
+    const dbUrl = env['APERTURE_DB_URL'];
+    if (!dbUrl) {
+      process.stderr.write('audit: APERTURE_DB_URL[_FILE] required\n');
+      process.exit(1);
+    }
+    const rawSeed = env['APERTURE_AUDIT_SIGNING_SEED'] ?? env['APERTURE_POLICY_SIGNING_SEED'];
+    const seedBytes = rawSeed ? Buffer.from(rawSeed.trim(), 'base64') : undefined;
+    const signingSeed = seedBytes && seedBytes.length === 32 ? Uint8Array.from(seedBytes) : undefined;
+    const opened = await openDb(dbUrl);
+    try {
+      if (sub === 'checkpoint') {
+        if (!signingSeed) throw new Error('audit checkpoint: APERTURE_AUDIT_SIGNING_SEED (or policy fallback) must decode to 32 bytes');
+        const result = await checkpointChain(opened.db, signingSeed);
+        if (jsonOut) console.log(JSON.stringify(result ?? { checkpoint: null, note: 'no new head to checkpoint' }, null, 2));
+        else if (result) console.log(`checkpoint ${result.id}: seq=${result.checkpointSeq} head=${result.headHash} rows=${result.rows}`);
+        else console.log('no new head to checkpoint (empty log or already checkpointed)');
+        return;
+      }
+      let anchorConfig: AuditAnchorConfig;
+      try {
+        anchorConfig = auditAnchorConfigFromEnv(env);
+      } catch (err) {
+        throw new Error(`audit anchor config: ${err instanceof Error ? err.message : String(err)}`);
+      }
+      if (sub === 'anchors') {
+        const status = await auditAnchorStatus(opened.db, anchorConfig.sinks.map((s) => s.sinkId));
+        if (jsonOut) console.log(JSON.stringify(status, null, 2));
+        else {
+          if (status.sinks.length === 0) console.log('no anchor sinks configured or recorded');
+          for (const sink of status.sinks) {
+            console.log(`${sink.sinkId}${sink.configured ? '' : ' (recorded)'}: seq=${sink.lastCollectedSeq} checkpoint=${sink.lastAnchorCheckpointId ?? 'none'} failures=${sink.consecutiveFailures}${sink.lastError ? ` error=${sink.lastError}` : ''}`);
+          }
+        }
+        return;
+      }
+      if (rest.slice(1).some((a) => !a.startsWith('-'))) throw new Error(`unexpected argument: ${rest.slice(1).find((a) => !a.startsWith('-'))}`);
+      if (!anchorConfig.enabled) throw new Error('audit anchoring not configured (APERTURE_AUDIT_ANCHOR_SINKS unset)');
+      if (!signingSeed) throw new Error('audit anchor run: APERTURE_AUDIT_SIGNING_SEED (or policy fallback) must decode to 32 bytes');
+      const worker = new AuditAnchorWorker({ db: opened.db, signingSeed, config: anchorConfig });
+      const summary = await worker.runOnce({ checkpoint: true, force: true });
+      if (jsonOut) console.log(JSON.stringify(summary, null, 2));
+      else {
+        console.log(`checkpoint: ${summary.checkpoint?.created ? summary.checkpoint.id : 'none created'}`);
+        for (const sink of summary.sinks) {
+          console.log(`${sink.sinkId}: entries=${sink.entriesDelivered} batches=${sink.batches} checkpoints=${sink.checkpointsDelivered}${sink.errors.length ? ` errors=${sink.errors.join('; ')}` : ''}`);
+        }
+        for (const err of summary.errors) console.log(`error: ${err}`);
+      }
+      if (summary.errors.length > 0 || summary.sinks.some((s) => s.errors.length > 0)) process.exitCode = 1;
+      return;
+    } finally {
+      await opened.close();
+    }
   }
   if (cmd === 'audit' && sub === 'verify-export') {
     const pubPath = flagValue(rest, '--server-public-key');

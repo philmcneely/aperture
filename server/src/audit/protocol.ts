@@ -169,8 +169,7 @@ export function parseAuditBatch(raw: unknown): AuditBatchEnvelope | null {
   }
   for (let i = 0; i < entries.length; i++) {
     const e = entries[i]!;
-    if (e.seq !== firstSeq + i) return null;
-    if (i > 0 && e.prevHash !== entries[i - 1]!.entryHash) return null;
+    if (i > 0 && (e.seq <= entries[i - 1]!.seq || e.prevHash !== entries[i - 1]!.entryHash)) return null;
   }
   return {
     format: AUDIT_BATCH_FORMAT,

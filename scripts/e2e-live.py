@@ -127,7 +127,7 @@ def main():
         for name in (
             "capture_public_key", "capture_private_seed", "slack_webhook_url",
             "oidc_client_secret", "anthropic_admin_key", "openai_admin_key", "aws_credentials",
-            "collector_server_public_key", "collector_signing_seed",
+            "collector_server_public_key", "collector_public_key", "collector_signing_seed",
             "collector_write_token", "collector_read_token",
         ):
             write_secret(secrets_dir / name, "")

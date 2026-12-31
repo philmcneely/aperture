@@ -14,6 +14,7 @@ import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
 import { openDb } from '../db/client.js';
 import { guardDeployment } from '../config/deployguard.js';
 import { resolveSecretEnv } from '../config/secrets.js';
+import { auditAnchorConfigFromEnv } from '../audit/anchor/config.js';
 
 export type CheckStatus = 'pass' | 'warn' | 'fail';
 export interface DoctorCheck {
@@ -93,6 +94,49 @@ function policyKeyCheck(env: Record<string, string | undefined>): DoctorCheck {
   return { name: 'policy-signing-key', status: 'pass', detail: `ML-DSA-65 seed valid; public-key fingerprint ${fingerprint(publicKey)}` };
 }
 
+function auditSigningKeyCheck(env: Record<string, string | undefined>): DoctorCheck {
+  const raw = env['APERTURE_AUDIT_SIGNING_SEED'] ?? env['APERTURE_POLICY_SIGNING_SEED'];
+  if (!raw) {
+    return { name: 'audit-signing-key', status: 'warn', detail: 'not configured — audit checkpoints and external anchoring disabled' };
+  }
+  const seed = decode64(raw);
+  if (!seed || seed.length !== 32) {
+    return { name: 'audit-signing-key', status: 'fail', detail: 'APERTURE_AUDIT_SIGNING_SEED must be base64 of a 32-byte ML-DSA-65 seed' };
+  }
+  const { publicKey } = ml_dsa65.keygen(seed);
+  return { name: 'audit-signing-key', status: 'pass', detail: `ML-DSA-65 seed valid; public-key fingerprint ${fingerprint(publicKey)}` };
+}
+
+function anchorConfigCheck(env: Record<string, string | undefined>): DoctorCheck {
+  try {
+    const cfg = auditAnchorConfigFromEnv(env);
+    if (!cfg.enabled) {
+      return {
+        name: 'audit-anchor',
+        status: 'warn',
+        detail: 'external checkpoint anchoring disabled (APERTURE_AUDIT_ANCHOR_SINKS unset); checkpoints remain local-only',
+      };
+    }
+    const rawSeed = env['APERTURE_AUDIT_SIGNING_SEED'] ?? env['APERTURE_POLICY_SIGNING_SEED'];
+    const seed = decode64(rawSeed);
+    if (!seed || seed.length !== 32) {
+      return { name: 'audit-anchor', status: 'fail', detail: 'external anchoring configured but no valid audit signing seed is available' };
+    }
+    const collector = cfg.sinks.find((s) => s.kind === 'collector');
+    return {
+      name: 'audit-anchor',
+      status: 'pass',
+      detail: `sinks: ${cfg.sinks.map((s) => s.sinkId).join(', ')}; checkpoint interval ${Math.round(cfg.checkpointIntervalMs / 1000)}s; sync interval ${Math.round(cfg.syncIntervalMs / 1000)}s${collector ? `; collector public-key fingerprint ${collector.collectorKeyFingerprint}` : ''}`,
+    };
+  } catch (err) {
+    return {
+      name: 'audit-anchor',
+      status: 'fail',
+      detail: err instanceof Error ? err.message.slice(0, 300) : String(err).slice(0, 300),
+    };
+  }
+}
+
 function captureKeyCheck(env: Record<string, string | undefined>): DoctorCheck {
   const pub = decode64(env['APERTURE_CAPTURE_PUBLIC_KEY']);
   const seed = decode64(env['APERTURE_CAPTURE_PRIVATE_SEED']);
@@ -149,6 +193,7 @@ export async function runDoctor(opts: DoctorOptions = {}): Promise<DoctorReport>
   checks.push(...deployment.warnings.map<DoctorCheck>((detail) => ({ name: 'deployment', status: 'warn', detail })));
   checks.push(
     tokenCheck(env), portCheck(env), ingestKeyCheck(env), policyKeyCheck(env),
+    auditSigningKeyCheck(env), anchorConfigCheck(env),
     captureKeyCheck(env), dashboardCheck(cwd), await dbCheck(env),
   );
   return { ok: checks.every((c) => c.status !== 'fail'), checks };

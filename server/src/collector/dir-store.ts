@@ -469,8 +469,8 @@ export class DirCollectorStore implements CollectorStore {
       throw new StoreConflictError(`entries range overlaps stored batch ${overlap.firstSeq}-${overlap.lastSeq}`);
     }
     const head = await this.getEntriesHead(chainId);
-    if (head && batch.firstSeq !== head.lastSeq + 1) {
-      throw new StoreConflictError(`entries batch must continue at sequence ${head.lastSeq + 1}`);
+    if (head && batch.firstSeq <= head.lastSeq) {
+      throw new StoreConflictError('entries batch overlaps or rewinds stored head');
     }
     const totalRowCount = (head?.rowCount ?? 0) + batch.entries.length;
     const data = batch.entries.map((e) => JSON.stringify(e)).join('\n') + '\n';

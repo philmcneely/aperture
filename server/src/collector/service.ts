@@ -187,8 +187,8 @@ export function createCollectorApp(opts: {
       }
       const head = await store.getEntriesHead(chainId);
       if (head) {
-        if (batch.firstSeq !== head.lastSeq + 1) {
-          return c.json({ error: `entries gap: expected sequence ${head.lastSeq + 1}` }, 409);
+        if (batch.firstSeq <= head.lastSeq) {
+          return c.json({ error: 'entries batch overlaps or rewinds stored head' }, 409);
         }
         if (batch.firstPrevHash !== head.headHash) {
           return c.json({ error: 'entries batch forks stored head' }, 409);

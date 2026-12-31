@@ -37,6 +37,15 @@ services:
       APERTURE_CAPTURE_PRIVATE_SEED_FILE: /run/secrets/capture_private_seed
       APERTURE_POLICY_SIGNING_SEED_FILE: /run/secrets/policy_signing_seed
       APERTURE_AUDIT_SIGNING_SEED_FILE: /run/secrets/audit_signing_seed
+      APERTURE_AUDIT_ANCHOR_SINKS: ${APERTURE_AUDIT_ANCHOR_SINKS:-}
+      APERTURE_AUDIT_CHECKPOINT_INTERVAL_SECONDS: ${APERTURE_AUDIT_CHECKPOINT_INTERVAL_SECONDS:-3600}
+      APERTURE_AUDIT_COLLECTOR_SYNC_SECONDS: ${APERTURE_AUDIT_COLLECTOR_SYNC_SECONDS:-60}
+      APERTURE_AUDIT_COLLECTOR_BATCH_ROWS: ${APERTURE_AUDIT_COLLECTOR_BATCH_ROWS:-500}
+      APERTURE_AUDIT_COLLECTOR_TIMEOUT_SECONDS: ${APERTURE_AUDIT_COLLECTOR_TIMEOUT_SECONDS:-10}
+      APERTURE_AUDIT_COLLECTOR_URL: ${APERTURE_AUDIT_COLLECTOR_URL:-http://collector:8789}
+      APERTURE_AUDIT_COLLECTOR_ALLOW_PLAINTEXT: ${APERTURE_AUDIT_COLLECTOR_ALLOW_PLAINTEXT:-1}
+      APERTURE_AUDIT_COLLECTOR_WRITE_TOKEN_FILE: /run/secrets/collector_write_token
+      APERTURE_AUDIT_COLLECTOR_PUBLIC_KEY_FILE: /run/secrets/collector_public_key
       APERTURE_HOST_POLICY_FILE: /run/secrets/host_policy
       APERTURE_SLACK_WEBHOOK_URL_FILE: /run/secrets/slack_webhook_url
       APERTURE_OIDC_CLIENT_SECRET_FILE: /run/secrets/oidc_client_secret
@@ -69,6 +78,8 @@ services:
       - capture_private_seed
       - policy_signing_seed
       - audit_signing_seed
+      - collector_write_token
+      - collector_public_key
       - host_policy
       - slack_webhook_url
       - oidc_client_secret
@@ -161,6 +172,8 @@ secrets:
     file: ${APERTURE_SECRETS_DIR:-./.secrets}/collector_signing_seed
   collector_write_token:
     file: ${APERTURE_SECRETS_DIR:-./.secrets}/collector_write_token
+  collector_public_key:
+    file: ${APERTURE_SECRETS_DIR:-./.secrets}/collector_public_key
   collector_read_token:
     file: ${APERTURE_SECRETS_DIR:-./.secrets}/collector_read_token
 
