@@ -35,6 +35,25 @@ describe('collector configuration and doctor', () => {
     expect(cfg.collectorId.startsWith('collector_')).toBe(true);
     expect(cfg.maxBatchRows).toBe(1000);
 
+    const sensor = generateSignKey(65);
+    const sensorToken = 's'.repeat(48);
+    const sensorCfg = collectorConfigFromEnv(envForCollector(dir, server.publicKey, collector.privateSeed, {
+      APERTURE_COLLECTOR_SENSOR_WRITE_TOKEN: sensorToken,
+      APERTURE_COLLECTOR_SENSOR_PUBLIC_KEYS: b64(sensor.publicKey),
+    }));
+    expect(sensorCfg.sensorWriteToken).toBe(sensorToken);
+    expect(sensorCfg.sensorPublicKeys).toHaveLength(1);
+    expect(sensorCfg.sensorPublicKeys[0]?.fingerprint).toMatch(/^[0-9a-f]{16}$/);
+    expect(() => collectorConfigFromEnv(envForCollector(dir, server.publicKey, collector.privateSeed, {
+      APERTURE_COLLECTOR_SENSOR_WRITE_TOKEN: 'short',
+    }))).toThrow(/SENSOR_WRITE_TOKEN/);
+    expect(() => collectorConfigFromEnv(envForCollector(dir, server.publicKey, collector.privateSeed, {
+      APERTURE_COLLECTOR_SENSOR_WRITE_TOKEN: WRITE_TOKEN,
+    }))).toThrow(/distinct/);
+    expect(() => collectorConfigFromEnv(envForCollector(dir, server.publicKey, collector.privateSeed, {
+      APERTURE_COLLECTOR_SENSOR_PUBLIC_KEYS: 'not-base64',
+    }))).toThrow(/SENSOR_PUBLIC_KEYS/);
+
     expect(parseListen('[::1]:8789')).toEqual({ host: '::1', port: 8789 });
     expect(() => parseListen('bad')).toThrow();
     expect(() => collectorConfigFromEnv({ ...env, APERTURE_COLLECTOR_WRITE_TOKEN: 'short' })).toThrow(/WRITE_TOKEN/);

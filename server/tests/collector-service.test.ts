@@ -7,6 +7,7 @@ import { DirCollectorStore } from '../src/collector/dir-store.js';
 import { verifyCollectorStore } from '../src/collector/verify.js';
 import { verifyCollectorReceipt } from '../src/audit/protocol.js';
 import { generateSignKey } from '../src/crypto/sign.js';
+import { auditKeyFingerprint } from '../src/audit/core.js';
 import {
   READ_TOKEN, WRITE_TOKEN, makeBatch, makeCheckpointArtifact, makeCollectorConfig, makeEntries,
 } from './collector-helpers.js';
@@ -217,6 +218,68 @@ describe('collector HTTP service', () => {
     });
     expect(tampered.ok).toBe(false);
     expect(tampered.chains[0]?.errors.join(' ')).toContain('audit chain invalid');
+  });
+
+  it('accepts sensor-signed chains with a pinned sensor key and separate sensor write token', async () => {
+    const sensorKey = generateSignKey(65);
+    const sensorFp = auditKeyFingerprint(sensorKey.publicKey);
+    const sensorChain = `sensor-${sensorFp}-${'a'.repeat(12)}`;
+    const sensorWrite = 's'.repeat(48);
+    const f = setup({
+      sensorPublicKeys: [{ fingerprint: sensorFp, publicKey: sensorKey.publicKey }],
+      sensorWriteToken: sensorWrite,
+    });
+    const entries = makeEntries(2);
+    const sensorBatch = makeBatch(sensorKey.privateSeed, sensorChain, entries);
+    const post = (chain: string, token: string, body: unknown) => f.app.request(`/v1/chains/${chain}/entries`, {
+      method: 'POST', headers: headers(token), body: JSON.stringify(body),
+    });
+    expect((await post(sensorChain, WRITE_TOKEN, sensorBatch)).status).toBe(403);
+    expect((await post(sensorChain, sensorWrite, sensorBatch)).status).toBe(201);
+    const duplicate = await post(sensorChain, sensorWrite, sensorBatch);
+    expect(duplicate.status).toBe(200);
+
+    const serverBatch = makeBatch(f.serverSeed, chainId, entries);
+    expect((await post(chainId, sensorWrite, serverBatch)).status).toBe(403);
+    expect((await post(sensorChain, sensorWrite, makeBatch(f.serverSeed, sensorChain, entries))).status).toBe(422);
+    const unknownChain = `sensor-${'f'.repeat(16)}-${'b'.repeat(12)}`;
+    expect((await post(unknownChain, sensorWrite, makeBatch(sensorKey.privateSeed, unknownChain, entries))).status).toBe(422);
+
+    const cp = makeCheckpointArtifact(sensorKey.privateSeed, {
+      chainId: sensorChain, checkpointSeq: 1, headEntry: entries[1]!, rowCount: 2, previous: null,
+    });
+    const cpRes = await f.app.request(`/v1/chains/${sensorChain}/checkpoints`, {
+      method: 'POST', headers: headers(sensorWrite), body: JSON.stringify(cp),
+    });
+    expect(cpRes.status).toBe(201);
+    const info = await f.app.request('/v1/info', { headers: headers(READ_TOKEN) });
+    const infoBody = await info.json() as { sensorKeyFingerprints: string[]; sensorWriteTokenConfigured: boolean };
+    expect(infoBody.sensorKeyFingerprints).toContain(sensorFp);
+    expect(infoBody.sensorWriteTokenConfigured).toBe(true);
+
+    const exportRes = await f.app.request(`/v1/chains/${sensorChain}/export`, { headers: headers(READ_TOKEN) });
+    const exportBody = await exportRes.json() as {
+      collector: { signerKind: string; signerKeyFingerprint: string };
+    };
+    expect(exportBody.collector.signerKind).toBe('sensor');
+    expect(exportBody.collector.signerKeyFingerprint).toBe(sensorFp);
+
+    const withSensorKey = await verifyCollectorStore({
+      store: f.store,
+      serverPublicKey: f.serverPublicKey,
+      sensorPublicKeys: [sensorKey.publicKey],
+      collectorPublicKey: f.collectorPublicKey,
+    });
+    expect(withSensorKey.ok, JSON.stringify(withSensorKey)).toBe(true);
+    expect(withSensorKey.chains.find((c) => c.chainId === sensorChain)?.ok).toBe(true);
+    const withoutSensorKey = await verifyCollectorStore({
+      store: f.store,
+      serverPublicKey: f.serverPublicKey,
+      collectorPublicKey: f.collectorPublicKey,
+    });
+    expect(withoutSensorKey.ok).toBe(false);
+    expect(withoutSensorKey.chains.find((c) => c.chainId === sensorChain)?.errors.join(' '))
+      .toContain('sensor signing public key not provided');
   });
 
   it('rejects checkpoints until their entries are collected and enforces a pinned chain id', async () => {

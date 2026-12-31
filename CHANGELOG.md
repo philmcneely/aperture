@@ -6,6 +6,17 @@ each released version.
 
 ## v0.14.0 (upcoming)
 
+- Sensor-side direct hash-chain: private SQLite sensor ledger (`chain.db`)
+  chaining digest-only manifests of redacted record-stream records (`scan
+  --spool`) and metadata-only enforcement decisions (`enforce` recorder hook +
+  optional background shipping); sensor-owned ML-DSA-65 chain keygen and
+  `sensor-<fingerprint>-<machinehash>` namespace; signed v2 checkpoints;
+  direct collector shipping CLI (`aperture-sensor chain status|verify|checkpoint|ship`)
+  with pinned collector receipt verification, durable delivery/backoff state,
+  and crash-safe idempotent replay; collector multi-signer support with pinned
+  sensor public keys and a separate sensor write token (server/sensor token and
+  namespace isolation, `verify --sensor-public-key`); Compose/e2e coverage,
+  docs, and Go/TS tests including cross-language protocol vectors
 - External audit sinks + S3 Object Lock collector + end-to-end verification:
   server checkpoint publication to S3 Object Lock (`IfNoneMatch: "*"` conditional
   writes, Object Lock retention, AES256, no DeleteObject, deterministic keys)

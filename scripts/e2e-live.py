@@ -157,6 +157,17 @@ def main():
         write_secret(secrets_dir / "collector_server_public_key", policy_pub_b64, newline=True)
         write_secret(secrets_dir / "collector_write_token", collector_write_token, newline=True)
         write_secret(secrets_dir / "collector_read_token", collector_read_token, newline=True)
+        collector_sensor_write_token = "e2e-collector-sensor-write-" + pysecrets.token_hex(20)
+        write_secret(secrets_dir / "collector_sensor_write_token", collector_sensor_write_token, newline=True)
+        sensor_chain_seed_file = tmp / "sensor-chain.seed"
+        sensor_chain_pub_file = tmp / "sensor-chain.pub"
+        run([
+            str(SENSOR), "chain", "keygen",
+            "--seed-file", str(sensor_chain_seed_file),
+            "--public-key-file", str(sensor_chain_pub_file),
+        ])
+        sensor_chain_pub_b64 = base64.b64encode(sensor_chain_pub_file.read_bytes()).decode("ascii")
+        write_secret(secrets_dir / "collector_sensor_public_keys", sensor_chain_pub_b64, newline=True)
 
         ingest_out = run([str(SENSOR), "capture", "keygen"])
         ingest_values = {}
@@ -476,11 +487,41 @@ def main():
         if tamper_proc.returncode == 0:
             fail("tampered audit export unexpectedly verified")
 
+        # ── sensor direct hash-chain shipping to the collector ──────────
+        chain_env = sensor_env(
+            APERTURE_STATE_DIR=str(fake_home / ".aperture"),
+            APERTURE_SENSOR_CHAIN_SEED_FILE=str(sensor_chain_seed_file),
+            APERTURE_COLLECTOR_URL=f"http://127.0.0.1:{collector_port}",
+            APERTURE_COLLECTOR_WRITE_TOKEN_FILE=str(secrets_dir / "collector_sensor_write_token"),
+            APERTURE_COLLECTOR_PUBLIC_KEY_FILE=str(secrets_dir / "collector_public_key"),
+        )
+        run([str(SENSOR), "scan", "--spool"], env=chain_env)
+        sensor_ship = json.loads(run([str(SENSOR), "chain", "ship", "--json"], env=chain_env))
+        if sensor_ship.get("entriesDelivered", 0) < 1 or sensor_ship.get("checkpointsDelivered", 0) < 1:
+            fail(f"sensor direct chain ship did not deliver entries + checkpoint: {sensor_ship}")
+        sensor_status = json.loads(run([str(SENSOR), "chain", "status", "--json"], env=chain_env))
+        if sensor_status.get("pendingEntries") != 0 or sensor_status.get("pendingCheckpoints") != 0:
+            fail(f"sensor chain still has pending records after ship: {sensor_status}")
+        sensor_chain_id = sensor_status.get("chainId")
+        if not sensor_chain_id or not str(sensor_chain_id).startswith("sensor-"):
+            fail(f"sensor chain id missing/invalid: {sensor_status}")
+        _, sensor_head = http_json(
+            f"http://127.0.0.1:{collector_port}", "GET", f"/v1/chains/{sensor_chain_id}/head",
+            collector_read_token, expect=200,
+        )
+        if (sensor_head.get("entries") or {}).get("headHash") != sensor_status.get("headHash"):
+            fail(f"collector sensor-chain head mismatch: {sensor_head} vs {sensor_status}")
+        if (sensor_head.get("entries") or {}).get("rowCount") != sensor_status.get("entries"):
+            fail(f"collector sensor-chain rowCount mismatch: {sensor_head} vs {sensor_status}")
+        log("sensor direct hash-chain shipping ok")
+
         compose("cp", str(secrets_dir / "collector_public_key"), "collector:/tmp/collector.pub")
+        compose("cp", str(sensor_chain_pub_file), "collector:/tmp/sensor-chain.pub")
         collector_verify = compose(
             "exec", "-T", "collector", "node", "dist/collector/main.js", "verify",
             "--dir", "/var/lib/aperture-collector",
             "--server-public-key", "/run/secrets/collector_server_public_key",
+            "--sensor-public-key", "/tmp/sensor-chain.pub",
             "--collector-public-key", "/tmp/collector.pub",
             check=False, return_proc=True,
         )

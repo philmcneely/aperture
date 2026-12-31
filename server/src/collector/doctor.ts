@@ -45,12 +45,12 @@ export function runCollectorDoctor(env: Record<string, string | undefined> = pro
   checks.push({
     name: 'server-key',
     status: 'pass',
-    detail: `pinned ML-DSA-65 server public key fingerprint ${config.serverKeyFingerprint}`,
+    detail: `pinned ML-DSA-65 server public key fingerprint ${config.serverKeyFingerprint}; sensor signer keys ${config.sensorPublicKeys.length}`,
   });
   checks.push({
     name: 'tokens',
     status: 'pass',
-    detail: 'distinct read/write bearer tokens configured (values never printed)',
+    detail: `distinct read/write bearer tokens${config.sensorWriteToken ? ' and sensor write token' : ''} configured (values never printed)`,
   });
   if (config.store.kind === 'dir') {
     const dir = resolve(config.store.dir);

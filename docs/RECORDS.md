@@ -144,6 +144,76 @@ Reliability properties:
   acknowledged offset; an already-complete checkpoint removes the segment
   without resending.
 
+## Sensor direct hash-chain to the collector
+
+The sensor can maintain a private append-only hash-chain ledger of its own
+redacted record-stream digests and enforcement decisions, signed with a
+sensor-owned ML-DSA-65 key, and ship it **directly** to the standalone
+collector (independent of Aperture Server). This is opt-in and requires a
+local chain signing seed and collector configuration.
+
+```bash
+# Generate a 0600 sensor chain signing seed + raw public key (defaults under state dir)
+aperture-sensor chain keygen [--seed-file PATH] [--public-key-file PATH]
+
+# Chain digests of redacted records emitted by scan --spool (requires the seed)
+aperture-sensor scan --spool
+
+# Inspect / verify / sign a checkpoint / ship directly to the collector
+aperture-sensor chain status [--json]
+aperture-sensor chain verify [--public-key FILE] [--json]
+aperture-sensor chain checkpoint [--json]
+aperture-sensor chain ship [--dry-run] [--max-attempts N] [--ignore-backoff] [--json]
+```
+
+What is chained:
+
+- `scan --spool` appends a `record.<type>` entry per selected record containing
+  only a digest manifest (record type/id, run id, observedAt, redaction status,
+  `dataSha256`, `envelopeSha256`). **Record content is never duplicated to the
+  collector**; the hash chain proves the digest timeline and the full record
+  still travels through the normal spool/server ingest path.
+- `aperture-sensor enforce` appends a metadata-only `enforcement.decision`
+  entry for each evaluated tool call (agent/tool/class/decision/rule/host/
+  timestamp) via a recorder hook; the callback runs outside the queue lock and
+  cannot change or block the fail-closed decision. If collector config is
+  present, the enforcement process also runs a background direct-ship loop.
+- `chain ship` creates and signs a v2 checkpoint for new entries, ships pending
+  entries in signed `aperture-audit-batch-v1` batches, then ships pending
+  checkpoints, verifying the collector's ML-DSA-65 receipt with the pinned
+  collector public key before marking anything delivered. Delivery flags,
+  bounded retry/backoff+jitter state, and content-free errors persist in the
+  private `chain.db`; crash/retry replays are idempotent at the collector.
+
+Configuration (values stay in 0600 files; never passed in args or logged):
+
+- `APERTURE_SENSOR_CHAIN_SEED_FILE` — base64 32-byte ML-DSA-65 seed (default
+  `<state>/chain-signing.seed`; `chain keygen` writes it)
+- `APERTURE_COLLECTOR_URL` — collector base URL; HTTPS required for
+  non-loopback (loopback HTTP allowed; `APERTURE_COLLECTOR_ALLOW_PLAINTEXT=1`
+  permits non-loopback plaintext for controlled development)
+- `APERTURE_COLLECTOR_WRITE_TOKEN_FILE` — 0600 sensor write token file
+  (default `<state>/collector-write.token`); configure the matching value in
+  the collector's `collector_sensor_write_token` secret
+- `APERTURE_COLLECTOR_PUBLIC_KEY_FILE` — pinned collector receipt public key
+  (raw 1952 bytes or base64; default `<state>/collector.pub`)
+
+Collector setup: pin the sensor public key(s) via
+`APERTURE_COLLECTOR_SENSOR_PUBLIC_KEYS` / `_FILE` (comma/newline-separated
+base64 ML-DSA-65 public keys), set `APERTURE_COLLECTOR_SENSOR_WRITE_TOKEN` /
+`_FILE`, and verify offline with
+`aperture-collector verify --dir PATH --server-public-key SERVER.pub
+--sensor-public-key SENSOR.pub --collector-public-key COLLECTOR.pub` (or
+`--s3`). Sensor chains are namespaced
+`sensor-<sensor-key-fingerprint16>-<machine-hash12>`; the collector rejects
+sensor chains signed by unknown keys, sensor signatures on server chains, and
+wrong-token mutations in either direction.
+
+Honest limits: the local `chain.db` is mutable by the local OS owner; the
+hash chain + external collector copy make tampering/truncation detectable
+against the collected head, not locally immutable. Private seeds/tokens remain
+on the endpoint; only signatures, public keys, metadata, and digests leave.
+
 ## Privacy and trust
 
 - Local record files, spool directory/segments, and state checkpoints use
@@ -153,4 +223,4 @@ Reliability properties:
   event inputs are redacted and bounded on device.
 - Shipping reuses the existing TLS (non-loopback requires HTTPS), bearer auth,
   and application-layer ML-KEM-1024 + AES-256-GCM sealed batch contract.
-- No new cryptography or HMAC scheme is added.
+- No new cryptography or HMAC scheme is added; the optional sensor chain reuses ML-DSA-65 signatures and the existing audit-chain SHA-256 hash convention (digests/metadata only, never record content).

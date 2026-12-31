@@ -23,6 +23,7 @@ import {
   StoreConflictError, StoreCorruptionError, StoreLimitError,
 } from './store.js';
 import type { CollectorStore } from './store.js';
+import { resolveChainSigner } from './signers.js';
 
 const STORED_FORMATS = [AUDIT_BATCH_FORMAT, AUDIT_CHECKPOINT_FORMAT, COLLECTOR_RECEIPT_FORMAT];
 
@@ -68,16 +69,19 @@ export function createCollectorApp(opts: {
     }
     const token = bearer(c.req.header('Authorization'));
     if (!token) return c.json({ error: 'unauthorized' }, 401);
-    const expected = method === 'POST' ? config.writeToken : config.readToken;
-    const other = method === 'POST' ? config.readToken : config.writeToken;
-    if (!sameToken(expected, token)) {
-      if (sameToken(other, token)) {
-        return c.json({ error: method === 'POST' ? 'write token required' : 'read token required' }, 403);
-      }
-      return c.json({ error: 'unauthorized' }, 401);
-    }
     if (method === 'POST') {
+      const validWrite = sameToken(config.writeToken, token) ||
+        (config.sensorWriteToken !== undefined && sameToken(config.sensorWriteToken, token));
+      if (!validWrite) {
+        if (sameToken(config.readToken, token)) return c.json({ error: 'write token required' }, 403);
+        return c.json({ error: 'unauthorized' }, 401);
+      }
       return bodyLimit({ maxSize: config.maxBodyBytes })(c, next);
+    }
+    if (!sameToken(config.readToken, token)) {
+      const isWrite = sameToken(config.writeToken, token) ||
+        (config.sensorWriteToken !== undefined && sameToken(config.sensorWriteToken, token));
+      return c.json({ error: isWrite ? 'read token required' : 'unauthorized' }, isWrite ? 403 : 401);
     }
     return next();
   });
@@ -136,6 +140,8 @@ export function createCollectorApp(opts: {
     collectorId: config.collectorId,
     collectorKeyFingerprint: config.collectorKeyFingerprint,
     serverKeyFingerprint: config.serverKeyFingerprint,
+    sensorKeyFingerprints: config.sensorPublicKeys.map((k) => k.fingerprint),
+    sensorWriteTokenConfigured: Boolean(config.sensorWriteToken),
     storage: { backend: store.backend },
     formats: STORED_FORMATS,
     ...(config.chainId ? { chainId: config.chainId } : {}),
@@ -146,6 +152,16 @@ export function createCollectorApp(opts: {
       const chain = resolveChain(c.req.param('chainId'));
       if (!chain.chainId) return c.json({ error: chain.error }, chain.status as 404 | 422);
       const chainId = chain.chainId;
+      const signer = resolveChainSigner(config, chainId);
+      if (!signer) return c.json({ error: 'unknown sensor chain signer' }, 422);
+      const token = bearer(c.req.header('Authorization'));
+      if (signer.kind === 'sensor') {
+        if (!config.sensorWriteToken || !sameToken(config.sensorWriteToken, token)) {
+          return c.json({ error: 'sensor write token required' }, 403);
+        }
+      } else if (!sameToken(config.writeToken, token)) {
+        return c.json({ error: 'write token required' }, 403);
+      }
       let raw: unknown;
       try {
         raw = await c.req.json();
@@ -158,7 +174,7 @@ export function createCollectorApp(opts: {
       if (batch.entries.length > config.maxBatchRows) {
         return c.json({ error: `batch exceeds maximum of ${config.maxBatchRows} entries` }, 413);
       }
-      if (!verifyAuditBatch(config.serverPublicKey, batch)) {
+      if (!verifyAuditBatch(signer.publicKey, batch)) {
         return c.json({ error: 'invalid batch signature or key fingerprint' }, 422);
       }
       let prev = batch.firstPrevHash;
@@ -213,6 +229,16 @@ export function createCollectorApp(opts: {
       const chain = resolveChain(c.req.param('chainId'));
       if (!chain.chainId) return c.json({ error: chain.error }, chain.status as 404 | 422);
       const chainId = chain.chainId;
+      const signer = resolveChainSigner(config, chainId);
+      if (!signer) return c.json({ error: 'unknown sensor chain signer' }, 422);
+      const token = bearer(c.req.header('Authorization'));
+      if (signer.kind === 'sensor') {
+        if (!config.sensorWriteToken || !sameToken(config.sensorWriteToken, token)) {
+          return c.json({ error: 'sensor write token required' }, 403);
+        }
+      } else if (!sameToken(config.writeToken, token)) {
+        return c.json({ error: 'write token required' }, 403);
+      }
       let raw: unknown;
       try {
         raw = await c.req.json();
@@ -222,7 +248,7 @@ export function createCollectorApp(opts: {
       const artifact = parseCheckpointArtifact(raw);
       if (!artifact) return c.json({ error: 'malformed checkpoint artifact' }, 422);
       if (artifact.chainId !== chainId) return c.json({ error: 'checkpoint chainId mismatch' }, 422);
-      if (!verifyCheckpointArtifact(config.serverPublicKey, artifact)) {
+      if (!verifyCheckpointArtifact(signer.publicKey, artifact)) {
         return c.json({ error: 'invalid checkpoint signature or key fingerprint' }, 422);
       }
       const normalized = normalizeCheckpointArtifact(artifact);
@@ -364,6 +390,7 @@ export function createCollectorApp(opts: {
       const checkpoints = await store.listAllCheckpoints(chainId, config.exportMaxRows);
       const receipts = await store.listAllReceipts(chainId, config.exportMaxRows * 2 + 10);
       const latest = checkpoints[checkpoints.length - 1] ?? null;
+      const signer = resolveChainSigner(config, chainId);
       return c.json({
         format: 'aperture-audit-chain-v1',
         genesis: GENESIS,
@@ -372,6 +399,8 @@ export function createCollectorApp(opts: {
           id: config.collectorId,
           keyFingerprint: config.collectorKeyFingerprint,
           serverKeyFingerprint: config.serverKeyFingerprint,
+          signerKind: signer?.kind ?? null,
+          signerKeyFingerprint: signer?.fingerprint ?? null,
           storage: store.backend,
         },
         entries,

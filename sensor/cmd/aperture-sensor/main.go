@@ -6,6 +6,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"flag"
@@ -19,6 +20,7 @@ import (
 	"github.com/aperture-security/aperture/sensor/appidentity"
 	"github.com/aperture-security/aperture/sensor/browseruse"
 	"github.com/aperture-security/aperture/sensor/capabilities"
+	"github.com/aperture-security/aperture/sensor/chain"
 	"github.com/aperture-security/aperture/sensor/collector"
 	"github.com/aperture-security/aperture/sensor/contract"
 	"github.com/aperture-security/aperture/sensor/crypto"
@@ -104,6 +106,8 @@ Usage:
   aperture-sensor push [--dry-run]            scan and push to the central server
   aperture-sensor ship [--dry-run] [--max-attempts N] [--ignore-backoff]
                                               drain private NDJSON spool via ML-KEM sealed ingest
+  aperture-sensor chain keygen|status|verify|checkpoint|ship
+                                              local sensor hash-chain ledger + direct collector shipping
   aperture-sensor collect [--bind 127.0.0.1] [--port 4318] [--token-file PATH]
                                               loopback OTLP/HTTP logs collector -> v2 events/spool
   aperture-sensor collector install|status|repair|uninstall
@@ -136,6 +140,12 @@ Push configuration (env):
   APERTURE_TOKEN            per-sensor bearer token
   APERTURE_INGEST_PUBLIC_KEY  base64 ML-KEM-1024 server ingest key (required)
   APERTURE_USER_EMAIL       attribution identity override
+
+Sensor hash-chain direct shipping configuration (env + 0600 files):
+  APERTURE_SENSOR_CHAIN_SEED_FILE  ML-DSA-65 seed (default ~/.aperture/chain-signing.seed)
+  APERTURE_COLLECTOR_URL           collector base URL (https non-loopback)
+  APERTURE_COLLECTOR_WRITE_TOKEN_FILE  sensor write token file (0600)
+  APERTURE_COLLECTOR_PUBLIC_KEY_FILE   pinned collector receipt public key
 `)
 }
 
@@ -153,6 +163,8 @@ func main() {
 		err = cmdPush(args[1:])
 	case "ship":
 		err = cmdShip(args[1:])
+	case "chain":
+		err = cmdChain(args[1:])
 	case "collect":
 		err = cmdCollect(args[1:])
 	case "collector":
@@ -435,6 +447,16 @@ func cmdScan(args []string) error {
 			if err != nil {
 				return err
 			}
+			if _, ledger, chainErr := openOptionalChainLedger(); chainErr != nil {
+				return fmt.Errorf("scan: chain ledger: %w", chainErr)
+			} else if ledger != nil {
+				defer ledger.Close()
+				for _, env := range envelopes {
+					if _, err := ledger.AppendRecord(env); err != nil {
+						return fmt.Errorf("scan: chain append: %w", err)
+					}
+				}
+			}
 			fmt.Printf("spooled %d record(s) in %d segment(s)\n", len(envelopes), len(segments))
 			return nil
 		}
@@ -648,6 +670,31 @@ func cmdEnforce(args []string) error {
 	p := enforce.DefaultPolicy()
 	p.Mode = *mode
 	e := enforce.NewEngine(p)
+	if chainKey, ledger, chainErr := openOptionalChainLedger(); chainErr != nil {
+		fmt.Fprintln(os.Stderr, "warning: chain ledger:", chainErr)
+	} else if ledger != nil {
+		defer ledger.Close()
+		e.SetRecordRecorder(func(rec enforce.DecisionRecord) error {
+			_, err := ledger.AppendDecision(rec.AgentID, rec.ToolName, rec.ToolClass, rec.Decision, rec.Rule, rec.TargetHost, rec.Ts)
+			return err
+		})
+		if cfg, cfgErr := chain.LoadCollectorClientConfig(stateDir()); cfgErr == nil {
+			if client, cErr := chain.NewCollectorClient(*cfg); cErr == nil {
+				shipCtx, cancel := context.WithCancel(context.Background())
+				defer cancel()
+				go chain.ShipLoop(shipCtx, ledger, chainKey, client, 15*time.Second, nil, func(err error) {
+					fmt.Fprintln(os.Stderr, "warning: chain ship:", err)
+				})
+				fmt.Println("chain: local ledger + direct collector shipping enabled")
+			} else {
+				fmt.Fprintln(os.Stderr, "warning: chain collector:", cErr)
+			}
+		} else if os.Getenv(chain.CollectorURLEnv) != "" {
+			fmt.Fprintln(os.Stderr, "warning: chain collector:", cfgErr)
+		} else {
+			fmt.Println("chain: local ledger enabled (direct collector shipping not configured)")
+		}
+	}
 	var token string
 	var err error
 	if legacy := os.Getenv("APERTURE_ENFORCE_TOKEN"); legacy != "" {
@@ -886,6 +933,20 @@ func cmdDoctor() error {
 		fmt.Println("spool: ERROR", err)
 	} else {
 		fmt.Printf("spool: %d pending segment(s), %d bytes (%s)\n", count, bytes, sp.Dir())
+	}
+	if _, ledger, err := openOptionalChainLedger(); err != nil {
+		fmt.Println("chain: ERROR", err)
+	} else if ledger != nil {
+		defer ledger.Close()
+		if status, stErr := ledger.Status(); stErr != nil {
+			fmt.Println("chain: ERROR", stErr)
+		} else {
+			fmt.Printf("chain: %s entries=%d pending=%d checkpoints=%d pending=%d failures=%d (%s)\n",
+				status.ChainID, status.Entries, status.PendingEntries, status.Checkpoints,
+				status.PendingCheckpoints, status.ShipFailures, stateDir())
+		}
+	} else {
+		fmt.Println("chain: not configured (run `aperture-sensor chain keygen` for direct hash-chain shipping)")
 	}
 	if os.Getenv("APERTURE_SERVER_URL") == "" {
 		fmt.Println("remote: not configured (scan-only mode)")

@@ -4,14 +4,16 @@
  * receipt validation. Contains no network or database access and prints only
  * counts/hashes/status.
  */
-import { verifyEntries } from '../audit/core.js';
+import { auditKeyFingerprint, verifyEntries } from '../audit/core.js';
 import type { AuditExportEntry, CheckpointArtifact, CollectorReceipt } from '../audit/protocol.js';
 import { verifyCheckpointArtifact, verifyCollectorReceipt } from '../audit/protocol.js';
 import type { CollectorStore } from './store.js';
+import { resolveVerifySigner } from './signers.js';
 
 export interface VerifyCollectorOptions {
   store: CollectorStore;
   serverPublicKey?: Uint8Array;
+  sensorPublicKeys?: Uint8Array[];
   collectorPublicKey?: Uint8Array;
   chainIds?: string[];
   maxEntries?: number;
@@ -119,9 +121,15 @@ export async function verifyCollectorStore(opts: VerifyCollectorOptions): Promis
     const bySeq = new Map<number, number>();
     entries.forEach((e, idx) => bySeq.set(e.seq, idx));
 
-    if (opts.serverPublicKey) {
+    const signer = resolveVerifySigner(
+      chainId, opts.serverPublicKey, opts.sensorPublicKeys,
+      (key) => auditKeyFingerprint(key),
+    );
+    if (signer.error) {
+      chainErrors.push(signer.error);
+    } else if (signer.publicKey) {
       for (const c of checkpoints) {
-        if (!verifyCheckpointArtifact(opts.serverPublicKey, c)) {
+        if (!verifyCheckpointArtifact(signer.publicKey, c)) {
           chainErrors.push(`checkpoint ${c.checkpointId}: signature, key fingerprint, or id invalid`);
         }
       }
