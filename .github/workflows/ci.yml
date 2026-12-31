@@ -173,7 +173,8 @@ jobs:
       - name: Build images
         run: |
           docker build -t aperture-server:ci .
-          docker build -t aperture-collector:ci --target collector .
+          docker build -t aperture-collector:ci --target collector \
+            --build-arg APERTURE_UID="$(id -u)" --build-arg APERTURE_GID="$(id -g)" .
       - name: Verify Compose keeps secret values out of environment entries
         shell: bash
         run: |
