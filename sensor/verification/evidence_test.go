@@ -62,11 +62,11 @@ func TestBaselineManifestValidatesAndMatchesRegistry(t *testing.T) {
 	if got := summary.Status["linux"]; got.Verified != 37 || got.Partial != 17 || got.Unverified != 2 {
 		t.Fatalf("linux baseline drifted: %+v", got)
 	}
-	if got := summary.Status["windows"]; got.Verified != 0 || got.Partial != 35 || got.Unverified != 21 {
+	if got := summary.Status["windows"]; got.Verified != 4 || got.Partial != 31 || got.Unverified != 21 {
 		t.Fatalf("windows baseline drifted: %+v", got)
 	}
-	if summary.EvidenceKind[verification.KindRealHostSession] != 74 ||
-		summary.EvidenceKind[verification.KindRealHostBundle] != 69 ||
+	if summary.EvidenceKind[verification.KindRealHostSession] != 78 ||
+		summary.EvidenceKind[verification.KindRealHostBundle] != 65 ||
 		summary.EvidenceKind[verification.KindFixtureOnly] != 0 ||
 		summary.EvidenceKind[verification.KindNone] != 25 {
 		t.Fatalf("unexpected evidence kind baseline: %+v", summary.EvidenceKind)

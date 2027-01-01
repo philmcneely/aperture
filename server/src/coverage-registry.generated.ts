@@ -110,7 +110,7 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
     "osVerification": {
       "darwin": "verified",
       "linux": "verified",
-      "windows": "partial"
+      "windows": "verified"
     },
     "verification": "verified",
     "labels": [
@@ -118,8 +118,7 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
       "live",
       "enforceable",
       "trust-gated",
-      "managed",
-      "windows-partial"
+      "managed"
     ],
     "hookAdapter": "claude",
     "adapters": [
@@ -428,7 +427,7 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
     "osVerification": {
       "darwin": "verified",
       "linux": "verified",
-      "windows": "partial"
+      "windows": "verified"
     },
     "verification": "verified",
     "labels": [
@@ -436,8 +435,7 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
       "live",
       "enforceable",
       "trust-gated",
-      "managed",
-      "windows-partial"
+      "managed"
     ],
     "hookAdapter": "gemini",
     "adapters": [
@@ -809,7 +807,7 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
     "osVerification": {
       "darwin": "verified",
       "linux": "verified",
-      "windows": "partial"
+      "windows": "verified"
     },
     "verification": "unverified",
     "labels": [
@@ -818,8 +816,7 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
       "enforceable",
       "trust-gated",
       "managed",
-      "unverified",
-      "windows-partial"
+      "unverified"
     ],
     "hookAdapter": "qwen",
     "adapters": [
@@ -1904,7 +1901,7 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
     "osVerification": {
       "darwin": "verified",
       "linux": "verified",
-      "windows": "partial"
+      "windows": "verified"
     },
     "verification": "unverified",
     "labels": [
@@ -1912,8 +1909,7 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
       "live",
       "enforceable",
       "trust-gated",
-      "unverified",
-      "windows-partial"
+      "unverified"
     ],
     "hookAdapter": "tau",
     "adapters": [
@@ -2509,15 +2505,15 @@ export const COVERAGE_VERIFICATION_EVIDENCE: CoverageVerificationEvidence = {
         "unverified": 2
       },
       "windows": {
-        "verified": 0,
-        "partial": 35,
+        "verified": 4,
+        "partial": 31,
         "unverified": 21
       }
     },
     "evidenceKind": {
       "none": 25,
-      "real-host-bundle": 69,
-      "real-host-session": 74
+      "real-host-bundle": 65,
+      "real-host-session": 78
     },
     "sources": {
       "manual-lab": 75,
@@ -2559,17 +2555,17 @@ export const COVERAGE_VERIFICATION_EVIDENCE: CoverageVerificationEvidence = {
     {
       "surface": "claude-code",
       "os": "windows",
-      "status": "partial",
-      "evidenceKind": "real-host-bundle",
-      "appVersion": "unrecorded",
-      "observedAt": "2026-12-30T00:00:00Z",
+      "status": "verified",
+      "evidenceKind": "real-host-session",
+      "appVersion": "2.1.358",
+      "observedAt": "2027-01-01T20:09:35Z",
       "source": "windows-probe",
-      "artifactRef": "workflow:windows-probe",
-      "runId": "unrecorded",
+      "artifactRef": "windows-path-probe:deep-probe-report.json",
+      "runId": "53189423267",
       "observedPaths": [
         "%USERPROFILE%\\.claude.json"
       ],
-      "notes": "Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed."
+      "notes": "2027-01-01 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean Windows host; sanitized fixture regression test covers the observed store shape."
     },
     {
       "surface": "claude-desktop",
@@ -2867,17 +2863,17 @@ export const COVERAGE_VERIFICATION_EVIDENCE: CoverageVerificationEvidence = {
     {
       "surface": "gemini-cli",
       "os": "windows",
-      "status": "partial",
-      "evidenceKind": "real-host-bundle",
-      "appVersion": "unrecorded",
-      "observedAt": "2026-12-30T00:00:00Z",
+      "status": "verified",
+      "evidenceKind": "real-host-session",
+      "appVersion": "0.74.1",
+      "observedAt": "2027-01-01T20:09:35Z",
       "source": "windows-probe",
-      "artifactRef": "workflow:windows-probe",
-      "runId": "unrecorded",
+      "artifactRef": "windows-path-probe:deep-probe-report.json",
+      "runId": "53189423267",
       "observedPaths": [
         "%USERPROFILE%\\.gemini"
       ],
-      "notes": "Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed."
+      "notes": "2027-01-01 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean Windows host; sanitized fixture regression test covers the observed store shape."
     },
     {
       "surface": "copilot-cli",
@@ -3261,17 +3257,17 @@ export const COVERAGE_VERIFICATION_EVIDENCE: CoverageVerificationEvidence = {
     {
       "surface": "qwen-code",
       "os": "windows",
-      "status": "partial",
-      "evidenceKind": "real-host-bundle",
-      "appVersion": "unrecorded",
-      "observedAt": "2026-12-30T00:00:00Z",
+      "status": "verified",
+      "evidenceKind": "real-host-session",
+      "appVersion": "0.36.0",
+      "observedAt": "2027-01-01T20:09:35Z",
       "source": "windows-probe",
-      "artifactRef": "workflow:windows-probe",
-      "runId": "unrecorded",
+      "artifactRef": "windows-path-probe:deep-probe-report.json",
+      "runId": "53189423267",
       "observedPaths": [
         "%USERPROFILE%\\.qwen"
       ],
-      "notes": "Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed."
+      "notes": "2027-01-01 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean Windows host; sanitized fixture regression test covers the observed store shape."
     },
     {
       "surface": "kiro",
@@ -4407,17 +4403,17 @@ export const COVERAGE_VERIFICATION_EVIDENCE: CoverageVerificationEvidence = {
     {
       "surface": "tau",
       "os": "windows",
-      "status": "partial",
-      "evidenceKind": "real-host-bundle",
-      "appVersion": "unrecorded",
-      "observedAt": "2026-12-30T00:00:00Z",
+      "status": "verified",
+      "evidenceKind": "real-host-session",
+      "appVersion": "0.5.0",
+      "observedAt": "2027-01-01T20:09:35Z",
       "source": "windows-probe",
-      "artifactRef": "workflow:windows-probe",
-      "runId": "unrecorded",
+      "artifactRef": "windows-path-probe:deep-probe-report.json",
+      "runId": "53189423267",
       "observedPaths": [
         "%USERPROFILE%\\.tau\\sessions"
       ],
-      "notes": "Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed."
+      "notes": "2027-01-01 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean Windows host; sanitized fixture regression test covers the observed store shape."
     },
     {
       "surface": "open-interpreter",
