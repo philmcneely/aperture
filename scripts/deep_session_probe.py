@@ -498,6 +498,13 @@ PROFILES: list[Profile] = [
     ),
     Profile("crush", "crush", ["run", "-m", "local-probe/local-probe", PROMPT], prepare=_crush_prepare, env=_crush_env),
     Profile(
+        "goose",
+        "goose",
+        ["run", "--provider", "openai", "--model", "local-probe", "--text", PROMPT],
+        prepare=_goose_prepare,
+        env=_goose_env,
+    ),
+    Profile(
         "pi",
         "pi",
         ["-p", PROMPT, "--model", "local-probe/local-probe"],
