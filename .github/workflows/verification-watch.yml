@@ -1,0 +1,87 @@
+name: Verification evidence watch
+
+# Weekly staleness/drift watch for sensor/capabilities/verification_evidence.json
+# plus latest completed outcomes of the weekly path probes. Linux-only (1x
+# minutes), never runs on pull_request, and opens/updates one tracking issue.
+on:
+  schedule:
+    - cron: '0 10 * * 1' # Monday 10:00 UTC (after Unix probe 09:00 UTC)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  watch:
+    name: Verification evidence staleness watch
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.5'
+      - name: Collect latest completed probe outcomes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json, subprocess
+          probes = []
+          for name, wf in [
+              ("unix-path-probe-linux", "unix-path-probe.yml"),
+              ("windows-probe", "windows-probe.yml"),
+          ]:
+              proc = subprocess.run(
+                  ["gh", "run", "list", "--workflow", wf, "--status", "completed",
+                   "--limit", "1", "--json", "conclusion,databaseId,createdAt"],
+                  text=True, capture_output=True, check=False,
+              )
+              runs = json.loads(proc.stdout or "[]") if proc.returncode == 0 else []
+              if not runs:
+                  probes.append({"name": name, "status": "failure"})
+                  continue
+              run = runs[0]
+              conclusion = str(run.get("conclusion") or "failure").lower()
+              status = "success" if conclusion == "success" else "failure"
+              item = {"name": name, "status": status, "runId": str(run.get("databaseId", ""))}
+              if run.get("createdAt"):
+                  item["observedAt"] = run["createdAt"]
+              probes.append(item)
+          open("probe-status.json", "w").write(json.dumps({"probes": probes}, indent=2) + "\n")
+          PY
+      - name: Run verification watch
+        id: watch
+        continue-on-error: true
+        run: |
+          set +e
+          (cd sensor && go run ./cmd/verification-watch -probe-status ../probe-status.json -json) > verification-watch.json
+          code=$?
+          echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+          if [ "$code" -ne 0 ]; then
+            echo "attention=true" >> "$GITHUB_OUTPUT"
+            cat verification-watch.json
+          else
+            echo "attention=false" >> "$GITHUB_OUTPUT"
+            cat verification-watch.json
+          fi
+      - name: Open/update verification watch issue
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -f verification-watch.json ]; then
+            python3 scripts/verification_watch_issue.py \
+              --report verification-watch.json \
+              --repo "${{ github.repository }}" \
+              --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          fi
+      - name: Upload watch report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verification-watch-report
+          path: |
+            verification-watch.json
+            probe-status.json

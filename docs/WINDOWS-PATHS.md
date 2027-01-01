@@ -40,7 +40,7 @@ truth for on-device data locations across macOS, Linux, and Windows. See
 | `aider` | unverified | none | unrecorded | 2026-12-30T00:00:00Z | windows-probe | docs/WINDOWS-PATHS.md#remaining-windows-unverified-surfaces-21 | — | Aider analytics logging is opt-in and no Windows analytics path was observed. |
 | `warp` | unverified | none | unrecorded | 2026-12-30T00:00:00Z | manual-lab | docs/WINDOWS-PATHS.md#remaining-windows-unverified-surfaces-21 | — | GUI/IDE desktop surface; no headless Windows probe path observed. |
 | `chatgpt-desktop` | unverified | none | unrecorded | 2026-12-30T00:00:00Z | manual-lab | docs/WINDOWS-PATHS.md#remaining-windows-unverified-surfaces-21 | — | GUI/IDE desktop surface; no headless Windows probe path observed. |
-| `windsurf` | unverified | none | unrecorded | 2026-12-30T00:00:00Z | manual-lab | docs/WINDOWS-PATHS.md#remaining-windows-unverified-surfaces-21 | — | GUI-only Cascade transcripts require a desktop transcript hook; no headless Windows path was observed. |
+| `windsurf` | unverified | none | unrecorded | 2026-12-30T00:00:00Z | manual-lab | docs/WINDOWS-PATHS.md#remaining-windows-unverified-surfaces-21 | — | GUI-only Cascade transcripts require a desktop transcript hook; no headless Windows path was observed. Manual lab setup: scripts/verification-kit/setup-windsurf-transcript-hook.py (see docs/HOOKS.md). |
 | `kimi-code` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %USERPROFILE%\.kimi-code | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
 | `pi` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %USERPROFILE%\.pi\agent\sessions | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
 | `openclaw` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %USERPROFILE%\.openclaw | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
@@ -48,7 +48,7 @@ truth for on-device data locations across macOS, Linux, and Windows. See
 | `crush` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %LOCALAPPDATA%\crush | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
 | `auggie` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %USERPROFILE%\.augment\sessions-v2 | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
 | `devin-cli` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %APPDATA%\devin\cli\sessions.db | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
-| `junie` | unverified | none | unrecorded | 2026-12-30T00:00:00Z | windows-probe | docs/WINDOWS-PATHS.md#remaining-windows-unverified-surfaces-21 | — | Authenticated JetBrains Junie CLI probe created no store without a session. |
+| `junie` | unverified | none | unrecorded | 2026-12-30T00:00:00Z | windows-probe | docs/WINDOWS-PATHS.md#remaining-windows-unverified-surfaces-21 | — | Authenticated JetBrains Junie CLI probe created no store without a session. Manual lab checklist: scripts/verification-kit/junie-auth-sandbox.md. |
 | `grok-build` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %USERPROFILE%\.grok\sessions | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
 | `antigravity` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %USERPROFILE%\.gemini\antigravity-cli\brain | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
 | `muse-code` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %USERPROFILE%\.local\share\muse\sessions | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
@@ -219,7 +219,9 @@ observations stay `partial`, and `verified` requires real-host session evidence
 (or an explicitly justified real-host bundle). Run
 `cd sensor && go run ./cmd/verification-watch` for the stale-evidence (default
 180 days), app major-version drift (`-app-versions`), and failed-probe
-(`-probe-status`/`-probe-failure`) report.
+(`-probe-status`/`-probe-failure`) report; `.github/workflows/verification-watch.yml`
+runs it weekly. GUI-only/manual Windows surfaces use the verification kit under
+`scripts/verification-kit/` (see its README).
 
 GUI-only apps (Cursor IDE, Claude Desktop, ChatGPT Desktop, Warp, Zed)
 cannot be probed this way — their Windows paths stay marked unverified

@@ -50,7 +50,10 @@ jobs:
         working-directory: .
         run: |
           python3 scripts/probe_model_stub.py --self-test
-          python3 -m py_compile scripts/deep_session_probe.py scripts/probe_coverage_report.py scripts/probe_gap_issue.py
+          python3 scripts/verification-kit/import_evidence.py self-test
+          python3 scripts/verification-kit/windsurf-transcript-hook.py --self-test
+          python3 scripts/verification-kit/setup-windsurf-transcript-hook.py --self-test
+          python3 -m py_compile scripts/deep_session_probe.py scripts/probe_coverage_report.py scripts/probe_gap_issue.py scripts/verification_watch_issue.py scripts/verification-kit/import_evidence.py scripts/verification-kit/windsurf-transcript-hook.py scripts/verification-kit/setup-windsurf-transcript-hook.py
       - run: go test ./...
       - name: Windows direct hook failure harness
         if: runner.os == 'Windows'

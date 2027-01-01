@@ -3634,7 +3634,7 @@ export const COVERAGE_VERIFICATION_EVIDENCE: CoverageVerificationEvidence = {
       "artifactRef": "docs/UNIX-PATHS.md#residual-unverified-surfaces-not-headlessly-probeable",
       "runId": "unrecorded",
       "observedPaths": [],
-      "notes": "Cascade is GUI/IDE-only; ~/.windsurf/transcripts is written only after configuring a desktop transcript hook, so no headless path was observed."
+      "notes": "Cascade is GUI/IDE-only; ~/.windsurf/transcripts is written only after configuring a desktop transcript hook, so no headless path was observed. Manual lab setup: scripts/verification-kit/setup-windsurf-transcript-hook.py (see docs/HOOKS.md)."
     },
     {
       "surface": "windsurf",
@@ -3647,7 +3647,7 @@ export const COVERAGE_VERIFICATION_EVIDENCE: CoverageVerificationEvidence = {
       "artifactRef": "docs/UNIX-PATHS.md#residual-unverified-surfaces-not-headlessly-probeable",
       "runId": "unrecorded",
       "observedPaths": [],
-      "notes": "Cascade is GUI/IDE-only; ~/.windsurf/transcripts is written only after configuring a desktop transcript hook, so no headless path was observed."
+      "notes": "Cascade is GUI/IDE-only; ~/.windsurf/transcripts is written only after configuring a desktop transcript hook, so no headless path was observed. Manual lab setup: scripts/verification-kit/setup-windsurf-transcript-hook.py (see docs/HOOKS.md)."
     },
     {
       "surface": "windsurf",
@@ -3660,7 +3660,7 @@ export const COVERAGE_VERIFICATION_EVIDENCE: CoverageVerificationEvidence = {
       "artifactRef": "docs/WINDOWS-PATHS.md#remaining-windows-unverified-surfaces-21",
       "runId": "unrecorded",
       "observedPaths": [],
-      "notes": "GUI-only Cascade transcripts require a desktop transcript hook; no headless Windows path was observed."
+      "notes": "GUI-only Cascade transcripts require a desktop transcript hook; no headless Windows path was observed. Manual lab setup: scripts/verification-kit/setup-windsurf-transcript-hook.py (see docs/HOOKS.md)."
     },
     {
       "surface": "kimi-code",
@@ -3988,7 +3988,7 @@ export const COVERAGE_VERIFICATION_EVIDENCE: CoverageVerificationEvidence = {
       "artifactRef": "docs/UNIX-PATHS.md#residual-unverified-surfaces-not-headlessly-probeable",
       "runId": "unrecorded",
       "observedPaths": [],
-      "notes": "JetBrains Junie CLI creates ~/.junie/sessions only after an authenticated session; a dead-proxy dummy-auth probe produced no data directory."
+      "notes": "JetBrains Junie CLI creates ~/.junie/sessions only after an authenticated session; a dead-proxy dummy-auth probe produced no data directory. Manual lab checklist: scripts/verification-kit/junie-auth-sandbox.md."
     },
     {
       "surface": "junie",
@@ -4001,7 +4001,7 @@ export const COVERAGE_VERIFICATION_EVIDENCE: CoverageVerificationEvidence = {
       "artifactRef": "docs/UNIX-PATHS.md#residual-unverified-surfaces-not-headlessly-probeable",
       "runId": "unrecorded",
       "observedPaths": [],
-      "notes": "JetBrains Junie CLI creates ~/.junie/sessions only after an authenticated session; a dead-proxy dummy-auth probe produced no data directory."
+      "notes": "JetBrains Junie CLI creates ~/.junie/sessions only after an authenticated session; a dead-proxy dummy-auth probe produced no data directory. Manual lab checklist: scripts/verification-kit/junie-auth-sandbox.md."
     },
     {
       "surface": "junie",
@@ -4014,7 +4014,7 @@ export const COVERAGE_VERIFICATION_EVIDENCE: CoverageVerificationEvidence = {
       "artifactRef": "docs/WINDOWS-PATHS.md#remaining-windows-unverified-surfaces-21",
       "runId": "unrecorded",
       "observedPaths": [],
-      "notes": "Authenticated JetBrains Junie CLI probe created no store without a session."
+      "notes": "Authenticated JetBrains Junie CLI probe created no store without a session. Manual lab checklist: scripts/verification-kit/junie-auth-sandbox.md."
     },
     {
       "surface": "grok-build",

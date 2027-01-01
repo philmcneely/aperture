@@ -118,6 +118,28 @@ Mitigation for fail-open hosts:
   `--tool` explicitly for hosts that require interactive trust approval or
   project-scope opt-in.
 
+## Manual Cascade transcript hook (verification lab)
+
+Windsurf Cascade transcripts under `~/.windsurf/transcripts/<trajectory>.jsonl`
+are written only when the desktop app has a
+`post_cascade_response_with_transcript` hook configured. For real-host lab
+verification (not headless CI), install the marker-owned lab hook:
+
+```bash
+python3 scripts/verification-kit/setup-windsurf-transcript-hook.py --dry-run
+python3 scripts/verification-kit/setup-windsurf-transcript-hook.py
+# run one Cascade prompt in Windsurf, then capture with
+# scripts/verification-kit/import_evidence.py collect --surface windsurf ...
+python3 scripts/verification-kit/setup-windsurf-transcript-hook.py --status
+python3 scripts/verification-kit/setup-windsurf-transcript-hook.py --uninstall
+```
+
+The setup script preserves foreign hooks/config, refuses malformed JSON, writes
+a one-time backup, and owns only the marked hook entry. The hook helper records
+stdin transcripts under `~/.windsurf/transcripts` with mode `0600` and never
+prints prompt/transcript content. Windsurf remains `unverified`/`partial` until
+a real host run produces a parsed session row and imported lab evidence.
+
 ## Local authentication
 
 The enforcement daemon and generated hook scripts share a per-user token file:
