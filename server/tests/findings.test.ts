@@ -3,7 +3,7 @@
  * via APERTURE_TEST_DB_URL; skipped otherwise).
  */
 import { describe, expect, it, beforeAll, afterAll } from 'vitest';
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { openDb } from '../src/db/client.js';
 import type { Db } from '../src/db/client.js';
 import { sessions, actionEvents, agentHooks, mcpServers, credentialFindings, turns } from '../src/db/schema.js';
@@ -51,13 +51,13 @@ async function seedSession(db: Db, s: Session): Promise<void> {
     machineId: attr.machineId, hostname: attr.hostname,
     startedAt: new Date(s.startedAt), endedAt: s.endedAt ? new Date(s.endedAt) : null,
   }).onConflictDoNothing();
-  await db.insert(turns).values({
-    id: 'turn_' + 'a'.repeat(32), sessionId: s.sessionId, externalTurnId: 't1',
-    ts: new Date(s.startedAt),
-  }).onConflictDoNothing();
+  await db.insert(turns).values(s.turns.map((t) => ({
+    id: `turn_${s.sessionId}_${t.turnId}`, sessionId: s.sessionId, externalTurnId: t.turnId,
+    ts: new Date(t.ts),
+  }))).onConflictDoNothing();
   if (s.actions.length) {
     await db.insert(actionEvents).values(s.actions.map((a) => ({
-      id: a.eventId, sessionId: s.sessionId, seq: a.seq, ts: new Date(a.ts),
+      id: a.eventId, sessionId: s.sessionId, turnId: a.turnId, seq: a.seq, ts: new Date(a.ts),
       toolName: a.toolName, kind: a.kind, toolClass: a.toolClass,
       input: a.input, targetHost: a.targetHost, riskSignals: a.riskSignals,
       userEmail: attr.userEmail, machineId: attr.machineId, agentId: attr.agentId,
@@ -80,7 +80,8 @@ describe.skipIf(!url)('findings engine + identity graph', () => {
     await db.delete(mcpServers).where(eq(mcpServers.id, ids[1]!));
     await db.delete(credentialFindings).where(eq(credentialFindings.id, ids[2]!));
     await db.delete(actionEvents).where(eq(actionEvents.machineId, attr.machineId));
-    await db.delete(turns).where(eq(turns.sessionId, 'sess_' + 'a'.repeat(32)));
+    const fixtureSessions = db.select({ id: sessions.id }).from(sessions).where(eq(sessions.machineId, attr.machineId));
+    await db.delete(turns).where(inArray(turns.sessionId, fixtureSessions));
     await db.delete(sessions).where(eq(sessions.machineId, attr.machineId));
     // Findings fingerprint by rule|anchor (session id) — clear this
     // fixture's findings too or a rerun sees them as recurrences.
@@ -117,6 +118,23 @@ describe.skipIf(!url)('findings engine + identity graph', () => {
     expect(after.length).toBe(before.length);
     const [row] = after;
     expect(row?.occurrenceCount).toBeGreaterThanOrEqual(2);
+  });
+
+  it('anchors a sequence to the write after the fetch when turn numbering restarts', async () => {
+    const sessionId = 'sess_' + 'fa'.repeat(16);
+    const before = action(3, { sessionId, turnId: 't1', seq: 1 });
+    const fetch = action(4, {
+      sessionId, turnId: 't2', seq: 0, toolName: 'WebFetch', kind: 'fetch',
+      toolClass: 'sensitive', riskSignals: ['untrusted_content'],
+    });
+    const after = action(5, { sessionId, turnId: 't2', seq: 2 });
+    const s = session([after, fetch, before]);
+    s.turns.push({ ...s.turns[0]!, turnId: 't2', ts: fetch.ts });
+    await seedSession(db, { ...s, sessionId, externalSessionId: 'fx-turns' });
+    await runDetections(db);
+    const anchors = [before, after].map((a) => `${sessionId}|${a.eventId}`);
+    const rows = await db.select().from(findings).where(inArray(findings.anchor, anchors));
+    expect(rows).toMatchObject([{ rule: 'injection_sequence', anchor: `${sessionId}|${after.eventId}` }]);
   });
 
   it('config rules: remote-script hook, inline MCP secret, world-readable token', async () => {

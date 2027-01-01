@@ -101,14 +101,13 @@ export async function runDetections(db: Db): Promise<UpsertStats> {
     }
   };
 
-  // ── session-grain rules ─────────────────────────────────────────────
   const sessRows = await db.select().from(sessions).limit(2000);
   for (const s of sessRows) {
     const actions = await db
       .select()
       .from(actionEvents)
       .where(eq(actionEvents.sessionId, s.id))
-      .orderBy(actionEvents.seq)
+      .orderBy(actionEvents.ts, actionEvents.seq, actionEvents.id)
       .limit(5000);
     if (actions.length === 0) continue;
 
