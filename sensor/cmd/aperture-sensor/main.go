@@ -106,7 +106,7 @@ Usage:
   aperture-sensor push [--dry-run]            scan and push to the central server
   aperture-sensor ship [--dry-run] [--max-attempts N] [--ignore-backoff]
                                               drain private NDJSON spool via ML-KEM sealed ingest
-  aperture-sensor chain keygen|status|verify|checkpoint|ship
+  aperture-sensor chain keygen|status|verify|verify-records|checkpoint|ship
                                               local sensor hash-chain ledger + direct collector shipping
   aperture-sensor collect [--bind 127.0.0.1] [--port 4318] [--token-file PATH]
                                               loopback OTLP/HTTP logs collector -> v2 events/spool
@@ -646,7 +646,15 @@ func cmdSync(args []string) error {
 		errs = append(errs, "chain: "+chainErr.Error())
 	} else if ledger != nil {
 		defer ledger.Close()
-		if cfg, cfgErr := chain.LoadCollectorClientConfig(stateDir()); cfgErr == nil {
+		verify, verifyErr := ledger.Verify(key.PublicKey)
+		if verifyErr != nil {
+			fmt.Fprintln(os.Stderr, "warning: local chain verification failed:", verifyErr)
+			errs = append(errs, "chain verify: "+verifyErr.Error())
+		} else if !verify.OK {
+			msg := strings.Join(verify.Errors, "; ")
+			fmt.Fprintln(os.Stderr, "warning: local chain verification failed:", msg)
+			errs = append(errs, "chain verify: local ledger verification failed")
+		} else if cfg, cfgErr := chain.LoadCollectorClientConfig(stateDir()); cfgErr == nil {
 			if client, cErr := chain.NewCollectorClient(*cfg); cErr != nil {
 				errs = append(errs, "chain collector: "+cErr.Error())
 			} else if result, shipErr := chain.Ship(context.Background(), ledger, key, client, chain.ShipOptions{}); shipErr != nil {
@@ -1004,7 +1012,7 @@ func cmdDoctor() error {
 	} else {
 		fmt.Printf("spool: %d pending segment(s), %d bytes (%s)\n", count, bytes, sp.Dir())
 	}
-	if _, ledger, err := openOptionalChainLedger(); err != nil {
+	if key, ledger, err := openOptionalChainLedger(); err != nil {
 		fmt.Println("chain: ERROR", err)
 	} else if ledger != nil {
 		defer ledger.Close()
@@ -1014,6 +1022,16 @@ func cmdDoctor() error {
 			fmt.Printf("chain: %s entries=%d pending=%d checkpoints=%d pending=%d failures=%d (%s)\n",
 				status.ChainID, status.Entries, status.PendingEntries, status.Checkpoints,
 				status.PendingCheckpoints, status.ShipFailures, stateDir())
+		}
+		if verify, vErr := ledger.Verify(key.PublicKey); vErr != nil {
+			fmt.Println("chain: verification ERROR", vErr)
+		} else if !verify.OK {
+			fmt.Printf("chain: verification FAILED (%d error(s)): %s\n", len(verify.Errors), strings.Join(verify.Errors, "; "))
+		} else {
+			fmt.Printf("chain: verification OK entries=%d checkpoints=%d\n", verify.Entries, verify.Checkpoints)
+			for _, w := range verify.Warnings {
+				fmt.Println("  warning:", w)
+			}
 		}
 	} else {
 		fmt.Println("chain: not configured (run `aperture-sensor chain keygen` for direct hash-chain shipping)")

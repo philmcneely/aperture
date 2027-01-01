@@ -162,6 +162,7 @@ aperture-sensor scan --spool
 # Inspect / verify / sign a checkpoint / ship directly to the collector
 aperture-sensor chain status [--json]
 aperture-sensor chain verify [--public-key FILE] [--json]
+aperture-sensor chain verify-records --spool [--spool-dir PATH] [--public-key FILE] [--json]
 aperture-sensor chain checkpoint [--json]
 aperture-sensor chain ship [--dry-run] [--max-attempts N] [--ignore-backoff] [--json]
 
@@ -196,6 +197,15 @@ What is chained:
   collector public key before marking anything delivered. Delivery flags,
   bounded retry/backoff+jitter state, and content-free errors persist in the
   private `chain.db`; crash/retry replays are idempotent at the collector.
+- `sync` verifies the local chain before shipping and reports a verification
+  failure without changing enforcement decisions; `doctor` prints the same
+  local verification status. `chain verify-records --spool` correlates each
+  local spool record line (recomputed `dataSha256`/`envelopeSha256`) with its
+  `record.*` digest entry and reports altered/unknown spool records or pending
+  chain records missing from the spool. Delivered records no longer present in
+  the drained spool are reported as counts, not errors; invalid/tampered spool
+  lines and mismatched digests fail closed. It never ships or prints record
+  bodies.
 
 Configuration (values stay in 0600 files; never passed in args or logged):
 
@@ -228,6 +238,15 @@ Honest limits: the local `chain.db` is mutable by the local OS owner; the
 hash chain + external collector copy make tampering/truncation detectable
 against the collected head, not locally immutable. Private seeds/tokens remain
 on the endpoint; only signatures, public keys, metadata, and digests leave.
+Optional OS-level hardening: run the sensor and its state directory under a
+dedicated service account with owner-only `0700`/`0600` permissions, keep the
+chain signing seed in the OS keychain/vault or a separately mounted `0600`
+file, restrict write access to the state directory, and ship to a collector
+running under a separate OS account/host or bucket policy. A read-only mount
+for verification binaries or an append-only filesystem is defense in depth,
+not a local integrity proof: root/local state-owner access can still rewrite
+`chain.db` and the spool. TPM/Secure Enclave-backed seed wrapping is a future
+design option, not assumed here.
 
 ## Privacy and trust
 

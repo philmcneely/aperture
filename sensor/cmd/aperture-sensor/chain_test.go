@@ -1,6 +1,7 @@
 package main
 
 import (
+	"database/sql"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/aperture-security/aperture/sensor/chain"
+	_ "modernc.org/sqlite"
 )
 
 func TestChainCLIKeygenScanCheckpointVerifyDryRun(t *testing.T) {
@@ -63,6 +65,84 @@ func TestChainCLIKeygenScanCheckpointVerifyDryRun(t *testing.T) {
 	}
 	if err := cmdChainShip([]string{"--dry-run", "--json"}); err != nil {
 		t.Fatalf("dry run without collector should report cleanly: %v", err)
+	}
+}
+
+func TestChainVerifyRecordsCLI(t *testing.T) {
+	home := setupRecordScanHome(t)
+	state := filepath.Join(home, ".aperture")
+	t.Setenv("APERTURE_STATE_DIR", state)
+	t.Setenv(chain.SeedFileEnv, "")
+	t.Setenv(chain.CollectorURLEnv, "")
+	if err := cmdChainKeygen(nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmdScan([]string{"--spool"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmdChainVerifyRecords([]string{"--spool", "--json"}); err != nil {
+		t.Fatalf("valid spool/chain verify-records failed: %v", err)
+	}
+	// Invalid spool content must fail verification.
+	spoolDir := filepath.Join(state, "spool")
+	entries, err := os.ReadDir(spoolDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var segment string
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), "spool-") && strings.HasSuffix(entry.Name(), ".ndjson") {
+			segment = filepath.Join(spoolDir, entry.Name())
+			break
+		}
+	}
+	if segment == "" {
+		t.Fatal("spool segment not found")
+	}
+	f, err := os.OpenFile(segment, os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteString("not-a-record\n"); err != nil {
+		t.Fatal(err)
+	}
+	_ = f.Close()
+	if err := cmdChainVerifyRecords([]string{"--spool", "--json"}); err == nil {
+		t.Fatal("corrupt spool must fail verify-records")
+	}
+}
+
+func TestDoctorAndSyncSurfaceTamperedLedger(t *testing.T) {
+	home := setupRecordScanHome(t)
+	state := filepath.Join(home, ".aperture")
+	t.Setenv("APERTURE_STATE_DIR", state)
+	t.Setenv(chain.SeedFileEnv, "")
+	t.Setenv(chain.CollectorURLEnv, "")
+	if err := cmdChainKeygen(nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmdScan([]string{"--spool"}); err != nil {
+		t.Fatal(err)
+	}
+	db, err := sql.Open("sqlite", "file:"+filepath.Join(state, "chain.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE chain_entries SET action = 'tampered' WHERE seq = 1`); err != nil {
+		_ = db.Close()
+		t.Fatal(err)
+	}
+	_ = db.Close()
+
+	out, err := captureStdout(t, func() error { return cmdDoctor() })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "chain: verification FAILED") {
+		t.Fatalf("doctor must surface local verification failure: %s", out)
+	}
+	if err := cmdSync(nil); err == nil || !strings.Contains(err.Error(), "chain verify") {
+		t.Fatalf("sync must surface tampered local ledger: %v", err)
 	}
 }
 

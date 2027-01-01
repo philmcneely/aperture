@@ -6,6 +6,13 @@ each released version.
 
 ## v0.14.0 (upcoming)
 
+- Sensor local ledger hardening: `sync` verifies the local hash chain before
+  shipping and surfaces tampering failures without changing enforcement
+  decisions; `doctor` reports local chain verification; new
+  `aperture-sensor chain verify-records --spool` correlates spool record
+  digests against chain `record.*` entries (detects altered/unknown spool
+  records and pending chain records missing from spool without shipping or
+  printing record content); docs add OS-level protection guidance
 - Hook failure-mode metadata + operator advisories: every live adapter now
   declares host failure mode, prompt-hook failure mode, and Windows execution
   status; `hooks status`/`install`, `agents`, `doctor`, and checkin coverage
