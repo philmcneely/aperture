@@ -5,8 +5,8 @@
  */
 import { existsSync, lstatSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { collectorConfigFromEnv, isLoopbackHost, collectorS3ConfigFromEnv } from './config.js';
-import { resolveSecretEnv } from '../config/secrets.js';
+import { collectorConfigFromEnv, isLoopbackHost } from './config.js';
+import { checkCollectorS3Preflight } from './s3-preflight.js';
 
 export type CollectorCheckStatus = 'pass' | 'warn' | 'fail';
 export interface CollectorDoctorCheck {
@@ -107,34 +107,12 @@ export function formatCollectorDoctor(report: CollectorDoctorReport): string {
 export async function checkCollectorS3Connectivity(
   env: Record<string, string | undefined> = process.env,
 ): Promise<CollectorDoctorCheck> {
-  let cfg;
-  try {
-    const resolved = resolveSecretEnv(env);
-    cfg = collectorS3ConfigFromEnv(resolved);
-  } catch (err) {
-    return {
-      name: 's3-connectivity',
-      status: 'fail',
-      detail: err instanceof Error ? err.message : String(err),
-    };
-  }
-  try {
-    const sdk = await import('@aws-sdk/client-s3');
-    const client = new sdk.S3Client({
-      region: cfg.region,
-      ...(cfg.endpoint ? { endpoint: cfg.endpoint, forcePathStyle: true } : {}),
-    });
-    await client.send(new sdk.HeadBucketCommand({ Bucket: cfg.bucket }));
-    return {
-      name: 's3-connectivity',
-      status: 'pass',
-      detail: `bucket reachable and readable for prefix ${cfg.prefix}`,
-    };
-  } catch {
-    return {
-      name: 's3-connectivity',
-      status: 'fail',
-      detail: 's3 bucket/network check failed (credentials, endpoint, bucket, or permissions)',
-    };
-  }
+  const checks = await checkCollectorS3Preflight(env);
+  return checks[0] ?? {
+    name: 's3-connectivity',
+    status: 'fail',
+    detail: 's3 preflight did not return a result',
+  };
 }
+
+export { checkCollectorS3Preflight } from './s3-preflight.js';
