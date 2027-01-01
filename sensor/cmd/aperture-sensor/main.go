@@ -798,10 +798,25 @@ func cmdEnforce(args []string) error {
 		if cfg, cfgErr := chain.LoadCollectorClientConfig(stateDir()); cfgErr == nil {
 			if client, cErr := chain.NewCollectorClient(*cfg); cErr == nil {
 				shipCtx, cancel := context.WithCancel(context.Background())
-				defer cancel()
+				archives, archErr := chain.ListArchivedChains(stateDir())
+				if archErr != nil {
+					fmt.Fprintln(os.Stderr, "warning: chain archives:", archErr)
+				}
+				defer func() {
+					cancel()
+					for _, archive := range archives {
+						_ = archive.Ledger.Close()
+					}
+				}()
 				go chain.ShipLoop(shipCtx, ledger, chainKey, client, 15*time.Second, nil, func(err error) {
 					fmt.Fprintln(os.Stderr, "warning: chain ship:", err)
 				})
+				for _, archive := range archives {
+					archive := archive
+					go chain.ShipLoop(shipCtx, archive.Ledger, archive.Key, client, 15*time.Second, nil, func(err error) {
+						fmt.Fprintf(os.Stderr, "warning: chain ship (%s): %v\n", archive.ChainID, err)
+					})
+				}
 				fmt.Println("chain: local ledger + direct collector shipping enabled")
 			} else {
 				fmt.Fprintln(os.Stderr, "warning: chain collector:", cErr)
