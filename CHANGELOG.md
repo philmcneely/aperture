@@ -6,6 +6,17 @@ each released version.
 
 ## v0.14.0 (upcoming)
 
+- Verification evidence ledger: bounded non-secret
+  `sensor/capabilities/verification_evidence.json` keyed by `(surface, OS)`
+  with status, evidence kind, app version, observed date, source,
+  artifact/run reference, redacted path templates, and notes; `gen-coverage`
+  now derives per-OS statuses and regenerates `contract/coverage.json`,
+  generated TS, `docs/COVERAGE.md`, and the Unix/Windows evidence tables;
+  validation rejects `verified` without real-host session evidence (or a
+  justified real-host bundle), fixture-only promotion, and private
+  paths/emails/secrets; `verification-watch` reports stale evidence (>180
+  days), app major-version drift, and failed weekly probes; baseline counts
+  preserved (33/21/2 Unix, 35/21 Windows)
 - Sensor chain hardening + background delivery: collector background schedule
   now runs `aperture-sensor sync` (server push when configured + direct chain
   ship when configured; captures chain env pointers and preserves env on

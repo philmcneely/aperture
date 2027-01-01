@@ -18,6 +18,7 @@ import {
   COVERAGE_REGISTRY,
   COVERAGE_SCHEMA_VERSION,
   COVERAGE_SUMMARY,
+  COVERAGE_VERIFICATION_EVIDENCE,
 } from '../src/coverage-registry.generated.js';
 import type { Checkin } from '../src/api/collector.js';
 
@@ -28,6 +29,7 @@ const contract = JSON.parse(
   summary: Record<string, number>;
   notes: string[];
   surfaces: unknown[];
+  verificationEvidence: unknown;
 };
 
 describe('generated coverage registry', () => {
@@ -36,6 +38,8 @@ describe('generated coverage registry', () => {
     expect(COVERAGE_SUMMARY).toEqual(contract.summary);
     expect(COVERAGE_NOTES).toEqual(contract.notes);
     expect(COVERAGE_REGISTRY).toEqual(contract.surfaces);
+    expect(COVERAGE_VERIFICATION_EVIDENCE).toEqual(contract.verificationEvidence);
+    expect(COVERAGE_VERIFICATION_EVIDENCE.entries).toHaveLength(168);
     expect(COVERAGE_REGISTRY.length).toBeGreaterThanOrEqual(21);
     // Every surface explicitly carries labels and truthful status fields.
     for (const surface of COVERAGE_REGISTRY) {
