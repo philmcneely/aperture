@@ -47,6 +47,8 @@ export function fingerprint(rule: string, anchor: string): string {
 function boundEvidence(ev: Record<string, unknown>): Record<string, unknown> {
   const s = JSON.stringify(ev);
   if (s.length <= 1024) return ev;
+  const { matchedEvents, ...original } = ev;
+  if (matchedEvents) return boundEvidence(original);
   return { truncated: true, summary: s.slice(0, 900) };
 }
 
@@ -112,11 +114,14 @@ export async function runDetections(db: Db): Promise<UpsertStats> {
       .limit(5000);
     if (actions.length === 0) continue;
 
-    const signalSet = new Set<string>();
-    for (const a of actions) for (const sig of a.riskSignals ?? []) signalSet.add(sig);
+    const firstEvent = new Map<string, string>();
+    for (const a of actions) {
+      for (const sig of a.riskSignals ?? []) {
+        if (!firstEvent.has(sig)) firstEvent.set(sig, a.id);
+      }
+    }
 
-    // trifecta_session: all three legs co-occur.
-    if (TRIFECTA.every((sig) => signalSet.has(sig))) {
+    if (TRIFECTA.every((sig) => firstEvent.has(sig))) {
       await raise({
         rule: 'trifecta_session',
         severity: 'high',
@@ -128,22 +133,21 @@ export async function runDetections(db: Db): Promise<UpsertStats> {
         evidence: {
           sessionId: s.id,
           tool: s.toolSlug,
-          signals: [...signalSet].slice(0, 8),
+          signals: [...firstEvent.keys()].slice(0, 8),
+          matchedEvents: Object.fromEntries(TRIFECTA.map((sig) => [sig, firstEvent.get(sig)])),
           actionCount: actions.length,
         },
       });
     }
 
-    // injection_sequence: untrusted-content action followed by a
-    // mutating/dangerous action later in the same session.
-    let untrustedAt = -1;
-    for (let i = 0; i < actions.length; i++) {
-      const a = actions[i]!;
-      const sigs = a.riskSignals ?? [];
-      if (sigs.includes('untrusted_content')) untrustedAt = i;
+    let untrusted: (typeof actions)[number] | undefined;
+    for (const a of actions) {
+      if (a.riskSignals?.includes('untrusted_content')) {
+        untrusted = a;
+        continue;
+      }
       if (
-        untrustedAt >= 0 &&
-        i > untrustedAt &&
+        untrusted &&
         (a.toolClass === 'write' || a.toolClass === 'destructive' || a.toolClass === 'dangerous')
       ) {
         await raise({
@@ -156,13 +160,14 @@ export async function runDetections(db: Db): Promise<UpsertStats> {
           title: `Untrusted content followed by a ${a.toolClass} action in the same session`,
           evidence: {
             sessionId: s.id,
-            untrustedTool: actions[untrustedAt]?.toolName,
+            matchedEvents: { untrusted_content: untrusted.id, followup: a.id },
+            untrustedTool: untrusted.toolName,
             followupTool: a.toolName,
             followupClass: a.toolClass,
             input: a.input?.slice(0, 200),
           },
         });
-        break; // one finding per session sequence
+        break;
       }
     }
 

@@ -99,11 +99,40 @@ function Overview(): ReactNode {
   );
 }
 
-function Findings(): ReactNode {
+function FindingExplanation({ rule, evidence }: Pick<FindingRow, 'rule' | 'evidence'>): ReactNode {
+  const events = evidence?.matchedEvents;
+  if (!events || typeof events !== 'object' || evidence?.truncated) return null;
+  if (rule !== 'trifecta_session' && rule !== 'injection_sequence') return null;
+  const sequence = rule === 'injection_sequence';
+  const labels = sequence
+    ? { untrusted_content: 'Potential exposure to untrusted content', followup: 'Follow-up action' }
+    : {
+        private_data_reach: 'Possible access to private data',
+        untrusted_content: 'Potential exposure to untrusted content',
+        egress_path: 'Possible outbound connection',
+      };
+  const items = Object.entries(labels).map(([key, label]) => {
+    const id = (events as Record<string, unknown>)[key];
+    if (typeof id !== 'string' || !/^evt_[0-9a-f]{16,64}$/.test(id)) return null;
+    return <li key={key}>{label} · <code>{id}</code></li>;
+  });
+  if (items.includes(null)) return null;
+  return (
+    <>
+      <h2>Why this matched</h2>
+      {sequence ? <ol>{items}</ol> : <ul>{items}</ul>}
+      <p className="muted">{sequence
+        ? 'Check the event order and whether the content influenced the action.'
+        : 'All three signals appeared in one session. One event can account for several signals.'}</p>
+    </>
+  );
+}
+
+export function Findings(): ReactNode {
   const [sev, setSev] = useState<string>('');
   const [selected, setSelected] = useState<FindingRow | undefined>(undefined);
   const [checked, setChecked] = useState<Set<string>>(new Set());
-  const drawerRef = useRef<HTMLElement>(null);
+  const drawerRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!selected) return;
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
@@ -211,7 +240,7 @@ function Findings(): ReactNode {
       {selected && (
         <>
           <div className="drawer-backdrop" aria-hidden="true" onClick={() => setSelected(undefined)} />
-          <aside ref={drawerRef} className="drawer" role="dialog" aria-modal="true" aria-labelledby="finding-evidence-title">
+          <div ref={drawerRef} className="drawer" role="dialog" aria-modal="true" aria-labelledby="finding-evidence-title">
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem' }}>
               <h1 id="finding-evidence-title">Finding evidence</h1>
               <button onClick={() => setSelected(undefined)}>close</button>
@@ -229,9 +258,10 @@ function Findings(): ReactNode {
                 <tr><th>last seen</th><td>{selected.lastSeenAt}</td></tr>
               </tbody>
             </table>
+            <FindingExplanation rule={selected.rule} evidence={selected.evidence} />
             <h2>Evidence (redacted)</h2>
             <pre>{selected.evidence ? JSON.stringify(selected.evidence, null, 2) : 'No evidence stored.'}</pre>
-          </aside>
+          </div>
         </>
       )}
     </>

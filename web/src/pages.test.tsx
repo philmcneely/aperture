@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import axe from 'axe-core';
 import { Cases, Indicators, Rules } from './pages.js';
+import { Findings } from './App.js';
 import { api } from './api.js';
 import type {
   CaseDetail, CaseEvent, CaseRow, IndicatorRow, RuleBundleMeta, RuleCatalogResponse, RuleDryRunResult,
@@ -162,7 +163,48 @@ async function expectNoAxeViolations(): Promise<void> {
   expect(violations).toEqual([]);
 }
 
-describe('dashboard case, rule, and indicator pages', () => {
+describe('dashboard pages', () => {
+  it('explains the matched events and keeps older evidence readable', async () => {
+    const read = 'evt_' + 'a'.repeat(32);
+    const fetch = 'evt_' + 'b'.repeat(32);
+    const write = 'evt_' + 'c'.repeat(32);
+    const base = {
+      severity: 'high' as const, status: 'open', machineId: null, agentId: null, ownerEmail: null,
+      occurrenceCount: 1, firstSeenAt: caseRow.createdAt, lastSeenAt: caseRow.updatedAt,
+    };
+    vi.spyOn(api, 'findings').mockResolvedValue({ findings: [
+      { ...base, id: 'f1', title: 'Three signals', rule: 'trifecta_session', evidence: {
+        matchedEvents: { private_data_reach: read, untrusted_content: fetch, egress_path: fetch },
+      } },
+      { ...base, id: 'f2', title: 'Sequence', rule: 'injection_sequence', evidence: {
+        matchedEvents: { untrusted_content: fetch, followup: write }, input: 'redacted input',
+      } },
+      { ...base, id: 'f3', title: 'Legacy', rule: 'injection_sequence', evidence: { followupTool: 'Bash' } },
+      { ...base, id: 'f4', title: 'Incomplete', rule: 'injection_sequence', evidence: {
+        matchedEvents: { untrusted_content: fetch, followup: 'invalid' },
+      } },
+    ] });
+    renderPage(<Findings />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Three signals' }));
+    expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      `Possible access to private data · ${read}`, `Potential exposure to untrusted content · ${fetch}`,
+      `Possible outbound connection · ${fetch}`,
+    ]);
+    await expectNoAxeViolations();
+    fireEvent.click(screen.getByText('close'));
+    fireEvent.click(screen.getByRole('button', { name: 'Sequence' }));
+    expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      `Potential exposure to untrusted content · ${fetch}`, `Follow-up action · ${write}`,
+    ]);
+    fireEvent.click(screen.getByText('close'));
+    fireEvent.click(screen.getByRole('button', { name: 'Legacy' }));
+    expect(screen.queryByText('Why this matched')).toBeNull();
+    expect(screen.getByText(/Bash/)).toBeTruthy();
+    fireEvent.click(screen.getByText('close'));
+    fireEvent.click(screen.getByRole('button', { name: 'Incomplete' }));
+    expect(screen.queryByText('Why this matched')).toBeNull();
+  });
+
   it('cases page: viewer sees the scoped list without create controls and passes axe', async () => {
     vi.spyOn(api, 'me').mockResolvedValue(viewer);
     vi.spyOn(api, 'cases').mockResolvedValue({ cases: [caseRow] });
