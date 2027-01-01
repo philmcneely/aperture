@@ -7,6 +7,7 @@ import { resolveSecretEnv, secretEnvViolations } from '../config/secrets.js';
 import { auditKeyFingerprint } from '../audit/core.js';
 import { signPublicKey } from '../crypto/sign.js';
 import { safeChainId } from '../audit/protocol.js';
+import { decodePublicKeyList, dedupePublicKeysByFingerprint } from '../audit/keys.js';
 
 export interface CollectorS3StoreConfig {
   kind: 's3';
@@ -27,13 +28,21 @@ export interface CollectorSensorKey {
   publicKey: Uint8Array;
 }
 
+export interface CollectorServerKey {
+  fingerprint: string;
+  publicKey: Uint8Array;
+}
+
 export interface CollectorConfig {
   listenHost: string;
   listenPort: number;
   chainId?: string;
   store: CollectorStoreConfig;
+  /** Primary/current server audit key (first pinned server key). */
   serverPublicKey: Uint8Array;
   serverKeyFingerprint: string;
+  /** Full pinned server audit key set (old + new during rotation). */
+  serverPublicKeys: CollectorServerKey[];
   sensorPublicKeys: CollectorSensorKey[];
   writeToken: string;
   sensorWriteToken?: string;
@@ -206,11 +215,26 @@ export function collectorConfigFromResolvedEnv(env: Record<string, string | unde
     }
   }
 
-  const serverPublicKey = decodeBase64Strict(env['APERTURE_COLLECTOR_SERVER_PUBLIC_KEY'], 'APERTURE_COLLECTOR_SERVER_PUBLIC_KEY', 1952);
+  const serverSingular = decodePublicKeyList(
+    env['APERTURE_COLLECTOR_SERVER_PUBLIC_KEY'], 'APERTURE_COLLECTOR_SERVER_PUBLIC_KEY', 1952,
+  );
+  const serverPlural = decodePublicKeyList(
+    env['APERTURE_COLLECTOR_SERVER_PUBLIC_KEYS'], 'APERTURE_COLLECTOR_SERVER_PUBLIC_KEYS', 1952,
+  );
+  if (serverSingular.length === 0 && serverPlural.length === 0) {
+    throw new Error('APERTURE_COLLECTOR_SERVER_PUBLIC_KEY is required');
+  }
+  const { keys: serverKeySet, fingerprints: serverKeyFingerprints } =
+    dedupePublicKeysByFingerprint([...serverSingular, ...serverPlural]);
+  const serverPublicKeys: CollectorServerKey[] = serverKeySet.map((publicKey, i) => ({
+    fingerprint: serverKeyFingerprints[i]!,
+    publicKey,
+  }));
+  const serverPublicKey = serverPublicKeys[0]!.publicKey;
+  const serverKeyFingerprint = serverPublicKeys[0]!.fingerprint;
   const signingSeed = decodeBase64Strict(env['APERTURE_COLLECTOR_SIGNING_SEED'], 'APERTURE_COLLECTOR_SIGNING_SEED', 32);
   const collectorPublicKey = signPublicKey(65, signingSeed);
   const collectorKeyFingerprint = auditKeyFingerprint(collectorPublicKey);
-  const serverKeyFingerprint = auditKeyFingerprint(serverPublicKey);
 
   const tlsTerminated = env['APERTURE_COLLECTOR_TLS_TERMINATED'] === '1';
   const allowPlaintext = env['APERTURE_COLLECTOR_ALLOW_PLAINTEXT'] === '1';
@@ -225,6 +249,7 @@ export function collectorConfigFromResolvedEnv(env: Record<string, string | unde
     store,
     serverPublicKey,
     serverKeyFingerprint,
+    serverPublicKeys,
     sensorPublicKeys,
     writeToken,
     ...(sensorWriteToken ? { sensorWriteToken } : {}),

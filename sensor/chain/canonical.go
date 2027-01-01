@@ -413,6 +413,23 @@ func receiptFieldsMap(r *CollectorReceipt, includeID bool) map[string]any {
 	return m
 }
 
+// VerifyCollectorReceipt selects the pinned collector key by the receipt's
+// collectorKeyFingerprint (rotation window: old and new keys may be pinned).
+func VerifyCollectorReceiptWithKeys(collectorPublicKeys [][]byte, r *CollectorReceipt) error {
+	if r == nil {
+		return fmt.Errorf("receipt missing")
+	}
+	if r.Format != CollectorReceiptFormat {
+		return fmt.Errorf("receipt format invalid")
+	}
+	for _, key := range collectorPublicKeys {
+		if len(key) == 1952 && r.CollectorKeyFingerprint == KeyFingerprint(key) {
+			return VerifyCollectorReceipt(key, r)
+		}
+	}
+	return fmt.Errorf("receipt collector key fingerprint not pinned")
+}
+
 // VerifyCollectorReceipt validates receipt id, shape, collector fingerprint
 // and ML-DSA-65 signature with the pinned collector public key.
 func VerifyCollectorReceipt(collectorPublicKey []byte, r *CollectorReceipt) error {

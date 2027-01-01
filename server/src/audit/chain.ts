@@ -24,7 +24,7 @@ import { auditChainMeta } from '../db/schema18.js';
 import { sign, signPublicKey } from '../crypto/sign.js';
 import {
   GENESIS, entryHash, verifyEntries, auditKeyFingerprint,
-  checkpointIdFor, checkpointV2Message,
+  checkpointIdFor, checkpointV2Message, verifyCheckpoint,
 } from './core.js';
 import type {
   AuditEntry, ChainVerifyResult, CheckpointV2Fields,
@@ -168,14 +168,24 @@ export async function checkpointChain(
         ORDER BY COALESCE(checkpoint_seq, 0) DESC, created_at DESC, id DESC
         LIMIT 1`;
       const latest = latestRows[0];
+      const publicKey = signPublicKey(65, signingSeed);
+      const keyFingerprint = auditKeyFingerprint(publicKey);
+      const history = await conn<{ key_fingerprint: string | null }[]>`
+        SELECT DISTINCT key_fingerprint FROM audit_checkpoints
+        WHERE key_fingerprint IS NOT NULL`;
+      const seenFingerprints = new Set(history.map((r) => r.key_fingerprint).filter((v): v is string => Boolean(v)));
+      const keyChanged = Boolean(latest?.key_fingerprint && latest.key_fingerprint !== keyFingerprint);
+      if (latest && keyChanged && seenFingerprints.has(keyFingerprint)) {
+        throw new Error('audit checkpoint: signing key rollback or downgrade rejected');
+      }
       let checkpointSeq = 1;
       let previousCheckpointId: string | null = null;
       let previousHeadHash: string | null = null;
       let previousRowCount: number | null = null;
       if (latest) {
         if (Number(latest.version) === 2 && latest.head_hash === head.entry_hash &&
-            Number(latest.row_count) === rowCount) {
-          return null; // same head already checkpointed
+            Number(latest.row_count) === rowCount && !keyChanged) {
+          return null; // same head already checkpointed with the current key
         }
         // Link v2 from the latest v2 checkpoint, or bootstrap from latest v1.
         if (Number(latest.version) === 2 && latest.checkpoint_seq != null) {
@@ -186,8 +196,6 @@ export async function checkpointChain(
         previousRowCount = Number(latest.row_count);
       }
       const createdAt = new Date().toISOString();
-      const publicKey = signPublicKey(65, signingSeed);
-      const keyFingerprint = auditKeyFingerprint(publicKey);
       const checkpointId = checkpointIdFor(chainId, checkpointSeq, head.entry_hash, rowCount);
       const fields: CheckpointV2Fields = {
         version: 2, chainId, checkpointSeq, checkpointId,
@@ -220,6 +228,72 @@ export async function checkpointChain(
   } finally {
     conn.release();
   }
+}
+
+/**
+ * Rotate the audit signing key: create one rotation checkpoint signed by the
+ * new seed that links to the latest old-key checkpoint (same head is allowed),
+ * and optionally validate the previous seed against the latest checkpoint.
+ * Returning to a previously retired key is rejected fail-closed.
+ */
+export async function rotateChainKey(
+  db: Db,
+  signingSeed: Uint8Array,
+  opts: { previousSigningSeed?: Uint8Array } = {},
+): Promise<{
+  id: string; checkpointId: string; headHash: string; rows: number; rowCount: number;
+  version: 2; chainId: string; checkpointSeq: number; headSeq: number;
+  previousCheckpointId: string | null; previousHeadHash: string | null; previousRowCount: number | null;
+  createdAt: string; keyFingerprint: string; signature: string;
+  rotatedFromKeyFingerprint: string;
+}> {
+  if (signingSeed.length !== 32) throw new Error('audit rotate-key: signing seed must be 32 bytes');
+  if (opts.previousSigningSeed && opts.previousSigningSeed.length !== 32) {
+    throw new Error('audit rotate-key: previous signing seed must be 32 bytes');
+  }
+  const latest = await latestCheckpoint(db);
+  if (!latest) {
+    throw new Error('audit rotate-key: no existing checkpoint to rotate from; create an initial checkpoint first');
+  }
+  const newPublicKey = signPublicKey(65, signingSeed);
+  const newFingerprint = auditKeyFingerprint(newPublicKey);
+  if (latest.keyFingerprint === newFingerprint) {
+    throw new Error('audit rotate-key: new signing key matches the latest checkpoint key');
+  }
+  if (opts.previousSigningSeed) {
+    const prevPublicKey = signPublicKey(65, opts.previousSigningSeed);
+    const prevFingerprint = auditKeyFingerprint(prevPublicKey);
+    if (latest.keyFingerprint && latest.keyFingerprint !== prevFingerprint) {
+      throw new Error('audit rotate-key: previous signing seed does not match the latest checkpoint key');
+    }
+    const createdAt = latest.createdAt instanceof Date ? latest.createdAt.toISOString() : String(latest.createdAt);
+    const valid = verifyCheckpoint(prevPublicKey, {
+      version: latest.version ?? undefined,
+      id: latest.id,
+      checkpointId: latest.id,
+      chainId: latest.chainId ?? undefined,
+      checkpointSeq: latest.checkpointSeq ?? undefined,
+      headHash: latest.headHash,
+      headSeq: latest.headSeq ?? undefined,
+      rowCount: latest.rowCount,
+      previousCheckpointId: latest.previousCheckpointId ?? null,
+      previousHeadHash: latest.previousHeadHash ?? null,
+      previousRowCount: latest.previousRowCount ?? null,
+      createdAt,
+      keyFingerprint: latest.keyFingerprint ?? undefined,
+      algorithm: 'ML-DSA-65',
+      signature: latest.signature,
+    });
+    if (!valid) throw new Error('audit rotate-key: previous signing seed does not verify the latest checkpoint');
+  }
+  const created = await checkpointChain(db, signingSeed);
+  if (!created) {
+    throw new Error('audit rotate-key: no rotation checkpoint was created');
+  }
+  return {
+    ...created,
+    rotatedFromKeyFingerprint: latest.keyFingerprint ?? 'unknown',
+  };
 }
 
 /** Latest checkpoint (v2 sequence first, then legacy creation order). */

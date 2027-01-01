@@ -108,7 +108,24 @@ function auditSigningKeyCheck(env: Record<string, string | undefined>): DoctorCh
     return { name: 'audit-signing-key', status: 'fail', detail: 'APERTURE_AUDIT_SIGNING_SEED must be base64 of a 32-byte ML-DSA-65 seed' };
   }
   const { publicKey } = ml_dsa65.keygen(seed);
-  return { name: 'audit-signing-key', status: 'pass', detail: `ML-DSA-65 seed valid; public-key fingerprint ${fingerprint(publicKey)}` };
+  const currentFp = fingerprint(publicKey);
+  const previousRaw = env['APERTURE_AUDIT_SIGNING_SEED_PREVIOUS']?.trim();
+  if (previousRaw) {
+    const previousSeed = decode64(previousRaw);
+    if (!previousSeed || previousSeed.length !== 32) {
+      return { name: 'audit-signing-key', status: 'fail', detail: 'APERTURE_AUDIT_SIGNING_SEED_PREVIOUS must be base64 of a 32-byte ML-DSA-65 seed' };
+    }
+    const previousFp = fingerprint(ml_dsa65.keygen(previousSeed).publicKey);
+    if (previousFp === currentFp) {
+      return { name: 'audit-signing-key', status: 'fail', detail: 'audit signing key rotation previous seed equals the current seed' };
+    }
+    return {
+      name: 'audit-signing-key',
+      status: 'pass',
+      detail: `ML-DSA-65 seed valid; current public-key fingerprint ${currentFp}; previous pinned fingerprint ${previousFp} (rotation window)`,
+    };
+  }
+  return { name: 'audit-signing-key', status: 'pass', detail: `ML-DSA-65 seed valid; public-key fingerprint ${currentFp}` };
 }
 
 function anchorConfigCheck(env: Record<string, string | undefined>): DoctorCheck {
@@ -130,7 +147,7 @@ function anchorConfigCheck(env: Record<string, string | undefined>): DoctorCheck
     return {
       name: 'audit-anchor',
       status: 'pass',
-      detail: `sinks: ${cfg.sinks.map((s) => s.sinkId).join(', ')}; checkpoint interval ${Math.round(cfg.checkpointIntervalMs / 1000)}s; sync interval ${Math.round(cfg.syncIntervalMs / 1000)}s${collector ? `; collector public-key fingerprint ${collector.collectorKeyFingerprint}` : ''}`,
+      detail: `sinks: ${cfg.sinks.map((s) => s.sinkId).join(', ')}; checkpoint interval ${Math.round(cfg.checkpointIntervalMs / 1000)}s; sync interval ${Math.round(cfg.syncIntervalMs / 1000)}s${collector ? `; collector public-key fingerprint ${collector.collectorKeyFingerprint}${collector.collectorKeyFingerprints.length > 1 ? ` (+${collector.collectorKeyFingerprints.length - 1} rotation key(s): ${collector.collectorKeyFingerprints.join(', ')})` : ''}` : ''}`,
     };
   } catch (err) {
     return {

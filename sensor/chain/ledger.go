@@ -496,6 +496,41 @@ func scanEntryRow(scan func(dest ...any) error) (Entry, error) {
 	return e, nil
 }
 
+// SnapshotTo writes a consistent SQLite copy of the ledger to path (mode
+// 0600) without mutating the source. The target must not already exist.
+func (l *Ledger) SnapshotTo(path string) error {
+	if strings.TrimSpace(path) == "" {
+		return fmt.Errorf("chain: snapshot path required")
+	}
+	if _, err := os.Lstat(path); err == nil {
+		return fmt.Errorf("chain: snapshot target already exists: %s", path)
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	quoted := strings.ReplaceAll(path, "'", "''")
+	if _, err := l.db.Exec(`VACUUM INTO '` + quoted + `'`); err != nil {
+		return err
+	}
+	return os.Chmod(path, 0o600)
+}
+
+// EntryBySeq returns one entry by its local sequence number.
+func (l *Ledger) EntryBySeq(seq int) (*Entry, error) {
+	row := l.db.QueryRow(`SELECT seq, entry_id, ts, actor, action, target, detail, prev_hash, entry_hash
+		FROM chain_entries WHERE seq = ?`, seq)
+	e, err := scanEntryRow(row.Scan)
+	if err == sql.ErrNoRows {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &e, nil
+}
+
 // PendingEntries returns oldest undelivered entries up to row/byte bounds.
 func (l *Ledger) PendingEntries(limit int, maxBytes int) ([]Entry, error) {
 	if limit <= 0 {

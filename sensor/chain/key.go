@@ -96,8 +96,11 @@ func LoadKeyFile(path string) (*Key, error) {
 	return &Key{pair: pair, PublicKey: pub, Fingerprint: KeyFingerprint(pub)}, nil
 }
 
-// LoadPublicKeyFile reads a raw 1952-byte ML-DSA-65 public key or its base64 text.
-func LoadPublicKeyFile(path string) ([]byte, error) {
+// LoadPublicKeysFile reads a pinned ML-DSA-65 public-key set file for key
+// rotation windows: one or more raw 1952-byte concatenated keys, or base64
+// key lines/tokens (comments starting with # allowed). Duplicate fingerprints
+// are removed while order is preserved.
+func LoadPublicKeysFile(path string) ([][]byte, error) {
 	info, err := os.Lstat(path)
 	if err != nil {
 		return nil, fmt.Errorf("public key: %w", err)
@@ -105,21 +108,66 @@ func LoadPublicKeyFile(path string) ([]byte, error) {
 	if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
 		return nil, fmt.Errorf("public key file must be a regular non-symlink file")
 	}
-	if info.Size() > 8192 {
+	if info.Size() > 256*1024 {
 		return nil, fmt.Errorf("public key file is too large")
 	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("read public key: %w", err)
 	}
-	if len(raw) == 1952 {
-		return raw, nil
+	var keys [][]byte
+	if len(raw) >= 1952 && len(raw)%1952 == 0 {
+		for offset := 0; offset < len(raw); offset += 1952 {
+			keys = append(keys, append([]byte(nil), raw[offset:offset+1952]...))
+		}
+	} else {
+		for _, line := range strings.Split(string(raw), "\n") {
+			line = strings.TrimSpace(strings.TrimSuffix(line, "\r"))
+			if line == "" || strings.HasPrefix(line, "#") {
+				continue
+			}
+			for _, token := range strings.FieldsFunc(line, func(r rune) bool {
+				return r == ' ' || r == '\t' || r == ','
+			}) {
+				token = strings.TrimSpace(token)
+				if token == "" {
+					continue
+				}
+				decoded, err := base64.StdEncoding.DecodeString(token)
+				if err != nil || len(decoded) != 1952 {
+					return nil, fmt.Errorf("public key must be a raw 1952-byte ML-DSA-65 key or base64 text (one or more keys)")
+				}
+				keys = append(keys, decoded)
+			}
+		}
 	}
-	decoded, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(raw)))
-	if err != nil || len(decoded) != 1952 {
-		return nil, fmt.Errorf("public key must be a raw 1952-byte ML-DSA-65 key or base64 text")
+	if len(keys) == 0 {
+		return nil, fmt.Errorf("public key file contains no ML-DSA-65 keys")
 	}
-	return decoded, nil
+	seen := map[string]bool{}
+	out := make([][]byte, 0, len(keys))
+	for _, key := range keys {
+		fp := KeyFingerprint(key)
+		if seen[fp] {
+			continue
+		}
+		seen[fp] = true
+		out = append(out, key)
+	}
+	return out, nil
+}
+
+// LoadPublicKeyFile reads a single raw 1952-byte ML-DSA-65 public key or its
+// base64 text.
+func LoadPublicKeyFile(path string) ([]byte, error) {
+	keys, err := LoadPublicKeysFile(path)
+	if err != nil {
+		return nil, err
+	}
+	if len(keys) != 1 {
+		return nil, fmt.Errorf("public key file must contain exactly one ML-DSA-65 key")
+	}
+	return keys[0], nil
 }
 
 // WriteKeyPair writes a new signing seed (base64, 0600) and raw public key

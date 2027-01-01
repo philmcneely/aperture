@@ -10,7 +10,7 @@ import { addUser, mintToken } from '../auth/auth.js';
 import { runDoctor, formatDoctor } from '../doctor/doctor.js';
 import { resolveSecretEnv } from '../config/secrets.js';
 import { verifyExportBundle } from '../audit/verify.js';
-import { checkpointChain } from '../audit/chain.js';
+import { checkpointChain, rotateChainKey } from '../audit/chain.js';
 import { auditAnchorConfigFromEnv } from '../audit/anchor/config.js';
 import { AuditAnchorWorker } from '../audit/anchor/worker.js';
 import { auditAnchorStatus } from '../audit/anchor/status.js';
@@ -26,12 +26,18 @@ Usage:
   aperture-server demo token            mint a demo human-admin dashboard token (APERTURE_DB_URL[_FILE])
   aperture-server doctor                 check configuration, keys, DB, and dashboard assets
   aperture-server audit verify-export <bundle.json> --server-public-key FILE
-                                         [--collector-public-key FILE] [--expected-chain-id ID]
+                                         [--server-public-key FILE]...
+                                         [--collector-public-key FILE]...
+                                         [--expected-chain-id ID]
                                          [--collector-export FILE]
                                          verify chain/checkpoints/anchor receipts offline and
-                                         cross-check an independent collector export
+                                         cross-check an independent collector export (key files
+                                         may contain multiple raw/base64 keys for rotation)
   aperture-server audit checkpoint [--json]
                                          sign the current audit chain head (DB + audit seed)
+  aperture-server audit rotate-key [--json]
+                                         sign one rotation checkpoint with the new audit seed,
+                                         linked to the latest old-key checkpoint
   aperture-server audit anchors [--json]  show external anchor cursor/delivery status
   aperture-server audit anchor run [--json]
                                          create checkpoint + run external anchoring now
@@ -39,17 +45,33 @@ Usage:
 `);
 }
 
-function readPublicKey(path: string): Uint8Array {
+function readPublicKeys(path: string): Uint8Array[] {
   const raw = readFileSync(path);
-  // Prefer an exact raw ML-DSA-65 public key, otherwise accept base64 text.
-  if (raw.length === 1952) return Uint8Array.from(raw);
-  const text = raw.toString('utf8').trim();
-  const decoded = Buffer.from(text, 'base64');
-  const normalized = text.replace(/=+$/, '');
-  if (decoded.length === 1952 && decoded.toString('base64').replace(/=+$/, '') === normalized) {
-    return Uint8Array.from(decoded);
+  // Raw binary key files may contain one or more concatenated 1952-byte keys.
+  if (raw.length >= 1952 && raw.length % 1952 === 0) {
+    const keys: Uint8Array[] = [];
+    for (let offset = 0; offset < raw.length; offset += 1952) {
+      keys.push(Uint8Array.from(raw.subarray(offset, offset + 1952)));
+    }
+    return keys;
   }
-  throw new Error('server public key must be a 1952-byte ML-DSA-65 key (raw or base64)');
+  const text = raw.toString('utf8');
+  const keys: Uint8Array[] = [];
+  for (const rawToken of text.split(/[\s,]+/)) {
+    const token = rawToken.trim();
+    if (token === '' || token.startsWith('#')) continue;
+    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(token)) {
+      throw new Error('server public key must be a 1952-byte ML-DSA-65 key (raw or base64)');
+    }
+    const decoded = Buffer.from(token, 'base64');
+    if (decoded.length !== 1952 ||
+        decoded.toString('base64').replace(/=+$/, '') !== token.replace(/=+$/, '')) {
+      throw new Error('server public key must be a 1952-byte ML-DSA-65 key (raw or base64)');
+    }
+    keys.push(Uint8Array.from(decoded));
+  }
+  if (keys.length === 0) throw new Error('public key file contains no ML-DSA-65 keys');
+  return keys;
 }
 
 function flagValue(args: string[], name: string): string | undefined {
@@ -58,6 +80,17 @@ function flagValue(args: string[], name: string): string | undefined {
   const value = args[i + 1];
   if (!value) throw new Error(`${name} requires a value`);
   return value;
+}
+
+function flagValues(args: string[], name: string): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] !== name) continue;
+    const value = args[i + 1];
+    if (!value || value.startsWith('--')) throw new Error(`${name} requires a value`);
+    out.push(value);
+  }
+  return out;
 }
 
 function b64(u8: Uint8Array): string {
@@ -120,6 +153,41 @@ async function main(): Promise<void> {
     if (!report.ok) process.exitCode = 1;
     return;
   }
+  if (cmd === 'audit' && sub === 'rotate-key') {
+    const jsonOut = rest.includes('--json');
+    const env = resolveSecretEnv();
+    const dbUrl = env['APERTURE_DB_URL'];
+    if (!dbUrl) {
+      process.stderr.write('audit rotate-key: APERTURE_DB_URL[_FILE] required\n');
+      process.exit(1);
+    }
+    const rawSeed = env['APERTURE_AUDIT_SIGNING_SEED'] ?? env['APERTURE_POLICY_SIGNING_SEED'];
+    const seedBytes = rawSeed ? Buffer.from(rawSeed.trim(), 'base64') : undefined;
+    const signingSeed = seedBytes && seedBytes.length === 32 ? Uint8Array.from(seedBytes) : undefined;
+    if (!signingSeed) {
+      throw new Error('audit rotate-key: APERTURE_AUDIT_SIGNING_SEED (or policy fallback) must decode to 32 bytes');
+    }
+    const prevRaw = env['APERTURE_AUDIT_SIGNING_SEED_PREVIOUS']?.trim();
+    let previousSigningSeed: Uint8Array | undefined;
+    if (prevRaw) {
+      const prevBytes = Buffer.from(prevRaw, 'base64');
+      if (prevBytes.length !== 32) {
+        throw new Error('audit rotate-key: APERTURE_AUDIT_SIGNING_SEED_PREVIOUS must decode to 32 bytes');
+      }
+      previousSigningSeed = Uint8Array.from(prevBytes);
+    }
+    const opened = await openDb(dbUrl);
+    try {
+      const result = await rotateChainKey(opened.db, signingSeed, {
+        ...(previousSigningSeed ? { previousSigningSeed } : {}),
+      });
+      if (jsonOut) console.log(JSON.stringify(result, null, 2));
+      else console.log(`rotated audit key ${result.rotatedFromKeyFingerprint} -> ${result.keyFingerprint}: checkpoint ${result.id} seq=${result.checkpointSeq} head=${result.headHash} rows=${result.rows}`);
+      return;
+    } finally {
+      await opened.close();
+    }
+  }
   if (cmd === 'audit' && (sub === 'checkpoint' || sub === 'anchors' || (sub === 'anchor' && rest[0] === 'run'))) {
     const jsonOut = rest.includes('--json');
     const env = resolveSecretEnv();
@@ -178,8 +246,8 @@ async function main(): Promise<void> {
     }
   }
   if (cmd === 'audit' && sub === 'verify-export') {
-    const pubPath = flagValue(rest, '--server-public-key');
-    const collectorPubPath = flagValue(rest, '--collector-public-key');
+    const pubPaths = flagValues(rest, '--server-public-key');
+    const collectorPubPaths = flagValues(rest, '--collector-public-key');
     const expectedChainId = flagValue(rest, '--expected-chain-id');
     const collectorExportPath = flagValue(rest, '--collector-export');
     const positional: string[] = [];
@@ -193,10 +261,12 @@ async function main(): Promise<void> {
       if (!arg.startsWith('-')) positional.push(arg);
     }
     const bundlePath = positional[0];
-    if (!bundlePath || !pubPath) {
+    if (!bundlePath || pubPaths.length === 0) {
       process.stderr.write('audit verify-export: bundle path and --server-public-key FILE are required\n');
       process.exit(2);
     }
+    const publicKeys = pubPaths.flatMap(readPublicKeys);
+    const collectorPublicKeys = collectorPubPaths.flatMap(readPublicKeys);
     const raw: unknown = JSON.parse(readFileSync(bundlePath, 'utf8'));
     if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
       process.stderr.write('audit verify-export: export must be a JSON object\n');
@@ -212,8 +282,8 @@ async function main(): Promise<void> {
       collectorExport = collectorRaw as Record<string, unknown>;
     }
     const result = verifyExportBundle(raw as Record<string, unknown>, {
-      publicKey: readPublicKey(pubPath),
-      ...(collectorPubPath ? { collectorPublicKey: readPublicKey(collectorPubPath) } : {}),
+      publicKeys,
+      ...(collectorPublicKeys.length > 0 ? { collectorPublicKeys } : {}),
       expectedChainId,
       requireCheckpoint: !rest.includes('--no-require-checkpoint'),
       ...(collectorExport ? { collectorExport } : {}),

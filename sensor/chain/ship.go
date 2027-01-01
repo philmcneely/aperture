@@ -37,12 +37,14 @@ type CollectorClientConfig struct {
 	URL                string
 	WriteToken         string
 	CollectorPublicKey []byte
-	Timeout            time.Duration
-	BatchRows          int
-	BatchBytes         int
-	MaxAttempts        int
-	BaseBackoff        time.Duration
-	MaxBackoff         time.Duration
+	/** Pinned collector receipt key set (old + new during rotation). */
+	CollectorPublicKeys [][]byte
+	Timeout             time.Duration
+	BatchRows           int
+	BatchBytes          int
+	MaxAttempts         int
+	BaseBackoff         time.Duration
+	MaxBackoff          time.Duration
 }
 
 // ResolveCollectorWriteTokenPath returns the configured token file or the
@@ -127,15 +129,17 @@ func LoadCollectorClientConfig(stateDir string) (*CollectorClientConfig, error) 
 		return nil, err
 	}
 	pubPath := ResolveCollectorPublicKeyPath(stateDir)
-	pub, err := LoadPublicKeyFile(pubPath)
+	pubs, err := LoadPublicKeysFile(pubPath)
 	if err != nil {
 		return nil, fmt.Errorf("collector public key: %w", err)
 	}
-	if len(pub) != 1952 {
-		return nil, fmt.Errorf("collector public key must be a 1952-byte ML-DSA-65 key")
+	for _, pub := range pubs {
+		if len(pub) != 1952 {
+			return nil, fmt.Errorf("collector public key must be a 1952-byte ML-DSA-65 key")
+		}
 	}
 	return &CollectorClientConfig{
-		URL: base, WriteToken: token, CollectorPublicKey: pub,
+		URL: base, WriteToken: token, CollectorPublicKey: pubs[0], CollectorPublicKeys: pubs,
 		Timeout: DefaultCollectorTimeout, BatchRows: DefaultCollectorBatchRows,
 		BatchBytes: DefaultCollectorBatchBytes, MaxAttempts: DefaultCollectorMaxAttempts,
 		BaseBackoff: DefaultCollectorBackoff, MaxBackoff: DefaultCollectorMaxBackoff,
@@ -150,9 +154,35 @@ type CollectorClient struct {
 
 // NewCollectorClient validates config and constructs the HTTP client.
 func NewCollectorClient(cfg CollectorClientConfig) (*CollectorClient, error) {
-	if strings.TrimSpace(cfg.URL) == "" || cfg.WriteToken == "" || len(cfg.CollectorPublicKey) != 1952 {
+	keys := make([][]byte, 0, len(cfg.CollectorPublicKeys)+1)
+	seen := map[string]bool{}
+	addKey := func(key []byte) error {
+		if len(key) != 1952 {
+			return fmt.Errorf("collector public key must be a 1952-byte ML-DSA-65 key")
+		}
+		fp := KeyFingerprint(key)
+		if seen[fp] {
+			return nil
+		}
+		seen[fp] = true
+		keys = append(keys, key)
+		return nil
+	}
+	if len(cfg.CollectorPublicKey) > 0 {
+		if err := addKey(cfg.CollectorPublicKey); err != nil {
+			return nil, err
+		}
+	}
+	for _, key := range cfg.CollectorPublicKeys {
+		if err := addKey(key); err != nil {
+			return nil, err
+		}
+	}
+	if strings.TrimSpace(cfg.URL) == "" || cfg.WriteToken == "" || len(keys) == 0 {
 		return nil, fmt.Errorf("chain: collector URL, write token, and collector public key are required")
 	}
+	cfg.CollectorPublicKey = keys[0]
+	cfg.CollectorPublicKeys = keys
 	if cfg.Timeout <= 0 {
 		cfg.Timeout = DefaultCollectorTimeout
 	}
@@ -242,7 +272,7 @@ func (c *CollectorClient) post(ctx context.Context, path string, payload any) (*
 	if err := json.Unmarshal(parsed.Receipt, &receipt); err != nil {
 		return nil, false, fmt.Errorf("collector receipt malformed")
 	}
-	if err := VerifyCollectorReceipt(c.cfg.CollectorPublicKey, &receipt); err != nil {
+	if err := VerifyCollectorReceiptWithKeys(c.cfg.CollectorPublicKeys, &receipt); err != nil {
 		return nil, false, fmt.Errorf("collector receipt invalid: %w", err)
 	}
 	return &receipt, parsed.Duplicate, nil

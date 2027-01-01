@@ -3,14 +3,19 @@
  * <NAME>_FILE loader; errors never include token/key values.
  */
 import { auditKeyFingerprint } from '../core.js';
+import { decodePublicKeyList, dedupePublicKeysByFingerprint } from '../keys.js';
 
 export interface CollectorSinkConfig {
   kind: 'collector';
   sinkId: string;
   url: string;
   writeToken: string;
+  /** Primary/current collector receipt key (first pinned key). */
   collectorPublicKey: Uint8Array;
   collectorKeyFingerprint: string;
+  /** Full pinned collector receipt key set (old + new during rotation). */
+  collectorPublicKeys: Uint8Array[];
+  collectorKeyFingerprints: string[];
   timeoutMs: number;
   batchRows: number;
   allowPlaintext: boolean;
@@ -40,20 +45,6 @@ export interface AuditAnchorConfig {
   sinks: AnchorSinkConfig[];
   checkpointIntervalMs: number;
   syncIntervalMs: number;
-}
-
-function decodeBase64Strict(raw: string | undefined, key: string, expectedLength: number): Uint8Array {
-  if (!raw || raw.trim() === '') throw new Error(`${key} is required`);
-  const text = raw.trim();
-  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(text)) throw new Error(`${key} must be base64`);
-  const bytes = Buffer.from(text, 'base64');
-  if (bytes.toString('base64').replace(/=+$/, '') !== text.replace(/=+$/, '')) {
-    throw new Error(`${key} must be base64`);
-  }
-  if (bytes.length !== expectedLength) {
-    throw new Error(`${key} must decode to ${expectedLength} bytes`);
-  }
-  return Uint8Array.from(bytes);
 }
 
 function intEnv(
@@ -120,9 +111,17 @@ export function auditAnchorConfigFromEnv(env: Record<string, string | undefined>
       const url = parseCollectorUrl(env['APERTURE_AUDIT_COLLECTOR_URL'], allowPlaintext);
       const writeToken = env['APERTURE_AUDIT_COLLECTOR_WRITE_TOKEN'] ?? '';
       if (writeToken.length < 32) throw new Error('APERTURE_AUDIT_COLLECTOR_WRITE_TOKEN must be at least 32 characters');
-      const collectorPublicKey = decodeBase64Strict(
+      const singular = decodePublicKeyList(
         env['APERTURE_AUDIT_COLLECTOR_PUBLIC_KEY'], 'APERTURE_AUDIT_COLLECTOR_PUBLIC_KEY', 1952,
       );
+      const plural = decodePublicKeyList(
+        env['APERTURE_AUDIT_COLLECTOR_PUBLIC_KEYS'], 'APERTURE_AUDIT_COLLECTOR_PUBLIC_KEYS', 1952,
+      );
+      if (singular.length === 0 && plural.length === 0) {
+        throw new Error('APERTURE_AUDIT_COLLECTOR_PUBLIC_KEY is required');
+      }
+      const { keys: collectorPublicKeys, fingerprints } = dedupePublicKeysByFingerprint([...singular, ...plural]);
+      const collectorPublicKey = collectorPublicKeys[0]!;
       const collectorKeyFingerprint = auditKeyFingerprint(collectorPublicKey);
       sinks.push({
         kind: 'collector',
@@ -131,6 +130,8 @@ export function auditAnchorConfigFromEnv(env: Record<string, string | undefined>
         writeToken,
         collectorPublicKey,
         collectorKeyFingerprint,
+        collectorPublicKeys,
+        collectorKeyFingerprints: fingerprints,
         timeoutMs: intEnv(env, 'APERTURE_AUDIT_COLLECTOR_TIMEOUT_SECONDS', 10, 1, 120) * 1000,
         batchRows: intEnv(env, 'APERTURE_AUDIT_COLLECTOR_BATCH_ROWS', 500, 1, 2000),
         allowPlaintext,

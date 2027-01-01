@@ -195,6 +195,28 @@ export function verifyCheckpoint(publicKey: Uint8Array, ckpt: CheckpointLike): b
   }
 }
 
+/** Select a pinned public key by its 16-hex audit key fingerprint. */
+export function selectPublicKeyByFingerprint(
+  publicKeys: readonly Uint8Array[],
+  fingerprint: string | null | undefined,
+): Uint8Array | undefined {
+  if (!fingerprint) return undefined;
+  for (const key of publicKeys) {
+    if (auditKeyFingerprint(key) === fingerprint) return key;
+  }
+  return undefined;
+}
+
+/** Verify a checkpoint against a pinned key set, selecting by keyFingerprint. */
+export function verifyCheckpointWithKeys(publicKeys: readonly Uint8Array[], ckpt: CheckpointLike): boolean {
+  if (publicKeys.length === 0) return false;
+  if (typeof ckpt.keyFingerprint === 'string' && ckpt.keyFingerprint !== '') {
+    const key = selectPublicKeyByFingerprint(publicKeys, ckpt.keyFingerprint);
+    return Boolean(key && verifyCheckpoint(key, ckpt));
+  }
+  return publicKeys.some((key) => verifyCheckpoint(key, ckpt));
+}
+
 export interface CheckpointLinkResult {
   ok: boolean;
   checked: number;
@@ -204,6 +226,19 @@ export interface CheckpointLinkResult {
 
 /** Verify signatures and monotonic v2 checkpoint continuity (including v1 bootstrap link). */
 export function verifyCheckpointLinks(publicKey: Uint8Array, checkpoints: CheckpointLike[]): CheckpointLinkResult {
+  return verifyCheckpointLinksWithKeys([publicKey], checkpoints);
+}
+
+/**
+ * Verify checkpoint links against a pinned key set. Each checkpoint selects its
+ * signer by keyFingerprint. Key rotation (a new key linked to the previous
+ * checkpoint) is accepted; returning to a previously retired key is rejected as
+ * a rollback/downgrade.
+ */
+export function verifyCheckpointLinksWithKeys(
+  publicKeys: readonly Uint8Array[],
+  checkpoints: CheckpointLike[],
+): CheckpointLinkResult {
   let checked = 0;
   const seen = new Set<string>();
   for (const c of checkpoints) {
@@ -212,7 +247,7 @@ export function verifyCheckpointLinks(publicKey: Uint8Array, checkpoints: Checkp
       return { ok: false, checked, brokenAt: id, reason: 'duplicate checkpoint id' };
     }
     seen.add(id);
-    if (!verifyCheckpoint(publicKey, c)) {
+    if (!verifyCheckpointWithKeys(publicKeys, c)) {
       return { ok: false, checked, brokenAt: id, reason: 'checkpoint signature invalid' };
     }
     checked++;
@@ -227,11 +262,24 @@ export function verifyCheckpointLinks(publicKey: Uint8Array, checkpoints: Checkp
     .sort((a, b) => Number(a.checkpointSeq) - Number(b.checkpointSeq));
   if (v2.length === 0) return { ok: true, checked };
   let prev: CheckpointLike | null = null;
+  let currentFingerprint: string | null = null;
+  const retiredFingerprints = new Set<string>();
   for (let i = 0; i < v2.length; i++) {
     const c = v2[i]!;
     const id = c.checkpointId ?? c.id ?? 'unknown';
     if (!c.chainId || typeof c.checkpointSeq !== 'number' || !c.headHash) {
       return { ok: false, checked, brokenAt: id, reason: 'malformed v2 checkpoint fields' };
+    }
+    if (typeof c.keyFingerprint === 'string' && c.keyFingerprint !== '') {
+      if (currentFingerprint && c.keyFingerprint !== currentFingerprint) {
+        if (retiredFingerprints.has(c.keyFingerprint)) {
+          return { ok: false, checked, brokenAt: id, reason: 'checkpoint key rollback or downgrade rejected' };
+        }
+        retiredFingerprints.add(currentFingerprint);
+        currentFingerprint = c.keyFingerprint;
+      } else if (!currentFingerprint) {
+        currentFingerprint = c.keyFingerprint;
+      }
     }
     if (i === 0) {
       if (c.checkpointSeq !== 1) {

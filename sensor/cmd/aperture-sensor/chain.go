@@ -54,7 +54,7 @@ func openChainLedgerRequired() (*chain.Key, *chain.Ledger, error) {
 
 func cmdChain(args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("chain: keygen|status|verify|verify-records|checkpoint|ship")
+		return fmt.Errorf("chain: keygen|status|verify|verify-records|checkpoint|ship|rotate-key")
 	}
 	switch args[0] {
 	case "keygen":
@@ -69,9 +69,36 @@ func cmdChain(args []string) error {
 		return cmdChainCheckpoint(args[1:])
 	case "ship":
 		return cmdChainShip(args[1:])
+	case "rotate-key":
+		return cmdChainRotateKey(args[1:])
 	default:
 		return fmt.Errorf("chain: unknown subcommand %q", args[0])
 	}
+}
+
+func cmdChainRotateKey(args []string) error {
+	fs := flag.NewFlagSet("chain rotate-key", flag.ContinueOnError)
+	state := stateDir()
+	seedFile := fs.String("seed-file", chain.ResolveSeedPath(state), "current/new base64 ML-DSA-65 seed file (mode 0600)")
+	pubFile := fs.String("public-key-file", filepath.Join(state, chain.DefaultPublicName), "current/new raw ML-DSA-65 public key file (mode 0600)")
+	jsonOut := fs.Bool("json", false, "JSON output")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	result, err := chain.RotateKey(state, *seedFile, *pubFile, sources.MachineID(), time.Now().UTC())
+	if err != nil {
+		return err
+	}
+	if *jsonOut {
+		return emitJSON(result)
+	}
+	fmt.Printf("chain key rotated: %s (%s) -> %s (%s)\n",
+		result.PreviousChainID, result.PreviousSignerFingerprint,
+		result.NewChainID, result.NewSignerFingerprint)
+	fmt.Printf("  archived previous chain: %s (pending entries=%d checkpoints=%d)\n",
+		result.ArchivedDir, result.PreviousPendingEntries, result.PreviousPendingCheckpoints)
+	fmt.Printf("  rotation entry: %s head=%s\n", result.RotationEntryID, result.NewHeadHash)
+	return nil
 }
 
 func cmdChainKeygen(args []string) error {
@@ -124,6 +151,34 @@ func cmdChainStatus(args []string) error {
 	if err != nil {
 		return err
 	}
+	archives, archErr := chain.ListArchivedChains(stateDir())
+	if archErr != nil {
+		return archErr
+	}
+	type archivedStatus struct {
+		ChainID            string `json:"chainId"`
+		SignerFingerprint  string `json:"signerFingerprint"`
+		Entries            int    `json:"entries"`
+		PendingEntries     int    `json:"pendingEntries"`
+		Checkpoints        int    `json:"checkpoints"`
+		PendingCheckpoints int    `json:"pendingCheckpoints"`
+	}
+	archivedStatuses := make([]archivedStatus, 0, len(archives))
+	for _, archive := range archives {
+		st, stErr := archive.Ledger.Status()
+		if stErr != nil {
+			for _, a := range archives {
+				_ = a.Ledger.Close()
+			}
+			return stErr
+		}
+		archivedStatuses = append(archivedStatuses, archivedStatus{
+			st.ChainID, st.SignerFingerprint, st.Entries, st.PendingEntries, st.Checkpoints, st.PendingCheckpoints,
+		})
+	}
+	for _, a := range archives {
+		_ = a.Ledger.Close()
+	}
 	collectorCfg, cfgErr := chain.LoadCollectorClientConfig(stateDir())
 	if cfgErr == nil {
 		// Expose only non-secret config readiness.
@@ -132,8 +187,9 @@ func cmdChainStatus(args []string) error {
 	if *jsonOut {
 		return emitJSON(struct {
 			chain.Status
-			CollectorConfigured bool `json:"collectorConfigured"`
-		}{status, cfgErr == nil})
+			CollectorConfigured bool             `json:"collectorConfigured"`
+			Archived            []archivedStatus `json:"archived,omitempty"`
+		}{status, cfgErr == nil, archivedStatuses})
 	}
 	fmt.Printf("chain: %s\n", status.ChainID)
 	fmt.Printf("  signer: %s\n", status.SignerFingerprint)
@@ -142,6 +198,10 @@ func cmdChainStatus(args []string) error {
 	if status.ShipFailures > 0 {
 		fmt.Printf("  ship failures: %d last=%q next=%s\n", status.ShipFailures, status.ShipLastError,
 			time.UnixMilli(status.ShipNextAttemptMS).UTC().Format(time.RFC3339))
+	}
+	for _, arch := range archivedStatuses {
+		fmt.Printf("  archived: %s signer=%s entries=%d pending=%d checkpoints=%d pending=%d\n",
+			arch.ChainID, arch.SignerFingerprint, arch.Entries, arch.PendingEntries, arch.Checkpoints, arch.PendingCheckpoints)
 	}
 	if cfgErr != nil {
 		fmt.Printf("  collector: not configured (%v)\n", cfgErr)
@@ -154,6 +214,7 @@ func cmdChainStatus(args []string) error {
 func cmdChainVerify(args []string) error {
 	fs := flag.NewFlagSet("chain verify", flag.ContinueOnError)
 	publicKeyFile := fs.String("public-key", "", "ML-DSA-65 public key file (default: local chain signing key)")
+	all := fs.Bool("all", false, "verify active and archived rotated chains plus rotation continuity")
 	jsonOut := fs.Bool("json", false, "JSON output")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -174,24 +235,89 @@ func cmdChainVerify(args []string) error {
 	if err != nil {
 		return err
 	}
+	if !*all {
+		if *jsonOut {
+			if err := emitJSON(result); err != nil {
+				return err
+			}
+		} else {
+			fmt.Printf("chain verified: %s\n", result.ChainID)
+			fmt.Printf("  ok=%v entries=%d checkpoints=%d delivered=%d/%d head=%s\n",
+				result.OK, result.Entries, result.Checkpoints,
+				result.DeliveredEntries, result.DeliveredCheckpoints, result.HeadHash)
+			for _, w := range result.Warnings {
+				fmt.Println("  warning:", w)
+			}
+			for _, e := range result.Errors {
+				fmt.Println("  error:", e)
+			}
+		}
+		if !result.OK {
+			return fmt.Errorf("chain verify failed: %d error(s)", len(result.Errors))
+		}
+		return nil
+	}
+	archives, err := chain.ListArchivedChains(stateDir())
+	if err != nil {
+		return err
+	}
+	defer func() {
+		for _, a := range archives {
+			_ = a.Ledger.Close()
+		}
+	}()
+	archivedResults := make([]chain.VerifyResult, 0, len(archives))
+	for _, archive := range archives {
+		ar, verr := archive.Ledger.Verify(archive.Key.PublicKey)
+		if verr != nil {
+			return verr
+		}
+		archivedResults = append(archivedResults, ar)
+	}
+	continuityErr := chain.VerifyRotationContinuity(ledger, archives)
+	ok := result.OK && continuityErr == nil
+	for _, ar := range archivedResults {
+		if !ar.OK {
+			ok = false
+		}
+	}
 	if *jsonOut {
-		if err := emitJSON(result); err != nil {
+		if err := emitJSON(struct {
+			OK         bool                 `json:"ok"`
+			Active     chain.VerifyResult   `json:"active"`
+			Archived   []chain.VerifyResult `json:"archived,omitempty"`
+			Continuity string               `json:"continuityError,omitempty"`
+		}{ok, result, archivedResults, func() string {
+			if continuityErr != nil {
+				return continuityErr.Error()
+			}
+			return ""
+		}()}); err != nil {
 			return err
 		}
 	} else {
 		fmt.Printf("chain verified: %s\n", result.ChainID)
-		fmt.Printf("  ok=%v entries=%d checkpoints=%d delivered=%d/%d head=%s\n",
-			result.OK, result.Entries, result.Checkpoints,
-			result.DeliveredEntries, result.DeliveredCheckpoints, result.HeadHash)
-		for _, w := range result.Warnings {
-			fmt.Println("  warning:", w)
-		}
+		fmt.Printf("  active ok=%v entries=%d checkpoints=%d head=%s\n",
+			result.OK, result.Entries, result.Checkpoints, result.HeadHash)
 		for _, e := range result.Errors {
 			fmt.Println("  error:", e)
 		}
+		for _, ar := range archivedResults {
+			fmt.Printf("  archived %s ok=%v entries=%d checkpoints=%d head=%s\n",
+				ar.ChainID, ar.OK, ar.Entries, ar.Checkpoints, ar.HeadHash)
+			for _, e := range ar.Errors {
+				fmt.Println("    error:", e)
+			}
+		}
+		if continuityErr != nil {
+			fmt.Println("  continuity error:", continuityErr)
+		}
 	}
-	if !result.OK {
-		return fmt.Errorf("chain verify failed: %d error(s)", len(result.Errors))
+	if !ok {
+		if continuityErr != nil {
+			return fmt.Errorf("chain verify failed: %v", continuityErr)
+		}
+		return fmt.Errorf("chain verify failed")
 	}
 	return nil
 }
@@ -293,6 +419,27 @@ func cmdChainShip(args []string) error {
 		return err
 	}
 	defer ledger.Close()
+	archives, err := chain.ListArchivedChains(stateDir())
+	if err != nil {
+		return err
+	}
+	defer func() {
+		for _, a := range archives {
+			_ = a.Ledger.Close()
+		}
+	}()
+	type archivedPending struct {
+		ChainID string `json:"chainId"`
+		chain.Status
+	}
+	archivedPendingRows := make([]archivedPending, 0, len(archives))
+	for _, archive := range archives {
+		st, stErr := archive.Ledger.Status()
+		if stErr != nil {
+			return stErr
+		}
+		archivedPendingRows = append(archivedPendingRows, archivedPending{st.ChainID, st})
+	}
 	cfg, err := chain.LoadCollectorClientConfig(stateDir())
 	if err != nil {
 		if *dryRun {
@@ -304,13 +451,18 @@ func cmdChainShip(args []string) error {
 			out := struct {
 				DryRun bool `json:"dryRun"`
 				chain.Status
-				Configured bool `json:"collectorConfigured"`
-			}{true, status, false}
+				Configured bool              `json:"collectorConfigured"`
+				Archived   []archivedPending `json:"archived,omitempty"`
+			}{true, status, false, archivedPendingRows}
 			if *jsonOut {
 				return emitJSON(out)
 			}
 			fmt.Printf("dry-run: %d pending entry(ies), %d pending checkpoint(s) (%s); collector not configured\n",
 				status.PendingEntries, status.PendingCheckpoints, status.ChainID)
+			for _, arch := range archivedPendingRows {
+				fmt.Printf("  archived %s: %d pending entry(ies), %d pending checkpoint(s)\n",
+					arch.ChainID, arch.PendingEntries, arch.PendingCheckpoints)
+			}
 			return nil
 		}
 		return err
@@ -323,29 +475,72 @@ func cmdChainShip(args []string) error {
 		out := struct {
 			DryRun bool `json:"dryRun"`
 			chain.Status
-			Configured bool `json:"collectorConfigured"`
-		}{true, status, true}
+			Configured bool              `json:"collectorConfigured"`
+			Archived   []archivedPending `json:"archived,omitempty"`
+		}{true, status, true, archivedPendingRows}
 		if *jsonOut {
 			return emitJSON(out)
 		}
 		fmt.Printf("dry-run: %d pending entry(ies), %d pending checkpoint(s) (%s) — nothing sent\n",
 			status.PendingEntries, status.PendingCheckpoints, status.ChainID)
+		for _, arch := range archivedPendingRows {
+			fmt.Printf("  archived %s: %d pending entry(ies), %d pending checkpoint(s)\n",
+				arch.ChainID, arch.PendingEntries, arch.PendingCheckpoints)
+		}
 		return nil
 	}
 	client, err := chain.NewCollectorClient(*cfg)
 	if err != nil {
 		return err
 	}
-	result, shipErr := chain.Ship(context.Background(), ledger, key, client, chain.ShipOptions{
+	opts := chain.ShipOptions{
 		IgnoreBackoff: *ignoreBackoff,
 		MaxAttempts:   *maxAttempts,
-	})
-	if shipErr == nil && !result.Deferred {
+	}
+	result, shipErr := chain.Ship(context.Background(), ledger, key, client, opts)
+	total := result
+	var errs []string
+	if shipErr != nil {
+		errs = append(errs, shipErr.Error())
+	}
+	archivedResults := map[string]chain.ShipResult{}
+	for _, archive := range archives {
+		ar, aerr := chain.Ship(context.Background(), archive.Ledger, archive.Key, client, opts)
+		archivedResults[archive.ChainID] = ar
+		total.EntriesDelivered += ar.EntriesDelivered
+		total.BatchesAcked += ar.BatchesAcked
+		total.CheckpointsDelivered += ar.CheckpointsDelivered
+		total.CheckpointCreated = total.CheckpointCreated || ar.CheckpointCreated
+		total.PendingEntries += ar.PendingEntries
+		total.PendingCheckpoints += ar.PendingCheckpoints
+		total.Deferred = total.Deferred || ar.Deferred
+		if aerr != nil {
+			errs = append(errs, fmt.Sprintf("archived %s: %v", archive.ChainID, aerr))
+		}
+	}
+	if len(errs) == 0 && !total.Deferred {
 		repairCollectorIfInstalled()
 	}
+	if len(archives) > 0 {
+		result = total
+		shipErr = nil
+		if len(errs) > 0 {
+			shipErr = fmt.Errorf("%s", strings.Join(errs, "; "))
+		}
+	}
 	if *jsonOut {
-		if err := emitJSON(result); err != nil {
-			return err
+		if len(archives) == 0 {
+			if err := emitJSON(result); err != nil {
+				return err
+			}
+		} else {
+			out := struct {
+				chain.ShipResult
+				Archived map[string]chain.ShipResult `json:"archived"`
+			}{result, archivedResults}
+			if err := emitJSON(out); err != nil {
+				return err
+			}
 		}
 	} else if result.Deferred {
 		fmt.Printf("chain ship deferred by backoff: %d pending entry(ies), %d pending checkpoint(s)\n",
@@ -354,6 +549,12 @@ func cmdChainShip(args []string) error {
 		fmt.Printf("chain shipped: %d entry(ies) in %d batch(es), %d checkpoint(s); pending %d/%d\n",
 			result.EntriesDelivered, result.BatchesAcked, result.CheckpointsDelivered,
 			result.PendingEntries, result.PendingCheckpoints)
+		for _, archive := range archives {
+			ar := archivedResults[archive.ChainID]
+			fmt.Printf("  archived %s: shipped %d entry(ies) in %d batch(es), %d checkpoint(s); pending %d/%d\n",
+				archive.ChainID, ar.EntriesDelivered, ar.BatchesAcked, ar.CheckpointsDelivered,
+				ar.PendingEntries, ar.PendingCheckpoints)
+		}
 	}
 	return shipErr
 }

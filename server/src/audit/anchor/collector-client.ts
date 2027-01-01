@@ -5,8 +5,9 @@
  * pinned public key before a delivery is recorded.
  */
 import {
-  parseCollectorReceipt, verifyCollectorReceipt,
+  parseCollectorReceipt, verifyCollectorReceiptWithKeys,
 } from '../protocol.js';
+import { auditKeyFingerprint } from '../core.js';
 import type {
   AuditBatchEnvelope, CheckpointArtifact, CollectorReceipt,
 } from '../protocol.js';
@@ -75,20 +76,33 @@ async function readBounded(res: Response): Promise<string> {
 export class CollectorClient {
   private readonly baseUrl: string;
   private readonly writeToken: string;
-  private readonly collectorPublicKey: Uint8Array;
+  private readonly collectorPublicKeys: Uint8Array[];
   private readonly timeoutMs: number;
   private readonly fetchImpl: FetchLike;
 
   constructor(opts: {
     baseUrl: string;
     writeToken: string;
-    collectorPublicKey: Uint8Array;
+    collectorPublicKey?: Uint8Array;
+    collectorPublicKeys?: Uint8Array[];
     timeoutMs: number;
     fetchImpl?: FetchLike;
   }) {
+    const keys: Uint8Array[] = [];
+    if (opts.collectorPublicKey) keys.push(opts.collectorPublicKey);
+    for (const key of opts.collectorPublicKeys ?? []) keys.push(key);
+    const seen = new Set<string>();
+    this.collectorPublicKeys = keys.filter((key) => {
+      const fp = auditKeyFingerprint(key);
+      if (seen.has(fp)) return false;
+      seen.add(fp);
+      return true;
+    });
+    if (this.collectorPublicKeys.length === 0) {
+      throw new Error('collector client: pinned collector public key required');
+    }
     this.baseUrl = opts.baseUrl.replace(/\/+$/, '');
     this.writeToken = opts.writeToken;
-    this.collectorPublicKey = opts.collectorPublicKey;
     this.timeoutMs = opts.timeoutMs;
     this.fetchImpl = opts.fetchImpl ?? fetch;
   }
@@ -144,7 +158,7 @@ export class CollectorClient {
 
   private parseAndVerifyReceipt(raw: unknown): CollectorReceipt {
     const receipt = parseCollectorReceipt(raw);
-    if (!receipt || !verifyCollectorReceipt(this.collectorPublicKey, receipt)) {
+    if (!receipt || !verifyCollectorReceiptWithKeys(this.collectorPublicKeys, receipt)) {
       throw new CollectorDeliveryError('collector receipt signature or shape invalid');
     }
     return receipt;

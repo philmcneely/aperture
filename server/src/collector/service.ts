@@ -23,7 +23,7 @@ import {
   StoreConflictError, StoreCorruptionError, StoreLimitError,
 } from './store.js';
 import type { CollectorStore } from './store.js';
-import { resolveChainSigner } from './signers.js';
+import { resolveArtifactSigner, resolveChainSigner } from './signers.js';
 
 const STORED_FORMATS = [AUDIT_BATCH_FORMAT, AUDIT_CHECKPOINT_FORMAT, COLLECTOR_RECEIPT_FORMAT];
 
@@ -142,6 +142,7 @@ export function createCollectorApp(opts: {
     collectorId: config.collectorId,
     collectorKeyFingerprint: config.collectorKeyFingerprint,
     serverKeyFingerprint: config.serverKeyFingerprint,
+    serverKeyFingerprints: config.serverPublicKeys.map((k) => k.fingerprint),
     sensorKeyFingerprints: config.sensorPublicKeys.map((k) => k.fingerprint),
     sensorWriteTokenConfigured: Boolean(config.sensorWriteToken) || Object.keys(config.sensorWriteTokens).length > 0,
     sensorWriteTokenCount: Object.keys(config.sensorWriteTokens).length > 0
@@ -182,7 +183,8 @@ export function createCollectorApp(opts: {
       if (batch.entries.length > config.maxBatchRows) {
         return c.json({ error: `batch exceeds maximum of ${config.maxBatchRows} entries` }, 413);
       }
-      if (!verifyAuditBatch(signer.publicKey, batch)) {
+      const batchSigner = resolveArtifactSigner(config, chainId, batch.serverKeyFingerprint);
+      if (!batchSigner || !verifyAuditBatch(batchSigner.publicKey, batch)) {
         return c.json({ error: 'invalid batch signature or key fingerprint' }, 422);
       }
       let prev = batch.firstPrevHash;
@@ -260,7 +262,8 @@ export function createCollectorApp(opts: {
       const artifact = parseCheckpointArtifact(raw);
       if (!artifact) return c.json({ error: 'malformed checkpoint artifact' }, 422);
       if (artifact.chainId !== chainId) return c.json({ error: 'checkpoint chainId mismatch' }, 422);
-      if (!verifyCheckpointArtifact(signer.publicKey, artifact)) {
+      const checkpointSigner = resolveArtifactSigner(config, chainId, artifact.keyFingerprint);
+      if (!checkpointSigner || !verifyCheckpointArtifact(checkpointSigner.publicKey, artifact)) {
         return c.json({ error: 'invalid checkpoint signature or key fingerprint' }, 422);
       }
       const normalized = normalizeCheckpointArtifact(artifact);
@@ -297,6 +300,12 @@ export function createCollectorApp(opts: {
         }
         if (normalized.rowCount === l.rowCount && normalized.headHash !== l.headHash) {
           return c.json({ error: 'checkpoint head changed without new rows' }, 409);
+        }
+        if (l.keyFingerprint && normalized.keyFingerprint !== l.keyFingerprint) {
+          const history = await store.listAllCheckpoints(chainId, 20_000);
+          if (history.some((c) => c.keyFingerprint === normalized.keyFingerprint)) {
+            return c.json({ error: 'checkpoint key rollback or downgrade rejected' }, 409);
+          }
         }
       } else {
         if (normalized.checkpointSeq !== 1) {
@@ -411,8 +420,9 @@ export function createCollectorApp(opts: {
           id: config.collectorId,
           keyFingerprint: config.collectorKeyFingerprint,
           serverKeyFingerprint: config.serverKeyFingerprint,
+          serverKeyFingerprints: config.serverPublicKeys.map((k) => k.fingerprint),
           signerKind: signer?.kind ?? null,
-          signerKeyFingerprint: signer?.fingerprint ?? null,
+          signerKeyFingerprint: latest?.keyFingerprint ?? signer?.fingerprint ?? null,
           storage: store.backend,
         },
         entries,
