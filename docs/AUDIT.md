@@ -33,7 +33,9 @@ without trusting the server or its database:
 ```bash
 aperture-server audit verify-export audit-export.json \
   --server-public-key audit-public-key.bin \
-  --expected-chain-id <chain-id>
+  --collector-public-key collector-public-key.bin \
+  --expected-chain-id <chain-id> \
+  --collector-export collector-export.json
 ```
 
 The public-key file may be a raw 1952-byte ML-DSA-65 key or its base64 text.
@@ -43,6 +45,15 @@ latest checkpoint matches the recomputed head and row count. It fails on
 edited/deleted/reordered rows, checkpoint gaps or rollbacks, a missing
 checkpoint for a non-empty chain, or a chain-id mismatch. Verification output
 contains hashes, counts, and status only.
+
+With `--collector-export FILE` (the read-only collector
+`GET /v1/chains/:chainId/export` response), the verifier independently checks
+the collector export's chain, checkpoint history, and signed receipts, then
+cross-checks chain id, head/row-count, and checkpoint history against the
+server export. An older/self-consistent server prefix is reported as
+`ROLLBACK_OR_TRUNCATION`; a diverged head/prefix or checkpoint is reported as
+`FORK`. A server ahead of the last collected head is accepted only when the
+shared prefix matches (with a warning). Single-export mode is unchanged.
 
 ## Honest limits
 
@@ -300,8 +311,24 @@ signed JSON artifacts without requiring the collector service:
 - Offline `audit verify-export --collector-public-key FILE` verifies both
   signed collector receipts and WORM-anchor artifact digests, checks entry/
   checkpoint prefix consistency, and flags `ROLLBACK_OR_TRUNCATION` / `FORK`
-  mismatches and unanchored exports. Use the S3/directory public retrieval or
-  collector read APIs to independently compare the externally held head.
+  mismatches and unanchored exports. Add `--collector-export FILE` to verify
+  the independently fetched collector export and compare its chain/head/
+  checkpoint history against the server export; this detects a restored or
+  truncated server DB even when its local delivery rows are self-consistent.
+  Fetch the collector export read-only without putting bearer tokens in argv:
+
+  ```bash
+  APERTURE_COLLECTOR_READ_TOKEN_FILE=/path/to/collector-read.token \
+    node scripts/fetch-collector-export.mjs \
+    https://collector.example <chain-id> collector-export.json
+  aperture-server audit verify-export audit-export.json \
+    --server-public-key audit-public-key.bin \
+    --collector-public-key collector-public-key.bin \
+    --collector-export collector-export.json
+  ```
+
+  The helper writes mode `0600`, refuses non-loopback plaintext unless
+  `APERTURE_COLLECTOR_ALLOW_PLAINTEXT=1`, and never prints token values.
 
 ## Operations runbook
 

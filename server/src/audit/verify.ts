@@ -24,6 +24,9 @@ export interface AuditExportBundle {
   checkpoint?: unknown;
   checkpoints?: unknown;
   anchors?: unknown;
+  receipts?: unknown;
+  collector?: unknown;
+  exportedAt?: unknown;
 }
 
 export interface VerifyExportOptions {
@@ -34,6 +37,12 @@ export interface VerifyExportOptions {
   requireCheckpoint?: boolean;
   /** Require full checkpoint history when the latest v2 checkpoint has a previous link (default true). */
   requireCheckpointLinks?: boolean;
+  /**
+   * Optional collector /v1/chains/:chainId/export bundle. When supplied it is
+   * verified independently and cross-checked against the server export for
+   * rollback/truncation and fork detection.
+   */
+  collectorExport?: AuditExportBundle;
 }
 
 export interface VerifyExportResult {
@@ -46,6 +55,24 @@ export interface VerifyExportResult {
   linksVerified: boolean;
   anchorsChecked: number;
   anchored: boolean;
+  collectorVerified?: boolean;
+  collectorChecked?: number;
+  collectorHeadHash?: string | null;
+  collectorHeadSeq?: number | null;
+  collectorRowCount?: number;
+  crossChecked?: boolean;
+  errors: string[];
+  warnings: string[];
+}
+
+interface CollectorExportCheck {
+  ok: boolean;
+  chainId?: string;
+  headHash: string | null;
+  headSeq: number | null;
+  rowCount: number;
+  checkpoints: CheckpointLike[];
+  receiptsChecked: number;
   errors: string[];
   warnings: string[];
 }
@@ -91,6 +118,200 @@ function checkpointIdOf(raw: unknown): string | null {
   if (typeof raw['checkpointId'] === 'string') return raw['checkpointId'];
   if (typeof raw['id'] === 'string') return raw['id'];
   return null;
+}
+
+function verifyCollectorExportBundle(
+  bundle: AuditExportBundle,
+  opts: { publicKey: Uint8Array; collectorPublicKey?: Uint8Array; expectedChainId?: string },
+): CollectorExportCheck {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+  const out: CollectorExportCheck = {
+    ok: false, headHash: null, headSeq: null, rowCount: 0, checkpoints: [],
+    receiptsChecked: 0, errors, warnings,
+  };
+  if (!isRecord(bundle)) {
+    errors.push('collector export must be a JSON object');
+    return out;
+  }
+  if (bundle['format'] !== 'aperture-audit-chain-v1') {
+    errors.push('collector export format must be aperture-audit-chain-v1');
+  }
+  if (typeof bundle['chainId'] !== 'string' || bundle['chainId'].trim() === '') {
+    errors.push('collector export chainId must be a non-empty string');
+  } else {
+    out.chainId = bundle['chainId'];
+    if (opts.expectedChainId && bundle['chainId'] !== opts.expectedChainId) {
+      errors.push('collector export chainId does not match server export');
+    }
+  }
+  if (!Array.isArray(bundle['entries'])) {
+    errors.push('collector export entries must be an array');
+    return out;
+  }
+  const entries: ParsedEntry[] = [];
+  for (let i = 0; i < bundle['entries'].length; i++) {
+    const parsed = parseEntry(bundle['entries'][i]);
+    if (!parsed || typeof parsed.seq !== 'number' || !Number.isInteger(parsed.seq) || parsed.seq <= 0) {
+      errors.push(`collector export entry ${i}: malformed audit row`);
+      continue;
+    }
+    if (entries.length > 0 && parsed.seq <= entries[entries.length - 1]!.seq!) {
+      errors.push(`collector export entry sequence order invalid at ${parsed.id}`);
+      continue;
+    }
+    entries.push(parsed);
+  }
+  out.rowCount = entries.length;
+  const last = entries[entries.length - 1];
+  out.headHash = last?.entryHash ?? null;
+  out.headSeq = typeof last?.seq === 'number' ? last.seq : null;
+  if (entries.length > 0) {
+    const chain = verifyEntries(entries);
+    if (!chain.ok) {
+      errors.push(`collector export audit chain invalid at ${chain.brokenAt ?? 'unknown'}: ${chain.reason ?? 'unknown reason'}`);
+    }
+  }
+
+  const history: CheckpointLike[] = [];
+  if (bundle['checkpoints'] !== undefined) {
+    if (!Array.isArray(bundle['checkpoints'])) {
+      errors.push('collector export checkpoints must be an array');
+    } else {
+      for (let i = 0; i < bundle['checkpoints'].length; i++) {
+        const raw = bundle['checkpoints'][i];
+        const parsed = parseCheckpointArtifact(raw) ?? parseCheckpoint(raw);
+        if (!parsed) {
+          errors.push(`collector export checkpoint history ${i}: malformed checkpoint`);
+        } else {
+          history.push(parsed);
+        }
+      }
+    }
+  }
+  out.checkpoints = history;
+  if (history.length > 0) {
+    const links = verifyCheckpointLinks(opts.publicKey, history);
+    if (!links.ok) {
+      errors.push(`collector export checkpoint history invalid at ${links.brokenAt ?? 'unknown'}: ${links.reason ?? 'unknown reason'}`);
+    }
+  }
+  const rawLatest = bundle['checkpoint'];
+  const latest = rawLatest === null || rawLatest === undefined
+    ? null : parseCheckpointArtifact(rawLatest) ?? parseCheckpoint(rawLatest);
+  if (rawLatest !== null && rawLatest !== undefined && !latest) {
+    errors.push('collector export latest checkpoint is malformed');
+  }
+  if (latest) {
+    if (!verifyCheckpoint(opts.publicKey, latest)) {
+      errors.push('collector export latest checkpoint signature, key fingerprint, or id is invalid');
+    } else {
+      if (latest.chainId != null && out.chainId && latest.chainId !== out.chainId) {
+        errors.push('collector export latest checkpoint chainId mismatch');
+      }
+      if (latest.headHash !== out.headHash) {
+        errors.push('collector export latest checkpoint headHash does not match its chain head');
+      }
+      if (Number(latest.rowCount) !== out.rowCount) {
+        errors.push('collector export latest checkpoint rowCount does not match its chain');
+      }
+    }
+    if (history.length > 0) {
+      const lastHist = history[history.length - 1]!;
+      const latestId = checkpointIdOf(latest);
+      const histId = lastHist.checkpointId ?? lastHist.id;
+      if (latestId !== histId || latest.signature !== lastHist.signature) {
+        errors.push('collector export latest checkpoint does not match checkpoint history');
+      }
+    }
+  } else if (entries.length > 0) {
+    errors.push('collector export has audit entries but no signed checkpoint');
+  }
+
+  const bySeq = new Map<number, number>();
+  entries.forEach((e, i) => bySeq.set(e.seq!, i));
+  const checkpointById = new Map<string, CheckpointLike>();
+  history.forEach((c) => {
+    const id = c.checkpointId ?? c.id;
+    if (id) checkpointById.set(id, c);
+  });
+  if (latest) {
+    const id = checkpointIdOf(latest);
+    if (id) checkpointById.set(id, latest);
+  }
+  for (const c of history) {
+    const cpSeq = c.headSeq;
+    if (typeof cpSeq !== 'number') continue;
+    const idx = bySeq.get(cpSeq);
+    if (idx === undefined) {
+      errors.push(`collector export checkpoint ${c.checkpointId ?? c.id ?? 'unknown'}: headSeq ${cpSeq} is not in entries`);
+      continue;
+    }
+    if (idx + 1 !== Number(c.rowCount) || entries[idx]!.entryHash !== c.headHash) {
+      errors.push(`collector export checkpoint ${c.checkpointId ?? c.id ?? 'unknown'}: head does not match entry prefix`);
+    }
+  }
+
+  const rawReceipts = bundle['receipts'];
+  if (rawReceipts !== undefined) {
+    if (!Array.isArray(rawReceipts)) {
+      errors.push('collector export receipts must be an array');
+    } else {
+      let keyWarningShown = false;
+      for (let i = 0; i < rawReceipts.length; i++) {
+        const raw = rawReceipts[i];
+        const receipt = parseCollectorReceipt(raw);
+        if (!receipt) {
+          errors.push(`collector export receipt ${i}: malformed collector receipt`);
+          continue;
+        }
+        if (opts.collectorPublicKey) {
+          if (!verifyCollectorReceipt(opts.collectorPublicKey, raw)) {
+            errors.push(`collector export receipt ${i}: signature, key fingerprint, or id invalid`);
+            continue;
+          }
+        } else if (!keyWarningShown) {
+          warnings.push('collector public key not provided; collector export receipt signatures not verified');
+          keyWarningShown = true;
+        }
+        if (out.chainId && receipt.chainId !== out.chainId) {
+          errors.push(`collector export receipt ${i}: chainId mismatch`);
+          continue;
+        }
+        out.receiptsChecked++;
+        if (receipt.kind === 'entries') {
+          if (receipt.firstSeq === null || receipt.lastSeq === null) {
+            errors.push(`collector export receipt ${i}: entries receipt missing seq range`);
+            continue;
+          }
+          const firstIdx = bySeq.get(receipt.firstSeq);
+          const lastIdx = bySeq.get(receipt.lastSeq);
+          if (firstIdx === undefined || lastIdx === undefined || firstIdx > lastIdx) {
+            errors.push(`collector export receipt ${i}: entry seq range not in collected entries`);
+            continue;
+          }
+          if (entries[lastIdx]!.entryHash !== receipt.headHash) {
+            errors.push(`collector export receipt ${i}: headHash does not match collected entry`);
+          }
+          if (lastIdx + 1 !== receipt.rowCount) {
+            errors.push(`collector export receipt ${i}: rowCount does not match collected prefix`);
+          }
+        } else {
+          const cp = receipt.checkpointId ? checkpointById.get(receipt.checkpointId) : undefined;
+          if (!cp) {
+            errors.push(`collector export receipt ${i}: checkpoint is not stored in export`);
+          } else if (cp.headHash !== receipt.headHash || Number(cp.rowCount) !== receipt.rowCount) {
+            errors.push(`collector export receipt ${i}: checkpoint receipt fields mismatch`);
+          }
+        }
+      }
+    }
+  } else if (entries.length > 0) {
+    warnings.push('collector export has no receipts included');
+  }
+
+  out.ok = errors.length === 0;
+  return out;
 }
 
 /** Construct the canonical v2 artifact form for anchor digest verification. */
@@ -368,6 +589,75 @@ export function verifyExportBundle(bundle: AuditExportBundle, opts: VerifyExport
     warnings.push('unanchored: no external anchor receipts included');
   }
   result.anchored = result.anchorsChecked > 0;
+
+  if (opts.collectorExport) {
+    result.crossChecked = true;
+    const collector = verifyCollectorExportBundle(opts.collectorExport, {
+      publicKey: opts.publicKey,
+      collectorPublicKey: opts.collectorPublicKey,
+      expectedChainId: result.chainId ?? opts.expectedChainId,
+    });
+    result.collectorVerified = collector.ok;
+    result.collectorChecked = collector.rowCount;
+    result.collectorHeadHash = collector.headHash;
+    result.collectorHeadSeq = collector.headSeq;
+    result.collectorRowCount = collector.rowCount;
+    for (const err of collector.errors) errors.push(`collector export: ${err}`);
+    for (const warning of collector.warnings) warnings.push(`collector export: ${warning}`);
+    if (collector.ok) {
+      if (result.chainId && collector.chainId && result.chainId !== collector.chainId) {
+        errors.push(`FORK server export chainId ${result.chainId} differs from collector export chainId ${collector.chainId}`);
+      }
+      if (collector.rowCount > result.rowCount) {
+        errors.push(`ROLLBACK_OR_TRUNCATION collector export has ${collector.rowCount} rows but server export has ${result.rowCount}`);
+      } else if (collector.rowCount === result.rowCount) {
+        if (collector.headHash !== result.headHash) {
+          errors.push(`FORK server export head ${result.headHash ?? 'none'} differs from collector export head ${collector.headHash ?? 'none'}`);
+        }
+      } else if (collector.rowCount > 0) {
+        const prefix = chained[collector.rowCount - 1];
+        if (!prefix || prefix.entryHash !== collector.headHash) {
+          errors.push(`FORK server export prefix at row ${collector.rowCount} differs from collector export head`);
+        } else {
+          warnings.push(`collector export is behind server export by ${result.rowCount - collector.rowCount} row(s)`);
+        }
+      } else if (result.rowCount > 0) {
+        warnings.push('collector export has no collected entries; external head cross-check limited');
+      }
+
+      const serverCheckpoints: CheckpointLike[] = [...history];
+      const latest = parseCheckpoint(rawCheckpoint);
+      if (latest) {
+        const latestId = latest.checkpointId ?? latest.id;
+        if (!serverCheckpoints.some((c) => (c.checkpointId ?? c.id) === latestId)) {
+          serverCheckpoints.push(latest);
+        }
+      }
+      for (const collCp of collector.checkpoints) {
+        const collId = collCp.checkpointId ?? collCp.id;
+        const collSeq = typeof collCp.checkpointSeq === 'number' ? collCp.checkpointSeq : null;
+        const byId = collId
+          ? serverCheckpoints.find((c) => (c.checkpointId ?? c.id) === collId)
+          : undefined;
+        if (byId) {
+          if (byId.headHash !== collCp.headHash ||
+              Number(byId.rowCount) !== Number(collCp.rowCount) ||
+              (collSeq !== null && Number(byId.checkpointSeq) !== collSeq)) {
+            errors.push(`FORK collector checkpoint ${collId} differs from server export checkpoint`);
+          }
+          continue;
+        }
+        const bySeq = collSeq !== null
+          ? serverCheckpoints.find((c) => typeof c.checkpointSeq === 'number' && c.checkpointSeq === collSeq)
+          : undefined;
+        if (bySeq) {
+          errors.push(`FORK collector checkpoint seq ${collSeq} differs from server export checkpoint`);
+        } else {
+          errors.push(`ROLLBACK_OR_TRUNCATION collector checkpoint ${collId ?? 'unknown'} is missing from server export`);
+        }
+      }
+    }
+  }
 
   result.ok = errors.length === 0;
   return result;

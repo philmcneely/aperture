@@ -6,6 +6,13 @@ each released version.
 
 ## v0.14.0 (upcoming)
 
+- Independent collector-export cross-check: `aperture-server audit
+  verify-export --collector-export FILE` independently verifies collector
+  chain/checkpoint/receipt signatures and compares chain id, head/row count,
+  and checkpoint history against the server export, flagging
+  `ROLLBACK_OR_TRUNCATION`/`FORK` for older or diverged server exports;
+  add read-only `scripts/fetch-collector-export.mjs` token-file helper,
+  runbook docs, unit tests, and live e2e coverage
 - Sensor local ledger hardening: `sync` verifies the local hash chain before
   shipping and surfaces tampering failures without changing enforcement
   decisions; `doctor` reports local chain verification; new
