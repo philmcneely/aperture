@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import axe from 'axe-core';
 import { Cases, Indicators, Rules } from './pages.js';
@@ -228,9 +228,43 @@ describe('dashboard pages', () => {
     await expectNoAxeViolations();
     fireEvent.click(titleButton);
     await screen.findByRole('heading', { level: 1, name: /Suspicious shell chain/ });
-    await screen.findByText('main-session');
-    expect(screen.getByText(/worker/)).toBeTruthy();
+    const child = within(await screen.findByRole('row', { name: /permission.denied/ }));
+    expect(child.getByText('claude-code:main · worker')).toBeTruthy();
+    expect(child.getByText('evt_2')).toBeTruthy();
+    expect(child.getByRole('link', { name: 'child-session' }).getAttribute('href')).toBe('#case-sess_b');
+    const parent = child.getByRole('link', { name: 'main-session' });
+    expect(document.querySelector(parent.getAttribute('href')!)?.textContent).toContain('main-session');
+    const root = within(screen.getByRole('row', { name: /command.exec/ }));
+    expect(root.getByText('claude-code:main')).toBeTruthy();
+    expect(root.getAllByRole('link')).toHaveLength(1);
     await expectNoAxeViolations();
+  });
+
+  it('keeps cyclic and missing parents visible without inferring links from a shared tree', async () => {
+    const [root, child] = caseDetail.sessionTree;
+    const orphan = { ...child!, sessionId: 'sess_c', externalSessionId: 'orphan', parentSessionId: 'outside-case' };
+    vi.spyOn(api, 'me').mockResolvedValue(viewer);
+    vi.spyOn(api, 'cases').mockResolvedValue({ cases: [caseRow] });
+    vi.spyOn(api, 'caseDetail').mockResolvedValue({
+      ...caseDetail, sessionTree: [{ ...root!, parentSessionId: 'sess_b' }, child!, orphan],
+    });
+    const events = vi.spyOn(api, 'caseEvents').mockResolvedValue({
+      events: [{ ...caseEvents[0]!, machineId: 'other' }, caseEvents[1]!],
+    });
+    renderPage(<Cases />);
+    fireEvent.click(await screen.findByRole('button', { name: caseRow.title }));
+    const tree = within(await screen.findByRole('table', { name: 'Session tree' }));
+    expect(tree.getAllByRole('row')).toHaveLength(4);
+    expect(tree.getAllByText('Parent cycle')).toHaveLength(2);
+    expect(tree.getByText('Parent unavailable')).toBeTruthy();
+    const event = within(await screen.findByRole('row', { name: /permission.denied/ }));
+    expect(event.getByText('Parent cycle')).toBeTruthy();
+    expect(event.getAllByRole('link')).toHaveLength(1);
+    const unmatched = within(screen.getByRole('row', { name: /command.exec/ }));
+    expect(unmatched.queryByRole('link')).toBeNull();
+    expect(unmatched.getByText(/Session unavailable · sess_a/)).toBeTruthy();
+    expect(screen.queryByText(/outside-case/)).toBeNull();
+    expect(events).toHaveBeenCalledTimes(1);
   });
 
   it('indicators page: renders indicators and pivots with labeled filters and passes axe', async () => {

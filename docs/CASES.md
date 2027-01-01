@@ -130,6 +130,12 @@ The React **Cases** page provides:
   event timeline, evidence references, indicators, findings, and signed
   `.tar.gz`/`.json` export buttons
 
+The timeline shows each event ID and its reported agent and subagent.
+Session links stay within the case and require the same owner and machine.
+Parent links use the reported `parentSessionId`. A shared tree ID alone
+does not establish a parent. Missing parents and cycles are labeled in the
+tree and timeline.
+
 ## Privacy and verification
 
 - Case bundles include only metadata and existing redacted/capped action
