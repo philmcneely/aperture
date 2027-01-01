@@ -486,18 +486,28 @@ describe.skipIf(!url)('audit chain + checkpoints', () => {
       expect(verifyBody.anchored?.sinks).toHaveLength(2);
       expect(verifyBody.latestCheckpoint?.id).toBeTruthy();
 
-      const exportRes = await apiApp.request('/api/v1/audit/export', { headers: { Authorization: 'Bearer analyst' } });
-      const exportBody = await exportRes.json() as { anchors: { receipt: unknown }[]; chainId: string };
-      expect(exportBody.anchors.length).toBeGreaterThan(0);
+      // Other DB test files append audit rows concurrently on the shared
+      // disposable Postgres; re-checkpoint immediately before export and retry
+      // if a concurrent append advanced the head between checkpoint and export.
+      let exportBody: { anchors: { receipt: unknown }[]; chainId: string } | undefined;
+      let exportVerify: ReturnType<typeof verifyExportBundle> | undefined;
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const caughtUpRun = await worker.runOnce({ checkpoint: true, force: true });
+        if (caughtUpRun.checkpoint?.id) createdCheckpointIds.push(caughtUpRun.checkpoint.id);
+        const exportRes = await apiApp.request('/api/v1/audit/export', { headers: { Authorization: 'Bearer analyst' } });
+        exportBody = await exportRes.json() as { anchors: { receipt: unknown }[]; chainId: string };
+        exportVerify = verifyExportBundle(exportBody, {
+          publicKey: kp.publicKey,
+          collectorPublicKey: collectorCfg.collectorPublicKey,
+          expectedChainId: chainId,
+        });
+        if (exportVerify.ok) break;
+      }
+      expect(exportBody?.anchors.length).toBeGreaterThan(0);
       expect(JSON.stringify(exportBody)).not.toContain(WRITE_TOKEN);
-      const exportVerify = verifyExportBundle(exportBody, {
-        publicKey: kp.publicKey,
-        collectorPublicKey: collectorCfg.collectorPublicKey,
-        expectedChainId: chainId,
-      });
-      expect(exportVerify.ok, JSON.stringify(exportVerify)).toBe(true);
-      expect(exportVerify.anchored).toBe(true);
-      expect(exportVerify.anchorsChecked).toBeGreaterThan(0);
+      expect(exportVerify?.ok, JSON.stringify(exportVerify)).toBe(true);
+      expect(exportVerify?.anchored).toBe(true);
+      expect(exportVerify?.anchorsChecked).toBeGreaterThan(0);
 
       const unconfigured = auditRoutes({
         db, authenticate: auth, signingSeed: kp.privateSeed, publicKey: kp.publicKey,
