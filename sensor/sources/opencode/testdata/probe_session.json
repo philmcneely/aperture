@@ -1,0 +1,58 @@
+{
+  "sessions": [
+    {
+      "id": "ses_probe_fixture",
+      "project_id": "proj_probe",
+      "parent_id": "",
+      "time_created": 1798830032511,
+      "time_updated": 1798830032785,
+      "tokens_input": 20,
+      "tokens_output": 10,
+      "tokens_reasoning": 0,
+      "tokens_cache_read": 0,
+      "tokens_cache_write": 0
+    }
+  ],
+  "messages": [
+    {
+      "id": "msg_probe_user",
+      "session_id": "ses_probe_fixture",
+      "type": "user",
+      "seq": 4,
+      "time_created": 1798830032759,
+      "time_updated": 1798830032759,
+      "data": {
+        "time": {"created": 1798830032759},
+        "text": "Aperture probe: reply with the single word OK.",
+        "files": []
+      }
+    },
+    {
+      "id": "msg_probe_assistant",
+      "session_id": "ses_probe_fixture",
+      "type": "assistant",
+      "seq": 7,
+      "time_created": 1798830032768,
+      "time_updated": 1798830032785,
+      "data": {
+        "time": {"created": 1798830032768, "firstToken": 1798830032781, "streamed": 1798830032784, "completed": 1798830032785},
+        "agent": "build",
+        "model": {"id": "local-probe", "providerID": "openai", "variant": "default"},
+        "content": [],
+        "finish": "stop",
+        "native": {"responseId": "resp_aperture_probe"},
+        "cost": 0,
+        "tokens": {"input": 10, "output": 5, "reasoning": 0, "cache": {"read": 0, "write": 0}}
+      }
+    },
+    {
+      "id": "msg_probe_idle",
+      "session_id": "ses_probe_fixture",
+      "type": "idle",
+      "seq": 13,
+      "time_created": 1798830032787,
+      "time_updated": 1798830032787,
+      "data": {"time": {"created": 1798830032787}, "outcome": "succeeded"}
+    }
+  ]
+}

@@ -1,0 +1,889 @@
+#!/usr/bin/env python3
+"""Bounded local-model deep-session probe for path/session verification.
+
+Starts the keyless model stub on loopback, runs a tiny prompt through each
+installed CLI with an isolated HOME, snapshots the resulting store, and asks
+the sensor to parse paths/sessions/timeline against that snapshot. All install,
+CLI, and parse failures are non-fatal warnings recorded in a structured report.
+
+The report contains counts, slugs, version strings, and generic blocker
+categories only. It never records prompts, completions, transcripts, raw
+paths, tokens, or raw CLI stderr/stdout.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Callable
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from probe_model_stub import StubServer  # noqa: E402
+
+PROMPT = "Aperture probe: reply with the single word OK."
+VERSION_RE = re.compile(r"v?\d+(?:\.\d+){1,3}(?:[-+][A-Za-z0-9._-]+)?")
+MAX_CAPTURE = 4000
+
+REMOVED_ENV = (
+    "OPENAI_API_KEY",
+    "OPENAI_BASE_URL",
+    "OPENAI_API_BASE",
+    "OPENAI_ORG_ID",
+    "ANTHROPIC_API_KEY",
+    "ANTHROPIC_AUTH_TOKEN",
+    "ANTHROPIC_BASE_URL",
+    "GEMINI_API_KEY",
+    "GOOGLE_API_KEY",
+    "GOOGLE_GEMINI_BASE_URL",
+    "GOOGLE_VERTEX_BASE_URL",
+    "GOOGLE_GENAI_USE_VERTEXAI",
+    "XAI_API_KEY",
+    "MISTRAL_API_KEY",
+    "META_API_KEY",
+    "MODEL_API_KEY",
+    "DEEPSEEK_API_KEY",
+    "MOONSHOT_API_KEY",
+    "KIMI_API_KEY",
+    "MINIMAX_API_KEY",
+    "AZURE_OPENAI_API_KEY",
+    "AZURE_OPENAI_ENDPOINT",
+    "AWS_ACCESS_KEY_ID",
+    "AWS_SECRET_ACCESS_KEY",
+    "AWS_SESSION_TOKEN",
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "ALL_PROXY",
+    "http_proxy",
+    "https_proxy",
+    "all_proxy",
+)
+
+
+@dataclass
+class Profile:
+    surface: str
+    binary: str | tuple[str, ...]
+    args: list[str]
+    version_args: list[str] = field(default_factory=lambda: ["--version"])
+    prepare: Callable[[Path, str], None] | None = None
+    env: Callable[[str], dict[str, str]] | None = None
+    timeout: int = 45
+
+
+def write_text(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def write_json(path: Path, payload: dict) -> None:
+    write_text(path, json.dumps(payload, indent=2) + "\n")
+
+
+def xdg_env(stub: str) -> dict[str, str]:
+    return {}
+
+
+def _opencode_prepare(home: Path, stub: str) -> None:
+    config = {
+        "$schema": "https://opencode.ai/config.json",
+        "model": "openai/local-probe",
+        "provider": {
+            "openai": {
+                "npm": "@ai-sdk/openai",
+                "options": {"baseURL": stub + "/v1", "apiKey": "local-probe-key"},
+                "models": {"local-probe": {"name": "local-probe"}},
+            }
+        },
+    }
+    write_json(home / ".config" / "opencode" / "opencode.json", config)
+    write_json(home / "AppData" / "Roaming" / "opencode" / "opencode.json", config)
+
+
+def _opencode_env(stub: str) -> dict[str, str]:
+    return {
+        "OPENCODE_DISABLE_AUTOUPDATE": "true",
+        "OPENCODE_DISABLE_MODELS_FETCH": "true",
+        "OPENCODE_DISABLE_LSP_DOWNLOAD": "true",
+        "OPENCODE_DISABLE_SHARE": "true",
+    }
+
+
+def _claude_prepare(home: Path, stub: str) -> None:
+    config = {"hasCompletedOnboarding": True, "theme": "dark"}
+    write_json(home / ".claude" / "settings.json", config)
+    write_json(home / ".claude.json", config)
+
+
+def _claude_env(stub: str) -> dict[str, str]:
+    return {
+        "ANTHROPIC_BASE_URL": stub,
+        "ANTHROPIC_AUTH_TOKEN": "local-probe-key",
+        "ANTHROPIC_API_KEY": "local-probe-key",
+        "ANTHROPIC_MODEL": "probe-model",
+        "ANTHROPIC_SMALL_FAST_MODEL": "probe-model",
+        "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+        "CLAUDE_CODE_DISABLE_TELEMETRY": "1",
+        "DISABLE_AUTOUPDATER": "1",
+    }
+
+
+def _codex_prepare(home: Path, stub: str) -> None:
+    toml = f"""model = "probe-model"
+model_provider = "local-probe"
+approval_policy = "never"
+sandbox_mode = "read-only"
+
+[model_providers.local-probe]
+name = "Local probe"
+base_url = "{stub}/v1"
+env_key = "LOCAL_PROBE_API_KEY"
+wire_api = "responses"
+"""
+    write_text(home / ".codex" / "config.toml", toml)
+
+
+def _codex_env(stub: str) -> dict[str, str]:
+    return {
+        "LOCAL_PROBE_API_KEY": "local-probe-key",
+        "OPENAI_API_KEY": "local-probe-key",
+        "CODEX_DISABLE_TELEMETRY": "1",
+    }
+
+
+def _gemini_prepare(home: Path, stub: str) -> None:
+    settings = {
+        "security": {"auth": {"selectedType": "gemini-api-key"}},
+        "model": {"name": "gemini-probe"},
+    }
+    write_json(home / ".gemini" / "settings.json", settings)
+    write_text(
+        home / ".gemini" / ".env",
+        f"GEMINI_API_KEY=local-probe-key\nGOOGLE_GEMINI_BASE_URL={stub}\nGEMINI_MODEL=gemini-probe\n",
+    )
+
+
+def _gemini_env(stub: str) -> dict[str, str]:
+    return {
+        "GEMINI_API_KEY": "local-probe-key",
+        "GOOGLE_GEMINI_BASE_URL": stub,
+        "GEMINI_MODEL": "gemini-probe",
+        "GEMINI_CLI_TRUST_WORKSPACE": "true",
+        "GEMINI_CLI_DISABLE_TELEMETRY": "1",
+    }
+
+
+def _goose_prepare(home: Path, stub: str) -> None:
+    config = "\n".join(
+        [
+            "GOOSE_PROVIDER: openai",
+            "GOOSE_MODEL: local-probe",
+            f"OPENAI_HOST: {stub}",
+            "OPENAI_BASE_PATH: v1/chat/completions",
+            "GOOSE_MAX_TURNS: 1",
+            "",
+        ]
+    )
+    write_text(home / ".config" / "goose" / "config.yaml", config)
+
+
+def _goose_env(stub: str) -> dict[str, str]:
+    return {
+        "GOOSE_PROVIDER": "openai",
+        "GOOSE_MODEL": "local-probe",
+        "OPENAI_HOST": stub,
+        "OPENAI_BASE_PATH": "v1/chat/completions",
+        "OPENAI_API_KEY": "local-probe-key",
+        "GOOSE_DISABLE_KEYRING": "1",
+        "GOOSE_MAX_TURNS": "1",
+        "GOOSE_TELEMETRY_ENABLED": "false",
+    }
+
+
+def _crush_prepare(home: Path, stub: str) -> None:
+    config = {
+        "$schema": "https://charm.land/crush.json",
+        "providers": {
+            "local-probe": {
+                "name": "Local probe",
+                "type": "completions",
+                "base_url": stub + "/v1",
+                "api_key": "local-probe-key",
+                "models": [
+                    {
+                        "id": "local-probe",
+                        "name": "local-probe",
+                        "context_window": 128000,
+                        "default_max_tokens": 512,
+                    }
+                ],
+            }
+        },
+        "models": {
+            "large": {"provider": "local-probe", "model": "local-probe"},
+            "small": {"provider": "local-probe", "model": "local-probe"},
+        },
+        "options": {"disable_provider_auto_update": True, "metrics": False},
+    }
+    write_json(home / ".config" / "crush" / "crush.json", config)
+
+
+def _crush_env(stub: str) -> dict[str, str]:
+    return {"CRUSH_DISABLE_PROVIDER_AUTO_UPDATE": "1"}
+
+
+def _pi_prepare(home: Path, stub: str) -> None:
+    models = {
+        "providers": {
+            "local-probe": {
+                "baseUrl": stub + "/v1",
+                "api": "openai-completions",
+                "apiKey": "local-probe-key",
+                "models": [{"id": "local-probe", "name": "local-probe"}],
+            }
+        }
+    }
+    write_json(home / ".pi" / "agent" / "models.json", models)
+
+
+def _pi_env(stub: str) -> dict[str, str]:
+    return {"PI_CODING_AGENT_DIR": ""}
+
+
+def _qwen_prepare(home: Path, stub: str) -> None:
+    settings = {
+        "selectedAuthType": "openai",
+        "model": {"name": "local-probe"},
+        "providers": {
+            "openai": {
+                "baseUrl": stub + "/v1",
+                "apiKey": "local-probe-key",
+                "models": [{"id": "local-probe", "name": "local-probe"}],
+            }
+        },
+    }
+    write_json(home / ".qwen" / "settings.json", settings)
+
+
+def _qwen_env(stub: str) -> dict[str, str]:
+    return {
+        "OPENAI_BASE_URL": stub + "/v1",
+        "OPENAI_API_KEY": "local-probe-key",
+        "OPENAI_MODEL": "local-probe",
+        "QWEN_MODEL": "local-probe",
+    }
+
+
+def _generic_openai_env(stub: str) -> dict[str, str]:
+    return {
+        "OPENAI_BASE_URL": stub + "/v1",
+        "OPENAI_API_BASE": stub + "/v1",
+        "OPENAI_API_KEY": "local-probe-key",
+        "OPENAI_MODEL": "local-probe",
+    }
+
+
+def _iflow_prepare(home: Path, stub: str) -> None:
+    settings = {
+        "selectedAuthType": "openai",
+        "model": {"name": "local-probe"},
+        "security": {"auth": {"selectedType": "openai"}},
+    }
+    write_json(home / ".iflow" / "settings.json", settings)
+
+
+def _tau_prepare(home: Path, stub: str) -> None:
+    write_text(
+        home / ".tau" / "config.json",
+        json.dumps(
+            {
+                "provider": "openai",
+                "model": "local-probe",
+                "api_base": stub + "/v1",
+                "api_key": "local-probe-key",
+            },
+            indent=2,
+        )
+        + "\n",
+    )
+
+
+def _hermes_prepare(home: Path, stub: str) -> None:
+    config = "\n".join(
+        [
+            "model:",
+            "  provider: openai",
+            "  model: local-probe",
+            f"  base_url: {stub}/v1",
+            "  api_key: local-probe-key",
+            "",
+        ]
+    )
+    write_text(home / ".hermes" / "config.yaml", config)
+
+
+def _openclaw_prepare(home: Path, stub: str) -> None:
+    config = {
+        "models": {
+            "providers": {
+                "local-probe": {
+                    "baseUrl": stub + "/v1",
+                    "apiKey": "local-probe-key",
+                    "api": "openai-completions",
+                    "models": [{"id": "local-probe", "name": "local-probe"}],
+                }
+            }
+        },
+        "agents": {"defaults": {"model": {"primary": "local-probe/local-probe"}}},
+    }
+    write_json(home / ".openclaw" / "openclaw.json", config)
+
+
+def _mimo_prepare(home: Path, stub: str) -> None:
+    config = {
+        "provider": {
+            "local-probe": {
+                "npm": "@ai-sdk/openai-compatible",
+                "options": {"baseURL": stub + "/v1", "apiKey": "local-probe-key"},
+                "models": {"local-probe": {"name": "local-probe"}},
+            }
+        },
+        "model": "local-probe/local-probe",
+    }
+    write_json(home / ".config" / "mimocode" / "mimocode.json", config)
+    write_json(home / ".config" / "opencode" / "opencode.json", config)
+
+
+def _vibe_prepare(home: Path, stub: str) -> None:
+    write_text(
+        home / ".vibe" / "config.toml",
+        f"""active_model = "local-probe"
+[[providers]]
+name = "openai"
+api_base = "{stub}/v1"
+api_key_env_var = "OPENAI_API_KEY"
+""",
+    )
+
+
+def _vibe_env(stub: str) -> dict[str, str]:
+    return {
+        "MISTRAL_API_BASE": stub + "/v1",
+        "MISTRAL_BASE_URL": stub + "/v1",
+        "MISTRAL_API_KEY": "local-probe-key",
+        **_generic_openai_env(stub),
+    }
+
+
+def _freehand_prepare(home: Path, stub: str) -> None:
+    write_json(
+        home / ".freehand" / "config.json",
+        {"provider": "openai", "model": "local-probe", "base_url": stub + "/v1", "api_key": "local-probe-key"},
+    )
+
+
+def _reasonix_prepare(home: Path, stub: str) -> None:
+    write_json(
+        home / ".reasonix" / "settings.json",
+        {"provider": "openai", "model": "local-probe", "base_url": stub + "/v1", "api_key": "local-probe-key"},
+    )
+
+
+def _factory_prepare(home: Path, stub: str) -> None:
+    write_json(
+        home / ".factory" / "config.json",
+        {
+            "custom_models": [
+                {
+                    "id": "local-probe",
+                    "provider": "openai",
+                    "base_url": stub + "/v1",
+                    "api_key": "local-probe-key",
+                }
+            ],
+            "default_model": "local-probe",
+        },
+    )
+
+
+def _dsh_prepare(home: Path, stub: str) -> None:
+    write_json(
+        home / ".dsh" / "config.json",
+        {"provider": "openai", "model": "local-probe", "base_url": stub + "/v1", "api_key": "local-probe-key"},
+    )
+
+
+def _letta_prepare(home: Path, stub: str) -> None:
+    write_json(
+        home / ".letta" / "settings.json",
+        {"provider": "openai", "model": "local-probe", "base_url": stub + "/v1", "api_key": "local-probe-key"},
+    )
+
+
+def _kimi_prepare(home: Path, stub: str) -> None:
+    write_text(
+        home / ".kimi" / "config.toml",
+        f"""default_model = "local-probe"
+[providers.openai]
+base_url = "{stub}/v1"
+api_key = "local-probe-key"
+""",
+    )
+
+
+def _minimax_prepare(home: Path, stub: str) -> None:
+    write_json(
+        home / ".minimax" / "config.json",
+        {"provider": "openai", "model": "local-probe", "base_url": stub + "/v1", "api_key": "local-probe-key"},
+    )
+
+
+def _grok_prepare(home: Path, stub: str) -> None:
+    write_json(
+        home / ".grok" / "config.json",
+        {"provider": "openai", "model": "local-probe", "base_url": stub + "/v1", "api_key": "local-probe-key"},
+    )
+
+
+def _opencode_args() -> list[str]:
+    return ["run", "--standalone", "--model", "openai/local-probe", "--format", "json", PROMPT]
+
+
+def _simple_env(extra: dict[str, str] | None = None) -> Callable[[str], dict[str, str]]:
+    def builder(stub: str) -> dict[str, str]:
+        env = _generic_openai_env(stub)
+        if extra:
+            env.update({k: v.replace("{stub}", stub) for k, v in extra.items()})
+        return env
+
+    return builder
+
+
+PROFILES: list[Profile] = [
+    Profile("opencode", "opencode", _opencode_args(), prepare=_opencode_prepare, env=_opencode_env),
+    Profile(
+        "claude-code",
+        "claude",
+        ["--print", "--output-format", "json", "--model", "probe-model", PROMPT],
+        prepare=_claude_prepare,
+        env=_claude_env,
+    ),
+    Profile(
+        "codex",
+        "codex",
+        ["exec", "--skip-git-repo-check", "--model", "probe-model", PROMPT],
+        prepare=_codex_prepare,
+        env=_codex_env,
+    ),
+    Profile(
+        "gemini-cli",
+        "gemini",
+        ["-p", PROMPT, "--model", "gemini-probe"],
+        prepare=_gemini_prepare,
+        env=_gemini_env,
+    ),
+    Profile(
+        "goose",
+        "goose",
+        ["run", "--provider", "openai", "--model", "local-probe", "--text", PROMPT],
+        prepare=_goose_prepare,
+        env=_goose_env,
+    ),
+    Profile("crush", "crush", ["run", "-m", "local-probe/local-probe", PROMPT], prepare=_crush_prepare, env=_crush_env),
+    Profile(
+        "pi",
+        "pi",
+        ["-p", PROMPT, "--model", "local-probe/local-probe"],
+        prepare=_pi_prepare,
+        env=_simple_env(),
+    ),
+    Profile(
+        "qwen-code",
+        "qwen",
+        ["-p", PROMPT],
+        prepare=_qwen_prepare,
+        env=_qwen_env,
+    ),
+    Profile(
+        "iflow-cli",
+        "iflow",
+        ["-p", PROMPT],
+        prepare=_iflow_prepare,
+        env=_simple_env({"IFLOW_BASE_URL": "{stub}/v1"}),
+    ),
+    Profile("hermes", "hermes", ["chat", "-q", PROMPT], prepare=_hermes_prepare, env=_simple_env({"HERMES_MODEL": "local-probe"})),
+    Profile("tau", "tau", ["-p", PROMPT], prepare=_tau_prepare, env=_simple_env({"TAU_MODEL": "local-probe"})),
+    Profile("openhands", "openhands", ["--task", PROMPT], env=_simple_env({"OPENHANDS_MODEL": "openai/local-probe"})),
+    Profile("factory-droid", "droid", ["exec", PROMPT], prepare=_factory_prepare, env=_simple_env()),
+    Profile("reasonix", "reasonix", ["-p", PROMPT], prepare=_reasonix_prepare, env=_simple_env()),
+    Profile("freehand", "freehand", ["-p", PROMPT], prepare=_freehand_prepare, env=_simple_env()),
+    Profile("deepseek-harness", "dsh", ["--profile", "headless", PROMPT], prepare=_dsh_prepare, env=_simple_env({"DSH_MODEL": "local-probe"})),
+    Profile("openclaw", "openclaw", ["agent", "--message", PROMPT, "--local"], prepare=_openclaw_prepare, env=_simple_env()),
+    Profile("mimo-code", ("mimo", "mcode"), ["-p", PROMPT], prepare=_mimo_prepare, env=_simple_env()),
+    Profile("letta-code", "letta", ["-p", PROMPT], prepare=_letta_prepare, env=_simple_env()),
+    Profile("kimi-code", "kimi", ["-p", PROMPT], prepare=_kimi_prepare, env=_simple_env()),
+    Profile("minimax-code", ("minimax", "mcode"), ["-p", PROMPT], prepare=_minimax_prepare, env=_simple_env()),
+    Profile("grok-build", "grok", ["-p", PROMPT], prepare=_grok_prepare, env=_simple_env()),
+    Profile("vibe", "vibe", ["-p", PROMPT], prepare=_vibe_prepare, env=_vibe_env),
+    Profile("open-interpreter", "interpreter", ["exec", PROMPT], env=_simple_env({"INTERPRETER_MODEL": "local-probe"})),
+    Profile("muse-code", "muse", ["exec", PROMPT], env=_simple_env()),
+    Profile("antigravity", "agy", ["-p", PROMPT], env=_simple_env()),
+    Profile("auggie", "auggie", ["-p", PROMPT], env=_simple_env({"AUGMENT_API_URL": "{stub}/v1"})),
+    Profile("paseo", "paseo", ["daemon", "run"], env=_simple_env()),
+    Profile("devin-cli", "devin", ["list"], env=_simple_env()),
+    Profile("junie", "junie", ["-p", PROMPT], env=_simple_env()),
+    Profile("aider", "aider", ["--model", "openai/local-probe", "--yes", "--message", PROMPT], env=_simple_env()),
+    Profile("cursor-cli", "cursor-agent", ["-p", PROMPT], env=_simple_env()),
+    Profile("jcode", "jcode", ["-p", PROMPT], env=_simple_env()),
+    Profile("trae", ("traecli", "traex"), ["-p", PROMPT], env=_simple_env()),
+    Profile("zcode", "zcode", ["-p", PROMPT], env=_simple_env()),
+]
+
+
+def os_key() -> str:
+    if sys.platform == "darwin":
+        return "darwin"
+    if sys.platform.startswith("win"):
+        return "windows"
+    return "linux"
+
+
+def base_env(home: Path) -> dict[str, str]:
+    env = os.environ.copy()
+    for key in REMOVED_ENV:
+        env.pop(key, None)
+    home_str = str(home)
+    env["HOME"] = home_str
+    env["USERPROFILE"] = home_str
+    env["APPDATA"] = str(home / "AppData" / "Roaming")
+    env["LOCALAPPDATA"] = str(home / "AppData" / "Local")
+    env["XDG_CONFIG_HOME"] = str(home / ".config")
+    env["XDG_DATA_HOME"] = str(home / ".local" / "share")
+    env["XDG_CACHE_HOME"] = str(home / ".cache")
+    env["XDG_STATE_HOME"] = str(home / ".local" / "state")
+    env["NO_PROXY"] = "127.0.0.1,localhost"
+    env["no_proxy"] = "127.0.0.1,localhost"
+    env["CI"] = "1"
+    env["TERM"] = "dumb"
+    env["NO_COLOR"] = "1"
+    env["DO_NOT_TRACK"] = "1"
+    env["DISABLE_TELEMETRY"] = "1"
+    env["DISABLE_AUTOUPDATER"] = "1"
+    return env
+
+
+def resolve_binary(profile: Profile) -> str | None:
+    names = profile.binary if isinstance(profile.binary, tuple) else (profile.binary,)
+    for name in names:
+        found = shutil.which(name)
+        if found:
+            return found
+    return None
+
+
+def run_executable(exe: str, args: list[str], *, cwd: str, env: dict[str, str], timeout: int, stdin=None, capture_output: bool = True):
+    if sys.platform.startswith("win") and exe.lower().endswith((".cmd", ".bat")):
+        return subprocess.run(
+            subprocess.list2cmdline([exe, *args]),
+            cwd=cwd,
+            env=env,
+            stdin=stdin,
+            capture_output=capture_output,
+            timeout=timeout,
+            shell=True,
+        )
+    return subprocess.run(
+        [exe, *args],
+        cwd=cwd,
+        env=env,
+        stdin=stdin,
+        capture_output=capture_output,
+        timeout=timeout,
+    )
+
+
+def sanitize_version(raw: str) -> str:
+    match = VERSION_RE.search(raw)
+    if not match:
+        return "unrecorded"
+    value = match.group(0)
+    if len(value) > 64:
+        value = value[:64]
+    return value
+
+
+def probe_version(profile: Profile, exe: str, env: dict[str, str]) -> str:
+    try:
+        proc = run_executable(
+            exe,
+            profile.version_args,
+            cwd=str(Path(env["HOME"])),
+            env=env,
+            stdin=subprocess.DEVNULL,
+            timeout=12,
+        )
+    except Exception:
+        return "unrecorded"
+    raw = (proc.stdout or b"")[:MAX_CAPTURE].decode("utf-8", "replace")
+    if not VERSION_RE.search(raw):
+        raw = (proc.stderr or b"")[:MAX_CAPTURE].decode("utf-8", "replace")
+    return sanitize_version(raw)
+
+
+def classify_blocker(exit_code: int | None, timed_out: bool, stdout: str, stderr: str) -> str:
+    if timed_out:
+        return "command-timed-out"
+    if exit_code not in (0, None):
+        lowered = (stdout + "\n" + stderr).lower()
+        if any(token in lowered for token in ("401", "403", "unauthorized", "authentication", "api key", "api_key", "login")):
+            return "auth-or-endpoint-rejected"
+        if any(token in lowered for token in ("404", "not found", "unknown endpoint")):
+            return "endpoint-not-found"
+        if any(token in lowered for token in ("connection refused", "timed out", "timeout", "network", "econnrefused")):
+            return "network-or-timeout"
+        if any(token in lowered for token in ("config", "invalid json", "parse", "missing required")):
+            return "config-rejected"
+        return f"exit-code-{exit_code}"
+    return ""
+
+
+def run_sensor_json(sensor: Path, args: list[str], env: dict[str, str], timeout: int = 90) -> dict | list:
+    proc = subprocess.run(
+        [str(sensor), *args],
+        cwd=str(env["HOME"]),
+        env=env,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        timeout=timeout,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(f"sensor {' '.join(args)} failed with exit {proc.returncode}")
+    return json.loads((proc.stdout or b"{}").decode("utf-8", "replace"))
+
+
+def summarize_sensor(sensor: Path, home: Path, env: dict[str, str], adapter_slugs: set[str], expected_bundles: set[str]) -> dict:
+    paths = run_sensor_json(sensor, ["paths", "--json"], env, timeout=45)
+    discovered = sorted({row.get("slug", "") for row in paths if isinstance(row, dict) and row.get("slug")})
+    found = bool(expected_bundles.intersection(discovered))
+    batch = run_sensor_json(sensor, ["scan", "--json"], env, timeout=90)
+    sessions = batch.get("sessions") or []
+    parsed_sessions = 0
+    parsed_turns = 0
+    parsed_actions = 0
+    for session in sessions:
+        slug = (session.get("attribution") or {}).get("toolSlug", "")
+        if adapter_slugs and slug not in adapter_slugs:
+            continue
+        parsed_sessions += 1
+        parsed_turns += len(session.get("turns") or [])
+        parsed_actions += len(session.get("actions") or [])
+    timeline = run_sensor_json(sensor, ["timeline", "--path", str(home), "--format", "json"], env, timeout=90)
+    timeline_sessions = timeline.get("sessions") if isinstance(timeline, dict) else []
+    timeline_sessions = timeline_sessions if isinstance(timeline_sessions, list) else []
+    timeline_events = 0
+    for item in timeline_sessions:
+        if isinstance(item, dict):
+            events = item.get("events")
+            timeline_events += len(events) if isinstance(events, list) else 0
+    return {
+        "discoveredBundles": discovered,
+        "expectedPathFound": found,
+        "parsedSessions": parsed_sessions,
+        "parsedTurns": parsed_turns,
+        "parsedActions": parsed_actions,
+        "timelineSessions": len(timeline_sessions),
+        "timelineEvents": timeline_events,
+    }
+
+
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--sensor", required=True, help="path to aperture-sensor binary")
+    parser.add_argument("--work-root", required=True, help="fresh directory for isolated profile homes")
+    parser.add_argument("--report", required=True, help="output JSON report path")
+    parser.add_argument("--tree-out", default="", help="optional relative file/directory tree JSON path")
+    parser.add_argument("--profile-timeout", type=int, default=45)
+    parser.add_argument("--only", default="", help="comma-separated surface slugs (local debugging)")
+    args = parser.parse_args(argv)
+
+    sensor = Path(args.sensor).resolve()
+    work_root = Path(args.work_root).resolve()
+    work_root.mkdir(parents=True, exist_ok=True)
+    only = {item.strip() for item in args.only.split(",") if item.strip()}
+
+    capability_info: dict[str, dict] = {}
+    capabilities_error = ""
+    try:
+        caps = run_sensor_json(sensor, ["capabilities", "--json"], base_env(work_root), timeout=45)
+        if isinstance(caps, list):
+            for cap in caps:
+                if isinstance(cap, dict) and isinstance(cap.get("agent"), str):
+                    capability_info[cap["agent"]] = cap
+    except Exception as exc:  # non-fatal; report every profile ineligible
+        capabilities_error = f"capabilities-unavailable: {type(exc).__name__}"
+
+    stub = StubServer().start()
+    profiles_report: list[dict] = []
+    warnings: list[str] = []
+    try:
+        for profile in PROFILES:
+            if only and profile.surface not in only:
+                continue
+            home = work_root / profile.surface
+            for sub in (
+                home / ".config",
+                home / ".local" / "share",
+                home / ".cache",
+                home / ".local" / "state",
+                home / "AppData" / "Roaming",
+                home / "AppData" / "Local",
+                home / "workspace",
+            ):
+                sub.mkdir(parents=True, exist_ok=True)
+            env = base_env(home)
+            if profile.env is not None:
+                env.update({k: v for k, v in profile.env(stub.base_url).items() if v != ""})
+            cap = capability_info.get(profile.surface, {})
+            adapter_slugs = set(cap.get("adapters") or [profile.surface])
+            expected_bundles = set(cap.get("pathBundles") or [])
+
+            exe = resolve_binary(profile)
+            row: dict = {
+                "surface": profile.surface,
+                "attempted": False,
+                "binaryFound": bool(exe),
+                "appVersion": "unrecorded",
+                "exitCode": None,
+                "timedOut": False,
+                "stubRequests": 0,
+                "discoveredBundles": [],
+                "expectedBundles": sorted(expected_bundles),
+                "expectedPathFound": False,
+                "parsedSessions": 0,
+                "parsedTurns": 0,
+                "parsedActions": 0,
+                "timelineSessions": 0,
+                "timelineEvents": 0,
+                "eligibleForVerified": False,
+                "blocker": "",
+            }
+            if not exe:
+                row["blocker"] = "not-installed"
+                profiles_report.append(row)
+                continue
+            row["appVersion"] = probe_version(profile, exe, env)
+            row["attempted"] = True
+            if profile.prepare is not None:
+                try:
+                    profile.prepare(home, stub.base_url)
+                except Exception as exc:
+                    row["blocker"] = f"config-seed-failed: {type(exc).__name__}"
+                    profiles_report.append(row)
+                    continue
+            before = stub.report()["totalRequests"]
+            timed_out = False
+            exit_code: int | None = None
+            stdout = stderr = ""
+            try:
+                proc = run_executable(
+                    exe,
+                    [a.replace("{prompt}", PROMPT) for a in profile.args],
+                    cwd=str(home / "workspace"),
+                    env=env,
+                    stdin=subprocess.DEVNULL,
+                    timeout=profile.timeout,
+                )
+                exit_code = proc.returncode
+                stdout = (proc.stdout or b"")[:MAX_CAPTURE].decode("utf-8", "replace")
+                stderr = (proc.stderr or b"")[:MAX_CAPTURE].decode("utf-8", "replace")
+            except subprocess.TimeoutExpired:
+                timed_out = True
+            except Exception as exc:
+                row["blocker"] = f"launch-failed: {type(exc).__name__}"
+                profiles_report.append(row)
+                continue
+            time.sleep(0.2)
+            row["exitCode"] = exit_code
+            row["timedOut"] = timed_out
+            row["stubRequests"] = stub.report()["totalRequests"] - before
+
+            try:
+                summary = summarize_sensor(sensor, home, env, adapter_slugs, expected_bundles)
+                row.update(summary)
+            except Exception as exc:
+                row["blocker"] = f"sensor-parse-failed: {type(exc).__name__}"
+            if not row["blocker"]:
+                if timed_out:
+                    row["blocker"] = "command-timed-out"
+                elif exit_code != 0:
+                    row["blocker"] = classify_blocker(exit_code, False, stdout, stderr)
+                elif row["stubRequests"] == 0:
+                    row["blocker"] = "no-model-stub-request"
+                elif row["parsedSessions"] < 1 or (row["parsedTurns"] + row["parsedActions"]) < 1:
+                    row["blocker"] = "no-parsed-session-or-event-row"
+                elif not expected_bundles:
+                    row["blocker"] = "missing-capability-path-bundle-metadata"
+                elif not row["expectedPathFound"]:
+                    row["blocker"] = "expected-path-not-discovered"
+                elif capabilities_error:
+                    row["blocker"] = capabilities_error
+            row["eligibleForVerified"] = row["blocker"] == ""
+            if not row["eligibleForVerified"]:
+                warnings.append(f"deep-session probe gap: {profile.surface}: {row['blocker']}")
+            profiles_report.append(row)
+    finally:
+        stub_report = stub.report()
+        stub.stop()
+
+    report = {
+        "schemaVersion": 1,
+        "os": os_key(),
+        "platform": sys.platform,
+        "generatedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "stub": stub_report,
+        "profiles": profiles_report,
+        "eligibleSurfaces": [row["surface"] for row in profiles_report if row["eligibleForVerified"]],
+        "warnings": warnings,
+    }
+    report_path = Path(args.report)
+    report_path.parent.mkdir(parents=True, exist_ok=True)
+    report_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    if args.tree_out:
+        files: list[str] = []
+        dirs: list[str] = []
+        for root, subdirs, names in os.walk(work_root):
+            subdirs[:] = sorted(d for d in subdirs if d != "node_modules")
+            rel_root = Path(root).relative_to(work_root)
+            for name in subdirs:
+                dirs.append(str((rel_root / name).as_posix()))
+            for name in sorted(names):
+                rel = rel_root / name
+                files.append(rel.as_posix())
+        tree = {
+            "schemaVersion": 1,
+            "os": report["os"],
+            "dirs": sorted(set(dirs))[:4000],
+            "files": sorted(set(files))[:4000],
+            "truncated": len(files) > 4000 or len(dirs) > 4000,
+        }
+        tree_path = Path(args.tree_out)
+        tree_path.parent.mkdir(parents=True, exist_ok=True)
+        tree_path.write_text(json.dumps(tree, indent=2) + "\n", encoding="utf-8")
+    print(
+        f"deep-session probe: {len(report['eligibleSurfaces'])}/{len(profiles_report)} profiles eligible for real-host-session evidence "
+        f"({len(warnings)} warning(s)); report={report_path}"
+    )
+    for warning in warnings:
+        print("::warning::" + warning)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -45,6 +45,12 @@ jobs:
       - name: Coverage evidence guard (manifest + generated artifacts current)
         if: runner.os == 'Linux'
         run: go run ./cmd/gen-coverage
+      - name: Probe model stub self-test
+        if: runner.os == 'Linux'
+        working-directory: .
+        run: |
+          python3 scripts/probe_model_stub.py --self-test
+          python3 -m py_compile scripts/deep_session_probe.py scripts/probe_coverage_report.py scripts/probe_gap_issue.py
       - run: go test ./...
       - name: Windows direct hook failure harness
         if: runner.os == 'Windows'

@@ -184,12 +184,24 @@ The `.github/workflows/windows-probe.yml` workflow uses a hosted
    Harness) — best-effort, failures reported.
 2. Runs them headlessly (`--version`/`--help`) to initialize config dirs
    without auth; snapshots the home/AppData dot-directories.
-3. Builds the sensor, runs `paths --json` + `paths --all --json` +
-   `doctor`, and diffs discovered bundles against the registry's win32
-   candidates.
-4. Uploads `probe-report.json` as an artifact; gaps are warnings, never
-   build failures (an app may be auth-gated or simply not installed).
-5. Every Windows hosted CI run executes the full Go suite on native Windows,
+3. Starts the keyless loopback model stub (`scripts/probe_model_stub.py`) and
+   runs bounded single-turn sessions in isolated probe homes
+   (`scripts/deep_session_probe.py`), then snapshots the relative tree. The
+   structured report records only counts, app versions, bundle slugs, and
+   generic blocker categories — never prompts, completions, or raw paths.
+4. Builds the sensor, runs `capabilities --json`, `paths --json` +
+   `paths --all --json` + `doctor`, parses each isolated probe home with
+   `scan --json` and `timeline`, diffs discovered bundles against the
+   registry's win32 candidates, and emits `probe-gaps.json` coverage deltas.
+   A deep profile is eligible for real-host-session evidence only after an
+   exit-0 bounded run contacted the local stub, the expected bundle resolved,
+   and the sensor parsed a session/event row.
+5. Uploads `probe-report.json`, `probe-gaps.json`, `probe-found.json`,
+   `probe-registry.json`, `probe-capabilities.json`, `probe-tree.json`,
+   `deep-probe-report.json`, and `deep-probe-tree.json` as artifacts; install,
+   auth, and probe gaps are warnings, never build failures. Previously
+   probe-derived coverage regressions open/update one tracking issue per OS.
+6. Every Windows hosted CI run executes the full Go suite on native Windows,
    including `TestAllCandidatesExpandCleanlyOnAllOS`,
    `TestAllWindowsCandidatesExpandCleanly` (every win32 candidate expands to
    a clean backslash path under the user home), and the SQLite/WAL + `.zst`

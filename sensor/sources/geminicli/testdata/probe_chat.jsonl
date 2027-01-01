@@ -1,0 +1,7 @@
+{"sessionId":"fixture-gemini","projectHash":"fixture-project-hash","startTime":"2027-01-01T19:00:36.103Z","lastUpdated":"2027-01-01T19:00:36.103Z","kind":"main"}
+{"id":"context","timestamp":"2027-01-01T19:00:36.103Z","type":"user","content":[{"text":"<session_context>\nThis is the Gemini CLI. My operating system is: linux\nThe project's temporary directory is: /probe/workspace\n</session_context>"}]}
+{"$set":{"lastUpdated":"2027-01-01T19:00:36.104Z"}}
+{"id":"f0f3639a-672f-4c18-8773-563996b764eb","timestamp":"2027-01-01T19:00:36.111Z","type":"user","content":[{"text":"Aperture probe: reply with the single word OK."}]}
+{"$set":{"lastUpdated":"2027-01-01T19:00:36.111Z"}}
+{"id":"41d9c5dc-6f8c-4ee0-a067-8866bbea9190","timestamp":"2027-01-01T19:00:36.148Z","type":"gemini","content":"Aperture probe response.","thoughts":[],"tokens":{"input":10,"output":5,"cached":0,"thoughts":0,"tool":0,"total":15},"model":"gemini-probe"}
+{"$set":{"lastUpdated":"2027-01-01T19:00:36.148Z"}}
