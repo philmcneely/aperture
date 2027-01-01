@@ -1255,8 +1255,8 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
       "windows"
     ],
     "osVerification": {
-      "darwin": "partial",
-      "linux": "partial",
+      "darwin": "verified",
+      "linux": "verified",
       "windows": "partial"
     },
     "verification": "unverified",
@@ -1298,8 +1298,8 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
       "windows"
     ],
     "osVerification": {
-      "darwin": "partial",
-      "linux": "partial",
+      "darwin": "verified",
+      "linux": "verified",
       "windows": "partial"
     },
     "verification": "unverified",
@@ -1384,8 +1384,8 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
       "windows"
     ],
     "osVerification": {
-      "darwin": "partial",
-      "linux": "partial",
+      "darwin": "verified",
+      "linux": "verified",
       "windows": "partial"
     },
     "verification": "unverified",
@@ -1902,8 +1902,8 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
       "windows"
     ],
     "osVerification": {
-      "darwin": "partial",
-      "linux": "partial",
+      "darwin": "verified",
+      "linux": "verified",
       "windows": "partial"
     },
     "verification": "unverified",
@@ -2499,13 +2499,13 @@ export const COVERAGE_VERIFICATION_EVIDENCE: CoverageVerificationEvidence = {
     "entries": 168,
     "status": {
       "darwin": {
-        "verified": 33,
-        "partial": 21,
+        "verified": 37,
+        "partial": 17,
         "unverified": 2
       },
       "linux": {
-        "verified": 33,
-        "partial": 21,
+        "verified": 37,
+        "partial": 17,
         "unverified": 2
       },
       "windows": {
@@ -2516,12 +2516,12 @@ export const COVERAGE_VERIFICATION_EVIDENCE: CoverageVerificationEvidence = {
     },
     "evidenceKind": {
       "none": 25,
-      "real-host-bundle": 77,
-      "real-host-session": 66
+      "real-host-bundle": 69,
+      "real-host-session": 74
     },
     "sources": {
-      "manual-lab": 83,
-      "unix-probe": 42,
+      "manual-lab": 75,
+      "unix-probe": 50,
       "windows-probe": 43
     }
   },
@@ -2531,30 +2531,30 @@ export const COVERAGE_VERIFICATION_EVIDENCE: CoverageVerificationEvidence = {
       "os": "darwin",
       "status": "verified",
       "evidenceKind": "real-host-session",
-      "appVersion": "unrecorded",
-      "observedAt": "2026-12-30T00:00:00Z",
-      "source": "manual-lab",
-      "artifactRef": "baseline:registry-osVerification",
-      "runId": "unrecorded",
+      "appVersion": "2.1.358",
+      "observedAt": "2027-01-01T19:14:57Z",
+      "source": "unix-probe",
+      "artifactRef": "unix-path-probe-macos:deep-probe-report.json",
+      "runId": "53185450423",
       "observedPaths": [
         "~/.claude/projects"
       ],
-      "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      "notes": "2027-01-01 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean host; sanitized fixture regression test covers the observed store shape."
     },
     {
       "surface": "claude-code",
       "os": "linux",
       "status": "verified",
       "evidenceKind": "real-host-session",
-      "appVersion": "unrecorded",
-      "observedAt": "2026-12-30T00:00:00Z",
-      "source": "manual-lab",
-      "artifactRef": "baseline:registry-osVerification",
-      "runId": "unrecorded",
+      "appVersion": "2.1.358",
+      "observedAt": "2027-01-01T19:15:22Z",
+      "source": "unix-probe",
+      "artifactRef": "unix-path-probe-linux:deep-probe-report.json",
+      "runId": "53185450423",
       "observedPaths": [
         "~/.claude/projects"
       ],
-      "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      "notes": "2027-01-01 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean host; sanitized fixture regression test covers the observed store shape."
     },
     {
       "surface": "claude-code",
@@ -2662,30 +2662,30 @@ export const COVERAGE_VERIFICATION_EVIDENCE: CoverageVerificationEvidence = {
       "os": "darwin",
       "status": "verified",
       "evidenceKind": "real-host-session",
-      "appVersion": "unrecorded",
-      "observedAt": "2026-12-30T00:00:00Z",
-      "source": "manual-lab",
-      "artifactRef": "baseline:registry-osVerification",
-      "runId": "unrecorded",
+      "appVersion": "0.180.0",
+      "observedAt": "2027-01-01T19:14:57Z",
+      "source": "unix-probe",
+      "artifactRef": "unix-path-probe-macos:deep-probe-report.json",
+      "runId": "53185450423",
       "observedPaths": [
         "${CODEX_HOME:-~/.codex}/sessions"
       ],
-      "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      "notes": "2027-01-01 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean host; sanitized fixture regression test covers the observed store shape."
     },
     {
       "surface": "codex",
       "os": "linux",
       "status": "verified",
       "evidenceKind": "real-host-session",
-      "appVersion": "unrecorded",
-      "observedAt": "2026-12-30T00:00:00Z",
-      "source": "manual-lab",
-      "artifactRef": "baseline:registry-osVerification",
-      "runId": "unrecorded",
+      "appVersion": "0.180.0",
+      "observedAt": "2027-01-01T19:15:22Z",
+      "source": "unix-probe",
+      "artifactRef": "unix-path-probe-linux:deep-probe-report.json",
+      "runId": "53185450423",
       "observedPaths": [
         "${CODEX_HOME:-~/.codex}/sessions"
       ],
-      "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      "notes": "2027-01-01 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean host; sanitized fixture regression test covers the observed store shape."
     },
     {
       "surface": "codex",
@@ -2839,30 +2839,30 @@ export const COVERAGE_VERIFICATION_EVIDENCE: CoverageVerificationEvidence = {
       "os": "darwin",
       "status": "verified",
       "evidenceKind": "real-host-session",
-      "appVersion": "unrecorded",
-      "observedAt": "2026-12-30T00:00:00Z",
-      "source": "manual-lab",
-      "artifactRef": "baseline:registry-osVerification",
-      "runId": "unrecorded",
+      "appVersion": "0.74.1",
+      "observedAt": "2027-01-01T19:14:57Z",
+      "source": "unix-probe",
+      "artifactRef": "unix-path-probe-macos:deep-probe-report.json",
+      "runId": "53185450423",
       "observedPaths": [
         "${GEMINI_CLI_HOME:-~/.gemini}/tmp"
       ],
-      "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      "notes": "2027-01-01 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean host; sanitized fixture regression test covers the observed store shape."
     },
     {
       "surface": "gemini-cli",
       "os": "linux",
       "status": "verified",
       "evidenceKind": "real-host-session",
-      "appVersion": "unrecorded",
-      "observedAt": "2026-12-30T00:00:00Z",
-      "source": "manual-lab",
-      "artifactRef": "baseline:registry-osVerification",
-      "runId": "unrecorded",
+      "appVersion": "0.74.1",
+      "observedAt": "2027-01-01T19:15:22Z",
+      "source": "unix-probe",
+      "artifactRef": "unix-path-probe-linux:deep-probe-report.json",
+      "runId": "53185450423",
       "observedPaths": [
         "${GEMINI_CLI_HOME:-~/.gemini}/tmp"
       ],
-      "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      "notes": "2027-01-01 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean host; sanitized fixture regression test covers the observed store shape."
     },
     {
       "surface": "gemini-cli",
@@ -3233,30 +3233,30 @@ export const COVERAGE_VERIFICATION_EVIDENCE: CoverageVerificationEvidence = {
       "os": "darwin",
       "status": "verified",
       "evidenceKind": "real-host-session",
-      "appVersion": "unrecorded",
-      "observedAt": "2026-12-30T00:00:00Z",
-      "source": "manual-lab",
-      "artifactRef": "baseline:registry-osVerification",
-      "runId": "unrecorded",
+      "appVersion": "0.36.0",
+      "observedAt": "2027-01-01T19:14:57Z",
+      "source": "unix-probe",
+      "artifactRef": "unix-path-probe-macos:deep-probe-report.json",
+      "runId": "53185450423",
       "observedPaths": [
         "${QWEN_HOME:-~/.qwen}/projects"
       ],
-      "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      "notes": "2027-01-01 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean host; sanitized fixture regression test covers the observed store shape."
     },
     {
       "surface": "qwen-code",
       "os": "linux",
       "status": "verified",
       "evidenceKind": "real-host-session",
-      "appVersion": "unrecorded",
-      "observedAt": "2026-12-30T00:00:00Z",
-      "source": "manual-lab",
-      "artifactRef": "baseline:registry-osVerification",
-      "runId": "unrecorded",
+      "appVersion": "0.36.0",
+      "observedAt": "2027-01-01T19:15:22Z",
+      "source": "unix-probe",
+      "artifactRef": "unix-path-probe-linux:deep-probe-report.json",
+      "runId": "53185450423",
       "observedPaths": [
         "${QWEN_HOME:-~/.qwen}/projects"
       ],
-      "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      "notes": "2027-01-01 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean host; sanitized fixture regression test covers the observed store shape."
     },
     {
       "surface": "qwen-code",
@@ -3710,32 +3710,32 @@ export const COVERAGE_VERIFICATION_EVIDENCE: CoverageVerificationEvidence = {
     {
       "surface": "pi",
       "os": "darwin",
-      "status": "partial",
-      "evidenceKind": "real-host-bundle",
-      "appVersion": "unrecorded",
-      "observedAt": "2026-12-30T00:00:00Z",
+      "status": "verified",
+      "evidenceKind": "real-host-session",
+      "appVersion": "0.73.1",
+      "observedAt": "2027-01-01T19:14:57Z",
       "source": "unix-probe",
-      "artifactRef": "workflow:unix-path-probe",
-      "runId": "unrecorded",
+      "artifactRef": "unix-path-probe-macos:deep-probe-report.json",
+      "runId": "53185450423",
       "observedPaths": [
         "~/.pi/agent/sessions"
       ],
-      "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      "notes": "2027-01-01 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean host; sanitized fixture regression test covers the observed store shape."
     },
     {
       "surface": "pi",
       "os": "linux",
-      "status": "partial",
-      "evidenceKind": "real-host-bundle",
-      "appVersion": "unrecorded",
-      "observedAt": "2026-12-30T00:00:00Z",
+      "status": "verified",
+      "evidenceKind": "real-host-session",
+      "appVersion": "0.73.1",
+      "observedAt": "2027-01-01T19:15:22Z",
       "source": "unix-probe",
-      "artifactRef": "workflow:unix-path-probe",
-      "runId": "unrecorded",
+      "artifactRef": "unix-path-probe-linux:deep-probe-report.json",
+      "runId": "53185450423",
       "observedPaths": [
         "~/.pi/agent/sessions"
       ],
-      "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      "notes": "2027-01-01 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean host; sanitized fixture regression test covers the observed store shape."
     },
     {
       "surface": "pi",
@@ -3755,32 +3755,32 @@ export const COVERAGE_VERIFICATION_EVIDENCE: CoverageVerificationEvidence = {
     {
       "surface": "openclaw",
       "os": "darwin",
-      "status": "partial",
-      "evidenceKind": "real-host-bundle",
-      "appVersion": "unrecorded",
-      "observedAt": "2026-12-30T00:00:00Z",
+      "status": "verified",
+      "evidenceKind": "real-host-session",
+      "appVersion": "2026.9.2",
+      "observedAt": "2027-01-01T19:14:57Z",
       "source": "unix-probe",
-      "artifactRef": "workflow:unix-path-probe",
-      "runId": "unrecorded",
+      "artifactRef": "unix-path-probe-macos:deep-probe-report.json",
+      "runId": "53185450423",
       "observedPaths": [
         "~/.openclaw"
       ],
-      "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      "notes": "2027-01-01 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean host; sanitized fixture regression test covers the observed store shape."
     },
     {
       "surface": "openclaw",
       "os": "linux",
-      "status": "partial",
-      "evidenceKind": "real-host-bundle",
-      "appVersion": "unrecorded",
-      "observedAt": "2026-12-30T00:00:00Z",
+      "status": "verified",
+      "evidenceKind": "real-host-session",
+      "appVersion": "2026.9.2",
+      "observedAt": "2027-01-01T19:15:22Z",
       "source": "unix-probe",
-      "artifactRef": "workflow:unix-path-probe",
-      "runId": "unrecorded",
+      "artifactRef": "unix-path-probe-linux:deep-probe-report.json",
+      "runId": "53185450423",
       "observedPaths": [
         "~/.openclaw"
       ],
-      "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      "notes": "2027-01-01 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean host; sanitized fixture regression test covers the observed store shape."
     },
     {
       "surface": "openclaw",
@@ -3845,32 +3845,32 @@ export const COVERAGE_VERIFICATION_EVIDENCE: CoverageVerificationEvidence = {
     {
       "surface": "crush",
       "os": "darwin",
-      "status": "partial",
-      "evidenceKind": "real-host-bundle",
-      "appVersion": "unrecorded",
-      "observedAt": "2026-12-30T00:00:00Z",
+      "status": "verified",
+      "evidenceKind": "real-host-session",
+      "appVersion": "v1.2.1",
+      "observedAt": "2027-01-01T19:14:57Z",
       "source": "unix-probe",
-      "artifactRef": "workflow:unix-path-probe",
-      "runId": "unrecorded",
+      "artifactRef": "unix-path-probe-macos:deep-probe-report.json",
+      "runId": "53185450423",
       "observedPaths": [
         "~/.local/share/crush"
       ],
-      "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      "notes": "2027-01-01 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean host; sanitized fixture regression test covers the observed store shape."
     },
     {
       "surface": "crush",
       "os": "linux",
-      "status": "partial",
-      "evidenceKind": "real-host-bundle",
-      "appVersion": "unrecorded",
-      "observedAt": "2026-12-30T00:00:00Z",
+      "status": "verified",
+      "evidenceKind": "real-host-session",
+      "appVersion": "v1.2.1",
+      "observedAt": "2027-01-01T19:15:22Z",
       "source": "unix-probe",
-      "artifactRef": "workflow:unix-path-probe",
-      "runId": "unrecorded",
+      "artifactRef": "unix-path-probe-linux:deep-probe-report.json",
+      "runId": "53185450423",
       "observedPaths": [
         "~/.local/share/crush"
       ],
-      "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      "notes": "2027-01-01 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean host; sanitized fixture regression test covers the observed store shape."
     },
     {
       "surface": "crush",
@@ -4377,32 +4377,32 @@ export const COVERAGE_VERIFICATION_EVIDENCE: CoverageVerificationEvidence = {
     {
       "surface": "tau",
       "os": "darwin",
-      "status": "partial",
-      "evidenceKind": "real-host-bundle",
-      "appVersion": "unrecorded",
-      "observedAt": "2026-12-30T00:00:00Z",
+      "status": "verified",
+      "evidenceKind": "real-host-session",
+      "appVersion": "0.5.0",
+      "observedAt": "2027-01-01T19:14:57Z",
       "source": "unix-probe",
-      "artifactRef": "workflow:unix-path-probe",
-      "runId": "unrecorded",
+      "artifactRef": "unix-path-probe-macos:deep-probe-report.json",
+      "runId": "53185450423",
       "observedPaths": [
         "~/.tau/sessions"
       ],
-      "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      "notes": "2027-01-01 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean host; sanitized fixture regression test covers the observed store shape."
     },
     {
       "surface": "tau",
       "os": "linux",
-      "status": "partial",
-      "evidenceKind": "real-host-bundle",
-      "appVersion": "unrecorded",
-      "observedAt": "2026-12-30T00:00:00Z",
+      "status": "verified",
+      "evidenceKind": "real-host-session",
+      "appVersion": "0.5.0",
+      "observedAt": "2027-01-01T19:15:22Z",
       "source": "unix-probe",
-      "artifactRef": "workflow:unix-path-probe",
-      "runId": "unrecorded",
+      "artifactRef": "unix-path-probe-linux:deep-probe-report.json",
+      "runId": "53185450423",
       "observedPaths": [
         "~/.tau/sessions"
       ],
-      "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      "notes": "2027-01-01 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean host; sanitized fixture regression test covers the observed store shape."
     },
     {
       "surface": "tau",

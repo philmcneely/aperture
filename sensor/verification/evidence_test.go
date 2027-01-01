@@ -56,17 +56,17 @@ func TestBaselineManifestValidatesAndMatchesRegistry(t *testing.T) {
 		t.Fatalf("expected 168 entries, got %d", len(m.Entries))
 	}
 	summary := m.Summary()
-	if got := summary.Status["darwin"]; got.Verified != 33 || got.Partial != 21 || got.Unverified != 2 {
+	if got := summary.Status["darwin"]; got.Verified != 37 || got.Partial != 17 || got.Unverified != 2 {
 		t.Fatalf("darwin baseline drifted: %+v", got)
 	}
-	if got := summary.Status["linux"]; got.Verified != 33 || got.Partial != 21 || got.Unverified != 2 {
+	if got := summary.Status["linux"]; got.Verified != 37 || got.Partial != 17 || got.Unverified != 2 {
 		t.Fatalf("linux baseline drifted: %+v", got)
 	}
 	if got := summary.Status["windows"]; got.Verified != 0 || got.Partial != 35 || got.Unverified != 21 {
 		t.Fatalf("windows baseline drifted: %+v", got)
 	}
-	if summary.EvidenceKind[verification.KindRealHostSession] != 66 ||
-		summary.EvidenceKind[verification.KindRealHostBundle] != 77 ||
+	if summary.EvidenceKind[verification.KindRealHostSession] != 74 ||
+		summary.EvidenceKind[verification.KindRealHostBundle] != 69 ||
 		summary.EvidenceKind[verification.KindFixtureOnly] != 0 ||
 		summary.EvidenceKind[verification.KindNone] != 25 {
 		t.Fatalf("unexpected evidence kind baseline: %+v", summary.EvidenceKind)
@@ -236,7 +236,7 @@ func TestManifestShapeAndStrictParsing(t *testing.T) {
 
 func TestWatchReportsStalenessDriftAndProbeFailures(t *testing.T) {
 	m, _ := loadBaseline(t)
-	baseTime := time.Date(2026, 12, 30, 0, 0, 0, 0, time.UTC)
+	baseTime := time.Date(2027, 1, 2, 0, 0, 0, 0, time.UTC)
 
 	report, err := verification.Watch(m, verification.WatchOptions{Now: baseTime})
 	if err != nil {

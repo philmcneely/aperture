@@ -1,0 +1,43 @@
+{
+  "session": {
+    "id": "fixture-openclaw",
+    "sessionKey": "agent:main:main",
+    "createdAt": 1798830900000,
+    "updatedAt": 1798830902000,
+    "startedAt": 1798830900000,
+    "endedAt": 1798830902000,
+    "modelProvider": "local-probe",
+    "model": "probe-model"
+  },
+  "events": [
+    {
+      "seq": 0,
+      "createdAt": 1798830900000,
+      "event": {"type": "session", "version": 4, "id": "fixture-openclaw", "timestamp": "2027-01-01T19:15:00.000Z", "cwd": "/probe/workspace"}
+    },
+    {
+      "seq": 1,
+      "createdAt": 1798830901000,
+      "event": {
+        "type": "message", "id": "e1", "parentId": null, "timestamp": "2027-01-01T19:15:01.000Z",
+        "message": {
+          "role": "user", "content": "Aperture probe: reply with the single word OK.",
+          "timestamp": 1798830901000, "provenance": {"kind": "external_user"}
+        }
+      }
+    },
+    {
+      "seq": 2,
+      "createdAt": 1798830902000,
+      "event": {
+        "type": "message", "id": "e2", "parentId": "e1", "timestamp": "2027-01-01T19:15:02.000Z",
+        "message": {
+          "role": "assistant", "content": [{"type": "text", "text": "Aperture probe response."}],
+          "provider": "local-probe", "model": "probe-model",
+          "usage": {"input": 10, "output": 5, "cacheRead": 0, "cacheWrite": 0},
+          "stopReason": "stop", "timestamp": 1798830902000
+        }
+      }
+    }
+  ]
+}

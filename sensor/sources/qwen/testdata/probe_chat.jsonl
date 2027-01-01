@@ -1,0 +1,2 @@
+{"sessionId":"fixture-qwen","uuid":"fixture-user","type":"user","timestamp":"2027-01-01T19:15:00Z","gitBranch":"HEAD","message":{"role":"user","parts":[{"text":"Aperture probe: reply with the single word OK."}]}}
+{"sessionId":"fixture-qwen","uuid":"fixture-assistant","type":"assistant","timestamp":"2027-01-01T19:15:01Z","model":"probe-model","message":{"role":"model","parts":[{"text":"Aperture probe response."}]},"usageMetadata":{"promptTokenCount":10,"cachedContentTokenCount":0,"candidatesTokenCount":5,"thoughtsTokenCount":0}}
