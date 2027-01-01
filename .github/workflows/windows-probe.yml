@@ -352,6 +352,7 @@ jobs:
           $tree = @()
           foreach ($r in $roots) {
             if (Test-Path $r) {
+              $tree += $r
               Get-ChildItem -Recurse -Force $r -ErrorAction SilentlyContinue |
                 Select-Object -First 200 |
                 ForEach-Object { $tree += $_.FullName }
@@ -391,6 +392,7 @@ jobs:
             --probe-registry probe-registry.json `
             --capabilities probe-capabilities.json `
             --manifest sensor/capabilities/verification_evidence.json `
+            --probe-tree probe-tree.json `
             --deep deep-probe-report.json `
             --out probe-report.json `
             --out-gaps probe-gaps.json
