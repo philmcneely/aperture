@@ -6,6 +6,14 @@ each released version.
 
 ## v0.14.0 (upcoming)
 
+- S3/collector deployment preflight: `aperture-collector doctor --check-s3`
+  now performs read-only HeadBucket, Versioning=Enabled, Object Lock mode/
+  retention compatibility, Public Access Block, and default-encryption checks,
+  distinguishing missing IAM read permissions (warnings) from failed
+  invariants (failures); server `doctor` warns for same-host directory anchor
+  sinks, plaintext collector URLs, and anchor cursor lag/failure/backoff;
+  add least-privilege `docs/collector-s3-iam-policy.json` and Object Lock/IAM
+  setup checklist in `docs/AUDIT.md`
 - Independent collector-export cross-check: `aperture-server audit
   verify-export --collector-export FILE` independently verifies collector
   chain/checkpoint/receipt signatures and compares chain id, head/row count,

@@ -147,8 +147,12 @@ Configuration (non-secret unless noted):
   `APERTURE_COLLECTOR_SENSOR_WRITE_TOKENS` / `_FILE` (per-sensor
   `fingerprint16=token` entries), and legacy
   `APERTURE_COLLECTOR_SENSOR_WRITE_TOKEN` / `_FILE` fallback
-- Optional network probe: `aperture-collector doctor --check-s3` (only
-  explicit; default doctor stays offline)
+- Optional network preflight: `aperture-collector doctor --check-s3` (only
+  explicit; default doctor stays offline) performs read-only HeadBucket,
+  Versioning=Enabled, Object Lock enabled/default mode/retention compatibility,
+  Public Access Block, and default-encryption checks. Missing IAM read
+  permissions are reported as warnings distinct from failed invariants; it
+  never deletes objects, changes retention, or mutates bucket settings.
 - `APERTURE_COLLECTOR_MAX_BATCH_ROWS` (default 1000, max 2000),
   `APERTURE_COLLECTOR_MAX_BODY_BYTES` (default 8 MiB),
   `APERTURE_COLLECTOR_READ_LIMIT` (default 1000, max 5000),
@@ -354,6 +358,16 @@ signed JSON artifacts without requiring the collector service:
 
 ### Object Lock / IAM and retention
 
+- Bucket setup checklist: create the bucket with Versioning and Object Lock
+  enabled (Object Lock cannot be enabled retroactively), configure a default
+  retention rule compatible with `APERTURE_COLLECTOR_S3_OBJECT_LOCK_MODE` and
+  `APERTURE_COLLECTOR_S3_RETENTION_DAYS`, enable all four Public Access Block
+  flags, configure default SSE-S3/SSE-KMS encryption, and scope the collector
+  identity to the append/read-only sample policy in
+  [`docs/collector-s3-iam-policy.json`](collector-s3-iam-policy.json) (replace
+  bucket/prefix placeholders; no delete, lifecycle-expiry, or bucket-policy
+  mutation permissions). Run `aperture-collector doctor --check-s3` after
+  deployment and review warnings for missing IAM read permissions.
 - Enable S3 Versioning + Object Lock when creating the bucket; Object Lock
   cannot be enabled retroactively without recreating/reconfiguring the bucket.
 - `COMPLIANCE` mode cannot be shortened or bypassed by any principal until
@@ -371,6 +385,10 @@ signed JSON artifacts without requiring the collector service:
   boundary: an account administrator with delete/bypass rights can still
   tamper. Use separate credentials, least privilege, and version/retention
   monitoring for stronger separation.
+- Server `doctor` warns when an audit directory anchor sink is on the same
+  host/account (not an independent trust boundary), when a collector sink URL
+  uses plaintext HTTP, and when anchor cursors lag behind the latest audit
+  sequence or are in failure/backoff state (DB-backed status when available).
 
 ### Key management and rotation
 

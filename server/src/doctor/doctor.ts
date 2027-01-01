@@ -9,12 +9,16 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { desc } from 'drizzle-orm';
 import { ml_kem1024 } from '@noble/post-quantum/ml-kem.js';
 import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
 import { openDb } from '../db/client.js';
+import { auditLog } from '../db/schema2.js';
 import { guardDeployment } from '../config/deployguard.js';
 import { resolveSecretEnv } from '../config/secrets.js';
 import { auditAnchorConfigFromEnv } from '../audit/anchor/config.js';
+import { auditAnchorStatus } from '../audit/anchor/status.js';
+import type { AnchorSinkStatus } from '../audit/anchor/status.js';
 
 export type CheckStatus = 'pass' | 'warn' | 'fail';
 export interface DoctorCheck {
@@ -137,6 +141,87 @@ function anchorConfigCheck(env: Record<string, string | undefined>): DoctorCheck
   }
 }
 
+function anchorSinkWarningChecks(env: Record<string, string | undefined>): DoctorCheck[] {
+  let cfg;
+  try {
+    cfg = auditAnchorConfigFromEnv(env);
+  } catch {
+    return [];
+  }
+  if (!cfg.enabled) return [];
+  const checks: DoctorCheck[] = [];
+  const directory = cfg.sinks.filter((s) => s.kind === 'directory');
+  if (directory.length > 0) {
+    checks.push({
+      name: 'audit-anchor-directory',
+      status: 'warn',
+      detail: `directory anchor sink (${directory.map((s) => s.sinkId).join(', ')}) lives on the same host/account as the server; it is not an independent trust boundary — use separate/WORM storage, S3 Object Lock, or a remote collector`,
+    });
+  }
+  const plaintext = cfg.sinks.filter((s) => s.kind === 'collector' && s.url.startsWith('http://'));
+  if (plaintext.length > 0) {
+    checks.push({
+      name: 'audit-anchor-collector-transport',
+      status: 'warn',
+      detail: `collector anchor sink (${plaintext.map((s) => s.sinkId).join(', ')}) uses plaintext HTTP (loopback/controlled development only); use HTTPS outside loopback`,
+    });
+  }
+  return checks;
+}
+
+export function anchorSinkStatusCheck(latestSeq: number, sinks: AnchorSinkStatus[]): DoctorCheck {
+  if (sinks.length === 0) {
+    return {
+      name: 'audit-anchor-status',
+      status: 'warn',
+      detail: 'anchor status has no sink cursor state yet (run an anchor cycle after the first audit entries)',
+    };
+  }
+  const parts: string[] = [];
+  let attention = false;
+  for (const sink of sinks) {
+    const lag = Math.max(0, latestSeq - sink.lastCollectedSeq);
+    const failures = sink.consecutiveFailures;
+    if (lag > 0 || failures > 0) attention = true;
+    parts.push(`${sink.sinkId}: seq=${sink.lastCollectedSeq}/${latestSeq}${lag > 0 ? ` (lag ${lag})` : ''} failures=${failures}${sink.nextAttemptAt ? ` next=${sink.nextAttemptAt}` : ''}`);
+  }
+  return {
+    name: 'audit-anchor-status',
+    status: attention ? 'warn' : 'pass',
+    detail: attention
+      ? `anchor lag/backoff detected — ${parts.join('; ')}`
+      : `all anchor sinks caught up — ${parts.join('; ')}`,
+  };
+}
+
+async function anchorStatusChecks(env: Record<string, string | undefined>): Promise<DoctorCheck[]> {
+  let cfg;
+  try {
+    cfg = auditAnchorConfigFromEnv(env);
+  } catch {
+    return [];
+  }
+  if (!cfg.enabled || !env['APERTURE_DB_URL']) return [];
+  let close: (() => Promise<void>) | undefined;
+  try {
+    const opened = await openDb(env['APERTURE_DB_URL']);
+    close = opened.close;
+    const latestRows = await opened.db.select({ seq: auditLog.seq }).from(auditLog)
+      .orderBy(desc(auditLog.seq)).limit(1);
+    const latestSeq = latestRows[0]?.seq ?? 0;
+    const status = await auditAnchorStatus(opened.db, cfg.sinks.map((s) => s.sinkId));
+    return [anchorSinkStatusCheck(latestSeq, status.sinks)];
+  } catch {
+    return [{
+      name: 'audit-anchor-status',
+      status: 'warn',
+      detail: 'anchor status unavailable from database (query failed)',
+    }];
+  } finally {
+    await close?.();
+  }
+}
+
 function captureKeyCheck(env: Record<string, string | undefined>): DoctorCheck {
   const pub = decode64(env['APERTURE_CAPTURE_PUBLIC_KEY']);
   const seed = decode64(env['APERTURE_CAPTURE_PRIVATE_SEED']);
@@ -194,8 +279,10 @@ export async function runDoctor(opts: DoctorOptions = {}): Promise<DoctorReport>
   checks.push(
     tokenCheck(env), portCheck(env), ingestKeyCheck(env), policyKeyCheck(env),
     auditSigningKeyCheck(env), anchorConfigCheck(env),
+    ...anchorSinkWarningChecks(env),
     captureKeyCheck(env), dashboardCheck(cwd), await dbCheck(env),
   );
+  checks.push(...await anchorStatusChecks(env));
   return { ok: checks.every((c) => c.status !== 'fail'), checks };
 }
 

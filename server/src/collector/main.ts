@@ -12,7 +12,7 @@ import { collectorConfigFromResolvedEnv, collectorS3ConfigFromEnv } from './conf
 import { loadSecretFiles } from '../config/secrets.js';
 import { createCollectorStore } from './store-factory.js';
 import { createCollectorApp } from './service.js';
-import { runCollectorDoctor, formatCollectorDoctor, checkCollectorS3Connectivity } from './doctor.js';
+import { runCollectorDoctor, formatCollectorDoctor, checkCollectorS3Preflight } from './doctor.js';
 import { verifyCollectorStore } from './verify.js';
 import { DirCollectorStore } from './dir-store.js';
 import { S3CollectorStore } from './s3-store.js';
@@ -102,8 +102,8 @@ async function main(): Promise<void> {
   if (cmd === 'doctor') {
     const report = runCollectorDoctor(process.env);
     if (rest.includes('--check-s3')) {
-      const check = await checkCollectorS3Connectivity(process.env);
-      report.checks.push(check);
+      const checks = await checkCollectorS3Preflight(process.env);
+      report.checks.push(...checks);
       report.ok = report.checks.every((c) => c.status !== 'fail');
     }
     if (rest.includes('--json')) console.log(JSON.stringify(report, null, 2));
