@@ -483,6 +483,55 @@ def main():
         if not (verified.get("ok") and verified.get("anchored") and verified.get("anchorsChecked", 0) > 0):
             fail(f"offline audit export verification failed: {verified}")
 
+        _, collector_export = http_json(
+            f"http://127.0.0.1:{collector_port}", "GET", f"/v1/chains/{chain_id}/export",
+            collector_read_token, expect=200,
+        )
+        collector_export_path = tmp / "collector-export.json"
+        collector_export_path.write_text(json.dumps(collector_export), encoding="utf-8")
+        compose("cp", str(collector_export_path), "server:/tmp/collector-export.json")
+        cross_out = compose(
+            "exec", "-T", "server", "node", "dist/cli/main.js", "audit", "verify-export",
+            "/tmp/audit-export.json", "--server-public-key", "/tmp/audit-server.pub",
+            "--collector-public-key", "/tmp/audit-collector.pub",
+            "--expected-chain-id", str(chain_id),
+            "--collector-export", "/tmp/collector-export.json",
+        )
+        crossed = json.loads(cross_out)
+        if not (crossed.get("ok") and crossed.get("crossChecked") and crossed.get("collectorVerified")):
+            fail(f"collector export cross-check failed: {crossed}")
+
+        # A self-consistent older server prefix must be rejected against the
+        # independently held collector head.
+        chain_entries = [e for e in audit_export.get("entries", []) if e.get("entryHash")]
+        older_cp = next(
+            (cp for cp in (audit_export.get("checkpoints") or [])
+             if 0 < int(cp.get("rowCount", 0)) < len(chain_entries)),
+            None,
+        )
+        if older_cp is not None:
+            rollback = json.loads(json.dumps(audit_export))
+            rollback["entries"] = chain_entries[:int(older_cp["rowCount"])]
+            rollback["checkpoint"] = older_cp
+            rollback["checkpoints"] = [
+                cp for cp in (audit_export.get("checkpoints") or [])
+                if int(cp.get("checkpointSeq", 0)) <= int(older_cp.get("checkpointSeq", 0))
+            ]
+            rollback["anchors"] = []
+            rollback_path = tmp / "audit-export-rollback.json"
+            rollback_path.write_text(json.dumps(rollback), encoding="utf-8")
+            compose("cp", str(rollback_path), "server:/tmp/audit-export-rollback.json")
+            rollback_proc = compose(
+                "exec", "-T", "server", "node", "dist/cli/main.js", "audit", "verify-export",
+                "/tmp/audit-export-rollback.json", "--server-public-key", "/tmp/audit-server.pub",
+                "--collector-public-key", "/tmp/audit-collector.pub",
+                "--expected-chain-id", str(chain_id),
+                "--collector-export", "/tmp/collector-export.json",
+                check=False, return_proc=True,
+            )
+            if rollback_proc.returncode == 0 or "ROLLBACK_OR_TRUNCATION" not in rollback_proc.stdout:
+                fail(f"rollback cross-check did not reject older server export: {rollback_proc.stdout[-1000:]}")
+
         tampered = json.loads(json.dumps(audit_export))
         for entry in tampered.get("entries", []):
             if entry.get("entryHash"):

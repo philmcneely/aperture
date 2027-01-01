@@ -27,7 +27,9 @@ Usage:
   aperture-server doctor                 check configuration, keys, DB, and dashboard assets
   aperture-server audit verify-export <bundle.json> --server-public-key FILE
                                          [--collector-public-key FILE] [--expected-chain-id ID]
-                                         verify chain/checkpoints/anchor receipts offline
+                                         [--collector-export FILE]
+                                         verify chain/checkpoints/anchor receipts offline and
+                                         cross-check an independent collector export
   aperture-server audit checkpoint [--json]
                                          sign the current audit chain head (DB + audit seed)
   aperture-server audit anchors [--json]  show external anchor cursor/delivery status
@@ -179,11 +181,13 @@ async function main(): Promise<void> {
     const pubPath = flagValue(rest, '--server-public-key');
     const collectorPubPath = flagValue(rest, '--collector-public-key');
     const expectedChainId = flagValue(rest, '--expected-chain-id');
+    const collectorExportPath = flagValue(rest, '--collector-export');
     const positional: string[] = [];
     for (let i = 0; i < rest.length; i++) {
       const arg = rest[i]!;
       if (arg === '--no-require-checkpoint') continue;
-      if (arg === '--server-public-key' || arg === '--collector-public-key' || arg === '--expected-chain-id') {
+      if (arg === '--server-public-key' || arg === '--collector-public-key' ||
+          arg === '--expected-chain-id' || arg === '--collector-export') {
         i++; continue;
       }
       if (!arg.startsWith('-')) positional.push(arg);
@@ -198,11 +202,21 @@ async function main(): Promise<void> {
       process.stderr.write('audit verify-export: export must be a JSON object\n');
       process.exit(1);
     }
+    let collectorExport: Record<string, unknown> | undefined;
+    if (collectorExportPath) {
+      const collectorRaw: unknown = JSON.parse(readFileSync(collectorExportPath, 'utf8'));
+      if (typeof collectorRaw !== 'object' || collectorRaw === null || Array.isArray(collectorRaw)) {
+        process.stderr.write('audit verify-export: collector export must be a JSON object\n');
+        process.exit(1);
+      }
+      collectorExport = collectorRaw as Record<string, unknown>;
+    }
     const result = verifyExportBundle(raw as Record<string, unknown>, {
       publicKey: readPublicKey(pubPath),
       ...(collectorPubPath ? { collectorPublicKey: readPublicKey(collectorPubPath) } : {}),
       expectedChainId,
       requireCheckpoint: !rest.includes('--no-require-checkpoint'),
+      ...(collectorExport ? { collectorExport } : {}),
     });
     console.log(JSON.stringify(result, null, 2));
     if (!result.ok) process.exit(1);
