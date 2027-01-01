@@ -71,10 +71,10 @@ func TestBaselineVerificationCountsReproduceExactly(t *testing.T) {
 		t.Fatalf("expected 168 evidence entries, got %d", len(manifest.Entries))
 	}
 	summary := manifest.Summary()
-	if got := summary.Status["darwin"]; got.Verified != 33 || got.Partial != 21 || got.Unverified != 2 {
+	if got := summary.Status["darwin"]; got.Verified != 37 || got.Partial != 17 || got.Unverified != 2 {
 		t.Fatalf("darwin baseline drifted: %+v", got)
 	}
-	if got := summary.Status["linux"]; got.Verified != 33 || got.Partial != 21 || got.Unverified != 2 {
+	if got := summary.Status["linux"]; got.Verified != 37 || got.Partial != 17 || got.Unverified != 2 {
 		t.Fatalf("linux baseline drifted: %+v", got)
 	}
 	if got := summary.Status["windows"]; got.Verified != 0 || got.Partial != 35 || got.Unverified != 21 {
