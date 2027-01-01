@@ -1,13 +1,26 @@
 # Endpoint coverage
 
-<!-- Generated from sensor/capabilities/registry.go by `go run ./cmd/gen-coverage -write`. Do not edit by hand. -->
+<!-- Generated from sensor/capabilities/registry.go and sensor/capabilities/verification_evidence.json by `go run ./cmd/gen-coverage -write`. Do not edit by hand. -->
 
 This matrix is the single source of truth for Aperture endpoint coverage. The sensor CLI,
 checkin telemetry, server/dashboard coverage matrix, and this document are generated from
-the same registry. Unverified, deferred, unsupported, and trust-gated capabilities are
-labeled explicitly rather than inferred from product names.
+the same registry and verification evidence manifest. Unverified, deferred, unsupported,
+and trust-gated capabilities are labeled explicitly rather than inferred from product names.
 
 **Summary:** 56 surfaces · 56 parser-backed forensic · 49 live-capable · 49 pre-action (trust-gated) · 10 managed · 5 verified / 51 unverified.
+
+## OS verification evidence
+
+Per-OS statuses are derived from `sensor/capabilities/verification_evidence.json` and validated by
+the coverage generator. `verified` requires real-host session evidence (or an explicitly justified
+real-host bundle); fixture-only evidence stays `unverified`. Per-entry observed paths, sources,
+versions, and notes are in `contract/coverage.json`, `docs/UNIX-PATHS.md`, and `docs/WINDOWS-PATHS.md`.
+
+| OS | verified | partial | unverified | real-host-session | real-host-bundle | fixture-only | none |
+|---|---|---|---|---|---|---|---|
+| darwin | 33 | 21 | 2 | 33 | 21 | 0 | 2 |
+| linux | 33 | 21 | 2 | 33 | 21 | 0 | 2 |
+| windows | 0 | 35 | 21 | 0 | 35 | 0 | 21 |
 
 ## Surface matrix
 
@@ -74,7 +87,7 @@ labeled explicitly rather than inferred from product names.
 
 - Labels distinguish parser-backed forensic sources, live hook/OTLP capture, pre-action enforcement (enforceable but trust-gated), deferred planned capabilities, unsupported modes, and unverified hosts/paths.
 - Pre-action enforcement is opt-in and trust-gated: explicit local hook install (or MDM staging), a 0600 local token file, loopback decision endpoint, and ML-DSA-65 signed policy. No raw bearer values are written into agent configs.
-- OS verification is per-platform: verified means exercised on that OS, partial means directory/location observed but file-level behavior unprobed, unverified means not yet observed on a real host. Windows GUI paths remain unverified; WSL uses Linux path expansion and is not separately verified.
+- OS verification is per-platform and machine-derived from sensor/capabilities/verification_evidence.json: verified requires real-host session evidence (or a justified real-host bundle), partial means directory/location observed but file-level behavior unprobed, unverified means not yet observed on a real host (fixture-only evidence stays unverified). Windows GUI paths remain unverified; WSL uses Linux path expansion and is not separately verified.
 - SQLite-backed stores are read through bounded online-backup snapshots (or bounded read-only access for large stores) so live WAL stores read consistently without mutating app data. .zst compressed JSON/JSONL/task artifacts are decompressed with explicit compressed and decompressed size bounds.
 
 ## Trust gates for pre-action enforcement
@@ -150,3 +163,4 @@ labeled explicitly rather than inferred from product names.
 - `aperture-sensor agents` adds local install/hook state to the same rows.
 - `aperture-sensor doctor` reports local source presence, the coverage summary, path bundles, installed-hook count, synced rule catalog, and remote/collector health; checkin telemetry reports per-integration sessions, last observed event time, parser diagnostics, and hook install state.
 - `GET /api/v1/coverage/matrix` and the dashboard Coverage page merge this generated registry with per-machine checkin telemetry.
+- `cd sensor && go run ./cmd/verification-watch` reports stale evidence (180-day default), app major-version drift (`-app-versions`), and failed weekly probes (`-probe-status`/`-probe-failure`); `-json` emits a machine-readable report.

@@ -14,7 +14,7 @@
   "notes": [
     "Labels distinguish parser-backed forensic sources, live hook/OTLP capture, pre-action enforcement (enforceable but trust-gated), deferred planned capabilities, unsupported modes, and unverified hosts/paths.",
     "Pre-action enforcement is opt-in and trust-gated: explicit local hook install (or MDM staging), a 0600 local token file, loopback decision endpoint, and ML-DSA-65 signed policy. No raw bearer values are written into agent configs.",
-    "OS verification is per-platform: verified means exercised on that OS, partial means directory/location observed but file-level behavior unprobed, unverified means not yet observed on a real host. Windows GUI paths remain unverified; WSL uses Linux path expansion and is not separately verified.",
+    "OS verification is per-platform and machine-derived from sensor/capabilities/verification_evidence.json: verified requires real-host session evidence (or a justified real-host bundle), partial means directory/location observed but file-level behavior unprobed, unverified means not yet observed on a real host (fixture-only evidence stays unverified). Windows GUI paths remain unverified; WSL uses Linux path expansion and is not separately verified.",
     "SQLite-backed stores are read through bounded online-backup snapshots (or bounded read-only access for large stores) so live WAL stores read consistently without mutating app data. .zst compressed JSON/JSONL/task artifacts are decompressed with explicit compressed and decompressed size bounds."
   ],
   "surfaces": [
@@ -2414,5 +2414,2514 @@
         "Reads Hermes Agent homes (~/.hermes, %LOCALAPPDATA%/hermes, HERMES_HOME; HERMES_DATA_DIR_SUFFIX and profiles/*/ included): state.db SQLite through bounded WAL-safe snapshots with dynamic sessions/messages/session_model_usage columns, plus legacy sessions/*.json snapshots and sessions/<id>.jsonl divert fallbacks (state.db wins duplicate ids). Parses sessions lineage/cwd/branch/model/provider, OpenAI-shape messages (content text parts and \\x00json: prefix; assistant tool_calls JSON into classified actions with call IDs; tool results paired by call_id/id prefix with exit codes, allow/deny/ask decisions, and derived durations), session_model_usage per-model token aggregates as usage turns (Hermes input tokens are already uncached; output includes reasoning), and content-free malformed JSON/JSONL/tool-call/SQLite diagnostics. Prompt-secret scanning is limited to human user rows in scan-eligible sessions (cron/subagent/synthetic/display_kind marker prompts, system prompts, reasoning, assistant text, and tool output excluded). Live pre_tool_call + pre_llm_call shell hooks in ~/.hermes/config.yaml (preserves foreign YAML; first use may require Hermes per-hook consent unless hooks_auto_accept is set). pre_tool_call sets fail_closed:true and prints action:block JSON on deny/hold/errors; pre_llm_call scans extra.user_message for credential shapes and fails open on outage by design. Hosted Windows, hosted Linux, and self-hosted macOS probes discovered the Hermes home bundle (`~/.hermes` on Unix, `%LOCALAPPDATA%/hermes` on Windows) after `hermes --help`; `state.db` and session stores appear after a session. Forensic-depth hardening adds symlink/non-regular home/profile/sessions/state-DB/legacy/divert refusal (`unsafe-hermes-artifact`), bounded row/session/file/message/usage limits, WAL-safe snapshots and content-free diagnostics; extends state-DB/legacy/divert prompt gating for visibility/hidden/synthetic/auto/sender/hook/source/display-kind/cron/subagent/raw-JSON and reminder wrappers; replaces raw inputs with safe scalar-only extraction (shell `-lc` reduction, paths, patterns/queries/URLs, descriptions, AskUser, patch headers, nested MCP scalars; never contents/old-new/prompts/outputs); adds provenance/TurnID/SourceRef and `SubAgentID`; pending/deduped call-result pairing with orphan suppression; structured/text outcomes with foreground bash 0, errors/denials 1, `Decision: deny`, no invented exits, explicit-over-delta durations; and fractional timestamps with mtime fallback."
       ]
     }
-  ]
+  ],
+  "verificationEvidence": {
+    "schemaVersion": 1,
+    "summary": {
+      "entries": 168,
+      "status": {
+        "darwin": {
+          "verified": 33,
+          "partial": 21,
+          "unverified": 2
+        },
+        "linux": {
+          "verified": 33,
+          "partial": 21,
+          "unverified": 2
+        },
+        "windows": {
+          "verified": 0,
+          "partial": 35,
+          "unverified": 21
+        }
+      },
+      "evidenceKind": {
+        "none": 25,
+        "real-host-bundle": 77,
+        "real-host-session": 66
+      },
+      "sources": {
+        "manual-lab": 83,
+        "unix-probe": 42,
+        "windows-probe": 43
+      }
+    },
+    "entries": [
+      {
+        "surface": "claude-code",
+        "os": "darwin",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/.claude/projects"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "claude-code",
+        "os": "linux",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/.claude/projects"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "claude-code",
+        "os": "windows",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "windows-probe",
+        "artifactRef": "workflow:windows-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "%USERPROFILE%\\.claude.json"
+        ],
+        "notes": "Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "claude-desktop",
+        "os": "darwin",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/Library/Application Support/Claude/claude-code-sessions"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "claude-desktop",
+        "os": "linux",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/.config/Claude/claude-code-sessions"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "claude-desktop",
+        "os": "windows",
+        "status": "unverified",
+        "evidenceKind": "none",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "docs/WINDOWS-PATHS.md#remaining-windows-unverified-surfaces-21",
+        "runId": "unrecorded",
+        "observedPaths": [],
+        "notes": "GUI/IDE desktop surface; no headless Windows probe path observed."
+      },
+      {
+        "surface": "claude-cowork",
+        "os": "darwin",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/Library/Application Support/Claude/local-agent-mode-sessions"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "claude-cowork",
+        "os": "linux",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/.config/Claude/local-agent-mode-sessions"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "claude-cowork",
+        "os": "windows",
+        "status": "unverified",
+        "evidenceKind": "none",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "docs/WINDOWS-PATHS.md#remaining-windows-unverified-surfaces-21",
+        "runId": "unrecorded",
+        "observedPaths": [],
+        "notes": "GUI/IDE desktop surface; no headless Windows probe path observed."
+      },
+      {
+        "surface": "codex",
+        "os": "darwin",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "${CODEX_HOME:-~/.codex}/sessions"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "codex",
+        "os": "linux",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "${CODEX_HOME:-~/.codex}/sessions"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "codex",
+        "os": "windows",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "windows-probe",
+        "artifactRef": "workflow:windows-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "%USERPROFILE%\\.codex"
+        ],
+        "notes": "Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "cursor",
+        "os": "darwin",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/Library/Application Support/Cursor/User/globalStorage/state.vscdb"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "cursor",
+        "os": "linux",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/.config/Cursor/User/globalStorage/state.vscdb"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "cursor",
+        "os": "windows",
+        "status": "unverified",
+        "evidenceKind": "none",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "docs/WINDOWS-PATHS.md#remaining-windows-unverified-surfaces-21",
+        "runId": "unrecorded",
+        "observedPaths": [],
+        "notes": "GUI/IDE desktop surface; no headless Windows probe path observed."
+      },
+      {
+        "surface": "cursor-cli",
+        "os": "darwin",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "${CURSOR_CONFIG_DIR:-~/.cursor}/chats"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "cursor-cli",
+        "os": "linux",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "${CURSOR_CONFIG_DIR:-~/.cursor}/chats"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "cursor-cli",
+        "os": "windows",
+        "status": "unverified",
+        "evidenceKind": "none",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "windows-probe",
+        "artifactRef": "docs/WINDOWS-PATHS.md#remaining-windows-unverified-surfaces-21",
+        "runId": "unrecorded",
+        "observedPaths": [],
+        "notes": "Cursor CLI chat store requires an authenticated session on Windows."
+      },
+      {
+        "surface": "opencode",
+        "os": "darwin",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "${XDG_DATA_HOME:-~/.local/share}/opencode/opencode.db"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "opencode",
+        "os": "linux",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "${XDG_DATA_HOME:-~/.local/share}/opencode/opencode.db"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "opencode",
+        "os": "windows",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "windows-probe",
+        "artifactRef": "workflow:windows-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "%USERPROFILE%\\.local\\share\\opencode",
+          "%USERPROFILE%\\.config\\opencode"
+        ],
+        "notes": "Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "gemini-cli",
+        "os": "darwin",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "${GEMINI_CLI_HOME:-~/.gemini}/tmp"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "gemini-cli",
+        "os": "linux",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "${GEMINI_CLI_HOME:-~/.gemini}/tmp"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "gemini-cli",
+        "os": "windows",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "windows-probe",
+        "artifactRef": "workflow:windows-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "%USERPROFILE%\\.gemini"
+        ],
+        "notes": "Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "copilot-cli",
+        "os": "darwin",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "${COPILOT_HOME:-~/.copilot}/session-state"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "copilot-cli",
+        "os": "linux",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "${COPILOT_HOME:-~/.copilot}/session-state"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "copilot-cli",
+        "os": "windows",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "windows-probe",
+        "artifactRef": "workflow:windows-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "%USERPROFILE%\\.copilot",
+          "%LOCALAPPDATA%\\copilot\\pkg"
+        ],
+        "notes": "Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "vscode",
+        "os": "darwin",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/Library/Application Support/Code/User/workspaceStorage"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "vscode",
+        "os": "linux",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "${XDG_CONFIG_HOME:-~/.config}/Code/User/workspaceStorage"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "vscode",
+        "os": "windows",
+        "status": "unverified",
+        "evidenceKind": "none",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "docs/WINDOWS-PATHS.md#remaining-windows-unverified-surfaces-21",
+        "runId": "unrecorded",
+        "observedPaths": [],
+        "notes": "GUI/IDE desktop surface; no headless Windows probe path observed."
+      },
+      {
+        "surface": "cline",
+        "os": "darwin",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/Library/Application Support/Code/User/globalStorage/saoudrizwan.claude-dev/tasks"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "cline",
+        "os": "linux",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "${XDG_CONFIG_HOME:-~/.config}/Code/User/globalStorage/saoudrizwan.claude-dev/tasks"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "cline",
+        "os": "windows",
+        "status": "unverified",
+        "evidenceKind": "none",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "docs/WINDOWS-PATHS.md#remaining-windows-unverified-surfaces-21",
+        "runId": "unrecorded",
+        "observedPaths": [],
+        "notes": "GUI/IDE desktop surface; no headless Windows probe path observed."
+      },
+      {
+        "surface": "roo",
+        "os": "darwin",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/Library/Application Support/Code/User/globalStorage/rooveterinaryinc.roo-cline/tasks"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "roo",
+        "os": "linux",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "${XDG_CONFIG_HOME:-~/.config}/Code/User/globalStorage/rooveterinaryinc.roo-cline/tasks"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "roo",
+        "os": "windows",
+        "status": "unverified",
+        "evidenceKind": "none",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "docs/WINDOWS-PATHS.md#remaining-windows-unverified-surfaces-21",
+        "runId": "unrecorded",
+        "observedPaths": [],
+        "notes": "GUI/IDE desktop surface; no headless Windows probe path observed."
+      },
+      {
+        "surface": "cline-standalone",
+        "os": "darwin",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/.cline/data/tasks"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "cline-standalone",
+        "os": "linux",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/.cline/data/tasks"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "cline-standalone",
+        "os": "windows",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "windows-probe",
+        "artifactRef": "workflow:windows-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "%USERPROFILE%\\.cline"
+        ],
+        "notes": "Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "kilo",
+        "os": "darwin",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/Library/Application Support/Code/User/globalStorage/kilocode.kilo-code/tasks"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "kilo",
+        "os": "linux",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "${XDG_CONFIG_HOME:-~/.config}/Code/User/globalStorage/kilocode.kilo-code/tasks"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "kilo",
+        "os": "windows",
+        "status": "unverified",
+        "evidenceKind": "none",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "docs/WINDOWS-PATHS.md#remaining-windows-unverified-surfaces-21",
+        "runId": "unrecorded",
+        "observedPaths": [],
+        "notes": "GUI/IDE desktop surface; no headless Windows probe path observed."
+      },
+      {
+        "surface": "goose",
+        "os": "darwin",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "${XDG_DATA_HOME:-~/.local/share}/goose/sessions"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "goose",
+        "os": "linux",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "${XDG_DATA_HOME:-~/.local/share}/goose/sessions"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "goose",
+        "os": "windows",
+        "status": "unverified",
+        "evidenceKind": "none",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "windows-probe",
+        "artifactRef": "docs/WINDOWS-PATHS.md#remaining-windows-unverified-surfaces-21",
+        "runId": "unrecorded",
+        "observedPaths": [],
+        "notes": "Headless Windows probe did not create the Goose sessions store without an authenticated session."
+      },
+      {
+        "surface": "zed",
+        "os": "darwin",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/Library/Application Support/Zed/threads/threads.db"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "zed",
+        "os": "linux",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/.local/share/zed/threads/threads.db"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "zed",
+        "os": "windows",
+        "status": "unverified",
+        "evidenceKind": "none",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "docs/WINDOWS-PATHS.md#remaining-windows-unverified-surfaces-21",
+        "runId": "unrecorded",
+        "observedPaths": [],
+        "notes": "GUI/IDE desktop surface; no headless Windows probe path observed."
+      },
+      {
+        "surface": "qwen-code",
+        "os": "darwin",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "${QWEN_HOME:-~/.qwen}/projects"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "qwen-code",
+        "os": "linux",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "${QWEN_HOME:-~/.qwen}/projects"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "qwen-code",
+        "os": "windows",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "windows-probe",
+        "artifactRef": "workflow:windows-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "%USERPROFILE%\\.qwen"
+        ],
+        "notes": "Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "kiro",
+        "os": "darwin",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/Library/Application Support/Kiro/User/globalStorage/kiro.kiroagent/workspace-sessions"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "kiro",
+        "os": "linux",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "${XDG_CONFIG_HOME:-~/.config}/Kiro/User/globalStorage/kiro.kiroagent/workspace-sessions"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "kiro",
+        "os": "windows",
+        "status": "unverified",
+        "evidenceKind": "none",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "docs/WINDOWS-PATHS.md#remaining-windows-unverified-surfaces-21",
+        "runId": "unrecorded",
+        "observedPaths": [],
+        "notes": "GUI/IDE desktop surface; no headless Windows probe path observed."
+      },
+      {
+        "surface": "openhands",
+        "os": "darwin",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/.openhands/conversations"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "openhands",
+        "os": "linux",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/.openhands/conversations"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "openhands",
+        "os": "windows",
+        "status": "unverified",
+        "evidenceKind": "none",
+        "appVersion": "1.16.0",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "windows-probe",
+        "artifactRef": "docs/WINDOWS-PATHS.md#remaining-windows-unverified-surfaces-21",
+        "runId": "unrecorded",
+        "observedPaths": [],
+        "notes": "1.16.0 CLI exited during startup before creating %USERPROFILE%\\.openhands."
+      },
+      {
+        "surface": "continue",
+        "os": "darwin",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "${CONTINUE_GLOBAL_DIR:-~/.continue}/sessions"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "continue",
+        "os": "linux",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "${CONTINUE_GLOBAL_DIR:-~/.continue}/sessions"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "continue",
+        "os": "windows",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "windows-probe",
+        "artifactRef": "workflow:windows-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "%USERPROFILE%\\.continue\\sessions"
+        ],
+        "notes": "Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "amp",
+        "os": "darwin",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "${AMP_THREADS_DIR:-${XDG_DATA_HOME:-~/.local/share}/amp/threads}"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "amp",
+        "os": "linux",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "${AMP_THREADS_DIR:-${XDG_DATA_HOME:-~/.local/share}/amp/threads}"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "amp",
+        "os": "windows",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "windows-probe",
+        "artifactRef": "workflow:windows-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "%LOCALAPPDATA%\\amp"
+        ],
+        "notes": "Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "lmstudio",
+        "os": "darwin",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/.lmstudio/conversations"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "lmstudio",
+        "os": "linux",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/.lmstudio/conversations"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "lmstudio",
+        "os": "windows",
+        "status": "unverified",
+        "evidenceKind": "none",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "docs/WINDOWS-PATHS.md#remaining-windows-unverified-surfaces-21",
+        "runId": "unrecorded",
+        "observedPaths": [],
+        "notes": "GUI/IDE desktop surface; no headless Windows probe path observed."
+      },
+      {
+        "surface": "aider",
+        "os": "darwin",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "${AIDER_ANALYTICS_LOG:-~/.aider/analytics.jsonl}"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "aider",
+        "os": "linux",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "${AIDER_ANALYTICS_LOG:-~/.aider/analytics.jsonl}"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "aider",
+        "os": "windows",
+        "status": "unverified",
+        "evidenceKind": "none",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "windows-probe",
+        "artifactRef": "docs/WINDOWS-PATHS.md#remaining-windows-unverified-surfaces-21",
+        "runId": "unrecorded",
+        "observedPaths": [],
+        "notes": "Aider analytics logging is opt-in and no Windows analytics path was observed."
+      },
+      {
+        "surface": "warp",
+        "os": "darwin",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/Library/Group Containers/2BBY89MBSN.dev.warp/Library/Application Support/dev.warp.Warp-*/warp.sqlite"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "warp",
+        "os": "linux",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/.local/state/warp-terminal/warp.sqlite"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "warp",
+        "os": "windows",
+        "status": "unverified",
+        "evidenceKind": "none",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "docs/WINDOWS-PATHS.md#remaining-windows-unverified-surfaces-21",
+        "runId": "unrecorded",
+        "observedPaths": [],
+        "notes": "GUI/IDE desktop surface; no headless Windows probe path observed."
+      },
+      {
+        "surface": "chatgpt-desktop",
+        "os": "darwin",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/Library/Application Support/com.openai.chat",
+          "~/.codex/sqlite/codex-dev.db"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "chatgpt-desktop",
+        "os": "linux",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/.config/com.openai.chat",
+          "~/.codex/sqlite/codex-dev.db"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "chatgpt-desktop",
+        "os": "windows",
+        "status": "unverified",
+        "evidenceKind": "none",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "docs/WINDOWS-PATHS.md#remaining-windows-unverified-surfaces-21",
+        "runId": "unrecorded",
+        "observedPaths": [],
+        "notes": "GUI/IDE desktop surface; no headless Windows probe path observed."
+      },
+      {
+        "surface": "windsurf",
+        "os": "darwin",
+        "status": "unverified",
+        "evidenceKind": "none",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "docs/UNIX-PATHS.md#residual-unverified-surfaces-not-headlessly-probeable",
+        "runId": "unrecorded",
+        "observedPaths": [],
+        "notes": "Cascade is GUI/IDE-only; ~/.windsurf/transcripts is written only after configuring a desktop transcript hook, so no headless path was observed."
+      },
+      {
+        "surface": "windsurf",
+        "os": "linux",
+        "status": "unverified",
+        "evidenceKind": "none",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "docs/UNIX-PATHS.md#residual-unverified-surfaces-not-headlessly-probeable",
+        "runId": "unrecorded",
+        "observedPaths": [],
+        "notes": "Cascade is GUI/IDE-only; ~/.windsurf/transcripts is written only after configuring a desktop transcript hook, so no headless path was observed."
+      },
+      {
+        "surface": "windsurf",
+        "os": "windows",
+        "status": "unverified",
+        "evidenceKind": "none",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "docs/WINDOWS-PATHS.md#remaining-windows-unverified-surfaces-21",
+        "runId": "unrecorded",
+        "observedPaths": [],
+        "notes": "GUI-only Cascade transcripts require a desktop transcript hook; no headless Windows path was observed."
+      },
+      {
+        "surface": "kimi-code",
+        "os": "darwin",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "unix-probe",
+        "artifactRef": "workflow:unix-path-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/.kimi-code"
+        ],
+        "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "kimi-code",
+        "os": "linux",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "unix-probe",
+        "artifactRef": "workflow:unix-path-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/.kimi-code"
+        ],
+        "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "kimi-code",
+        "os": "windows",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "windows-probe",
+        "artifactRef": "workflow:windows-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "%USERPROFILE%\\.kimi-code"
+        ],
+        "notes": "Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "pi",
+        "os": "darwin",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "unix-probe",
+        "artifactRef": "workflow:unix-path-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/.pi/agent/sessions"
+        ],
+        "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "pi",
+        "os": "linux",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "unix-probe",
+        "artifactRef": "workflow:unix-path-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/.pi/agent/sessions"
+        ],
+        "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "pi",
+        "os": "windows",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "windows-probe",
+        "artifactRef": "workflow:windows-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "%USERPROFILE%\\.pi\\agent\\sessions"
+        ],
+        "notes": "Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "openclaw",
+        "os": "darwin",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "unix-probe",
+        "artifactRef": "workflow:unix-path-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/.openclaw"
+        ],
+        "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "openclaw",
+        "os": "linux",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "unix-probe",
+        "artifactRef": "workflow:unix-path-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/.openclaw"
+        ],
+        "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "openclaw",
+        "os": "windows",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "windows-probe",
+        "artifactRef": "workflow:windows-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "%USERPROFILE%\\.openclaw"
+        ],
+        "notes": "Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "factory-droid",
+        "os": "darwin",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "unix-probe",
+        "artifactRef": "workflow:unix-path-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/.factory/sessions"
+        ],
+        "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "factory-droid",
+        "os": "linux",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "unix-probe",
+        "artifactRef": "workflow:unix-path-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/.factory/sessions"
+        ],
+        "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "factory-droid",
+        "os": "windows",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "windows-probe",
+        "artifactRef": "workflow:windows-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "%USERPROFILE%\\.factory\\sessions"
+        ],
+        "notes": "Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "crush",
+        "os": "darwin",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "unix-probe",
+        "artifactRef": "workflow:unix-path-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/.local/share/crush"
+        ],
+        "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "crush",
+        "os": "linux",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "unix-probe",
+        "artifactRef": "workflow:unix-path-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/.local/share/crush"
+        ],
+        "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "crush",
+        "os": "windows",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "windows-probe",
+        "artifactRef": "workflow:windows-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "%LOCALAPPDATA%\\crush"
+        ],
+        "notes": "Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "auggie",
+        "os": "darwin",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "unix-probe",
+        "artifactRef": "workflow:unix-path-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/.augment/sessions-v2"
+        ],
+        "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "auggie",
+        "os": "linux",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "unix-probe",
+        "artifactRef": "workflow:unix-path-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/.augment/sessions-v2"
+        ],
+        "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "auggie",
+        "os": "windows",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "windows-probe",
+        "artifactRef": "workflow:windows-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "%USERPROFILE%\\.augment\\sessions-v2"
+        ],
+        "notes": "Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "devin-cli",
+        "os": "darwin",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "unix-probe",
+        "artifactRef": "workflow:unix-path-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/.local/share/devin/cli"
+        ],
+        "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "devin-cli",
+        "os": "linux",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "unix-probe",
+        "artifactRef": "workflow:unix-path-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/.local/share/devin/cli"
+        ],
+        "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "devin-cli",
+        "os": "windows",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "windows-probe",
+        "artifactRef": "workflow:windows-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "%APPDATA%\\devin\\cli\\sessions.db"
+        ],
+        "notes": "Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "junie",
+        "os": "darwin",
+        "status": "unverified",
+        "evidenceKind": "none",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "docs/UNIX-PATHS.md#residual-unverified-surfaces-not-headlessly-probeable",
+        "runId": "unrecorded",
+        "observedPaths": [],
+        "notes": "JetBrains Junie CLI creates ~/.junie/sessions only after an authenticated session; a dead-proxy dummy-auth probe produced no data directory."
+      },
+      {
+        "surface": "junie",
+        "os": "linux",
+        "status": "unverified",
+        "evidenceKind": "none",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "docs/UNIX-PATHS.md#residual-unverified-surfaces-not-headlessly-probeable",
+        "runId": "unrecorded",
+        "observedPaths": [],
+        "notes": "JetBrains Junie CLI creates ~/.junie/sessions only after an authenticated session; a dead-proxy dummy-auth probe produced no data directory."
+      },
+      {
+        "surface": "junie",
+        "os": "windows",
+        "status": "unverified",
+        "evidenceKind": "none",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "windows-probe",
+        "artifactRef": "docs/WINDOWS-PATHS.md#remaining-windows-unverified-surfaces-21",
+        "runId": "unrecorded",
+        "observedPaths": [],
+        "notes": "Authenticated JetBrains Junie CLI probe created no store without a session."
+      },
+      {
+        "surface": "grok-build",
+        "os": "darwin",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "unix-probe",
+        "artifactRef": "workflow:unix-path-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/.grok/sessions"
+        ],
+        "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "grok-build",
+        "os": "linux",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "unix-probe",
+        "artifactRef": "workflow:unix-path-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/.grok/sessions"
+        ],
+        "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "grok-build",
+        "os": "windows",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "windows-probe",
+        "artifactRef": "workflow:windows-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "%USERPROFILE%\\.grok\\sessions"
+        ],
+        "notes": "Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "antigravity",
+        "os": "darwin",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "unix-probe",
+        "artifactRef": "workflow:unix-path-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/.gemini/antigravity-cli/brain"
+        ],
+        "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "antigravity",
+        "os": "linux",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "unix-probe",
+        "artifactRef": "workflow:unix-path-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/.gemini/antigravity-cli/brain"
+        ],
+        "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "antigravity",
+        "os": "windows",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "windows-probe",
+        "artifactRef": "workflow:windows-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "%USERPROFILE%\\.gemini\\antigravity-cli\\brain"
+        ],
+        "notes": "Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "muse-code",
+        "os": "darwin",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "unix-probe",
+        "artifactRef": "workflow:unix-path-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/.local/share/muse/sessions"
+        ],
+        "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "muse-code",
+        "os": "linux",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "unix-probe",
+        "artifactRef": "workflow:unix-path-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/.local/share/muse/sessions"
+        ],
+        "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "muse-code",
+        "os": "windows",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "windows-probe",
+        "artifactRef": "workflow:windows-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "%USERPROFILE%\\.local\\share\\muse\\sessions"
+        ],
+        "notes": "Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "omp",
+        "os": "darwin",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "${PI_CODING_AGENT_DIR:-~/.omp/agent}/sessions"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "omp",
+        "os": "linux",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "${PI_CODING_AGENT_DIR:-~/.omp/agent}/sessions"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "omp",
+        "os": "windows",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "windows-probe",
+        "artifactRef": "workflow:windows-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "%USERPROFILE%\\.omp\\agent\\sessions"
+        ],
+        "notes": "Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "jcode",
+        "os": "darwin",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "${JCODE_HOME:-~/.jcode}/sessions"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "jcode",
+        "os": "linux",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "${JCODE_HOME:-~/.jcode}/sessions"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "jcode",
+        "os": "windows",
+        "status": "unverified",
+        "evidenceKind": "none",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "windows-probe",
+        "artifactRef": "docs/WINDOWS-PATHS.md#remaining-windows-unverified-surfaces-21",
+        "runId": "unrecorded",
+        "observedPaths": [],
+        "notes": "jcode session store was not created without an authenticated Windows session."
+      },
+      {
+        "surface": "minimax-code",
+        "os": "darwin",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "unix-probe",
+        "artifactRef": "workflow:unix-path-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/.minimax"
+        ],
+        "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "minimax-code",
+        "os": "linux",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "unix-probe",
+        "artifactRef": "workflow:unix-path-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/.minimax"
+        ],
+        "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "minimax-code",
+        "os": "windows",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "windows-probe",
+        "artifactRef": "workflow:windows-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "%USERPROFILE%\\.minimax"
+        ],
+        "notes": "Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "iflow-cli",
+        "os": "darwin",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "unix-probe",
+        "artifactRef": "workflow:unix-path-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/.iflow"
+        ],
+        "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "iflow-cli",
+        "os": "linux",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "unix-probe",
+        "artifactRef": "workflow:unix-path-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/.iflow"
+        ],
+        "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "iflow-cli",
+        "os": "windows",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "windows-probe",
+        "artifactRef": "workflow:windows-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "%USERPROFILE%\\.iflow"
+        ],
+        "notes": "Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "freehand",
+        "os": "darwin",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "unix-probe",
+        "artifactRef": "workflow:unix-path-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/.freehand/sessions"
+        ],
+        "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "freehand",
+        "os": "linux",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "unix-probe",
+        "artifactRef": "workflow:unix-path-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/.freehand/sessions"
+        ],
+        "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "freehand",
+        "os": "windows",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "windows-probe",
+        "artifactRef": "workflow:windows-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "%USERPROFILE%\\.freehand\\sessions"
+        ],
+        "notes": "Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "tau",
+        "os": "darwin",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "unix-probe",
+        "artifactRef": "workflow:unix-path-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/.tau/sessions"
+        ],
+        "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "tau",
+        "os": "linux",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "unix-probe",
+        "artifactRef": "workflow:unix-path-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/.tau/sessions"
+        ],
+        "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "tau",
+        "os": "windows",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "windows-probe",
+        "artifactRef": "workflow:windows-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "%USERPROFILE%\\.tau\\sessions"
+        ],
+        "notes": "Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "open-interpreter",
+        "os": "darwin",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "unix-probe",
+        "artifactRef": "workflow:unix-path-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/.openinterpreter"
+        ],
+        "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "open-interpreter",
+        "os": "linux",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "unix-probe",
+        "artifactRef": "workflow:unix-path-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/.openinterpreter"
+        ],
+        "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "open-interpreter",
+        "os": "windows",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "windows-probe",
+        "artifactRef": "workflow:windows-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "%USERPROFILE%\\.openinterpreter\\sessions"
+        ],
+        "notes": "Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "mimo-code",
+        "os": "darwin",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "unix-probe",
+        "artifactRef": "workflow:unix-path-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/.local/share/mimocode/mimocode.db"
+        ],
+        "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "mimo-code",
+        "os": "linux",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "unix-probe",
+        "artifactRef": "workflow:unix-path-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/.local/share/mimocode/mimocode.db"
+        ],
+        "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "mimo-code",
+        "os": "windows",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "windows-probe",
+        "artifactRef": "workflow:windows-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "%USERPROFILE%\\.local\\share\\mimocode\\mimocode.db"
+        ],
+        "notes": "Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "letta-code",
+        "os": "darwin",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "unix-probe",
+        "artifactRef": "workflow:unix-path-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/.letta"
+        ],
+        "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "letta-code",
+        "os": "linux",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "unix-probe",
+        "artifactRef": "workflow:unix-path-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/.letta"
+        ],
+        "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "letta-code",
+        "os": "windows",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "windows-probe",
+        "artifactRef": "workflow:windows-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "%USERPROFILE%\\.letta"
+        ],
+        "notes": "Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "reasonix",
+        "os": "darwin",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "2.61.0",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "unix-probe",
+        "artifactRef": "workflow:unix-path-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/.reasonix"
+        ],
+        "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "reasonix",
+        "os": "linux",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "2.61.0",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "unix-probe",
+        "artifactRef": "workflow:unix-path-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/.reasonix"
+        ],
+        "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "reasonix",
+        "os": "windows",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "2.61.0",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "windows-probe",
+        "artifactRef": "workflow:windows-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "%APPDATA%\\reasonix"
+        ],
+        "notes": "Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "deepseek-harness",
+        "os": "darwin",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "unix-probe",
+        "artifactRef": "workflow:unix-path-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/.dsh/sessions"
+        ],
+        "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "deepseek-harness",
+        "os": "linux",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "unix-probe",
+        "artifactRef": "workflow:unix-path-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/.dsh/sessions"
+        ],
+        "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "deepseek-harness",
+        "os": "windows",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "windows-probe",
+        "artifactRef": "workflow:windows-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "%USERPROFILE%\\.dsh\\sessions"
+        ],
+        "notes": "Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "paseo",
+        "os": "darwin",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "unix-probe",
+        "artifactRef": "workflow:unix-path-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/.paseo/paseo.db"
+        ],
+        "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "paseo",
+        "os": "linux",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "unix-probe",
+        "artifactRef": "workflow:unix-path-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/.paseo/paseo.db"
+        ],
+        "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "paseo",
+        "os": "windows",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "windows-probe",
+        "artifactRef": "workflow:windows-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "%USERPROFILE%\\.paseo\\paseo.db"
+        ],
+        "notes": "Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "trae",
+        "os": "darwin",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "${TRAECLI_HOME:-${TRAE_HOME:-~/.trae}/cli}/sessions"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "trae",
+        "os": "linux",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "${TRAECLI_HOME:-${TRAE_HOME:-~/.trae}/cli}/sessions"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "trae",
+        "os": "windows",
+        "status": "unverified",
+        "evidenceKind": "none",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "windows-probe",
+        "artifactRef": "docs/WINDOWS-PATHS.md#remaining-windows-unverified-surfaces-21",
+        "runId": "unrecorded",
+        "observedPaths": [],
+        "notes": "Trae CLI session store requires an authenticated session on Windows."
+      },
+      {
+        "surface": "codewhale",
+        "os": "darwin",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "${CODEWHALE_HOME:-~/.codewhale}/sessions"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "codewhale",
+        "os": "linux",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "${CODEWHALE_HOME:-~/.codewhale}/sessions"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "codewhale",
+        "os": "windows",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "windows-probe",
+        "artifactRef": "workflow:windows-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "%USERPROFILE%\\.codewhale\\sessions"
+        ],
+        "notes": "Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "qoder",
+        "os": "darwin",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "${QODER_CONFIG_DIR:-~/.qoder}/projects"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "qoder",
+        "os": "linux",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "${QODER_CONFIG_DIR:-~/.qoder}/projects"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "qoder",
+        "os": "windows",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "windows-probe",
+        "artifactRef": "workflow:windows-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "%USERPROFILE%\\.qoder"
+        ],
+        "notes": "Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "codebuddy",
+        "os": "darwin",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "${CODEBUDDY_CONFIG_DIR:-~/.codebuddy}/projects"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "codebuddy",
+        "os": "linux",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "${CODEBUDDY_CONFIG_DIR:-~/.codebuddy}/projects"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "codebuddy",
+        "os": "windows",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "windows-probe",
+        "artifactRef": "workflow:windows-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "%USERPROFILE%\\.codebuddy\\projects"
+        ],
+        "notes": "Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "vibe",
+        "os": "darwin",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "${VIBE_SESSION_LOGGING__SAVE_DIR:-${VIBE_HOME:-~/.vibe}/logs/session}"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "vibe",
+        "os": "linux",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "${VIBE_SESSION_LOGGING__SAVE_DIR:-${VIBE_HOME:-~/.vibe}/logs/session}"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "vibe",
+        "os": "windows",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "windows-probe",
+        "artifactRef": "workflow:windows-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "%USERPROFILE%\\.vibe"
+        ],
+        "notes": "Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "zcode",
+        "os": "darwin",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "${ZCODE_SESSION_DB_PATH:-${ZCODE_SESSION_DB:-~/.zcode/cli/db/db.sqlite}}"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "zcode",
+        "os": "linux",
+        "status": "verified",
+        "evidenceKind": "real-host-session",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "manual-lab",
+        "artifactRef": "baseline:registry-osVerification",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "${ZCODE_SESSION_DB_PATH:-${ZCODE_SESSION_DB:-~/.zcode/cli/db/db.sqlite}}"
+        ],
+        "notes": "Baseline carry-over from the Dec 2026 coverage registry; real-host session evidence predates this manifest and has no archived run artifact yet. Revalidation is tracked by the verification-watch staleness report."
+      },
+      {
+        "surface": "zcode",
+        "os": "windows",
+        "status": "unverified",
+        "evidenceKind": "none",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "windows-probe",
+        "artifactRef": "docs/WINDOWS-PATHS.md#remaining-windows-unverified-surfaces-21",
+        "runId": "unrecorded",
+        "observedPaths": [],
+        "notes": "ZCode session database requires a real Windows session."
+      },
+      {
+        "surface": "hermes",
+        "os": "darwin",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "unix-probe",
+        "artifactRef": "workflow:unix-path-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/.hermes"
+        ],
+        "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "hermes",
+        "os": "linux",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "unix-probe",
+        "artifactRef": "workflow:unix-path-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "~/.hermes"
+        ],
+        "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      },
+      {
+        "surface": "hermes",
+        "os": "windows",
+        "status": "partial",
+        "evidenceKind": "real-host-bundle",
+        "appVersion": "unrecorded",
+        "observedAt": "2026-12-30T00:00:00Z",
+        "source": "windows-probe",
+        "artifactRef": "workflow:windows-probe",
+        "runId": "unrecorded",
+        "observedPaths": [
+          "%LOCALAPPDATA%\\hermes"
+        ],
+        "notes": "Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed."
+      }
+    ]
+  }
 }

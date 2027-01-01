@@ -4,6 +4,78 @@ Aperture's Go registry (`sensor/paths/registry.go`) is the single source of
 truth for on-device data locations across macOS, Linux, and Windows. See
 [`UNIX-PATHS.md`](UNIX-PATHS.md) for the companion Linux/macOS probe evidence.
 
+<!-- BEGIN GENERATED VERIFICATION EVIDENCE -->
+<!-- Generated from sensor/capabilities/verification_evidence.json by `go run ./cmd/gen-coverage -write`. Do not edit by hand. -->
+
+**Generated summary:** windows — 0 verified / 35 partial / 21 unverified.
+
+### Windows (`windows`) verification evidence
+
+**Summary:** 0 verified · 35 partial · 21 unverified · evidence kinds: real-host-session 0, real-host-bundle 35, fixture-only 0, none 21.
+
+| Surface | Status | Evidence kind | App version | Observed at | Source | Artifact | Observed paths | Notes |
+|---|---|---|---|---|---|---|---|---|
+| `claude-code` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %USERPROFILE%\.claude.json | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
+| `claude-desktop` | unverified | none | unrecorded | 2026-12-30T00:00:00Z | manual-lab | docs/WINDOWS-PATHS.md#remaining-windows-unverified-surfaces-21 | — | GUI/IDE desktop surface; no headless Windows probe path observed. |
+| `claude-cowork` | unverified | none | unrecorded | 2026-12-30T00:00:00Z | manual-lab | docs/WINDOWS-PATHS.md#remaining-windows-unverified-surfaces-21 | — | GUI/IDE desktop surface; no headless Windows probe path observed. |
+| `codex` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %USERPROFILE%\.codex | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
+| `cursor` | unverified | none | unrecorded | 2026-12-30T00:00:00Z | manual-lab | docs/WINDOWS-PATHS.md#remaining-windows-unverified-surfaces-21 | — | GUI/IDE desktop surface; no headless Windows probe path observed. |
+| `cursor-cli` | unverified | none | unrecorded | 2026-12-30T00:00:00Z | windows-probe | docs/WINDOWS-PATHS.md#remaining-windows-unverified-surfaces-21 | — | Cursor CLI chat store requires an authenticated session on Windows. |
+| `opencode` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %USERPROFILE%\.local\share\opencode; %USERPROFILE%\.config\opencode | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
+| `gemini-cli` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %USERPROFILE%\.gemini | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
+| `copilot-cli` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %USERPROFILE%\.copilot; %LOCALAPPDATA%\copilot\pkg | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
+| `vscode` | unverified | none | unrecorded | 2026-12-30T00:00:00Z | manual-lab | docs/WINDOWS-PATHS.md#remaining-windows-unverified-surfaces-21 | — | GUI/IDE desktop surface; no headless Windows probe path observed. |
+| `cline` | unverified | none | unrecorded | 2026-12-30T00:00:00Z | manual-lab | docs/WINDOWS-PATHS.md#remaining-windows-unverified-surfaces-21 | — | GUI/IDE desktop surface; no headless Windows probe path observed. |
+| `roo` | unverified | none | unrecorded | 2026-12-30T00:00:00Z | manual-lab | docs/WINDOWS-PATHS.md#remaining-windows-unverified-surfaces-21 | — | GUI/IDE desktop surface; no headless Windows probe path observed. |
+| `cline-standalone` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %USERPROFILE%\.cline | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
+| `kilo` | unverified | none | unrecorded | 2026-12-30T00:00:00Z | manual-lab | docs/WINDOWS-PATHS.md#remaining-windows-unverified-surfaces-21 | — | GUI/IDE desktop surface; no headless Windows probe path observed. |
+| `goose` | unverified | none | unrecorded | 2026-12-30T00:00:00Z | windows-probe | docs/WINDOWS-PATHS.md#remaining-windows-unverified-surfaces-21 | — | Headless Windows probe did not create the Goose sessions store without an authenticated session. |
+| `zed` | unverified | none | unrecorded | 2026-12-30T00:00:00Z | manual-lab | docs/WINDOWS-PATHS.md#remaining-windows-unverified-surfaces-21 | — | GUI/IDE desktop surface; no headless Windows probe path observed. |
+| `qwen-code` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %USERPROFILE%\.qwen | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
+| `kiro` | unverified | none | unrecorded | 2026-12-30T00:00:00Z | manual-lab | docs/WINDOWS-PATHS.md#remaining-windows-unverified-surfaces-21 | — | GUI/IDE desktop surface; no headless Windows probe path observed. |
+| `openhands` | unverified | none | 1.16.0 | 2026-12-30T00:00:00Z | windows-probe | docs/WINDOWS-PATHS.md#remaining-windows-unverified-surfaces-21 | — | 1.16.0 CLI exited during startup before creating %USERPROFILE%\.openhands. |
+| `continue` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %USERPROFILE%\.continue\sessions | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
+| `amp` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %LOCALAPPDATA%\amp | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
+| `lmstudio` | unverified | none | unrecorded | 2026-12-30T00:00:00Z | manual-lab | docs/WINDOWS-PATHS.md#remaining-windows-unverified-surfaces-21 | — | GUI/IDE desktop surface; no headless Windows probe path observed. |
+| `aider` | unverified | none | unrecorded | 2026-12-30T00:00:00Z | windows-probe | docs/WINDOWS-PATHS.md#remaining-windows-unverified-surfaces-21 | — | Aider analytics logging is opt-in and no Windows analytics path was observed. |
+| `warp` | unverified | none | unrecorded | 2026-12-30T00:00:00Z | manual-lab | docs/WINDOWS-PATHS.md#remaining-windows-unverified-surfaces-21 | — | GUI/IDE desktop surface; no headless Windows probe path observed. |
+| `chatgpt-desktop` | unverified | none | unrecorded | 2026-12-30T00:00:00Z | manual-lab | docs/WINDOWS-PATHS.md#remaining-windows-unverified-surfaces-21 | — | GUI/IDE desktop surface; no headless Windows probe path observed. |
+| `windsurf` | unverified | none | unrecorded | 2026-12-30T00:00:00Z | manual-lab | docs/WINDOWS-PATHS.md#remaining-windows-unverified-surfaces-21 | — | GUI-only Cascade transcripts require a desktop transcript hook; no headless Windows path was observed. |
+| `kimi-code` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %USERPROFILE%\.kimi-code | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
+| `pi` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %USERPROFILE%\.pi\agent\sessions | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
+| `openclaw` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %USERPROFILE%\.openclaw | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
+| `factory-droid` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %USERPROFILE%\.factory\sessions | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
+| `crush` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %LOCALAPPDATA%\crush | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
+| `auggie` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %USERPROFILE%\.augment\sessions-v2 | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
+| `devin-cli` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %APPDATA%\devin\cli\sessions.db | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
+| `junie` | unverified | none | unrecorded | 2026-12-30T00:00:00Z | windows-probe | docs/WINDOWS-PATHS.md#remaining-windows-unverified-surfaces-21 | — | Authenticated JetBrains Junie CLI probe created no store without a session. |
+| `grok-build` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %USERPROFILE%\.grok\sessions | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
+| `antigravity` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %USERPROFILE%\.gemini\antigravity-cli\brain | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
+| `muse-code` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %USERPROFILE%\.local\share\muse\sessions | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
+| `omp` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %USERPROFILE%\.omp\agent\sessions | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
+| `jcode` | unverified | none | unrecorded | 2026-12-30T00:00:00Z | windows-probe | docs/WINDOWS-PATHS.md#remaining-windows-unverified-surfaces-21 | — | jcode session store was not created without an authenticated Windows session. |
+| `minimax-code` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %USERPROFILE%\.minimax | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
+| `iflow-cli` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %USERPROFILE%\.iflow | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
+| `freehand` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %USERPROFILE%\.freehand\sessions | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
+| `tau` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %USERPROFILE%\.tau\sessions | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
+| `open-interpreter` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %USERPROFILE%\.openinterpreter\sessions | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
+| `mimo-code` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %USERPROFILE%\.local\share\mimocode\mimocode.db | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
+| `letta-code` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %USERPROFILE%\.letta | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
+| `reasonix` | partial | real-host-bundle | 2.61.0 | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %APPDATA%\reasonix | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
+| `deepseek-harness` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %USERPROFILE%\.dsh\sessions | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
+| `paseo` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %USERPROFILE%\.paseo\paseo.db | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
+| `trae` | unverified | none | unrecorded | 2026-12-30T00:00:00Z | windows-probe | docs/WINDOWS-PATHS.md#remaining-windows-unverified-surfaces-21 | — | Trae CLI session store requires an authenticated session on Windows. |
+| `codewhale` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %USERPROFILE%\.codewhale\sessions | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
+| `qoder` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %USERPROFILE%\.qoder | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
+| `codebuddy` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %USERPROFILE%\.codebuddy\projects | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
+| `vibe` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %USERPROFILE%\.vibe | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
+| `zcode` | unverified | none | unrecorded | 2026-12-30T00:00:00Z | windows-probe | docs/WINDOWS-PATHS.md#remaining-windows-unverified-surfaces-21 | — | ZCode session database requires a real Windows session. |
+| `hermes` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %LOCALAPPDATA%\hermes | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
+<!-- END GENERATED VERIFICATION EVIDENCE -->
+
+The generated section above is authoritative for per-surface statuses and evidence;
+the narrative and historical probe notes below record the Dec 2026 probe sweep.
+
 ## Verified on a real Windows host (hosted-runner probe, Dec 2026)
 
 The `windows-probe.yml` workflow installed and ran the real npm CLIs on
@@ -126,8 +198,16 @@ The `.github/workflows/windows-probe.yml` workflow uses a hosted
 
 Run it on demand: `gh workflow run windows-probe.yml`, then
 `gh run download <id> -n windows-path-probe`. It also runs weekly
-(Sunday 08:00 UTC). Update the tables above from the report; anything
-the probe confirms moves from "new candidates" to "verified".
+(Sunday 08:00 UTC). Record observations in
+`sensor/capabilities/verification_evidence.json` (status, evidence kind, app
+version, observed date, source, run/artifact reference, redacted path templates,
+and notes), then run `cd sensor && go run ./cmd/gen-coverage -write`. Never edit
+`osVerification` or the generated evidence tables by hand; bundle-only
+observations stay `partial`, and `verified` requires real-host session evidence
+(or an explicitly justified real-host bundle). Run
+`cd sensor && go run ./cmd/verification-watch` for the stale-evidence (default
+180 days), app major-version drift (`-app-versions`), and failed-probe
+(`-probe-status`/`-probe-failure`) report.
 
 GUI-only apps (Cursor IDE, Claude Desktop, ChatGPT Desktop, Warp, Zed)
 cannot be probed this way — their Windows paths stay marked unverified
