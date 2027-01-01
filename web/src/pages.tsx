@@ -7,7 +7,7 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { api, getToken } from './api.js';
-import type { SessionRow, ReviewRow, DecoyRow, SpendRow, ReconRow, BrowseFilters, IndicatorFilters, IndicatorPivot, CaseRow, CaseDetail, CaseSessionTree, RuleBundleMeta, RulePreview, RuleDryRunResult, RuleDryRunMatch, CoverageSurface } from './api.js';
+import type { SessionRow, ReviewRow, DecoyRow, SpendRow, ReconRow, BrowseFilters, IndicatorFilters, IndicatorPivot, CaseRow, CaseDetail, CaseEvent, CaseSessionTree, RuleBundleMeta, RulePreview, RuleDryRunResult, RuleDryRunMatch, CoverageSurface } from './api.js';
 import { useData, useCursorPages } from './hooks.js';
 import { Loading, EmptyState, ErrorState } from './states.js';
 
@@ -284,6 +284,40 @@ function caseEventTone(eventType: string | null): string {
   return '';
 }
 
+function caseLineage(tree: CaseSessionTree[]) {
+  const sessions = new Map(tree.map((s) => [s.sessionId, s]));
+  const lookup = (id: string | null, source: Pick<CaseSessionTree, 'machineId' | 'userEmail'>) => {
+    const s = id ? sessions.get(id) : undefined;
+    return s && s.machineId === source.machineId && s.userEmail === source.userEmail ? s : undefined;
+  };
+  const parentOf = (s: CaseSessionTree) => lookup(s.parentSessionId, s);
+  const seen = new Set<CaseSessionTree>();
+  const cyclic = new Set<CaseSessionTree>();
+  for (const start of tree) {
+    if (seen.has(start)) continue;
+    const path = new Set<CaseSessionTree>();
+    let node: CaseSessionTree | undefined = start;
+    while (node && !seen.has(node)) {
+      seen.add(node);
+      path.add(node);
+      node = parentOf(node);
+    }
+    while (node && path.delete(node)) {
+      cyclic.add(node);
+      node = parentOf(node);
+    }
+  }
+  const children = new Map<CaseSessionTree | undefined, CaseSessionTree[]>();
+  for (const node of tree) {
+    const parent = cyclic.has(node) ? undefined : parentOf(node);
+    if (!children.has(parent)) children.set(parent, []);
+    children.get(parent)!.push(node);
+  }
+  const issue = (s: CaseSessionTree) => cyclic.has(s) ? 'Parent cycle'
+    : s.parentSessionId && !parentOf(s) ? 'Parent unavailable' : null;
+  return { lookup, parentOf, children, issue };
+}
+
 function CaseInvestigation({ id, onBack }: { id: string; onBack: () => void }): ReactNode {
   const detail = useData(() => api.caseDetail(id), [id]);
   const events = useCursorPages(
@@ -295,25 +329,37 @@ function CaseInvestigation({ id, onBack }: { id: string; onBack: () => void }): 
   if (detail.error) return <><button onClick={onBack}>cases</button><ErrorState message={detail.error} onRetry={detail.reload} /></>;
   const d = detail.data as CaseDetail;
   const tree = d.sessionTree;
-  const childIds = new Set(tree.map((s) => s.parentSessionId).filter((x): x is string => Boolean(x)));
-  const roots = tree.filter((s) => !s.parentSessionId || !tree.some((p) => p.sessionId === s.parentSessionId));
+  const { lookup, parentOf, children, issue } = caseLineage(tree);
+  const sessionLink = (s: CaseSessionTree) => <a href={`#case-${s.sessionId}`}>{s.externalSessionId}</a>;
+  const eventSession = (event: CaseEvent) => {
+    const s = lookup(event.sessionId, event);
+    if (!s) return <span className="muted">Session unavailable · {event.sessionId}</span>;
+    const problem = issue(s);
+    const parent = parentOf(s);
+    return <>
+      {sessionLink(s)}
+      {problem ? <div className="sev-warn">{problem}</div> : parent && <div>Parent {sessionLink(parent)}</div>}
+    </>;
+  };
   const renderTree = (node: CaseSessionTree, depth: number): ReactNode[] => {
-    const children = tree.filter((s) => s.parentSessionId === node.sessionId);
+    const descendants = children.get(node) ?? [];
+    const problem = issue(node);
     const row = (
-      <tr key={`${node.sessionId}-${depth}`}>
-        <td style={{ paddingLeft: `${depth * 1.2}rem` }}>{depth > 0 ? '↳ ' : ''}{node.externalSessionId}</td>
+      <tr key={node.sessionId} id={`case-${node.sessionId}`} tabIndex={-1}>
+        <td style={{ paddingLeft: `${Math.min(depth, 8) * 1.2}rem` }}>
+          {depth > 0 ? '↳ ' : ''}{node.externalSessionId}
+          {problem && <div className="sev-warn">{problem}</div>}
+        </td>
         <td>{node.toolSlug} / {node.agentId}{node.subAgentId ? ` · ${node.subAgentId}` : ''}</td>
         <td>{node.userEmail} · {node.hostname}</td>
         <td>{node.actionCount}</td>
-        <td>{node.sessionId}{childIds.has(node.sessionId) ? ' (has children)' : ''}</td>
+        <td>{node.sessionId}{descendants.length > 0 ? ' (has children)' : ''}</td>
         <td>{node.startedAt?.slice(0, 19) ?? '—'}</td>
       </tr>
     );
-    return [row, ...children.flatMap((c) => renderTree(c, depth + 1))];
+    return [row, ...descendants.flatMap((c) => renderTree(c, depth + 1))];
   };
-  const orderedRows = tree.length === 0
-    ? []
-    : roots.flatMap((r) => renderTree(r, 0));
+  const orderedRows = children.get(undefined)?.flatMap((r) => renderTree(r, 0));
   return (
     <>
       <h1><button type="button" className="link-button" onClick={onBack}>cases</button> / {d.case.title}</h1>
@@ -326,7 +372,7 @@ function CaseInvestigation({ id, onBack }: { id: string; onBack: () => void }): 
       <p className="muted">Exports are metadata-only, SHA-512 indexed, and ML-DSA-65 signed using the server audit/policy key hierarchy. Raw capture content is never included.</p>
 
       <h2>Session tree ({tree.length})</h2>
-      <table>
+      <table className="case-sessions" aria-label="Session tree">
         <thead><tr><th>session</th><th>tool / agent</th><th>owner / host</th><th>actions</th><th>id</th><th>started</th></tr></thead>
         <tbody>{orderedRows}</tbody>
       </table>
@@ -336,7 +382,7 @@ function CaseInvestigation({ id, onBack }: { id: string; onBack: () => void }): 
       {events.loading && events.items.length === 0 && <Loading label="Loading event timeline…" />}
       {!events.loading && !events.error && events.items.length === 0 && <EmptyState>No events in this case scope.</EmptyState>}
       <table>
-        <thead><tr><th>ts</th><th>type</th><th>tool</th><th>class</th><th>session</th><th>input / target</th><th>decision / outcome</th><th>evidence ref</th></tr></thead>
+        <thead><tr><th>ts</th><th>type</th><th>tool</th><th>class</th><th>agent / session</th><th>input / target</th><th>decision / outcome</th><th>evidence ref</th></tr></thead>
         <tbody>
           {events.items.map((e) => (
             <tr key={e.id}>
@@ -344,10 +390,16 @@ function CaseInvestigation({ id, onBack }: { id: string; onBack: () => void }): 
               <td className={caseEventTone(e.eventType)}>{e.eventType ?? '—'}</td>
               <td>{e.toolName}</td>
               <td>{e.toolClass}</td>
-              <td>{e.sessionId.slice(0, 18)}…</td>
+              <td style={{ overflowWrap: 'anywhere' }}>
+                <div>{e.agentId}{e.subAgentId ? ` · ${e.subAgentId}` : ''}</div>
+                {eventSession(e)}
+              </td>
               <td>{(e.targetHost ?? e.targetPath ?? e.input ?? '').slice(0, 100)}</td>
               <td>{[e.decision, e.exitCode !== null ? `exit ${e.exitCode}` : '', e.durationMs !== null ? `${e.durationMs}ms` : ''].filter(Boolean).join(' · ') || '—'}</td>
-              <td>{e.sourcePath ? `${e.sourcePath}${e.sourceRecordIndex !== null ? `#${e.sourceRecordIndex}` : ''}` : '—'}</td>
+              <td style={{ overflowWrap: 'anywhere' }}>
+                <code>{e.id}</code>
+                {e.sourcePath && <div>{e.sourcePath}{e.sourceRecordIndex !== null ? `#${e.sourceRecordIndex}` : ''}</div>}
+              </td>
             </tr>
           ))}
         </tbody>
