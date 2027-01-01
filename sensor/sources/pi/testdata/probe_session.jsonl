@@ -1,0 +1,5 @@
+{"type":"session","version":3,"id":"fixture-pi","timestamp":"2027-01-01T19:01:23.976Z","cwd":"/probe/workspace"}
+{"type":"model_change","id":"74c7830a","parentId":null,"timestamp":"2027-01-01T19:01:23.982Z","provider":"local-probe","modelId":"local-probe"}
+{"type":"thinking_level_change","id":"00954a09","parentId":"74c7830a","timestamp":"2027-01-01T19:01:23.982Z","thinkingLevel":"off"}
+{"type":"message","id":"23d786da","parentId":"00954a09","timestamp":"2027-01-01T19:01:23.986Z","message":{"role":"user","content":[{"type":"text","text":"Aperture probe: reply with the single word OK."}],"timestamp":1798830083985}}
+{"type":"message","id":"ad2a0eeb","parentId":"23d786da","timestamp":"2027-01-01T19:01:24.020Z","message":{"role":"assistant","content":[{"type":"text","text":"Aperture probe response."}],"api":"openai-completions","provider":"local-probe","model":"local-probe","usage":{"input":10,"output":5,"cacheRead":0,"cacheWrite":0,"totalTokens":15,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"stopReason":"stop","timestamp":1798830084004,"responseId":"chatcmpl-aperture-probe"}}

@@ -221,10 +221,22 @@ After the Dec 2026 probe waves, 54 of 56 surfaces have darwin/linux evidence
 `.github/workflows/unix-path-probe.yml` runs on manual dispatch and weekly
 (Monday 09:00 UTC). It has two jobs:
 
-1. **Linux** on hosted `ubuntu-latest` (best-effort npm installs, seed,
-   snapshot, sensor discovery, registry diff, artifact upload).
+1. **Linux** on hosted `ubuntu-latest` (best-effort npm/pip installs, seed,
+   snapshot, sensor discovery, deep session probe, coverage delta/artifact
+   upload).
 2. **macOS** on the repo's self-hosted Apple Silicon runner, never on
    `pull_request`, with the same clean-HOME procedure.
+
+Both jobs also start a keyless loopback model stub (`scripts/probe_model_stub.py`,
+supporting OpenAI Chat Completions/Responses, Anthropic Messages, and Gemini
+generateContent shapes) and run bounded single-turn sessions through the
+installed CLIs in isolated probe homes (`scripts/deep_session_probe.py`). The
+probe records only counts, version strings, bundle slugs, and generic blocker
+categories — never prompts, model output, raw paths, or tokens. A profile is
+marked eligible for real-host-session evidence only when the CLI exited 0,
+talked to the local stub, the expected bundle resolved, the sensor parsed at
+least one session/event row, and timeline extraction succeeded; command,
+install, auth, and parse failures become warnings/blockers, never failures.
 
 Download artifacts with:
 
@@ -233,14 +245,18 @@ gh run download <run-id> -n unix-path-probe-linux
 gh run download <run-id> -n unix-path-probe-macos
 ```
 
-Each artifact contains `probe-report.json`, `probe-found.json`,
-`probe-tree.json`, and `probe-doctor.txt`. Record observations in
+Each artifact contains `probe-report.json`, `probe-gaps.json`,
+`probe-found.json`, `probe-registry.json`, `probe-capabilities.json`,
+`probe-tree.json`, `probe-doctor.txt`, `deep-probe-report.json`, and
+`deep-probe-tree.json`. Record observations in
 `sensor/capabilities/verification_evidence.json` (status, evidence kind, app
 version, observed date, source, run/artifact reference, redacted path templates,
 and notes), then run `cd sensor && go run ./cmd/gen-coverage -write`. Never edit
 `osVerification` or the generated evidence tables by hand; bundle-only
 observations stay `partial`, and `verified` requires real-host session
-evidence (or an explicitly justified real-host bundle). Gaps stay warnings
-rather than failing the probe. Run `cd sensor && go run ./cmd/verification-watch`
-for the stale-evidence (default 180 days), app major-version drift
-(`-app-versions`), and failed-probe (`-probe-status`/`-probe-failure`) report.
+evidence (or an explicitly justified real-host bundle). If a previously
+probe-derived status regresses, `scripts/probe_gap_issue.py` opens or updates a
+single tracking issue per OS; gaps stay warnings rather than failing the probe.
+Run `cd sensor && go run ./cmd/verification-watch` for the stale-evidence
+(default 180 days), app major-version drift (`-app-versions`), and failed-probe
+(`-probe-status`/`-probe-failure`) report.

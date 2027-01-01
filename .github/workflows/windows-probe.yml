@@ -12,6 +12,7 @@ on:
 
 permissions:
   contents: read
+  issues: write
 
 jobs:
   probe:
@@ -342,34 +343,47 @@ jobs:
         working-directory: sensor
         run: |
           go build -o aperture-sensor.exe ./cmd/aperture-sensor
+          .\aperture-sensor.exe capabilities --json | Out-File -Encoding utf8NoBOM ..\probe-capabilities.json
           .\aperture-sensor.exe paths --json | Tee-Object -FilePath ..\probe-found.json
           .\aperture-sensor.exe paths --all --json | Tee-Object -FilePath ..\probe-registry.json
           .\aperture-sensor.exe doctor | Out-Host
 
-      - name: Diff found vs registry (report, never fail on gaps)
+      - name: Deep session probe with local model stub
         shell: pwsh
         run: |
-          $found = Get-Content probe-found.json -Raw | ConvertFrom-Json
-          $registry = Get-Content probe-registry.json -Raw | ConvertFrom-Json
-          $foundSlugs = @($found | ForEach-Object { $_.slug })
-          $report = @()
-          foreach ($b in $registry) {
-            $winCandidates = $b.candidates.win32
-            if (-not $winCandidates) { continue }
-            $hit = $foundSlugs -contains $b.slug
-            $report += [pscustomobject]@{
-              slug = $b.slug
-              windowsCandidates = ($winCandidates -join '; ')
-              discovered = $hit
-            }
-          }
-          $report | Format-Table -AutoSize | Out-String | Out-Host
-          $report | ConvertTo-Json -Depth 4 | Set-Content probe-report.json
-          $gaps = @($report | Where-Object { -not $_.discovered })
-          Write-Host "coverage: $(@($report).Count - @($gaps).Count)/$(@($report).Count) Windows bundles discovered"
-          if (@($gaps).Count -gt 0) {
-            Write-Host "::warning::undiscovered Windows bundles (app not installed, auth-gated, or path drift):"
-            $gaps | ForEach-Object { Write-Host "  $($_.slug): $($_.windowsCandidates)" }
+          python scripts/probe_model_stub.py --self-test
+          $deepRoot = Join-Path $env:RUNNER_TEMP ("aperture-deep-" + [guid]::NewGuid().ToString("N"))
+          "DEEP_PROBE_ROOT=$deepRoot" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          python scripts/deep_session_probe.py `
+            --sensor "$PWD\sensor\aperture-sensor.exe" `
+            --work-root $deepRoot `
+            --report "$PWD\deep-probe-report.json" `
+            --tree-out "$PWD\deep-probe-tree.json"
+
+      - name: Diff found vs registry + deep sessions (report, never fail on gaps)
+        shell: pwsh
+        run: |
+          python scripts/probe_coverage_report.py `
+            --os windows `
+            --probe-found probe-found.json `
+            --probe-registry probe-registry.json `
+            --capabilities probe-capabilities.json `
+            --manifest sensor/capabilities/verification_evidence.json `
+            --deep deep-probe-report.json `
+            --out probe-report.json `
+            --out-gaps probe-gaps.json
+
+      - name: Open/update probe gap issue on regression
+        if: always()
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if (Test-Path probe-gaps.json) {
+            python scripts/probe_gap_issue.py `
+              --gaps probe-gaps.json `
+              --repo "${{ github.repository }}" `
+              --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
           }
 
       - name: Upload probe report
@@ -378,5 +392,10 @@ jobs:
           name: windows-path-probe
           path: |
             probe-report.json
+            probe-gaps.json
             probe-found.json
+            probe-registry.json
+            probe-capabilities.json
             probe-tree.json
+            deep-probe-report.json
+            deep-probe-tree.json

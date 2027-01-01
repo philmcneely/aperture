@@ -1,0 +1,42 @@
+{
+  "sessions": [
+    {
+      "id": "probe-crush-session",
+      "parent_session_id": null,
+      "title": "Aperture probe response.",
+      "message_count": 2,
+      "prompt_tokens": 10,
+      "completion_tokens": 5,
+      "cost": 0,
+      "created_at": 1798830082,
+      "updated_at": 1798830082
+    }
+  ],
+  "messages": [
+    {
+      "id": "probe-crush-user",
+      "session_id": "probe-crush-session",
+      "role": "user",
+      "parts": "[{\"type\":\"text\",\"data\":{\"text\":\"Aperture probe: reply with the single word OK.\"}},{\"type\":\"finish\",\"data\":{\"reason\":\"stop\",\"time\":0}}]",
+      "model": "",
+      "model_name": "",
+      "provider": "",
+      "created_at": 1798830082,
+      "updated_at": 1798830082,
+      "is_summary_message": 0
+    },
+    {
+      "id": "probe-crush-assistant",
+      "session_id": "probe-crush-session",
+      "role": "assistant",
+      "parts": "[{\"type\":\"text\",\"data\":{\"text\":\"Aperture probe response.\"}},{\"type\":\"finish\",\"data\":{\"reason\":\"end_turn\",\"time\":1798830082}}]",
+      "model": "local-probe",
+      "model_name": "local-probe",
+      "provider": "local-probe",
+      "created_at": 1798830082,
+      "updated_at": 1798830082,
+      "finished_at": 1798830082,
+      "is_summary_message": 0
+    }
+  ]
+}
