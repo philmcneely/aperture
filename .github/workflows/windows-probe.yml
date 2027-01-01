@@ -106,7 +106,7 @@ jobs:
               $venvOk = ($LASTEXITCODE -eq 0) -and (Test-Path "$venv\Scripts\python.exe")
             }
             if ($venvOk) {
-              & "$venv\Scripts\python.exe" -m pip install --quiet --disable-pip-version-check $pkg
+              & "$venv\Scripts\python.exe" -m pip install --quiet --disable-pip-version-check --timeout 60 --retries 1 $pkg
               if ($LASTEXITCODE -eq 0) {
                 Add-Content -Path $env:GITHUB_PATH -Value "$venv\Scripts"
               } else {
@@ -152,9 +152,31 @@ jobs:
             '@oh-my-pi/pi-coding-agent',
             '@xai-official/grok'
           )
+          $npm = (Get-Command npm.cmd -ErrorAction SilentlyContinue).Source
+          if (-not $npm) { $npm = (Get-Command npm).Source }
           foreach ($p in $packages) {
-            npm install -g $p 2>&1 | Out-Host
-            if ($LASTEXITCODE -ne 0) { Write-Host "::warning::install failed: $p" }
+            $tag = [guid]::NewGuid().ToString("N")
+            $outLog = Join-Path $env:RUNNER_TEMP "npm-$tag.out"
+            $errLog = Join-Path $env:RUNNER_TEMP "npm-$tag.err"
+            try {
+              $proc = Start-Process -FilePath $npm -PassThru -NoNewWindow `
+                -ArgumentList @("install", "-g", "--no-audit", "--no-fund",
+                  "--fetch-timeout=30000", "--fetch-retries=0", $p) `
+                -RedirectStandardOutput $outLog -RedirectStandardError $errLog
+              if (-not $proc.WaitForExit(120000)) {
+                & taskkill /PID $proc.Id /T /F 2>&1 | Out-Null
+                Write-Host "::warning::install timed out (120s): $p"
+                continue
+              }
+              if ($proc.ExitCode -ne 0) {
+                Write-Host "::warning::install failed: $p"
+                if (Test-Path $errLog) { Get-Content $errLog -Tail 3 | Out-Host }
+              }
+            } catch {
+              Write-Host "::warning::install failed: $p : $_"
+            } finally {
+              Remove-Item $outLog, $errLog -ErrorAction SilentlyContinue
+            }
           }
 
       - name: Seed app config/session dirs headlessly
