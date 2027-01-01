@@ -49,14 +49,37 @@ jobs:
       - name: Cross-compile matrix + size budget (<20 MB)
         shell: bash
         run: |
+          budget=20971520
+          soft_headroom=262144
+          printf '# Sensor binary size report\n\n| Target | Bytes | Budget | Headroom |\n|---|---:|---:|---:|\n' > size-report.md
+          printf '[\n' > size-report.json
+          first=1
           for target in darwin/arm64 darwin/amd64 linux/amd64 linux/arm64 windows/amd64 windows/arm64; do
             os="${target%/*}"; arch="${target#*/}"
             ext=""; [ "$os" = "windows" ] && ext=".exe"
             GOOS="$os" GOARCH="$arch" CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "bin/aperture-sensor-$os-$arch$ext" ./cmd/aperture-sensor
             size=$(wc -c < "bin/aperture-sensor-$os-$arch$ext")
-            echo "$target: $size bytes"
-            if [ "$size" -gt 20971520 ]; then echo "binary budget exceeded"; exit 1; fi
+            headroom=$((budget - size))
+            headroom_kib=$((headroom / 1024))
+            echo "$target: $size bytes (budget $budget, headroom $headroom bytes / ${headroom_kib} KiB)"
+            printf '| `%s` | %s | %s | %s bytes (%s KiB) |\n' "$target" "$size" "$budget" "$headroom" "$headroom_kib" >> size-report.md
+            if [ "$first" -eq 1 ]; then first=0; else printf ',\n' >> size-report.json; fi
+            printf '  {"target":"%s","bytes":%s,"budgetBytes":%s,"headroomBytes":%s,"headroomKiB":%s}' "$target" "$size" "$budget" "$headroom" "$headroom_kib" >> size-report.json
+            if [ "$headroom" -lt "$soft_headroom" ]; then
+              echo "::warning::${target} has only ${headroom} bytes (${headroom_kib} KiB) headroom under the 20 MiB budget"
+            fi
+            if [ "$size" -gt "$budget" ]; then echo "binary budget exceeded"; exit 1; fi
           done
+          printf '\n]\n' >> size-report.json
+          cat size-report.md
+      - name: Upload sensor size report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sensor-size-report-${{ matrix.os }}
+          path: |
+            sensor/size-report.md
+            sensor/size-report.json
 
   sensor-macos:
     name: Sensor (Go macOS self-hosted)

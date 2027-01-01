@@ -6,6 +6,16 @@ each released version.
 
 ## v0.14.0 (upcoming)
 
+- Hook failure-mode metadata + operator advisories: every live adapter now
+  declares host failure mode, prompt-hook failure mode, and Windows execution
+  status; `hooks status`/`install`, `agents`, `doctor`, and checkin coverage
+  diagnostics surface fail-open/unknown/missing-prompt-gate advisories without
+  marking healthy hooks degraded; generated failure-mode matrix in
+  `docs/HOOKS.md` (single source with adapter metadata)
+- Security/supply-chain watch cleanup: nightly audit workflow pins
+  `govulncheck` (`v1.11.0`) and no longer emits a warning for a missing label;
+  sensor CI now reports per-target binary size/headroom JSON+Markdown artifacts
+  with a 256 KiB soft-headroom warning beside the 20 MiB hard cap
 - Verification evidence ledger: bounded non-secret
   `sensor/capabilities/verification_evidence.json` keyed by `(surface, OS)`
   with status, evidence kind, app version, observed date, source,

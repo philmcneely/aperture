@@ -11,6 +11,10 @@ permissions:
   contents: read
   issues: write
 
+env:
+  # Pinned to avoid drift from @latest and keep audit behavior reproducible.
+  GOVULNCHECK_VERSION: v1.11.0
+
 jobs:
   audit:
     name: Dependency audits
@@ -34,10 +38,10 @@ jobs:
           done
           echo "fail=$FAIL" >> "$GITHUB_OUTPUT"
 
-      - name: govulncheck (sensor)
+      - name: govulncheck (sensor, pinned)
         id: govuln
         run: |
-          go install golang.org/x/vuln/cmd/govulncheck@latest
+          go install "golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}"
           cd sensor && govulncheck ./... || echo "fail=1" >> "$GITHUB_OUTPUT"
 
       - name: PQC-only algorithm audit
@@ -55,7 +59,7 @@ jobs:
           if [ -n "$EXISTING" ]; then
             gh issue comment "$EXISTING" --body "Still failing on $(date -u +%F) via ${SOURCE}."
           else
-            gh issue create --title "$TITLE" --body "$BODY" --label security || gh issue create --title "$TITLE" --body "$BODY"
+            gh issue create --title "$TITLE" --body "$BODY"
           fi
 
       - name: Close resolved audit issue

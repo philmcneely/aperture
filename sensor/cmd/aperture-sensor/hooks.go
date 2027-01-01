@@ -104,6 +104,9 @@ func cmdHooks(args []string) error {
 				for _, note := range info.Notes {
 					fmt.Printf("  note: %s\n", note)
 				}
+				for _, advisory := range hooksinstall.FailureModeAdvisories(info) {
+					fmt.Printf("  advisory: %s\n", advisory)
+				}
 			}
 		case "uninstall":
 			change, err := adapter.Uninstall(home, opts)
@@ -137,6 +140,9 @@ func cmdHooks(args []string) error {
 				fmt.Printf("%-10s %-13s %s\n", info.ID, state, status.Path)
 				for _, warning := range status.Warnings {
 					fmt.Printf("  warning: %s\n", warning)
+				}
+				for _, advisory := range status.Advisories {
+					fmt.Printf("  advisory: %s\n", advisory)
 				}
 			}
 		}

@@ -17,12 +17,15 @@ import (
 	"strings"
 
 	"github.com/aperture-security/aperture/sensor/capabilities"
+	"github.com/aperture-security/aperture/sensor/hooksinstall"
 	"github.com/aperture-security/aperture/sensor/verification"
 )
 
 const (
-	generatedBlockBegin = "<!-- BEGIN GENERATED VERIFICATION EVIDENCE -->"
-	generatedBlockEnd   = "<!-- END GENERATED VERIFICATION EVIDENCE -->"
+	generatedBlockBegin     = "<!-- BEGIN GENERATED VERIFICATION EVIDENCE -->"
+	generatedBlockEnd       = "<!-- END GENERATED VERIFICATION EVIDENCE -->"
+	generatedHookBlockBegin = "<!-- BEGIN GENERATED HOOK FAILURE MODES -->"
+	generatedHookBlockEnd   = "<!-- END GENERATED HOOK FAILURE MODES -->"
 )
 
 type evidenceDoc struct {
@@ -277,15 +280,15 @@ func renderWindowsEvidenceSection(m verification.Manifest, surfaces []capabiliti
 	return []byte(strings.TrimRight(b.String(), "\n"))
 }
 
-func injectGeneratedSection(existing string, generated []byte) ([]byte, error) {
-	start := strings.Index(existing, generatedBlockBegin)
+func injectGeneratedSection(existing, beginMarker, endMarker string, generated []byte) ([]byte, error) {
+	start := strings.Index(existing, beginMarker)
 	if start < 0 {
-		return nil, fmt.Errorf("missing %s marker", generatedBlockBegin)
+		return nil, fmt.Errorf("missing %s marker", beginMarker)
 	}
-	contentStart := start + len(generatedBlockBegin)
-	relEnd := strings.Index(existing[contentStart:], generatedBlockEnd)
+	contentStart := start + len(beginMarker)
+	relEnd := strings.Index(existing[contentStart:], endMarker)
 	if relEnd < 0 {
-		return nil, fmt.Errorf("missing %s marker", generatedBlockEnd)
+		return nil, fmt.Errorf("missing %s marker", endMarker)
 	}
 	end := contentStart + relEnd
 	var b strings.Builder
@@ -295,6 +298,24 @@ func injectGeneratedSection(existing string, generated []byte) ([]byte, error) {
 	b.WriteByte('\n')
 	b.WriteString(existing[end:])
 	return []byte(b.String()), nil
+}
+
+func renderHookFailureModes() []byte {
+	adapters := hooksinstall.AllAdapters()
+	var b strings.Builder
+	b.WriteString("<!-- Generated from sensor/hooksinstall/failure_modes.go and adapter metadata by `go run ./cmd/gen-coverage -write`. Do not edit by hand. -->\n\n")
+	b.WriteString("## Hook failure-mode metadata\n\n")
+	b.WriteString("Host failure mode describes timeout/crash/loader behavior; script-level deny behavior is documented in each adapter's notes. ")
+	b.WriteString("Prompt hooks intentionally fail open on endpoint outage where a synchronous prompt-submission hook exists. ")
+	b.WriteString("An installed adapter emits advisories for fail-open/unknown host modes, missing prompt gates, and unverified/unsupported Windows execution.\n\n")
+	b.WriteString("| Adapter | Name | Host hook failure mode | Prompt hook failure mode | Windows hook execution |\n")
+	b.WriteString("|---|---|---|---|---|\n")
+	for _, adapter := range adapters {
+		info := adapter.Info()
+		fmt.Fprintf(&b, "| `%s` | %s | %s | %s | %s |\n",
+			info.ID, mdCell(info.Name), mdCell(info.HostHookFailureMode), mdCell(info.PromptHookFailureMode), mdCell(info.WindowsHookExecution))
+	}
+	return []byte(strings.TrimRight(b.String(), "\n"))
 }
 
 const tsPreamble = `/**
@@ -474,7 +495,7 @@ func renderAll(root string) (map[string][]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	unixBytes, err := injectGeneratedSection(string(unixExisting), renderUnixEvidenceSection(manifest, doc.Surfaces))
+	unixBytes, err := injectGeneratedSection(string(unixExisting), generatedBlockBegin, generatedBlockEnd, renderUnixEvidenceSection(manifest, doc.Surfaces))
 	if err != nil {
 		return nil, fmt.Errorf("docs/UNIX-PATHS.md: %w", err)
 	}
@@ -482,14 +503,23 @@ func renderAll(root string) (map[string][]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	windowsBytes, err := injectGeneratedSection(string(windowsExisting), renderWindowsEvidenceSection(manifest, doc.Surfaces))
+	windowsBytes, err := injectGeneratedSection(string(windowsExisting), generatedBlockBegin, generatedBlockEnd, renderWindowsEvidenceSection(manifest, doc.Surfaces))
 	if err != nil {
 		return nil, fmt.Errorf("docs/WINDOWS-PATHS.md: %w", err)
+	}
+	hooksExisting, err := os.ReadFile(filepath.Join(root, "docs/HOOKS.md"))
+	if err != nil {
+		return nil, err
+	}
+	hooksBytes, err := injectGeneratedSection(string(hooksExisting), generatedHookBlockBegin, generatedHookBlockEnd, renderHookFailureModes())
+	if err != nil {
+		return nil, fmt.Errorf("docs/HOOKS.md: %w", err)
 	}
 
 	return map[string][]byte{
 		"contract/coverage.json":                        contractBytes,
 		"docs/COVERAGE.md":                              renderDocs(doc),
+		"docs/HOOKS.md":                                 hooksBytes,
 		"docs/UNIX-PATHS.md":                            unixBytes,
 		"docs/WINDOWS-PATHS.md":                         windowsBytes,
 		"server/src/coverage-registry.generated.ts":     tsBytes,
