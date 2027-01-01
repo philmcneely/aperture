@@ -6,6 +6,12 @@ each released version.
 
 ## v0.14.0 (upcoming)
 
+- Sensor binary headroom restored: CI/release builds now disable inlining only
+  in source-parser packages (`-gcflags=".../sensor/sources/...=-l"`), reducing
+  every target by roughly 0.9 MB with no feature/privacy/rule-engine changes;
+  all six targets regain >1.1 MiB headroom under the 20 MiB cap (above the
+  512 KiB target and soft-warning threshold), with size report artifacts
+  retained
 - Optional Postgres least-privilege role: `scripts/postgres-least-privilege.sql`
   creates/refreshes a login role with normal DML plus SELECT/INSERT-only audit
   tables (no UPDATE/DELETE/TRUNCATE on `audit_log`, `audit_checkpoints`,

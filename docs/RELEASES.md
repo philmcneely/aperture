@@ -33,6 +33,18 @@ main is at 16 first-parent commits. Releases due:
 Backfilled tags mark historical boundaries; the first release with
 built assets is cut at the next multiple of 5 (or forced manually).
 
+## Sensor build flags and size budget
+
+CI and release builds compile the sensor with `-trimpath -ldflags="-s -w"` plus
+`-gcflags="github.com/aperture-security/aperture/sensor/sources/...=-l"`.
+Disabling inlining only in the source-parser packages keeps the rule engine and
+enforcement hot paths optimized while reducing every target by roughly 0.9 MB;
+no feature or privacy behavior changes. CI enforces the 20 MiB hard cap and
+reports per-target headroom (with a 256 KiB soft warning); the current minimum
+headroom is >1.1 MiB on `windows/amd64`. The full Go test suite and the
+rule-evaluation throughput guard still apply; if parser CPU becomes a concern,
+target smaller parser subsets first rather than dropping the size guard.
+
 ## Security note
 
 Releases are signed with **ML-DSA-87** (FIPS 204) when the

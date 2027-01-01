@@ -57,7 +57,11 @@ jobs:
           for target in darwin/arm64 darwin/amd64 linux/amd64 linux/arm64 windows/amd64 windows/arm64; do
             os="${target%/*}"; arch="${target#*/}"
             ext=""; [ "$os" = "windows" ] && ext=".exe"
-            GOOS="$os" GOARCH="$arch" CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "bin/aperture-sensor-$os-$arch$ext" ./cmd/aperture-sensor
+            # Disable inlining only for source-parser packages to keep binary
+            # headroom >=512 KiB without changing behavior or rule-engine code.
+            GOOS="$os" GOARCH="$arch" CGO_ENABLED=0 go build -trimpath \
+              -gcflags="github.com/aperture-security/aperture/sensor/sources/...=-l" \
+              -ldflags="-s -w" -o "bin/aperture-sensor-$os-$arch$ext" ./cmd/aperture-sensor
             size=$(wc -c < "bin/aperture-sensor-$os-$arch$ext")
             headroom=$((budget - size))
             headroom_kib=$((headroom / 1024))
