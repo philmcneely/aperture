@@ -255,9 +255,15 @@ version, observed date, source, run/artifact reference, redacted path templates,
 and notes), then run `cd sensor && go run ./cmd/gen-coverage -write`. Never edit
 `osVerification` or the generated evidence tables by hand; bundle-only
 observations stay `partial`, and `verified` requires real-host session
-evidence (or an explicitly justified real-host bundle). If a previously
-probe-derived status regresses, `scripts/probe_gap_issue.py` opens or updates a
-single tracking issue per OS; gaps stay warnings rather than failing the probe.
+evidence (or an explicitly justified real-host bundle). Coverage counts path
+bundles resolved by either the shallow seed probe or the isolated deep-session
+probe homes. A probe-derived `partial` entry only regresses when neither any
+declared path bundle resolves nor its recorded `observedPaths` template (such
+as a root directory that exists before a session creates a deeper store) is
+still present in the probe tree; `verified` entries also fail on a deep-probe
+parse regression. `scripts/probe_gap_issue.py` opens, updates, or closes a
+single tracking issue per OS when regressions appear or clear; gaps stay
+warnings rather than failing the probe.
 Run `cd sensor && go run ./cmd/verification-watch` for the stale-evidence
 (default 180 days), app major-version drift (`-app-versions`), and failed-probe
 (`-probe-status`/`-probe-failure`) report; `.github/workflows/verification-watch.yml`

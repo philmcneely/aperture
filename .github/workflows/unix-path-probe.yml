@@ -316,6 +316,7 @@ jobs:
             --probe-registry probe-registry.json \
             --capabilities probe-capabilities.json \
             --manifest sensor/capabilities/verification_evidence.json \
+            --probe-tree probe-tree.json \
             --deep deep-probe-report.json \
             --out probe-report.json \
             --out-gaps probe-gaps.json
@@ -650,6 +651,7 @@ jobs:
             --probe-registry probe-registry.json \
             --capabilities probe-capabilities.json \
             --manifest sensor/capabilities/verification_evidence.json \
+            --probe-tree probe-tree.json \
             --deep deep-probe-report.json \
             --out probe-report.json \
             --out-gaps probe-gaps.json
