@@ -1,0 +1,258 @@
+{
+  "schemaVersion": 1,
+  "description": "Manual GUI/IDE and authenticated CLI verification lab checklists. Run each surface on a disposable OS user/profile; capture with import_evidence.py into an isolated HOME/APPDATA; import evidence only after a real session row parses.",
+  "surfaces": [
+    {
+      "surface": "vscode",
+      "title": "VS Code / Copilot Chat",
+      "os": ["darwin", "linux", "windows"],
+      "prerequisites": [
+        "VS Code installed on the target OS",
+        "GitHub Copilot / Copilot Chat extension installed in the disposable profile",
+        "A disposable VS Code profile directory (--user-data-dir) inside the lab HOME"
+      ],
+      "steps": [
+        "Create a fresh lab HOME/profile directory; do not sign in with a production account if a disposable/offline profile can be used.",
+        "Open a tiny fixture workspace containing one text file.",
+        "Submit one minimal prompt in Copilot Chat (for example: 'Reply with OK') and wait for completion.",
+        "Close VS Code cleanly so workspaceStorage/globalStorage writes are flushed.",
+        "Capture evidence with: python3 scripts/verification-kit/import_evidence.py collect --surface vscode --os <os> --home <LAB_HOME> --sensor <built aperture-sensor> --app-version <version> --observed-path '<redacted template>' --output lab-evidence-vscode-<os>.json",
+        "Review the captured JSON, then import with --write and run cd sensor && go run ./cmd/gen-coverage -write."
+      ],
+      "notes": "GUI/IDE path is unverified on Windows until a real Windows VS Code profile is captured; VS Code on Linux/macOS already has baseline evidence."
+    },
+    {
+      "surface": "cursor",
+      "title": "Cursor IDE",
+      "os": ["darwin", "linux", "windows"],
+      "prerequisites": [
+        "Cursor IDE installed on the target OS",
+        "Disposable Cursor profile via --user-data-dir and isolated HOME",
+        "Small fixture workspace"
+      ],
+      "steps": [
+        "Launch Cursor with the isolated profile and open the fixture workspace.",
+        "Open Composer/Chat and run one minimal prompt, then wait for the assistant response.",
+        "Close Cursor cleanly so state.vscdb WAL is checkpointed.",
+        "Capture evidence with import_evidence.py collect --surface cursor --os <os> ... --observed-path '~/.config/Cursor/User/globalStorage/state.vscdb' (use the platform template from docs/UNIX-PATHS.md or docs/WINDOWS-PATHS.md).",
+        "Import the sanitized evidence and regenerate coverage artifacts."
+      ],
+      "notes": "Windows IDE globalStorage is currently unverified; cursor-cli headless runs skip beforeSubmitPrompt but IDE tool gating still applies."
+    },
+    {
+      "surface": "cline",
+      "title": "Cline (VS Code-family extension)",
+      "os": ["darwin", "linux", "windows"],
+      "prerequisites": [
+        "VS Code or a compatible editor installed",
+        "Cline extension installed in the disposable profile",
+        "Fixture workspace"
+      ],
+      "steps": [
+        "Open the disposable profile and start a Cline task with a minimal local/dummy prompt (no production credentials).",
+        "Wait for the task to produce at least one stored message/tool action.",
+        "Close the editor cleanly.",
+        "Capture with import_evidence.py collect --surface cline --os <os> ... and a redacted path template pointing at the extension tasks root.",
+        "Import evidence only if the sensor reports parsed sessions/turns/actions."
+      ],
+      "notes": "Cline IDE extension hooks report Windows host unsupported; extension task storage may still be captured on Windows."
+    },
+    {
+      "surface": "roo",
+      "title": "Roo Code (VS Code-family extension)",
+      "os": ["darwin", "linux", "windows"],
+      "prerequisites": [
+        "VS Code or compatible editor installed",
+        "Roo Code extension installed in the disposable profile",
+        "Fixture workspace"
+      ],
+      "steps": [
+        "Open the disposable profile and create one Roo task with a minimal local/dummy prompt.",
+        "Wait for the task to persist messages/actions and close the editor cleanly.",
+        "Capture with import_evidence.py collect --surface roo --os <os> ... using a redacted tasks path template.",
+        "Import sanitized evidence and regenerate coverage."
+      ],
+      "notes": "Roo extension tasks live in the editor globalStorage rooveterinaryinc.roo-* tasks directory."
+    },
+    {
+      "surface": "kilo",
+      "title": "Kilo Code (VS Code-family extension + CLI plugin)",
+      "os": ["darwin", "linux", "windows"],
+      "prerequisites": [
+        "VS Code or compatible editor with Kilo Code extension, or Kilo CLI",
+        "Disposable profile, fixture workspace"
+      ],
+      "steps": [
+        "Create one Kilo task/chat with a minimal prompt and wait for completion.",
+        "Close the editor/host cleanly.",
+        "Capture with import_evidence.py collect --surface kilo --os <os> ... against the tasks root (or plugin store when applicable).",
+        "Import evidence after validating parsed rows."
+      ],
+      "notes": "Kilo has no claimed prompt-secret gate; do not use production credentials in the lab."
+    },
+    {
+      "surface": "claude-desktop",
+      "title": "Claude Desktop (Code tab + tasks/chats)",
+      "os": ["darwin", "windows"],
+      "prerequisites": [
+        "Claude Desktop installed on the target OS",
+        "Disposable OS user/profile; never paste production secrets",
+        "Local Code/task/chat session supported by the installed Desktop build"
+      ],
+      "steps": [
+        "Launch Claude Desktop under the isolated profile and run one minimal prompt in the Code tab or a task/chat.",
+        "Wait for the session to finish and quit the app cleanly.",
+        "Capture with import_evidence.py collect --surface claude-desktop --os <os> ... and the platform session path template.",
+        "Import evidence; document if only metadata manifests are produced (bundle-only remains partial)."
+      ],
+      "notes": "Full-VM-sandbox and remote Cowork sessions do not read device managed settings; first prompt title-generation and GUI bash tool names have documented hook limits."
+    },
+    {
+      "surface": "claude-cowork",
+      "title": "Claude Cowork (local sessions)",
+      "os": ["darwin", "windows"],
+      "prerequisites": [
+        "Claude Desktop with Cowork local mode on the target OS",
+        "Disposable profile/account sandbox; fixture workspace"
+      ],
+      "steps": [
+        "Start a local Cowork session under the isolated profile with a minimal prompt/task.",
+        "Wait for the session to finish and close the app cleanly.",
+        "Capture with import_evidence.py collect --surface claude-cowork --os <os> ... against local-agent-mode-sessions.",
+        "Import evidence only for local sessions; remote/full-VM Cowork does not expose device local stores."
+      ],
+      "notes": "Cowork audit.jsonl fallback is read as recorded; its HMAC chain is not verified."
+    },
+    {
+      "surface": "chatgpt-desktop",
+      "title": "ChatGPT Desktop",
+      "os": ["darwin", "windows"],
+      "prerequisites": [
+        "ChatGPT Desktop app installed on the target OS",
+        "Disposable profile with local chat cache, or observe that the bundled catalog only holds metadata"
+      ],
+      "steps": [
+        "Open the app under the isolated profile and create one minimal local chat/session.",
+        "Quit the app cleanly so any local cache/catalog DB is flushed.",
+        "Capture with import_evidence.py collect --surface chatgpt-desktop --os <os> ... against the platform path template.",
+        "If only encrypted opaque caches or metadata shells are present, keep the surface unverified/partial and record the version/blocker."
+      ],
+      "notes": "Current ChatGPT desktop builds primarily persist encrypted caches or server catalog metadata; no headless or decrypted transcript may exist."
+    },
+    {
+      "surface": "zed",
+      "title": "Zed agent panel",
+      "os": ["darwin", "linux", "windows"],
+      "prerequisites": [
+        "Zed installed on the target OS",
+        "Disposable config/data dir and fixture workspace"
+      ],
+      "steps": [
+        "Open the fixture workspace in Zed and create one agent-panel thread with a minimal prompt.",
+        "Wait for completion and close Zed cleanly.",
+        "Capture with import_evidence.py collect --surface zed --os <os> ... against the threads SQLite path template.",
+        "Import evidence after the sensor parses the thread."
+      ],
+      "notes": "Zed threads are zstd-compressed JSON in SQLite; symlinked/non-regular DBs are refused."
+    },
+    {
+      "surface": "kiro",
+      "title": "Kiro IDE",
+      "os": ["darwin", "windows"],
+      "prerequisites": [
+        "Kiro IDE installed on the target OS",
+        "Disposable profile and fixture workspace"
+      ],
+      "steps": [
+        "Open the fixture workspace in Kiro and create one chat session with a minimal prompt.",
+        "Close the IDE cleanly so workspace-sessions storage is flushed.",
+        "Capture with import_evidence.py collect --surface kiro --os <os> ... against workspace-sessions.",
+        "Import evidence after parser validation."
+      ],
+      "notes": "Kiro IDE GUI paths are currently unverified on Windows."
+    },
+    {
+      "surface": "lmstudio",
+      "title": "LM Studio local chat",
+      "os": ["darwin", "linux", "windows"],
+      "prerequisites": [
+        "LM Studio installed with a local model loaded",
+        "Disposable profile directory"
+      ],
+      "steps": [
+        "Start a local model chat with one minimal prompt and wait for completion.",
+        "Close LM Studio cleanly.",
+        "Capture with import_evidence.py collect --surface lmstudio --os <os> ... against the conversations path template.",
+        "Import evidence after parsed rows are reported."
+      ],
+      "notes": "No live hook adapter is claimed; no production API keys are needed for a local model."
+    },
+    {
+      "surface": "warp",
+      "title": "Warp terminal AI",
+      "os": ["darwin", "linux", "windows"],
+      "prerequisites": [
+        "Warp terminal installed on the target OS",
+        "Disposable Warp profile/account sandbox if sign-in is required"
+      ],
+      "steps": [
+        "Run one minimal AI query/conversation in Warp and wait for completion.",
+        "Quit Warp cleanly so warp.sqlite WAL is checkpointed.",
+        "Capture with import_evidence.py collect --surface warp --os <os> ... against the platform warp.sqlite template.",
+        "If sign-in or sandbox prevents session creation, record version and blocker; keep unverified."
+      ],
+      "notes": "Warp AI queries may require an interactive account; never use a production account for lab capture."
+    },
+    {
+      "surface": "windsurf",
+      "title": "Windsurf Cascade (desktop transcript hook)",
+      "os": ["darwin", "linux", "windows"],
+      "prerequisites": [
+        "Windsurf desktop installed",
+        "Python 3 on PATH",
+        "Run: python3 scripts/verification-kit/setup-windsurf-transcript-hook.py --dry-run then without --dry-run"
+      ],
+      "steps": [
+        "Run setup-windsurf-transcript-hook.py to add the marker-owned post_cascade_response_with_transcript hook to ~/.codeium/windsurf/hooks.json.",
+        "Open Windsurf in the isolated profile and run one minimal Cascade prompt.",
+        "Confirm ~/.windsurf/transcripts/<trajectory>.jsonl exists (setup script prints the transcript directory).",
+        "Capture with import_evidence.py collect --surface windsurf --os <os> ... against '~/.windsurf/transcripts'.",
+        "Restore/remove the hook with setup-windsurf-transcript-hook.py --uninstall after capture if desired."
+      ],
+      "notes": "If no transcript file is produced on a real host, keep windsurf unverified and record the blocker/version."
+    },
+    {
+      "surface": "goose",
+      "title": "Goose desktop / CLI",
+      "os": ["darwin", "linux", "windows"],
+      "prerequisites": [
+        "Goose installed on the target OS",
+        "Disposable profile and local/mock model or minimal manual session"
+      ],
+      "steps": [
+        "Run one minimal Goose session (CLI or desktop) under the isolated profile.",
+        "Close the session/app cleanly.",
+        "Capture with import_evidence.py collect --surface goose --os <os> ... against the sessions path template.",
+        "Import evidence only after the sensor reports parsed sessions."
+      ],
+      "notes": "Windows Goose sessions require an authenticated/local provider session before storage appears."
+    },
+    {
+      "surface": "junie",
+      "title": "JetBrains Junie CLI (auth sandbox)",
+      "os": ["darwin", "linux", "windows"],
+      "prerequisites": [
+        "Junie CLI installed in the disposable environment",
+        "Throwaway JetBrains account/license sandbox approved for testing",
+        "Read scripts/verification-kit/junie-auth-sandbox.md before starting"
+      ],
+      "steps": [
+        "Follow junie-auth-sandbox.md to isolate HOME/JUNIE_HOME and block production credentials.",
+        "Run one minimal Junie prompt and wait for completion.",
+        "Capture with import_evidence.py collect --surface junie --os <os> ... against ~/.junie/sessions (or JUNIE_HOME).",
+        "If proprietary/cloud-only startup blocks session creation, record blocker and checked version and keep unverified."
+      ],
+      "notes": "Do not invent evidence from auth failures; a store with no parsed session/event row stays unverified."
+    }
+  ]
+}
