@@ -61,6 +61,63 @@ Host failure mode describes timeout/crash/loader behavior; script-level deny beh
 | `zcode` | ZCode | fail-closed | fail-open-outage | unverified |
 <!-- END GENERATED HOOK FAILURE MODES -->
 
+## Failure-mode verification and operator mitigation
+
+Run the hook failure harness directly:
+
+```bash
+cd sensor && go test ./hooksinstall -run 'TestHookHarness|TestOpenCodePluginFailureHarness' -count=1
+```
+
+The harness drives generated Python hook commands against endpoint-down,
+bounded 2s timeout, malformed-response, and malformed-stdin/script-exception
+cases, plus the OpenCode plugin against endpoint-down, malformed-response, and
+timeout responses. Tool hooks must fail closed; synchronous prompt hooks must
+fail open on outage by design. Hosted Windows CI also runs
+`TestWindowsShellSafeHookCommandsFailClosed`, which executes the shell-safe
+inline Python commands directly under `cmd.exe`, PowerShell, and Git Bash and
+checks the script-level deny/exit-code behavior. Direct script execution does
+not upgrade host-level `windowsHookExecution` metadata: it stays `unverified`
+until the real host is exercised.
+
+Mitigation for fail-open hosts:
+
+- **Prefer fail-closed hosts for high-risk tools.** Use hosts whose
+  pre-action hook contract fails closed (for example Claude Code/Desktop/Cowork
+  with `onFailure: block`, Codex with `onFailure: block`, Factory Droid, Kiro,
+  Cline, Crush with `on_error: deny`, and other `fail-closed` rows in the matrix
+  above). Hosts marked `fail-open-timeout`,
+  `fail-open-crash`, `release-dependent`, or `unknown` cannot guarantee tool
+  gating if the hook process times out, crashes, or fails to load; treat their
+  hooks as best-effort and add compensating controls.
+- **Keep the hook runtime healthy.** Ensure `python3` is on the host PATH and
+  the token file is readable by the agent user. Run
+  `aperture-sensor hooks status --tool all` (or `--json`), `aperture-sensor
+  doctor`, and `aperture-sensor agents` after upgrades; fix `degraded` warnings
+  and confirm the host trusts the installed hooks (for example Codex `/hooks`
+  review, Cursor workspace trust, managed Claude policy merge).
+- **Pair hooks with independent controls.** Hooks are cooperative in-process
+  checks and a hostile process can bypass them. Combine them with network
+  egress allowlists/proxies, the Aperture MCP proxy (`tools/call` gating and
+  response redaction), OS sandboxing or least-privilege credentials, and a
+  secret manager/vault workflow for credential-shaped content.
+- **Do not rely on prompt-secret hooks as the only DLP control.** Prompt hooks
+  intentionally fail open when the local enforcement endpoint is unavailable
+  so a dead daemon cannot block every prompt. Cursor CLI headless `-p` runs
+  skip `beforeSubmitPrompt`, and Claude Desktop first title-generation requests
+  plus full-VM-sandbox/remote Cowork sessions bypass device managed settings.
+  Use prompt checks as an early warning alongside vaulting, egress controls,
+  and secret scanning; hosts marked `unsupported` have no prompt blocking gate
+  at all.
+- **Monitor and re-verify.** Watch the Aperture audit log, alerts, and checkin
+  coverage diagnostics for installed adapters with fail-open/unknown host
+  behavior, missing prompt gates, or unverified/unsupported Windows execution.
+  Review host hook logs after version upgrades, and re-check
+  `release-dependent` hosts (for example Qwen Code and Open Interpreter) to
+  confirm the installed release still honors its fail-closed setting. Pass
+  `--tool` explicitly for hosts that require interactive trust approval or
+  project-scope opt-in.
+
 ## Local authentication
 
 The enforcement daemon and generated hook scripts share a per-user token file:
