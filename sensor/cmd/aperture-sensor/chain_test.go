@@ -146,6 +146,49 @@ func TestDoctorAndSyncSurfaceTamperedLedger(t *testing.T) {
 	}
 }
 
+func TestChainRotateKeyCLIFlow(t *testing.T) {
+	home := setupRecordScanHome(t)
+	state := filepath.Join(home, ".aperture")
+	t.Setenv("APERTURE_STATE_DIR", state)
+	t.Setenv(chain.SeedFileEnv, "")
+	t.Setenv(chain.CollectorURLEnv, "")
+	t.Setenv(chain.CollectorWriteTokenFileEnv, "")
+	t.Setenv(chain.CollectorPublicKeyFileEnv, "")
+	if err := cmdChainKeygen(nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmdScan([]string{"--spool"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmdChainRotateKey([]string{"--json"}); err != nil {
+		t.Fatalf("rotate-key: %v", err)
+	}
+	if err := cmdChainVerify([]string{"--all", "--json"}); err != nil {
+		t.Fatalf("verify --all after rotation: %v", err)
+	}
+	out, err := captureStdout(t, func() error {
+		return cmdChainShip([]string{"--dry-run", "--json"})
+	})
+	if err != nil || !strings.Contains(out, `"archived"`) {
+		t.Fatalf("dry-run must report archived chain: out=%s err=%v", out, err)
+	}
+	// Rolling the active seed back to the archived old key must be refused.
+	archives, err := filepath.Glob(filepath.Join(state, chain.ArchiveDirName, "*"))
+	if err != nil || len(archives) != 1 {
+		t.Fatalf("archive dir missing: %v %v", archives, err)
+	}
+	oldSeed, err := os.ReadFile(filepath.Join(archives[0], chain.DefaultSeedName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(state, chain.DefaultSeedName), oldSeed, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmdChainVerify([]string{"--all"}); err == nil {
+		t.Fatal("rollback to archived old seed must be refused")
+	}
+}
+
 func TestSyncCycleAndCollectorEnvIncludeChainConfig(t *testing.T) {
 	home := setupRecordScanHome(t)
 	state := filepath.Join(home, ".aperture")

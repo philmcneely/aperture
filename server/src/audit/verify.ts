@@ -6,13 +6,13 @@ import {
   canonical, sha256Hex,
 } from './core.js';
 import {
-  verifyEntries, verifyCheckpoint, verifyCheckpointLinks,
+  verifyEntries, verifyCheckpointWithKeys, verifyCheckpointLinksWithKeys,
 } from './core.js';
 import type { AuditChainRow, CheckpointLike } from './core.js';
 import {
   ANCHOR_RECEIPT_FORMAT, COLLECTOR_RECEIPT_FORMAT, AUDIT_CHECKPOINT_FORMAT,
   parseCheckpointArtifact, normalizeCheckpointArtifact, parseCollectorReceipt,
-  verifyCollectorReceipt,
+  verifyCollectorReceiptWithKeys,
 } from './protocol.js';
 import type { AnchorReceiptRecord, CollectorReceipt } from './protocol.js';
 
@@ -30,8 +30,14 @@ export interface AuditExportBundle {
 }
 
 export interface VerifyExportOptions {
-  publicKey: Uint8Array;
+  /** Single pinned server audit key (legacy form). */
+  publicKey?: Uint8Array;
+  /** Pinned server audit key set for rotation (old + new during the window). */
+  publicKeys?: Uint8Array[];
+  /** Single pinned collector receipt key (legacy form). */
   collectorPublicKey?: Uint8Array;
+  /** Pinned collector receipt key set for rotation. */
+  collectorPublicKeys?: Uint8Array[];
   expectedChainId?: string;
   /** Reject a non-empty chain with no signed checkpoint (default true). */
   requireCheckpoint?: boolean;
@@ -122,7 +128,7 @@ function checkpointIdOf(raw: unknown): string | null {
 
 function verifyCollectorExportBundle(
   bundle: AuditExportBundle,
-  opts: { publicKey: Uint8Array; collectorPublicKey?: Uint8Array; expectedChainId?: string },
+  opts: { publicKeys: Uint8Array[]; collectorPublicKeys: Uint8Array[]; expectedChainId?: string },
 ): CollectorExportCheck {
   const errors: string[] = [];
   const warnings: string[] = [];
@@ -191,7 +197,7 @@ function verifyCollectorExportBundle(
   }
   out.checkpoints = history;
   if (history.length > 0) {
-    const links = verifyCheckpointLinks(opts.publicKey, history);
+    const links = verifyCheckpointLinksWithKeys(opts.publicKeys, history);
     if (!links.ok) {
       errors.push(`collector export checkpoint history invalid at ${links.brokenAt ?? 'unknown'}: ${links.reason ?? 'unknown reason'}`);
     }
@@ -203,7 +209,7 @@ function verifyCollectorExportBundle(
     errors.push('collector export latest checkpoint is malformed');
   }
   if (latest) {
-    if (!verifyCheckpoint(opts.publicKey, latest)) {
+    if (!verifyCheckpointWithKeys(opts.publicKeys, latest)) {
       errors.push('collector export latest checkpoint signature, key fingerprint, or id is invalid');
     } else {
       if (latest.chainId != null && out.chainId && latest.chainId !== out.chainId) {
@@ -265,8 +271,8 @@ function verifyCollectorExportBundle(
           errors.push(`collector export receipt ${i}: malformed collector receipt`);
           continue;
         }
-        if (opts.collectorPublicKey) {
-          if (!verifyCollectorReceipt(opts.collectorPublicKey, raw)) {
+        if (opts.collectorPublicKeys.length > 0) {
+          if (!verifyCollectorReceiptWithKeys(opts.collectorPublicKeys, raw)) {
             errors.push(`collector export receipt ${i}: signature, key fingerprint, or id invalid`);
             continue;
           }
@@ -356,6 +362,12 @@ function checkpointDigestInput(raw: unknown): Record<string, unknown> | null {
 export function verifyExportBundle(bundle: AuditExportBundle, opts: VerifyExportOptions): VerifyExportResult {
   const errors: string[] = [];
   const warnings: string[] = [];
+  const serverKeys: Uint8Array[] = [];
+  if (opts.publicKey) serverKeys.push(opts.publicKey);
+  for (const key of opts.publicKeys ?? []) serverKeys.push(key);
+  const collectorKeys: Uint8Array[] = [];
+  if (opts.collectorPublicKey) collectorKeys.push(opts.collectorPublicKey);
+  for (const key of opts.collectorPublicKeys ?? []) collectorKeys.push(key);
   const result: VerifyExportResult = {
     ok: false, checked: 0, headHash: null, rowCount: 0,
     checkpointVerified: false, linksVerified: false, anchorsChecked: 0, anchored: false,
@@ -412,7 +424,7 @@ export function verifyExportBundle(bundle: AuditExportBundle, opts: VerifyExport
     if (!ckpt) {
       errors.push('checkpoint is malformed');
     } else {
-      if (!verifyCheckpoint(opts.publicKey, ckpt)) {
+      if (!verifyCheckpointWithKeys(serverKeys, ckpt)) {
         errors.push('checkpoint signature, key fingerprint, or id is invalid');
       } else {
         result.checkpointVerified = true;
@@ -450,7 +462,7 @@ export function verifyExportBundle(bundle: AuditExportBundle, opts: VerifyExport
         }
       }
       if (history.length === rawCheckpoints.length) {
-        const links = verifyCheckpointLinks(opts.publicKey, history);
+        const links = verifyCheckpointLinksWithKeys(serverKeys, history);
         result.linksVerified = links.ok;
         if (!links.ok) {
           errors.push(`checkpoint history invalid at ${links.brokenAt ?? 'unknown'}: ${links.reason ?? 'unknown reason'}`);
@@ -508,8 +520,8 @@ export function verifyExportBundle(bundle: AuditExportBundle, opts: VerifyExport
             errors.push(`anchor ${i}: malformed collector receipt`);
             continue;
           }
-          if (opts.collectorPublicKey) {
-            if (!verifyCollectorReceipt(opts.collectorPublicKey, receiptRaw)) {
+          if (collectorKeys.length > 0) {
+            if (!verifyCollectorReceiptWithKeys(collectorKeys, receiptRaw)) {
               errors.push(`anchor ${i}: collector receipt signature invalid`);
               continue;
             }
@@ -593,8 +605,8 @@ export function verifyExportBundle(bundle: AuditExportBundle, opts: VerifyExport
   if (opts.collectorExport) {
     result.crossChecked = true;
     const collector = verifyCollectorExportBundle(opts.collectorExport, {
-      publicKey: opts.publicKey,
-      collectorPublicKey: opts.collectorPublicKey,
+      publicKeys: serverKeys,
+      collectorPublicKeys: collectorKeys,
       expectedChainId: result.chainId ?? opts.expectedChainId,
     });
     result.collectorVerified = collector.ok;

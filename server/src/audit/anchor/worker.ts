@@ -166,6 +166,7 @@ export class AuditAnchorWorker {
           baseUrl: sink.url,
           writeToken: sink.writeToken,
           collectorPublicKey: sink.collectorPublicKey,
+          collectorPublicKeys: sink.collectorPublicKeys,
           timeoutMs: sink.timeoutMs,
           ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}),
         });

@@ -161,10 +161,11 @@ aperture-sensor scan --spool
 
 # Inspect / verify / sign a checkpoint / ship directly to the collector
 aperture-sensor chain status [--json]
-aperture-sensor chain verify [--public-key FILE] [--json]
+aperture-sensor chain verify [--public-key FILE] [--all] [--json]
 aperture-sensor chain verify-records --spool [--spool-dir PATH] [--public-key FILE] [--json]
 aperture-sensor chain checkpoint [--json]
 aperture-sensor chain ship [--dry-run] [--max-attempts N] [--ignore-backoff] [--json]
+aperture-sensor chain rotate-key [--seed-file PATH] [--public-key-file PATH] [--json]
 
 # Scheduled cycle used by `collector install` (push when configured + chain ship when configured)
 aperture-sensor sync
@@ -220,8 +221,24 @@ Configuration (values stay in 0600 files; never passed in args or logged):
   `<sensor-fingerprint16>=<token>` (one line per sensor; the legacy
   `collector_sensor_write_token` value remains a fallback only when no
   per-sensor map is configured)
-- `APERTURE_COLLECTOR_PUBLIC_KEY_FILE` — pinned collector receipt public key
-  (raw 1952 bytes or base64; default `<state>/collector.pub`)
+- `APERTURE_COLLECTOR_PUBLIC_KEY_FILE` — pinned collector receipt public-key
+  set (one or more raw 1952-byte keys / base64 key lines, comments allowed;
+  default `<state>/collector.pub`). Keep old and new keys pinned during a
+  collector rotation window; receipts select their signer by
+  `collectorKeyFingerprint`.
+- `chain rotate-key` — archives the active chain under
+  `<state>/chain-archive/<old-chain-id>/` (consistent `chain.db` snapshot plus
+  its `chain-signing.seed`, `chain-signing.pub`, and `rotation.json`), creates
+  a new seed/public keypair and `sensor-<newfp>-<machinehash>` chain, appends a
+  `chain.rotate` first entry linked to the old signed head/count, and signs an
+  initial new-key checkpoint. The archived namespace retains its own key so
+  `chain ship` and `sync` continue draining old pending entries/checkpoints
+  until they are delivered; `chain verify --all` verifies active + archived
+  chains and rejects rollback/downgrade (restoring an old seed into the active
+  slot is refused) and missing/broken rotation continuity. Keep both sensor
+  public keys pinned on the collector until old pending entries drain and the
+  retained history is past its retention horizon; if per-sensor write tokens
+  are configured, add a token for the new fingerprint as well.
 
 Collector setup: pin the sensor public key(s) via
 `APERTURE_COLLECTOR_SENSOR_PUBLIC_KEYS` / `_FILE` (comma/newline-separated

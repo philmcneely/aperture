@@ -106,8 +106,9 @@ Usage:
   aperture-sensor push [--dry-run]            scan and push to the central server
   aperture-sensor ship [--dry-run] [--max-attempts N] [--ignore-backoff]
                                               drain private NDJSON spool via ML-KEM sealed ingest
-  aperture-sensor chain keygen|status|verify|verify-records|checkpoint|ship
+  aperture-sensor chain keygen|status|verify|verify-records|checkpoint|ship|rotate-key
                                               local sensor hash-chain ledger + direct collector shipping
+                                              (rotate-key archives the old namespace and links a new chain; verify --all checks both)
   aperture-sensor collect [--bind 127.0.0.1] [--port 4318] [--token-file PATH]
                                               loopback OTLP/HTTP logs collector -> v2 events/spool
   aperture-sensor sync                        scheduled cycle: server push + direct chain ship
@@ -146,7 +147,7 @@ Sensor hash-chain direct shipping configuration (env + 0600 files):
   APERTURE_SENSOR_CHAIN_SEED_FILE  ML-DSA-65 seed (default ~/.aperture/chain-signing.seed)
   APERTURE_COLLECTOR_URL           collector base URL (https non-loopback)
   APERTURE_COLLECTOR_WRITE_TOKEN_FILE  sensor write token file (0600)
-  APERTURE_COLLECTOR_PUBLIC_KEY_FILE   pinned collector receipt public key
+  APERTURE_COLLECTOR_PUBLIC_KEY_FILE   pinned collector receipt public key set (one or more raw/base64 keys)
 `)
 }
 
@@ -646,7 +647,17 @@ func cmdSync(args []string) error {
 		errs = append(errs, "chain: "+chainErr.Error())
 	} else if ledger != nil {
 		defer ledger.Close()
+		archives, archErr := chain.ListArchivedChains(stateDir())
+		if archErr != nil {
+			errs = append(errs, "chain archives: "+archErr.Error())
+		}
+		defer func() {
+			for _, archive := range archives {
+				_ = archive.Ledger.Close()
+			}
+		}()
 		verify, verifyErr := ledger.Verify(key.PublicKey)
+		activeOK := verifyErr == nil && verify.OK
 		if verifyErr != nil {
 			fmt.Fprintln(os.Stderr, "warning: local chain verification failed:", verifyErr)
 			errs = append(errs, "chain verify: "+verifyErr.Error())
@@ -654,17 +665,50 @@ func cmdSync(args []string) error {
 			msg := strings.Join(verify.Errors, "; ")
 			fmt.Fprintln(os.Stderr, "warning: local chain verification failed:", msg)
 			errs = append(errs, "chain verify: local ledger verification failed")
-		} else if cfg, cfgErr := chain.LoadCollectorClientConfig(stateDir()); cfgErr == nil {
-			if client, cErr := chain.NewCollectorClient(*cfg); cErr != nil {
-				errs = append(errs, "chain collector: "+cErr.Error())
-			} else if result, shipErr := chain.Ship(context.Background(), ledger, key, client, chain.ShipOptions{}); shipErr != nil {
-				errs = append(errs, "chain ship: "+shipErr.Error())
-			} else if result.EntriesDelivered > 0 || result.CheckpointsDelivered > 0 {
-				fmt.Printf("chain shipped: %d entry(ies) in %d batch(es), %d checkpoint(s)\n",
-					result.EntriesDelivered, result.BatchesAcked, result.CheckpointsDelivered)
+		}
+		for _, archive := range archives {
+			av, avErr := archive.Ledger.Verify(archive.Key.PublicKey)
+			if avErr != nil {
+				errs = append(errs, fmt.Sprintf("chain verify: archived %s: %v", archive.ChainID, avErr))
+				activeOK = false
+			} else if !av.OK {
+				msg := strings.Join(av.Errors, "; ")
+				fmt.Fprintf(os.Stderr, "warning: archived chain %s verification failed: %s\n", archive.ChainID, msg)
+				errs = append(errs, fmt.Sprintf("chain verify: archived %s failed", archive.ChainID))
+				activeOK = false
 			}
-		} else if os.Getenv(chain.CollectorURLEnv) != "" {
-			errs = append(errs, "chain collector: "+cfgErr.Error())
+		}
+		if activeOK {
+			if contErr := chain.VerifyRotationContinuity(ledger, archives); contErr != nil {
+				fmt.Fprintln(os.Stderr, "warning: chain rotation continuity failed:", contErr)
+				errs = append(errs, "chain verify: "+contErr.Error())
+			} else if cfg, cfgErr := chain.LoadCollectorClientConfig(stateDir()); cfgErr == nil {
+				if client, cErr := chain.NewCollectorClient(*cfg); cErr != nil {
+					errs = append(errs, "chain collector: "+cErr.Error())
+				} else {
+					totalEntries, totalBatches, totalCheckpoints := 0, 0, 0
+					shipOne := func(label string, l *chain.Ledger, k *chain.Key) {
+						result, shipErr := chain.Ship(context.Background(), l, k, client, chain.ShipOptions{})
+						if shipErr != nil {
+							errs = append(errs, "chain ship: "+label+shipErr.Error())
+							return
+						}
+						totalEntries += result.EntriesDelivered
+						totalBatches += result.BatchesAcked
+						totalCheckpoints += result.CheckpointsDelivered
+					}
+					shipOne("", ledger, key)
+					for _, archive := range archives {
+						shipOne(archive.ChainID+": ", archive.Ledger, archive.Key)
+					}
+					if totalEntries > 0 || totalCheckpoints > 0 {
+						fmt.Printf("chain shipped: %d entry(ies) in %d batch(es), %d checkpoint(s)\n",
+							totalEntries, totalBatches, totalCheckpoints)
+					}
+				}
+			} else if os.Getenv(chain.CollectorURLEnv) != "" {
+				errs = append(errs, "chain collector: "+cfgErr.Error())
+			}
 		}
 	}
 	if len(errs) > 0 {

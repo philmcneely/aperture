@@ -19,7 +19,7 @@ import { auditAnchorCursors, auditAnchorDeliveries } from '../src/db/schema19.js
 import {
   appendAudit, verifyChain, verifyEntries, checkpointChain, verifyCheckpoint,
   verifyCheckpointV2, verifyCheckpointLinks, checkpointV2Message, checkpointIdFor,
-  auditKeyFingerprint, latestCheckpoint, getAuditChainId,
+  auditKeyFingerprint, latestCheckpoint, getAuditChainId, rotateChainKey,
   entryHash, GENESIS,
 } from '../src/audit/chain.js';
 import type { AuditCheckpointV2, CheckpointLike, CheckpointV2Fields } from '../src/audit/chain.js';
@@ -563,5 +563,41 @@ describe.skipIf(!url)('audit chain + checkpoints', () => {
     expect(Array.isArray(chain.checkpoints)).toBe(true);
     // Cleanup checkpoint created via API only when it is still the tail.
     if (body.id) await deleteIfTail(body.id);
+  });
+
+  it('rotates the audit key with continuity, validates the previous seed, and rejects downgrade', async () => {
+    const oldKey = generateSignKey(65);
+    const newKey = generateSignKey(65);
+    const thirdKey = generateSignKey(65);
+    const createdIds: string[] = [];
+    try {
+      await append('test.rotate');
+      const base = await checkpointChain(db, oldKey.privateSeed);
+      expect(base).toBeTruthy();
+      if (!base) return;
+      createdIds.push(base.id);
+      expect(verifyCheckpoint(oldKey.publicKey, base)).toBe(true);
+
+      const rotated = await rotateChainKey(db, newKey.privateSeed, {
+        previousSigningSeed: oldKey.privateSeed,
+      });
+      createdIds.push(rotated.id);
+      expect(rotated.rotatedFromKeyFingerprint).toBe(auditKeyFingerprint(oldKey.publicKey));
+      expect(rotated.keyFingerprint).toBe(auditKeyFingerprint(newKey.publicKey));
+      expect(rotated.previousCheckpointId).toBe(base.id);
+      expect(rotated.previousHeadHash).toBe(base.headHash);
+      expect(rotated.previousRowCount).toBe(base.rowCount);
+      expect(rotated.checkpointSeq).toBe(base.checkpointSeq + 1);
+      expect(verifyCheckpoint(newKey.publicKey, rotated)).toBe(true);
+      expect(verifyCheckpoint(oldKey.publicKey, rotated)).toBe(false);
+
+      await expect(rotateChainKey(db, thirdKey.privateSeed, {
+        previousSigningSeed: oldKey.privateSeed,
+      })).rejects.toThrow(/previous signing seed does not match/);
+      await expect(rotateChainKey(db, oldKey.privateSeed)).rejects.toThrow(/rollback or downgrade/);
+      expect((await latestCheckpoint(db))?.id).toBe(rotated.id);
+    } finally {
+      for (const id of [...createdIds].reverse()) await deleteIfTail(id);
+    }
   });
 });

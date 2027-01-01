@@ -4,17 +4,19 @@
  * receipt validation. Contains no network or database access and prints only
  * counts/hashes/status.
  */
-import { auditKeyFingerprint, verifyEntries } from '../audit/core.js';
+import { auditKeyFingerprint, verifyEntries, verifyCheckpointWithKeys } from '../audit/core.js';
 import type { AuditExportEntry, CheckpointArtifact, CollectorReceipt } from '../audit/protocol.js';
-import { verifyCheckpointArtifact, verifyCollectorReceipt } from '../audit/protocol.js';
+import { verifyCheckpointArtifact, verifyCollectorReceiptWithKeys } from '../audit/protocol.js';
 import type { CollectorStore } from './store.js';
 import { resolveVerifySigner } from './signers.js';
 
 export interface VerifyCollectorOptions {
   store: CollectorStore;
   serverPublicKey?: Uint8Array;
+  serverPublicKeys?: Uint8Array[];
   sensorPublicKeys?: Uint8Array[];
   collectorPublicKey?: Uint8Array;
+  collectorPublicKeys?: Uint8Array[];
   chainIds?: string[];
   maxEntries?: number;
   maxCheckpoints?: number;
@@ -43,8 +45,21 @@ function verifyCheckpointLinks(
   errors: string[],
 ): void {
   let prev: CheckpointArtifact | null = null;
+  let currentFingerprint: string | null = null;
+  const retiredFingerprints = new Set<string>();
   for (let i = 0; i < checkpoints.length; i++) {
     const c = checkpoints[i]!;
+    if (c.keyFingerprint) {
+      if (currentFingerprint && c.keyFingerprint !== currentFingerprint) {
+        if (retiredFingerprints.has(c.keyFingerprint)) {
+          errors.push(`checkpoint ${c.checkpointId}: key rollback or downgrade rejected`);
+        }
+        retiredFingerprints.add(currentFingerprint);
+        currentFingerprint = c.keyFingerprint;
+      } else if (!currentFingerprint) {
+        currentFingerprint = c.keyFingerprint;
+      }
+    }
     if (i === 0) {
       if (c.checkpointSeq !== 1) {
         errors.push(`checkpoint ${c.checkpointId}: checkpoint sequence must start at 1`);
@@ -121,15 +136,34 @@ export async function verifyCollectorStore(opts: VerifyCollectorOptions): Promis
     const bySeq = new Map<number, number>();
     entries.forEach((e, idx) => bySeq.set(e.seq, idx));
 
+    const serverKeys: Uint8Array[] = [];
+    if (opts.serverPublicKey) serverKeys.push(opts.serverPublicKey);
+    for (const key of opts.serverPublicKeys ?? []) serverKeys.push(key);
+    const collectorKeys: Uint8Array[] = [];
+    if (opts.collectorPublicKey) collectorKeys.push(opts.collectorPublicKey);
+    for (const key of opts.collectorPublicKeys ?? []) collectorKeys.push(key);
     const signer = resolveVerifySigner(
       chainId, opts.serverPublicKey, opts.sensorPublicKeys,
       (key) => auditKeyFingerprint(key),
     );
-    if (signer.error) {
-      chainErrors.push(signer.error);
-    } else if (signer.publicKey) {
+    const isSensorChain = chainId.startsWith('sensor-');
+    if (isSensorChain) {
+      if (signer.error) {
+        chainErrors.push(signer.error);
+      } else if (signer.publicKey) {
+        for (const c of checkpoints) {
+          if (!verifyCheckpointArtifact(signer.publicKey, c)) {
+            chainErrors.push(`checkpoint ${c.checkpointId}: signature, key fingerprint, or id invalid`);
+          }
+        }
+        verifyCheckpointLinks(checkpoints, chainErrors);
+      } else if (checkpoints.length > 0) {
+        chainWarnings.push('sensor public key not provided; checkpoint signatures not verified');
+        verifyCheckpointLinks(checkpoints, chainErrors);
+      }
+    } else if (serverKeys.length > 0) {
       for (const c of checkpoints) {
-        if (!verifyCheckpointArtifact(signer.publicKey, c)) {
+        if (!verifyCheckpointWithKeys(serverKeys, c)) {
           chainErrors.push(`checkpoint ${c.checkpointId}: signature, key fingerprint, or id invalid`);
         }
       }
@@ -153,9 +187,9 @@ export async function verifyCollectorStore(opts: VerifyCollectorOptions): Promis
     }
 
     const checkpointById = new Map(checkpoints.map((c) => [c.checkpointId, c]));
-    if (opts.collectorPublicKey) {
+    if (collectorKeys.length > 0) {
       for (const r of receipts) {
-        if (!verifyCollectorReceipt(opts.collectorPublicKey, r)) {
+        if (!verifyCollectorReceiptWithKeys(collectorKeys, r)) {
           chainErrors.push(`receipt ${r.receiptId}: signature, key fingerprint, or id invalid`);
         }
       }

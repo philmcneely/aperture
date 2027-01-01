@@ -6,6 +6,7 @@
 import { sign, signPublicKey, verify } from '../crypto/sign.js';
 import {
   canonical, entryHash, sha256Hex, auditKeyFingerprint, verifyCheckpointV2,
+  selectPublicKeyByFingerprint, verifyCheckpointWithKeys,
 } from './core.js';
 import type { AuditCheckpointV2, CheckpointLike } from './core.js';
 
@@ -211,6 +212,14 @@ export function verifyAuditBatch(publicKey: Uint8Array, raw: unknown): raw is Au
   }
 }
 
+export function verifyAuditBatchWithKeys(publicKeys: readonly Uint8Array[], raw: unknown): raw is AuditBatchEnvelope {
+  const batch = parseAuditBatch(raw);
+  if (!batch) return false;
+  const key = selectPublicKeyByFingerprint(publicKeys, batch.serverKeyFingerprint);
+  if (!key) return false;
+  return verifyAuditBatch(key, batch);
+}
+
 export function signAuditBatch(seed: Uint8Array, fields: Omit<AuditBatchFields, 'format'>): AuditBatchEnvelope {
   const full: AuditBatchFields = { format: AUDIT_BATCH_FORMAT, ...fields };
   const signature = Buffer.from(sign(65, seed, new TextEncoder().encode(auditBatchMessage(full)))).toString('base64');
@@ -268,6 +277,12 @@ export function verifyCheckpointArtifact(publicKey: Uint8Array, raw: unknown): b
   if (!ckpt) return false;
   const asLike: CheckpointLike = ckpt;
   return verifyCheckpointV2(publicKey, asLike);
+}
+
+export function verifyCheckpointArtifactWithKeys(publicKeys: readonly Uint8Array[], raw: unknown): boolean {
+  const ckpt = parseCheckpointArtifact(raw);
+  if (!ckpt) return false;
+  return verifyCheckpointWithKeys(publicKeys, ckpt);
 }
 
 export function normalizeCheckpointArtifact(artifact: CheckpointArtifact): CheckpointArtifact {
@@ -384,6 +399,14 @@ export function verifyCollectorReceipt(publicKey: Uint8Array, raw: unknown): boo
   } catch {
     return false;
   }
+}
+
+export function verifyCollectorReceiptWithKeys(publicKeys: readonly Uint8Array[], raw: unknown): boolean {
+  const receipt = parseCollectorReceipt(raw);
+  if (!receipt) return false;
+  const key = selectPublicKeyByFingerprint(publicKeys, receipt.collectorKeyFingerprint);
+  if (!key) return false;
+  return verifyCollectorReceipt(key, receipt);
 }
 
 export function signCollectorReceipt(

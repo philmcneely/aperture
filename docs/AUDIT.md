@@ -77,10 +77,14 @@ continuity, writes them once, and returns ML-DSA-65-signed receipts.
 
 ### Trust boundary
 
-- Collector pins the server's audit public key (`APERTURE_COLLECTOR_SERVER_PUBLIC_KEY`).
-  Batches/checkpoints with a bad signature, wrong key fingerprint, sequence
-  gap, fork, rollback, overwrite, or checkpoint whose entries were not
-  collected are rejected (`422`/`409`).
+- Collector pins the server's audit public key set
+  (`APERTURE_COLLECTOR_SERVER_PUBLIC_KEYS` / legacy
+  `APERTURE_COLLECTOR_SERVER_PUBLIC_KEY`); each batch/checkpoint selects its
+  signer by fingerprint, and key rotation checkpoints must link the previous
+  signed head without returning to a retired key. Batches/checkpoints with a
+  bad signature, wrong/unpinned key fingerprint, sequence gap, fork, rollback,
+  downgrade, overwrite, or checkpoint whose entries were not collected are
+  rejected (`422`/`409`).
 - Optional sensor chains are namespaced
   `sensor-<sensor-key-fingerprint16>-<machine-hash12>`. Their signer must be a
   pinned `APERTURE_COLLECTOR_SENSOR_PUBLIC_KEYS` (`_FILE`) key matching the
@@ -140,7 +144,8 @@ Configuration (non-secret unless noted):
   (default `aperture-collector`), `APERTURE_COLLECTOR_S3_REGION`,
   `APERTURE_COLLECTOR_S3_ENDPOINT` (S3-compatible/MinIO), `_OBJECT_LOCK_MODE`
   (`governance` default / `compliance`), `_RETENTION_DAYS` (default 3650)
-- `APERTURE_COLLECTOR_SERVER_PUBLIC_KEY_FILE`, `APERTURE_COLLECTOR_SIGNING_SEED_FILE`,
+- `APERTURE_COLLECTOR_SERVER_PUBLIC_KEY_FILE` / `APERTURE_COLLECTOR_SERVER_PUBLIC_KEYS_FILE`
+  (rotation key set), `APERTURE_COLLECTOR_SIGNING_SEED_FILE`,
   `APERTURE_COLLECTOR_WRITE_TOKEN_FILE`, `APERTURE_COLLECTOR_READ_TOKEN_FILE`
 - Optional sensor direct-chain config: `APERTURE_COLLECTOR_SENSOR_PUBLIC_KEYS` /
   `_FILE` (comma/newline-separated base64 sensor ML-DSA-65 public keys),
@@ -239,8 +244,9 @@ Non-secret settings:
 Mounted secret files (`_FILE`; values never printed/logged):
 
 - `APERTURE_AUDIT_COLLECTOR_WRITE_TOKEN_FILE` (collector write token)
-- `APERTURE_AUDIT_COLLECTOR_PUBLIC_KEY_FILE` (collector receipt public key,
-  base64 ML-DSA-65)
+- `APERTURE_AUDIT_COLLECTOR_PUBLIC_KEY_FILE` (collector receipt public key or
+  key set; `APERTURE_AUDIT_COLLECTOR_PUBLIC_KEYS[_FILE]` also accepted for
+  rotation windows; multiple keys are pinned and selected by fingerprint)
 
 The server client rejects URL credentials/queries, redirects, oversized
 responses, malformed JSON, and bad/mismatched receipts.
@@ -423,13 +429,87 @@ storage, and backups for independent detection.
   from the collector receipt signing seed (`APERTURE_COLLECTOR_SIGNING_SEED`)
   and from the collector write/read bearer tokens. Compose mounts each via
   `_FILE`; container environment entries contain only `_FILE` pointers.
-- Collectors pin the server public key; servers pin the collector public key.
-  Rotating either signing key requires a deliberate migration: keep verification
-  public keys for historical data, start a new collector/prefix or chain
-  namespace for new keys, and never rewrite old receipts/checkpoints.
+- Collectors pin the server audit public key set; servers and sensors pin the
+  collector receipt public key set; sensors pin each other's sensor-chain keys.
+  Verification selects the signing key by the fingerprint carried in the
+  envelope/checkpoint/receipt (`keyFingerprint` / `serverKeyFingerprint` /
+  `collectorKeyFingerprint`) and rejects unpinned or wrong keys. Keep the old
+  public key pinned until the retention horizon has passed for all historical
+  checkpoints/receipts.
 - Never place raw seeds, tokens, passwords, or private keys in `.env`, Compose
   environment values, logs, or git. Run `aperture-server doctor` and
   `aperture-collector doctor` after configuration changes.
+
+#### Server audit signing key rotation (dual-key window)
+
+1. Generate a fresh ML-DSA-65 audit seed and derive its raw/base64 public key
+   using your vault/KMS tooling. Keep the old public key and add the new public
+   key to every collector's pinned set:
+   - `APERTURE_COLLECTOR_SERVER_PUBLIC_KEYS` (comma/newline-separated base64
+     server public keys, or its `_FILE` pointer) alongside/instead of the
+     legacy single `APERTURE_COLLECTOR_SERVER_PUBLIC_KEY`; both forms may be
+     combined. Unpinned server keys are rejected fail-closed.
+   - Offline verifiers accept a key-set file containing one or more raw
+     1952-byte keys or base64 key lines, and repeatable
+     `--server-public-key FILE` flags (`aperture-server audit verify-export`
+     and `aperture-collector verify --server-public-key ...`).
+2. Roll the server's `APERTURE_AUDIT_SIGNING_SEED` to the new seed (optionally
+   setting `APERTURE_AUDIT_SIGNING_SEED_PREVIOUS` to the old seed during the
+   window so `doctor`/`rotate-key` can validate it). Run:
+   ```bash
+   aperture-server audit rotate-key [--json]
+   ```
+   This signs exactly one rotation checkpoint with the new key linked to the
+   latest old-key checkpoint's id/head/rowCount (the same head is allowed for
+   the key-transition checkpoint). After the seed swap, the next scheduled
+   checkpoint also auto-records a rotation checkpoint if the signer fingerprint
+   changed. The command validates `APERTURE_AUDIT_SIGNING_SEED_PREVIOUS`
+   against the latest checkpoint when supplied.
+3. Continuity rules are enforced everywhere (server, collector service, offline
+   verifier): checkpoint sequence/link checks must pass, key changes must be
+   linked to the previous signed head, and returning to a previously retired
+   key is rejected as a rollback/downgrade. Offline verification with only the
+   old or only the new public key fails for the mixed-key history.
+4. Keep both public keys pinned through the anchor/checkpoint retention horizon;
+   then remove the retired old public key and `*_PREVIOUS` seed. Historical
+   checkpoints remain verifiable while the old key is pinned; never rewrite old
+   checkpoints or anchor receipts.
+
+#### Collector receipt key rotation
+
+1. Generate a new collector receipt keypair without overwriting the old one:
+   ```bash
+   aperture-collector keygen \
+     --seed-file .secrets/collector_signing_seed.new \
+     --public-key-file .secrets/collector_public_key.new
+   ```
+   The command prints the new `collector_<fingerprint16>` id and public-key
+   fingerprint.
+2. Pin both old and new collector public keys before rolling the seed:
+   - Server anchor client: `APERTURE_AUDIT_COLLECTOR_PUBLIC_KEYS` (or a
+     combined/newline-separated `APERTURE_AUDIT_COLLECTOR_PUBLIC_KEY[_FILE]`).
+   - Sensor direct shipping: append the new base64/raw public key to the
+     pinned `collector.pub` key-set file (`APERTURE_COLLECTOR_PUBLIC_KEY_FILE`).
+   - Offline `aperture-collector verify`: repeat `--collector-public-key FILE`
+     or provide one or more keys per file.
+3. Switch `APERTURE_COLLECTOR_SIGNING_SEED` to the new seed and restart the
+   collector. New receipts are signed with the new key and carry its
+   fingerprint; historical receipts keep the old key's fingerprint and verify
+   while the old public key remains pinned. No receipt/checkpoint rewrite is
+   required; receipts are matched by fingerprint, and returning to a retired
+   server/sensor key in checkpoints is rejected.
+4. Keep the old collector public key pinned until all receipts signed by it are
+   past the retention horizon, then remove it from pin sets.
+
+#### Sensor chain key rotation
+
+See `docs/RECORDS.md` for `aperture-sensor chain rotate-key` (archives the old
+`chain-archive/<old-chain-id>/` namespace with its seed/public key, creates a
+new `sensor-<newfp>-<machinehash>` chain, links the old signed head through a
+`chain.rotate` continuity entry, and keeps shipping/verifying both namespaces
+until old pending entries drain). Pin both sensor public keys on the collector
+(`APERTURE_COLLECTOR_SENSOR_PUBLIC_KEYS`), and if per-sensor write tokens are
+used, add `APERTURE_COLLECTOR_SENSOR_WRITE_TOKENS` for the new fingerprint too.
 
 ### Honest limits
 

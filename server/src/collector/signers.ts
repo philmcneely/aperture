@@ -26,6 +26,37 @@ export function resolveChainSigner(config: CollectorConfig, chainId: string): Ch
   return { kind: 'server', fingerprint: config.serverKeyFingerprint, publicKey: config.serverPublicKey };
 }
 
+/**
+ * Resolve the signer for an envelope/checkpoint using the fingerprint carried
+ * in the artifact. Server chains may rotate keys while old and new public keys
+ * are pinned; sensor chains bind their key fingerprint in the chain id.
+ */
+export function resolveArtifactSigner(
+  config: CollectorConfig,
+  chainId: string,
+  artifactFingerprint: string | undefined,
+): ChainSigner | null {
+  if (chainId.startsWith('sensor-')) {
+    const signer = resolveChainSigner(config, chainId);
+    if (!signer || !artifactFingerprint || signer.fingerprint !== artifactFingerprint) return null;
+    return signer;
+  }
+  if (!artifactFingerprint) return null;
+  const key = config.serverPublicKeys.find((k) => k.fingerprint === artifactFingerprint);
+  if (!key) return null;
+  return { kind: 'server', fingerprint: key.fingerprint, publicKey: key.publicKey };
+}
+
+export function resolveServerKey(
+  config: CollectorConfig,
+  fingerprint: string | undefined,
+): ChainSigner | null {
+  if (!fingerprint) return null;
+  const key = config.serverPublicKeys.find((k) => k.fingerprint === fingerprint);
+  if (!key) return null;
+  return { kind: 'server', fingerprint: key.fingerprint, publicKey: key.publicKey };
+}
+
 export function resolveVerifySigner(
   chainId: string,
   serverPublicKey: Uint8Array | undefined,

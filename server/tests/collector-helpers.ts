@@ -105,14 +105,16 @@ export function makeCollectorConfig(
 ): { config: CollectorConfig; serverSeed: Uint8Array; serverPublicKey: Uint8Array; collectorSeed: Uint8Array; collectorPublicKey: Uint8Array } {
   const server = generateSignKey(65);
   const collector = generateSignKey(65);
-  const serverKeyFingerprint = auditKeyFingerprint(server.publicKey);
+  const serverPublicKey = overrides.serverPublicKey ?? server.publicKey;
+  const serverKeyFingerprint = overrides.serverKeyFingerprint ?? auditKeyFingerprint(serverPublicKey);
   const collectorKeyFingerprint = auditKeyFingerprint(collector.publicKey);
   const config: CollectorConfig = {
     listenHost: '127.0.0.1',
     listenPort: 8789,
     store: { kind: 'dir', dir },
-    serverPublicKey: server.publicKey,
+    serverPublicKey,
     serverKeyFingerprint,
+    serverPublicKeys: overrides.serverPublicKeys ?? [{ fingerprint: serverKeyFingerprint, publicKey: serverPublicKey }],
     sensorPublicKeys: [],
     writeToken: WRITE_TOKEN,
     sensorWriteTokens: {},

@@ -24,7 +24,8 @@ Usage:
   aperture-collector keygen [--seed-file PATH] [--public-key-file PATH]
   aperture-collector serve
   aperture-collector doctor [--json] [--check-s3]
-  aperture-collector verify (--dir PATH | --s3) [--server-public-key FILE] [--sensor-public-key FILE]... [--collector-public-key FILE] [--chain-id ID] [--json]
+  aperture-collector verify (--dir PATH | --s3) [--server-public-key FILE]... [--sensor-public-key FILE]... [--collector-public-key FILE]... [--chain-id ID] [--json]
+                                         (pin files may contain multiple raw/base64 keys for rotation windows)
 `);
 }
 
@@ -32,15 +33,33 @@ function b64(value: Uint8Array): string {
   return Buffer.from(value).toString('base64');
 }
 
-function readPublicKeyFile(path: string): Uint8Array {
+function readPublicKeysFile(path: string): Uint8Array[] {
   const raw = readFileSync(path);
-  if (raw.length === 1952) return Uint8Array.from(raw);
-  const text = raw.toString('utf8').trim();
-  const decoded = Buffer.from(text, 'base64');
-  if (decoded.length === 1952 && decoded.toString('base64').replace(/=+$/, '') === text.replace(/=+$/, '')) {
-    return Uint8Array.from(decoded);
+  if (raw.length >= 1952 && raw.length % 1952 === 0) {
+    const keys: Uint8Array[] = [];
+    for (let offset = 0; offset < raw.length; offset += 1952) {
+      keys.push(Uint8Array.from(raw.subarray(offset, offset + 1952)));
+    }
+    return keys;
   }
-  throw new Error('public key file must contain a raw 1952-byte ML-DSA-65 key or its base64 text');
+  const text = raw.toString('utf8');
+  const keys: Uint8Array[] = [];
+  for (const rawToken of text.split(/[\s,]+/)) {
+    const token = rawToken.trim();
+    if (token === '' || token.startsWith('#')) continue;
+    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(token)) {
+      throw new Error('public key file must contain raw 1952-byte ML-DSA-65 keys or base64 key lines');
+    }
+    const decoded = Buffer.from(token, 'base64');
+    if (decoded.length !== 1952 || decoded.toString('base64').replace(/=+$/, '') !== token.replace(/=+$/, '')) {
+      throw new Error('public key file must contain raw 1952-byte ML-DSA-65 keys or base64 key lines');
+    }
+    keys.push(Uint8Array.from(decoded));
+  }
+  if (keys.length === 0) {
+    throw new Error('public key file contains no ML-DSA-65 keys');
+  }
+  return keys;
 }
 
 function flagValue(args: string[], name: string): string | undefined {
@@ -118,9 +137,9 @@ async function main(): Promise<void> {
       process.stderr.write('aperture-collector verify: --dir PATH or --s3 is required\n');
       process.exit(2);
     }
-    const serverKeyPath = flagValue(rest, '--server-public-key');
+    const serverKeyPaths = flagValues(rest, '--server-public-key');
     const sensorKeyPaths = flagValues(rest, '--sensor-public-key');
-    const collectorKeyPath = flagValue(rest, '--collector-public-key');
+    const collectorKeyPaths = flagValues(rest, '--collector-public-key');
     const chainId = flagValue(rest, '--chain-id');
     const positional = positionalArgs(rest, ['--dir', '--server-public-key', '--sensor-public-key', '--collector-public-key', '--chain-id']);
     if (positional.length > 0) throw new Error(`unexpected argument: ${positional[0]}`);
@@ -131,11 +150,14 @@ async function main(): Promise<void> {
     } else {
       store = new DirCollectorStore(dir!);
     }
+    const serverPublicKeys = serverKeyPaths.flatMap(readPublicKeysFile);
+    const sensorPublicKeys = sensorKeyPaths.flatMap(readPublicKeysFile);
+    const collectorPublicKeys = collectorKeyPaths.flatMap(readPublicKeysFile);
     const result = await verifyCollectorStore({
       store,
-      ...(serverKeyPath ? { serverPublicKey: readPublicKeyFile(serverKeyPath) } : {}),
-      ...(sensorKeyPaths.length > 0 ? { sensorPublicKeys: sensorKeyPaths.map(readPublicKeyFile) } : {}),
-      ...(collectorKeyPath ? { collectorPublicKey: readPublicKeyFile(collectorKeyPath) } : {}),
+      ...(serverPublicKeys.length > 0 ? { serverPublicKeys } : {}),
+      ...(sensorPublicKeys.length > 0 ? { sensorPublicKeys } : {}),
+      ...(collectorPublicKeys.length > 0 ? { collectorPublicKeys } : {}),
       ...(chainId ? { chainIds: [chainId] } : {}),
     });
     if (rest.includes('--json')) {
