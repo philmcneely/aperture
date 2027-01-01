@@ -48,10 +48,7 @@ type Spool struct {
 	lastStamp int64
 }
 
-func OpenSpool(dir string, opts SpoolOptions) (*Spool, error) {
-	if strings.TrimSpace(dir) == "" {
-		return nil, fmt.Errorf("spool: directory required")
-	}
+func normalizeSpoolOptions(opts SpoolOptions) (SpoolOptions, error) {
 	if opts.MaxSegmentBytes == 0 {
 		opts.MaxSegmentBytes = DefaultMaxSegmentBytes
 	}
@@ -65,13 +62,24 @@ func OpenSpool(dir string, opts SpoolOptions) (*Spool, error) {
 		opts.MaxPendingSegments = DefaultMaxPendingSegments
 	}
 	if opts.MaxSegmentBytes < 64 {
-		return nil, fmt.Errorf("spool: max segment bytes must be >= 64")
+		return SpoolOptions{}, fmt.Errorf("spool: max segment bytes must be >= 64")
 	}
 	if opts.MaxRecordsPerSegment < 1 {
-		return nil, fmt.Errorf("spool: max records per segment must be positive")
+		return SpoolOptions{}, fmt.Errorf("spool: max records per segment must be positive")
 	}
 	if opts.MaxPendingBytes < 1 || opts.MaxPendingSegments < 1 {
-		return nil, fmt.Errorf("spool: pending bounds must be positive")
+		return SpoolOptions{}, fmt.Errorf("spool: pending bounds must be positive")
+	}
+	return opts, nil
+}
+
+func OpenSpool(dir string, opts SpoolOptions) (*Spool, error) {
+	if strings.TrimSpace(dir) == "" {
+		return nil, fmt.Errorf("spool: directory required")
+	}
+	opts, err := normalizeSpoolOptions(opts)
+	if err != nil {
+		return nil, err
 	}
 	clean := filepath.Clean(dir)
 	if info, err := os.Lstat(clean); err == nil {
@@ -89,6 +97,27 @@ func OpenSpool(dir string, opts SpoolOptions) (*Spool, error) {
 		if err := os.Chmod(clean, 0o700); err != nil {
 			return nil, err
 		}
+	}
+	return &Spool{dir: clean, opts: opts}, nil
+}
+
+// OpenSpoolReadOnly validates an existing spool directory without creating,
+// chmodding, or otherwise mutating it.
+func OpenSpoolReadOnly(dir string, opts SpoolOptions) (*Spool, error) {
+	if strings.TrimSpace(dir) == "" {
+		return nil, fmt.Errorf("spool: directory required")
+	}
+	opts, err := normalizeSpoolOptions(opts)
+	if err != nil {
+		return nil, err
+	}
+	clean := filepath.Clean(dir)
+	info, err := os.Lstat(clean)
+	if err != nil {
+		return nil, err
+	}
+	if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
+		return nil, fmt.Errorf("spool: path must be a real directory")
 	}
 	return &Spool{dir: clean, opts: opts}, nil
 }

@@ -54,7 +54,7 @@ func openChainLedgerRequired() (*chain.Key, *chain.Ledger, error) {
 
 func cmdChain(args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("chain: keygen|status|verify|checkpoint|ship")
+		return fmt.Errorf("chain: keygen|status|verify|verify-records|checkpoint|ship")
 	}
 	switch args[0] {
 	case "keygen":
@@ -63,6 +63,8 @@ func cmdChain(args []string) error {
 		return cmdChainStatus(args[1:])
 	case "verify":
 		return cmdChainVerify(args[1:])
+	case "verify-records":
+		return cmdChainVerifyRecords(args[1:])
 	case "checkpoint":
 		return cmdChainCheckpoint(args[1:])
 	case "ship":
@@ -190,6 +192,56 @@ func cmdChainVerify(args []string) error {
 	}
 	if !result.OK {
 		return fmt.Errorf("chain verify failed: %d error(s)", len(result.Errors))
+	}
+	return nil
+}
+
+func cmdChainVerifyRecords(args []string) error {
+	fs := flag.NewFlagSet("chain verify-records", flag.ContinueOnError)
+	spool := fs.Bool("spool", false, "verify local redacted spool records against chain record digests")
+	spoolDir := fs.String("spool-dir", filepath.Join(stateDir(), "spool"), "private NDJSON spool directory")
+	publicKeyFile := fs.String("public-key", "", "ML-DSA-65 public key file (default: local chain signing key)")
+	jsonOut := fs.Bool("json", false, "JSON output")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if !*spool {
+		return fmt.Errorf("chain verify-records: --spool is required")
+	}
+	key, ledger, err := openChainLedgerRequired()
+	if err != nil {
+		return err
+	}
+	defer ledger.Close()
+	pub := key.PublicKey
+	if *publicKeyFile != "" {
+		pub, err = chain.LoadPublicKeyFile(*publicKeyFile)
+		if err != nil {
+			return err
+		}
+	}
+	result, err := ledger.VerifySpoolRecords(*spoolDir, pub)
+	if err != nil {
+		return err
+	}
+	if *jsonOut {
+		if err := emitJSON(result); err != nil {
+			return err
+		}
+	} else {
+		fmt.Printf("chain records verified: %s\n", result.ChainID)
+		fmt.Printf("  ok=%v matched=%d spoolRecords=%d chainRecordEntries=%d segments=%d pendingMissing=%d deliveredNotInSpool=%d\n",
+			result.OK, result.Matched, result.SpoolRecords, result.ChainRecordEntries,
+			result.SpoolSegments, result.PendingMissing, result.DeliveredNotInSpool)
+		for _, w := range result.Warnings {
+			fmt.Println("  warning:", w)
+		}
+		for _, e := range result.Errors {
+			fmt.Println("  error:", e)
+		}
+	}
+	if !result.OK {
+		return fmt.Errorf("chain verify-records failed: %d error(s)", len(result.Errors))
 	}
 	return nil
 }

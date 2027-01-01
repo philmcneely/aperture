@@ -285,19 +285,37 @@ func (l *Ledger) Append(in EntryInput) (Entry, error) {
 	return out, err
 }
 
-// AppendRecord chains a digest/manifest of a validated redacted record
-// envelope. Record content is never copied into the chain/collector.
-func (l *Ledger) AppendRecord(env records.Envelope) (Entry, error) {
+func recordDigestFields(env records.Envelope) (map[string]any, error) {
 	if err := records.ValidateEnvelope(&env); err != nil {
-		return Entry{}, err
+		return nil, err
 	}
 	dataCanon, err := canonicalJSON(json.RawMessage(env.Data))
 	if err != nil {
-		return Entry{}, fmt.Errorf("chain: record data: %w", err)
+		return nil, fmt.Errorf("chain: record data: %w", err)
 	}
 	envCanon, err := canonicalJSON(env)
 	if err != nil {
-		return Entry{}, fmt.Errorf("chain: record envelope: %w", err)
+		return nil, fmt.Errorf("chain: record envelope: %w", err)
+	}
+	return map[string]any{
+		"format":          "aperture-sensor-record-v1",
+		"schemaVersion":   env.SchemaVersion,
+		"recordType":      env.RecordType,
+		"recordId":        env.RecordID,
+		"runId":           env.RunID,
+		"observedAt":      env.ObservedAt,
+		"redactionStatus": env.Redaction.Status,
+		"dataSha256":      sha256Hex(dataCanon),
+		"envelopeSha256":  sha256Hex(envCanon),
+	}, nil
+}
+
+// AppendRecord chains a digest/manifest of a validated redacted record
+// envelope. Record content is never copied into the chain/collector.
+func (l *Ledger) AppendRecord(env records.Envelope) (Entry, error) {
+	detail, err := recordDigestFields(env)
+	if err != nil {
+		return Entry{}, err
 	}
 	actor := env.Endpoint.MachineID
 	if actor == "" {
@@ -308,17 +326,6 @@ func (l *Ledger) AppendRecord(env records.Envelope) (Entry, error) {
 	}
 	if actor == "" {
 		actor = "sensor"
-	}
-	detail := map[string]any{
-		"format":          "aperture-sensor-record-v1",
-		"schemaVersion":   env.SchemaVersion,
-		"recordType":      env.RecordType,
-		"recordId":        env.RecordID,
-		"runId":           env.RunID,
-		"observedAt":      env.ObservedAt,
-		"redactionStatus": env.Redaction.Status,
-		"dataSha256":      sha256Hex(dataCanon),
-		"envelopeSha256":  sha256Hex(envCanon),
 	}
 	return l.Append(EntryInput{
 		ID: env.RecordID, TS: env.ObservedAt, Actor: actor,
