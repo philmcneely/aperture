@@ -92,20 +92,20 @@ describe.skipIf(!url)('findings engine + identity graph', () => {
   afterAll(async () => { await close?.(); });
 
   it('trifecta + injection_sequence + destructive fire on a crafted session', async () => {
-    await seedSession(db, session([
-      action(0, { toolName: 'Read', kind: 'read', toolClass: 'sensitive', riskSignals: ['sensitive_path', 'private_data_reach'] }),
-      action(1, { toolName: 'WebFetch', kind: 'fetch', toolClass: 'sensitive', targetHost: 'docs.example.com', riskSignals: ['untrusted_content', 'egress_path'] }),
-      action(2, { toolName: 'Bash', kind: 'bash', toolClass: 'destructive', input: 'rm -rf /tmp/x' }),
-    ]));
-    const stats = await runDetections(db);
-    // Global created-count is unstable (parallel files); assert this
-    // fixture's rules exist instead.
-    void stats;
-    const rows = (await db.select().from(findings)).filter((r) => r.machineId === attr.machineId);
-    const rules = rows.map((r) => r.rule);
-    expect(rules).toContain('trifecta_session');
-    expect(rules).toContain('injection_sequence');
-    expect(rules).toContain('destructive_call');
+    const read = action(0, { toolName: 'Read', kind: 'read', toolClass: 'sensitive', riskSignals: ['sensitive_path', 'private_data_reach'] });
+    const fetch = action(1, { toolName: 'WebFetch', kind: 'fetch', toolClass: 'sensitive', targetHost: 'docs.example.com', riskSignals: ['untrusted_content', 'egress_path'] });
+    const followup = action(2, { toolClass: 'destructive', input: 'rm -rf /tmp/x' });
+    await seedSession(db, session([read, fetch, followup]));
+    await runDetections(db);
+    const rows = await db.select().from(findings).where(eq(findings.machineId, attr.machineId));
+    const evidence = new Map(rows.map((r) => [r.rule, r.evidence]));
+    expect(evidence.get('trifecta_session')?.['matchedEvents']).toEqual({
+      private_data_reach: read.eventId, untrusted_content: fetch.eventId, egress_path: fetch.eventId,
+    });
+    expect(evidence.get('injection_sequence')?.['matchedEvents']).toEqual({
+      untrusted_content: fetch.eventId, followup: followup.eventId,
+    });
+    expect(evidence.has('destructive_call')).toBe(true);
   });
 
   it('re-scan is idempotent: recurrence, not duplicates', async () => {
@@ -210,5 +210,16 @@ describe.skipIf(!url)('findings engine + identity graph', () => {
     });
     const [row] = await db.select().from(findings).where(eq(findings.rule, 'bound_test'));
     expect(JSON.stringify(row?.evidence).length).toBeLessThanOrEqual(1024);
+  });
+
+  it('preserves structured evidence when only the event references exceed the limit', async () => {
+    const original = { untrustedTool: 'u'.repeat(200), followupTool: 'w'.repeat(200), input: '\\'.repeat(200) };
+    const matchedEvents = { untrusted_content: 'evt_' + 'a'.repeat(64), followup: 'evt_' + 'b'.repeat(64) };
+    await upsertFinding(db, {
+      rule: 'injection_sequence', severity: 'high', anchor: 'bound-refs', machineId: attr.machineId,
+      title: 'bounded', evidence: { ...original, matchedEvents },
+    });
+    const [row] = await db.select().from(findings).where(eq(findings.anchor, 'bound-refs'));
+    expect(row?.evidence).toEqual(original);
   });
 });
