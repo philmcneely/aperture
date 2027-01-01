@@ -116,6 +116,9 @@ func buildCoverageTelemetry(batch *contract.IngestBatch, diags map[string]*sourc
 			if h := hooks[c.HookAdapter]; h.installed && h.degraded {
 				addDiag("hook-status-warning", 1, "installed hook is degraded; check local auth token, runtime, and config")
 			}
+			if h := hooks[c.HookAdapter]; h.installed && h.advisory != "" {
+				addDiag("hook-failure-mode-warning", 1, "installed hook has documented fail-open/unknown host or missing prompt-gate limitations; run hooks status")
+			}
 		}
 		out = append(out, entry)
 	}

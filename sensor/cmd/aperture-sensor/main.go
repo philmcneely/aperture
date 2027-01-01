@@ -975,8 +975,13 @@ func cmdDoctor() error {
 	fmt.Printf("hooks: %d adapter(s) installed (see `aperture-sensor agents` for per-surface wiring)\n", installedHooks)
 	for _, adapter := range hooksinstall.AllAdapters() {
 		info := adapter.Info()
-		if h := hookStates[info.ID]; h.installed && h.warning != "" {
-			fmt.Printf("  hook degraded: %s: %s\n", info.ID, h.warning)
+		if h := hookStates[info.ID]; h.installed {
+			if h.warning != "" {
+				fmt.Printf("  hook degraded: %s: %s\n", info.ID, h.warning)
+			}
+			if h.advisory != "" {
+				fmt.Printf("  hook advisory: %s: %s\n", info.ID, h.advisory)
+			}
 		}
 	}
 	fmt.Printf("path bundles resolved: %d\n", len(paths.Discover()))

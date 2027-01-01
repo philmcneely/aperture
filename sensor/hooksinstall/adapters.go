@@ -36,21 +36,25 @@ type Change struct {
 }
 
 type Status struct {
-	Adapter   string   `json:"adapter"`
-	Path      string   `json:"path"`
-	Installed bool     `json:"installed"`
-	Degraded  bool     `json:"degraded,omitempty"`
-	Warnings  []string `json:"warnings,omitempty"`
+	Adapter    string   `json:"adapter"`
+	Path       string   `json:"path"`
+	Installed  bool     `json:"installed"`
+	Degraded   bool     `json:"degraded,omitempty"`
+	Warnings   []string `json:"warnings,omitempty"`
+	Advisories []string `json:"advisories,omitempty"`
 }
 
 type AdapterInfo struct {
-	ID       string   `json:"id"`
-	Name     string   `json:"name"`
-	Agents   []string `json:"agents"`
-	Events   []string `json:"events"`
-	Scopes   []string `json:"scopes"`
-	Requires string   `json:"requires,omitempty"`
-	Notes    []string `json:"notes,omitempty"`
+	ID                    string   `json:"id"`
+	Name                  string   `json:"name"`
+	Agents                []string `json:"agents"`
+	Events                []string `json:"events"`
+	Scopes                []string `json:"scopes"`
+	Requires              string   `json:"requires,omitempty"`
+	Notes                 []string `json:"notes,omitempty"`
+	HostHookFailureMode   string   `json:"hostHookFailureMode"`
+	PromptHookFailureMode string   `json:"promptHookFailureMode"`
+	WindowsHookExecution  string   `json:"windowsHookExecution"`
 }
 
 type Adapter interface {
@@ -164,6 +168,7 @@ func (a *adapterDef) Status(home string, opts InstallOptions) (Status, error) {
 			}
 		}
 		status.Degraded = len(status.Warnings) > 0
+		status.Advisories = append(status.Advisories, failureModeAdvisories(a.info, runtime.GOOS)...)
 	}
 	return status, nil
 }

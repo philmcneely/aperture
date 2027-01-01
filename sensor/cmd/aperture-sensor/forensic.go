@@ -35,6 +35,7 @@ type agentInventory struct {
 	HookDegraded   bool              `json:"hookDegraded,omitempty"`
 	HookPath       string            `json:"hookPath,omitempty"`
 	HookWarning    string            `json:"hookWarning,omitempty"`
+	HookAdvisory   string            `json:"hookAdvisory,omitempty"`
 	Next           string            `json:"next,omitempty"`
 }
 
@@ -43,6 +44,7 @@ type hookState struct {
 	degraded  bool
 	path      string
 	warning   string
+	advisory  string
 }
 
 func localHookStates() map[string]hookState {
@@ -58,6 +60,7 @@ func localHookStates() map[string]hookState {
 		states[info.ID] = hookState{
 			installed: status.Installed, degraded: status.Degraded,
 			path: status.Path, warning: strings.Join(status.Warnings, "; "),
+			advisory: strings.Join(status.Advisories, "; "),
 		}
 	}
 	return states
@@ -126,6 +129,7 @@ func cmdAgents(args []string) error {
 				row.HookDegraded = h.degraded
 				row.HookPath = h.path
 				row.HookWarning = h.warning
+				row.HookAdvisory = h.advisory
 			}
 		}
 		switch {
@@ -167,6 +171,9 @@ func cmdAgents(args []string) error {
 		fmt.Printf("%-18s %-12s verified=%-10s %s\n", row.Agent, status, row.Verification, row.Next)
 		if row.HookWarning != "" {
 			fmt.Printf("  warning: %s\n", row.HookWarning)
+		}
+		if row.HookAdvisory != "" {
+			fmt.Printf("  advisory: %s\n", row.HookAdvisory)
 		}
 	}
 	return nil

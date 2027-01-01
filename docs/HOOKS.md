@@ -5,6 +5,62 @@ decision before an agent executes a tool call. Hooks are cooperative: the
 host must honor the deny/ask response and a hostile process can bypass
 in-process hooks.
 
+<!-- BEGIN GENERATED HOOK FAILURE MODES -->
+<!-- Generated from sensor/hooksinstall/failure_modes.go and adapter metadata by `go run ./cmd/gen-coverage -write`. Do not edit by hand. -->
+
+## Hook failure-mode metadata
+
+Host failure mode describes timeout/crash/loader behavior; script-level deny behavior is documented in each adapter's notes. Prompt hooks intentionally fail open on endpoint outage where a synchronous prompt-submission hook exists. An installed adapter emits advisories for fail-open/unknown host modes, missing prompt gates, and unverified/unsupported Windows execution.
+
+| Adapter | Name | Host hook failure mode | Prompt hook failure mode | Windows hook execution |
+|---|---|---|---|---|
+| `amp` | Amp | fail-closed | fail-open-outage | unverified |
+| `antigravity` | Antigravity | fail-open-crash | fail-open-outage | unverified |
+| `auggie` | Auggie CLI | fail-open-timeout | unsupported | unverified |
+| `claude` | Claude Code / Claude Desktop / Cowork | fail-closed | fail-open-outage | unverified |
+| `cline` | Cline CLI | fail-closed | fail-open-outage | unverified |
+| `cline-ide` | Cline IDE Extension | fail-closed | fail-open-outage | unsupported |
+| `codebuddy` | CodeBuddy Code | fail-open-timeout | fail-open-outage | unverified |
+| `codewhale` | CodeWhale | fail-closed | fail-open-outage | unverified |
+| `codex` | Codex | fail-closed | fail-open-outage | unverified |
+| `copilot` | Copilot CLI / VS Code Copilot | fail-closed | unsupported | unverified |
+| `crush` | Crush | fail-closed | unsupported | unverified |
+| `cursor` | Cursor / Cursor CLI | unknown | fail-open-outage | unverified |
+| `devin` | Devin CLI | fail-open-timeout | unsupported | unverified |
+| `droid` | Factory Droid | fail-closed | fail-open-outage | unverified |
+| `dsh` | DeepSeek Harness | fail-open-crash | fail-open-outage | unverified |
+| `freehand` | Freehand | fail-closed | unsupported | unverified |
+| `gemini` | Gemini CLI | fail-open-timeout | fail-open-outage | unverified |
+| `goose` | Goose | fail-closed | unsupported | unverified |
+| `grok` | Grok Build | fail-closed | fail-open-outage | unverified |
+| `hermes` | Hermes | fail-closed | fail-open-outage | unverified |
+| `iflow` | iFlow CLI | fail-open-timeout | fail-open-outage | unverified |
+| `jcode` | jcode | fail-open-timeout | unsupported | unverified |
+| `junie` | Junie CLI | fail-closed | fail-open-outage | unverified |
+| `kilo` | Kilo Code | fail-closed | unsupported | unverified |
+| `kimi` | Kimi Code CLI | fail-open-timeout | fail-open-outage | unverified |
+| `kiro` | Kiro | fail-closed | fail-open-outage | unverified |
+| `letta` | Letta Code | fail-open-timeout | fail-open-outage | unverified |
+| `mimo` | MiMo Code | fail-closed | fail-open-outage | unverified |
+| `minimax` | MiniMax Code | fail-open-timeout | fail-open-outage | unverified |
+| `muse` | Muse Code | fail-open-timeout | fail-open-outage | unverified |
+| `omp` | Oh My Pi (omp) | fail-closed | fail-open-outage | unverified |
+| `open-interpreter` | Open Interpreter | release-dependent | fail-open-outage | unverified |
+| `openclaw` | OpenClaw | fail-closed | fail-open-outage | unverified |
+| `opencode` | OpenCode | fail-closed | unsupported | unverified |
+| `openhands` | OpenHands | fail-closed | fail-open-outage | unverified |
+| `paseo` | Paseo | fail-closed | fail-open-outage | unverified |
+| `pi` | Pi | fail-closed | fail-open-outage | unverified |
+| `qoder` | Qoder CLI | fail-open-crash | fail-open-outage | unverified |
+| `qwen` | Qwen Code | release-dependent | fail-open-outage | unverified |
+| `reasonix` | Reasonix | fail-open-crash | fail-open-outage | unverified |
+| `tau` | Tau | fail-closed | fail-open-outage | unverified |
+| `trae` | Trae CLI | unknown | fail-open-outage | unverified |
+| `vibe` | Mistral Vibe | fail-closed | fail-open-outage | unverified |
+| `windsurf` | Windsurf / Cascade | unknown | fail-open-outage | unverified |
+| `zcode` | ZCode | fail-closed | fail-open-outage | unverified |
+<!-- END GENERATED HOOK FAILURE MODES -->
+
 ## Local authentication
 
 The enforcement daemon and generated hook scripts share a per-user token file:
@@ -26,7 +82,11 @@ If the token file is unavailable, requests fail authentication and hooks take
 their documented fail-closed path. `hooks status` marks an installed adapter
 `degraded` (and emits warnings) when its token file is missing/insecure, its
 Python runtime is missing from `PATH`, or its generated script/config needs
-attention. `agents`, `doctor`, and checkin coverage diagnostics surface the
+attention. Installed adapters with fail-open/unknown host behavior, no
+prompt-secret gate, or unverified/unsupported Windows execution also emit
+`advisory` lines from `hooks status`, `hooks install`, `agents`, and `doctor`
+(and a checkin coverage diagnostic) without marking an otherwise healthy hook
+degraded. `agents`, `doctor`, and checkin coverage diagnostics surface the
 same degraded state instead of reporting a broken hook as healthy.
 
 ## CLI
@@ -45,12 +105,12 @@ aperture-sensor hooks install --tool copilot
 # Point --token-file at the target user's existing mode-0600 file; do not
 # create a root-owned token when the agent runs as another user.
 sudo aperture-sensor hooks install --tool cursor --scope managed \
-  --token-file /Users/alice/.aperture/enforce.token
+  --token-file <target-user-home>/.aperture/enforce.token
 
 # Stage managed JSON at an explicit path; the configured token file encoded in
 # the staged command must resolve to the final runtime path for the target user.
 aperture-sensor hooks install --tool cursor --scope managed \
-  --settings ./cursor-managed.json --token-file /Users/alice/.aperture/enforce.token
+  --settings ./cursor-managed.json --token-file <target-user-home>/.aperture/enforce.token
 
 # Remove only Aperture entries
 aperture-sensor hooks uninstall --tool cursor
