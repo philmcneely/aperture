@@ -33,11 +33,26 @@ const allSchema = { ...schema, ...schema2, ...schema3, ...schema4, ...schema5, .
 
 export type Db = ReturnType<typeof drizzle<typeof allSchema>>;
 
-export async function openDb(url: string): Promise<{ db: Db; close: () => Promise<void> }> {
+export interface OpenDbOptions {
+  /**
+   * Skip schema migrations (for least-privilege app roles where an admin role
+   * runs migrations separately). Also enabled by
+   * APERTURE_DB_SKIP_MIGRATIONS=1.
+   */
+  skipMigrations?: boolean;
+}
+
+export async function openDb(
+  url: string,
+  opts: OpenDbOptions = {},
+): Promise<{ db: Db; close: () => Promise<void> }> {
   // Migrations legitimately emit NOTICE for IF NOT EXISTS objects;
   // suppress PostgreSQL's verbose notice frames in normal server logs.
   const sql = postgres(url, { max: 5, onnotice: () => undefined });
   const db = drizzle(sql, { schema: allSchema });
+  if (opts.skipMigrations || process.env['APERTURE_DB_SKIP_MIGRATIONS'] === '1') {
+    return { db, close: () => sql.end() };
+  }
   // Test files open the same disposable DB in parallel; serialize the
   // migrator with a Postgres advisory lock so concurrent CREATE TABLE
   // attempts can't race (drizzle's own check-then-create is not atomic).

@@ -6,6 +6,13 @@ each released version.
 
 ## v0.14.0 (upcoming)
 
+- Optional Postgres least-privilege role: `scripts/postgres-least-privilege.sql`
+  creates/refreshes a login role with normal DML plus SELECT/INSERT-only audit
+  tables (no UPDATE/DELETE/TRUNCATE on `audit_log`, `audit_checkpoints`,
+  `audit_chain_meta`, or `audit_anchor_deliveries`); `APERTURE_DB_SKIP_MIGRATIONS=1`
+  (or `openDb(..., {skipMigrations:true})`) supports app boot after admin-role
+  migrations; integration test proves append/read/normal app operations work
+  while direct audit mutation is denied; runbook documents superuser/OS limits
 - S3/collector deployment preflight: `aperture-collector doctor --check-s3`
   now performs read-only HeadBucket, Versioning=Enabled, Object Lock mode/
   retention compatibility, Public Access Block, and default-encryption checks,

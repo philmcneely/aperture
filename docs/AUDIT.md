@@ -336,6 +336,33 @@ signed JSON artifacts without requiring the collector service:
 
 ## Operations runbook
 
+### Least-privilege Postgres role
+
+For deployments that want database permissions to enforce append-only audit
+tables even if the application process/credentials are compromised, run
+migrations with an admin role and switch the server to the optional
+least-privilege role from `scripts/postgres-least-privilege.sql`:
+
+```bash
+# 1. Run migrations with the admin role (normal openDb boot or deploy job).
+# 2. Create/refresh the app role grants (set the password via your vault).
+psql "$APERTURE_DB_ADMIN_URL" -v ON_ERROR_STOP=1 \
+  -f scripts/postgres-least-privilege.sql
+# 3. Point the server at the restricted role and skip boot-time DDL.
+APERTURE_DB_URL="$APERTURE_APP_DB_URL" APERTURE_DB_SKIP_MIGRATIONS=1 \
+  aperture-server serve
+```
+
+The role can read/write normal application tables and append/read audit rows,
+but has no `UPDATE`/`DELETE`/`TRUNCATE` on `audit_log`, `audit_checkpoints`,
+`audit_chain_meta`, or `audit_anchor_deliveries`. Re-run the script after
+deployments that add tables; migrations/admin DDL remains on the admin role.
+The retention job only prunes normal tables and appends `retention.run` audit
+rows, so it works under the restricted role. This is defense in depth, not
+WORM: a database superuser/table owner or OS-level database access can still
+alter data or bypass grants — pair it with an external collector, WORM anchor
+storage, and backups for independent detection.
+
 ### Backup, restore, and divergence
 
 1. Keep the primary Postgres backup and the external collector/WORM copy in
