@@ -182,9 +182,9 @@ The `.github/workflows/windows-probe.yml` workflow uses a hosted
    Code, Qoder CLI, Crush, Letta Code, Kimi Code, MiMo Code, OpenClaw, Pi,
    MiniMax Code, Reasonix, Factory Droid, Paseo, Devin CLI, DeepSeek
    Harness, Cline, Codewhale, oh-my-pi, Grok) — best-effort, failures
-   reported. Each package install is bounded at 300 seconds and the whole
-   install step has a 40-minute budget (process tree killed on timeout) so
-   large packages such as OpenClaw cannot hang the runner.
+   reported. Each package install is bounded at 600 seconds and the whole
+   install step has a 55-minute budget (process tree killed on timeout) so
+   large packages such as OpenClaw or DeepSeek Harness cannot hang the runner.
 2. Runs them headlessly (`--version`/`--help`) to initialize config dirs
    without auth; snapshots the home/AppData dot-directories.
 3. Starts the keyless loopback model stub (`scripts/probe_model_stub.py`) and
