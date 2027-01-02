@@ -130,6 +130,24 @@ The React **Cases** page provides:
   event timeline, evidence references, indicators, findings, and signed
   `.tar.gz`/`.json` export buttons
 
+### Cross-agent preview
+
+Select **Preview cross-agent activity** to sample the latest 500 case events.
+The browser checks a five-minute window by default. Choose 1, 5, 10 or 30
+minutes to recheck the sample. A warning indicates older events were omitted.
+
+Each match pairs a child write-class action with the nearest earlier
+`untrusted_content` signal from a different agent or subagent in its reported
+parent session. Both sessions must share the same owner and machine.
+Tied parent candidates and unresolved or cyclic links are skipped.
+
+The preview cites both sessions and events, the elapsed time and any
+recorded outcome. A write classification can include a shell command.
+Approval alone leaves the outcome unknown. The preview runs on demand
+and creates no findings, alerts, holds or policy changes.
+
+### Sessions and events
+
 The timeline shows each event ID and its reported agent and subagent.
 Session links stay within the case and require the same owner and machine.
 Parent links use the reported `parentSessionId`. A shared tree ID alone

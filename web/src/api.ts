@@ -382,6 +382,7 @@ export interface RulePreview {
 export interface CaseEvent {
   id: string;
   sessionId: string;
+  riskSignals?: string[] | null;
   ts: string;
   toolName: string;
   kind: string;
