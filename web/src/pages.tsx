@@ -11,6 +11,7 @@ import { findingCitations } from './findingEvidence.js';
 import type { SessionRow, ReviewRow, DecoyRow, SpendRow, ReconRow, BrowseFilters, IndicatorFilters, IndicatorPivot, CaseRow, CaseDetail, CaseEvent, CaseSessionTree, RuleBundleMeta, RulePreview, RuleDryRunResult, RuleDryRunMatch, CoverageSurface } from './api.js';
 import { useData, useCursorPages } from './hooks.js';
 import { Loading, EmptyState, ErrorState } from './states.js';
+import { caseLineage, previewCrossAgent, previewLimit } from './caseLineage.js';
 
 function downloadUrl(url: string): void {
   // Export endpoints are bearer-gated; fetch with the token and save.
@@ -285,41 +286,53 @@ function caseEventTone(eventType: string | null): string {
   return '';
 }
 
-function caseLineage(tree: CaseSessionTree[]) {
-  const sessions = new Map(tree.map((s) => [s.sessionId, s]));
-  const lookup = (id: string | null, source: Pick<CaseSessionTree, 'machineId' | 'userEmail'>) => {
-    const s = id ? sessions.get(id) : undefined;
-    return s && s.machineId === source.machineId && s.userEmail === source.userEmail ? s : undefined;
-  };
-  const parentOf = (s: CaseSessionTree) => lookup(s.parentSessionId, s);
-  const seen = new Set<CaseSessionTree>();
-  const cyclic = new Set<CaseSessionTree>();
-  for (const start of tree) {
-    if (seen.has(start)) continue;
-    const path = new Set<CaseSessionTree>();
-    let node: CaseSessionTree | undefined = start;
-    while (node && !seen.has(node)) {
-      seen.add(node);
-      path.add(node);
-      node = parentOf(node);
-    }
-    while (node && path.delete(node)) {
-      cyclic.add(node);
-      node = parentOf(node);
-    }
-  }
-  const children = new Map<CaseSessionTree | undefined, CaseSessionTree[]>();
-  for (const node of tree) {
-    const parent = cyclic.has(node) ? undefined : parentOf(node);
-    if (!children.has(parent)) children.set(parent, []);
-    children.get(parent)!.push(node);
-  }
-  const issue = (s: CaseSessionTree) => cyclic.has(s) ? 'Parent cycle'
-    : s.parentSessionId && !parentOf(s) ? 'Parent unavailable' : null;
-  return { lookup, parentOf, children, issue };
+function CrossAgentPreview({ id, tree }: { id: string; tree: CaseSessionTree[] }): ReactNode {
+  const [minutes, setMinutes] = useState(5);
+  const sample = useData(() => api.caseEvents(id, previewLimit), [id]);
+  if (sample.error) return <ErrorState message={sample.error} onRetry={sample.reload} />;
+  if (!sample.data) return <Loading label="Loading case events for preview…" />;
+  const { events, nextCursor } = sample.data;
+  const matches = previewCrossAgent(tree, events, minutes);
+  const reference = (e: CaseEvent) => (
+    <td style={{ overflowWrap: 'anywhere' }}>
+      <div>{e.agentId}{e.subAgentId ? ` · ${e.subAgentId}` : ''}</div>
+      <code>{e.sessionId}</code><br /><code>{e.id}</code>
+    </td>
+  );
+  return (
+    <section aria-label="Cross-agent preview">
+      <h2>Cross-agent preview · observe only</h2>
+      <p>Look for an untrusted-content signal followed by a write-class action from a different agent or subagent
+        in a direct child session. Review the events to assess any connection. The preview saves no findings and triggers no actions.</p>
+      <label>Time window{' '}
+        <select value={minutes} onChange={(e) => setMinutes(Number(e.target.value))}>
+          {[1, 5, 10, 30].map((n) => <option key={n} value={n}>{n} min</option>)}
+        </select>
+      </label>
+      <p role="status">{matches.length} {matches.length === 1 ? 'match' : 'matches'} within {minutes} min across {Math.min(events.length, previewLimit)} events.</p>
+      {(nextCursor || events.length > previewLimit) &&
+        <p className="sev-warn">Incomplete coverage. Earlier events may be outside the sample.</p>}
+      {matches.length === 0 ? <EmptyState>No matches in the sampled events.</EmptyState> : (
+        <table>
+          <thead><tr><th>Parent signal</th><th>Child write-class action</th><th>Elapsed</th><th>Observed outcome</th></tr></thead>
+          <tbody>{matches.map(({ parent, child, elapsedMs, outcome, outcomeId }) => (
+            <tr key={child.id}>
+              {reference(parent)}{reference(child)}
+              <td>{elapsedMs / 1000} s</td>
+              <td style={{ overflowWrap: 'anywhere' }}>
+                {outcome}
+                {outcomeId && outcomeId !== child.id && <div><code>{outcomeId}</code></div>}
+              </td>
+            </tr>
+          ))}</tbody>
+        </table>
+      )}
+    </section>
+  );
 }
 
 function CaseInvestigation({ id, onBack }: { id: string; onBack: () => void }): ReactNode {
+  const [preview, setPreview] = useState(false);
   const detail = useData(() => api.caseDetail(id), [id]);
   const [pinned, setPinned] = useState<CaseEvent>();
   const [notice, setNotice] = useState('');
@@ -414,6 +427,11 @@ function CaseInvestigation({ id, onBack }: { id: string; onBack: () => void }): 
         <button onClick={() => downloadUrl(api.caseExportUrl(d.case.id, 'json'))}>⤓ signed bundle (.json)</button>
       </p>
       <p className="muted">Exports are metadata-only, SHA-512 indexed, and ML-DSA-65 signed using the server audit/policy key hierarchy. Raw capture content is never included.</p>
+
+      <button type="button" aria-expanded={preview} onClick={() => setPreview(!preview)}>
+        {preview ? 'Close cross-agent preview' : 'Preview cross-agent activity'}
+      </button>
+      {preview && <CrossAgentPreview id={id} tree={tree} />}
 
       <h2>Session tree ({tree.length})</h2>
       <table className="case-sessions" aria-label="Session tree">

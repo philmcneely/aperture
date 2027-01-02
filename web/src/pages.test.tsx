@@ -5,6 +5,7 @@ import axe from 'axe-core';
 import { Cases, Indicators, Rules } from './pages.js';
 import { Findings } from './App.js';
 import { api } from './api.js';
+import { previewCrossAgent } from './caseLineage.js';
 import type {
   CaseDetail, CaseEvent, CaseRow, IndicatorRow, RuleBundleMeta, RuleCatalogResponse, RuleDryRunResult,
 } from './api.js';
@@ -363,5 +364,78 @@ describe('dashboard pages', () => {
     fireEvent.click(screen.getByRole('button', { name: 'run historical dry-run' }));
     await screen.findByRole('heading', { name: /Matches for review/ });
     await expectNoAxeViolations();
+  });
+});
+
+describe('cross-agent case preview', () => {
+  const [root, worker] = caseDetail.sessionTree;
+  const fetch: CaseEvent = {
+    ...caseEvents[0]!, eventType: 'network.indicator', toolClass: 'read', riskSignals: ['untrusted_content'],
+  };
+  const write: CaseEvent = {
+    ...caseEvents[1]!, eventType: 'command.exec', ts: '2026-12-20T10:02:01.000Z', decision: null,
+  };
+  const result = { ...write, id: 'evt_3', eventType: 'command.result', exitCode: 0 };
+  const preview = (events: CaseEvent[], tree = caseDetail.sessionTree) => previewCrossAgent(tree, events, 5);
+
+  it('pairs a direct child once by event time and keeps outcomes scoped to the call', () => {
+    const matches = preview([result, write, fetch, write, fetch]);
+    expect(matches).toMatchObject([{ parent: fetch, child: write, elapsedMs: 120000, outcome: 'Exit 0' }]);
+    expect(preview([fetch, write, { ...result, toolCallId: 'other' }])[0]?.outcome).toBe('Outcome unknown');
+    expect(preview([fetch, { ...write, decision: 'allow' }])[0]?.outcome).toBe('Outcome unknown');
+    expect(preview([fetch, { ...write, exitCode: 1 }])[0]?.outcome).toBe('Exit 1');
+    expect(preview([fetch, caseEvents[1]!])[0]?.outcome).toBe('Denied attempt');
+    const denied = { ...write, id: 'evt_4', eventType: 'permission.denied' };
+    expect(preview([fetch, write, denied, result])).toMatchObject([{ outcome: 'Denied attempt', outcomeId: denied.id }]);
+    expect(preview([fetch, result])).toEqual([]);
+  });
+
+  it('chooses the nearest distinct actor and skips tied or unsuccessful parent signals', () => {
+    const other = { ...fetch, id: 'evt_4', toolCallId: 'other' };
+    expect(preview([fetch, other, write])).toEqual([]);
+    const later = { ...other, ts: '2026-12-20T10:01:01Z' };
+    expect(preview([fetch, later, write])[0]?.parent.id).toBe(later.id);
+    expect(preview([fetch, { ...later, subAgentId: write.subAgentId }, write])[0]?.parent.id).toBe(fetch.id);
+    const failed = { ...fetch, id: 'evt_5', eventType: 'tool.result', exitCode: 1 };
+    expect(preview([fetch, failed, write])).toEqual([]);
+    expect(preview([fetch, { ...failed, eventType: 'permission.requested', decision: 'hold', exitCode: null }, write])).toEqual([]);
+  });
+
+  it('rejects ambiguous order, unreported workers, missing links, cycles and mismatched attribution', () => {
+    for (const change of [
+      { ts: fetch.ts }, { ts: caseRow.createdAt }, { ts: '2026-12-20T10:05:02Z' },
+      { subAgentId: null }, { machineId: 'other' }, { userEmail: 'other@example.com' },
+    ]) expect(preview([fetch, { ...write, ...change }])).toEqual([]);
+    expect(preview([{ ...fetch, decision: 'deny' }, write])).toEqual([]);
+    expect(preview([fetch, write], [root!, { ...worker!, parentSessionId: null }])).toEqual([]);
+    expect(preview([fetch, write], [{ ...root!, parentSessionId: write.sessionId }, worker!])).toEqual([]);
+    expect(preview([fetch, write], [worker!])).toEqual([]);
+    expect(preview([...Array<CaseEvent>(500).fill(write), fetch])).toEqual([]);
+  });
+
+  it('runs only on request, marks incomplete coverage and adjusts the window locally', async () => {
+    vi.spyOn(api, 'me').mockResolvedValue(viewer);
+    vi.spyOn(api, 'cases').mockResolvedValue({ cases: [caseRow] });
+    vi.spyOn(api, 'caseDetail').mockResolvedValue(caseDetail);
+    const events = vi.spyOn(api, 'caseEvents').mockResolvedValueOnce({ events: [] })
+      .mockResolvedValue({ events: [result, write, fetch], nextCursor: 'more' });
+    renderPage(<Cases />);
+    fireEvent.click(await screen.findByRole('button', { name: caseRow.title }));
+    const start = await screen.findByRole('button', { name: 'Preview cross-agent activity' });
+    expect(events).toHaveBeenCalledTimes(1);
+    fireEvent.click(start);
+    const match = within(await screen.findByRole('row', { name: /Exit 0/ }));
+    for (const value of ['sess_a', 'sess_b', 'evt_1', 'evt_2', '120 s']) expect(match.getByText(value)).toBeTruthy();
+    expect(events).toHaveBeenLastCalledWith(caseRow.id, 500);
+    expect(screen.getByText(/Incomplete coverage/)).toBeTruthy();
+    await expectNoAxeViolations();
+    fireEvent.change(screen.getByLabelText('Time window'), { target: { value: '1' } });
+    expect(screen.getByText('No matches in the sampled events.')).toBeTruthy();
+    expect(events).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Close cross-agent preview' }));
+    events.mockResolvedValueOnce({ events: Array<CaseEvent>(500).fill(write) });
+    fireEvent.click(start);
+    await screen.findByText(/across 500 events/);
+    expect(screen.queryByText(/Incomplete coverage/)).toBeNull();
   });
 });
