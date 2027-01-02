@@ -1209,9 +1209,9 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
       "windows"
     ],
     "osVerification": {
-      "darwin": "partial",
-      "linux": "partial",
-      "windows": "partial"
+      "darwin": "verified",
+      "linux": "verified",
+      "windows": "verified"
     },
     "verification": "unverified",
     "labels": [
@@ -1219,8 +1219,7 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
       "live",
       "enforceable",
       "trust-gated",
-      "unverified",
-      "windows-partial"
+      "unverified"
     ],
     "hookAdapter": "kimi",
     "adapters": [
@@ -1552,9 +1551,9 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
       "windows"
     ],
     "osVerification": {
-      "darwin": "partial",
-      "linux": "partial",
-      "windows": "partial"
+      "darwin": "verified",
+      "linux": "verified",
+      "windows": "verified"
     },
     "verification": "unverified",
     "labels": [
@@ -1562,8 +1561,7 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
       "live",
       "enforceable",
       "trust-gated",
-      "unverified",
-      "windows-partial"
+      "unverified"
     ],
     "hookAdapter": "grok",
     "adapters": [
@@ -1768,9 +1766,9 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
       "windows"
     ],
     "osVerification": {
-      "darwin": "partial",
-      "linux": "partial",
-      "windows": "partial"
+      "darwin": "verified",
+      "linux": "verified",
+      "windows": "verified"
     },
     "verification": "unverified",
     "labels": [
@@ -1778,8 +1776,7 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
       "live",
       "enforceable",
       "trust-gated",
-      "unverified",
-      "windows-partial"
+      "unverified"
     ],
     "hookAdapter": "minimax",
     "adapters": [
@@ -1811,9 +1808,9 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
       "windows"
     ],
     "osVerification": {
-      "darwin": "partial",
-      "linux": "partial",
-      "windows": "partial"
+      "darwin": "verified",
+      "linux": "verified",
+      "windows": "verified"
     },
     "verification": "unverified",
     "labels": [
@@ -1821,8 +1818,7 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
       "live",
       "enforceable",
       "trust-gated",
-      "unverified",
-      "windows-partial"
+      "unverified"
     ],
     "hookAdapter": "iflow",
     "adapters": [
@@ -1981,9 +1977,9 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
       "windows"
     ],
     "osVerification": {
-      "darwin": "partial",
-      "linux": "partial",
-      "windows": "partial"
+      "darwin": "verified",
+      "linux": "verified",
+      "windows": "verified"
     },
     "verification": "unverified",
     "labels": [
@@ -1991,8 +1987,7 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
       "live",
       "enforceable",
       "trust-gated",
-      "unverified",
-      "windows-partial"
+      "unverified"
     ],
     "hookAdapter": "mimo",
     "adapters": [
@@ -2024,9 +2019,9 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
       "windows"
     ],
     "osVerification": {
-      "darwin": "partial",
-      "linux": "partial",
-      "windows": "partial"
+      "darwin": "verified",
+      "linux": "verified",
+      "windows": "verified"
     },
     "verification": "unverified",
     "labels": [
@@ -2034,8 +2029,7 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
       "live",
       "enforceable",
       "trust-gated",
-      "unverified",
-      "windows-partial"
+      "unverified"
     ],
     "hookAdapter": "letta",
     "adapters": [
@@ -2067,9 +2061,9 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
       "windows"
     ],
     "osVerification": {
-      "darwin": "partial",
-      "linux": "partial",
-      "windows": "partial"
+      "darwin": "verified",
+      "linux": "verified",
+      "windows": "verified"
     },
     "verification": "unverified",
     "labels": [
@@ -2077,8 +2071,7 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
       "live",
       "enforceable",
       "trust-gated",
-      "unverified",
-      "windows-partial"
+      "unverified"
     ],
     "hookAdapter": "reasonix",
     "adapters": [
@@ -2110,9 +2103,9 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
       "windows"
     ],
     "osVerification": {
-      "darwin": "partial",
-      "linux": "partial",
-      "windows": "partial"
+      "darwin": "verified",
+      "linux": "verified",
+      "windows": "verified"
     },
     "verification": "unverified",
     "labels": [
@@ -2120,8 +2113,7 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
       "live",
       "enforceable",
       "trust-gated",
-      "unverified",
-      "windows-partial"
+      "unverified"
     ],
     "hookAdapter": "dsh",
     "adapters": [
@@ -2492,25 +2484,25 @@ export const COVERAGE_VERIFICATION_EVIDENCE: CoverageVerificationEvidence = {
     "entries": 168,
     "status": {
       "darwin": {
-        "verified": 38,
-        "partial": 16,
+        "verified": 46,
+        "partial": 8,
         "unverified": 2
       },
       "linux": {
-        "verified": 38,
-        "partial": 16,
+        "verified": 46,
+        "partial": 8,
         "unverified": 2
       },
       "windows": {
-        "verified": 7,
-        "partial": 28,
+        "verified": 15,
+        "partial": 20,
         "unverified": 21
       }
     },
     "evidenceKind": {
       "none": 25,
-      "real-host-bundle": 60,
-      "real-host-session": 83
+      "real-host-bundle": 36,
+      "real-host-session": 107
     },
     "sources": {
       "manual-lab": 75,
@@ -3658,47 +3650,47 @@ export const COVERAGE_VERIFICATION_EVIDENCE: CoverageVerificationEvidence = {
     {
       "surface": "kimi-code",
       "os": "darwin",
-      "status": "partial",
-      "evidenceKind": "real-host-bundle",
-      "appVersion": "unrecorded",
-      "observedAt": "2026-12-30T00:00:00Z",
+      "status": "verified",
+      "evidenceKind": "real-host-session",
+      "appVersion": "2.9.1",
+      "observedAt": "2027-01-02T14:28:53Z",
       "source": "unix-probe",
-      "artifactRef": "workflow:unix-path-probe",
-      "runId": "unrecorded",
+      "artifactRef": "unix-path-probe-macos:deep-probe-report.json",
+      "runId": "53309792124",
       "observedPaths": [
         "~/.kimi-code"
       ],
-      "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      "notes": "2027-01-02 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean host; existing adapter unit and forensic-depth tests cover the recorded store schema."
     },
     {
       "surface": "kimi-code",
       "os": "linux",
-      "status": "partial",
-      "evidenceKind": "real-host-bundle",
-      "appVersion": "unrecorded",
-      "observedAt": "2026-12-30T00:00:00Z",
+      "status": "verified",
+      "evidenceKind": "real-host-session",
+      "appVersion": "2.9.1",
+      "observedAt": "2027-01-02T14:29:20Z",
       "source": "unix-probe",
-      "artifactRef": "workflow:unix-path-probe",
-      "runId": "unrecorded",
+      "artifactRef": "unix-path-probe-linux:deep-probe-report.json",
+      "runId": "53309792124",
       "observedPaths": [
         "~/.kimi-code"
       ],
-      "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      "notes": "2027-01-02 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean host; existing adapter unit and forensic-depth tests cover the recorded store schema."
     },
     {
       "surface": "kimi-code",
       "os": "windows",
-      "status": "partial",
-      "evidenceKind": "real-host-bundle",
-      "appVersion": "unrecorded",
-      "observedAt": "2026-12-30T00:00:00Z",
+      "status": "verified",
+      "evidenceKind": "real-host-session",
+      "appVersion": "2.9.1",
+      "observedAt": "2027-01-02T15:00:29Z",
       "source": "windows-probe",
-      "artifactRef": "workflow:windows-probe",
-      "runId": "unrecorded",
+      "artifactRef": "windows-path-probe:deep-probe-report.json",
+      "runId": "53309795043",
       "observedPaths": [
         "%USERPROFILE%\\.kimi-code"
       ],
-      "notes": "Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed."
+      "notes": "2027-01-02 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean Windows host; existing adapter unit and forensic-depth tests cover the recorded store schema."
     },
     {
       "surface": "pi",
@@ -4012,47 +4004,47 @@ export const COVERAGE_VERIFICATION_EVIDENCE: CoverageVerificationEvidence = {
     {
       "surface": "grok-build",
       "os": "darwin",
-      "status": "partial",
-      "evidenceKind": "real-host-bundle",
-      "appVersion": "unrecorded",
-      "observedAt": "2026-12-30T00:00:00Z",
+      "status": "verified",
+      "evidenceKind": "real-host-session",
+      "appVersion": "1.0.122",
+      "observedAt": "2027-01-02T14:28:53Z",
       "source": "unix-probe",
-      "artifactRef": "workflow:unix-path-probe",
-      "runId": "unrecorded",
+      "artifactRef": "unix-path-probe-macos:deep-probe-report.json",
+      "runId": "53309792124",
       "observedPaths": [
         "~/.grok/sessions"
       ],
-      "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      "notes": "2027-01-02 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean host; existing adapter unit and forensic-depth tests cover the recorded store schema."
     },
     {
       "surface": "grok-build",
       "os": "linux",
-      "status": "partial",
-      "evidenceKind": "real-host-bundle",
-      "appVersion": "unrecorded",
-      "observedAt": "2026-12-30T00:00:00Z",
+      "status": "verified",
+      "evidenceKind": "real-host-session",
+      "appVersion": "1.0.122",
+      "observedAt": "2027-01-02T14:29:20Z",
       "source": "unix-probe",
-      "artifactRef": "workflow:unix-path-probe",
-      "runId": "unrecorded",
+      "artifactRef": "unix-path-probe-linux:deep-probe-report.json",
+      "runId": "53309792124",
       "observedPaths": [
         "~/.grok/sessions"
       ],
-      "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      "notes": "2027-01-02 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean host; existing adapter unit and forensic-depth tests cover the recorded store schema."
     },
     {
       "surface": "grok-build",
       "os": "windows",
-      "status": "partial",
-      "evidenceKind": "real-host-bundle",
-      "appVersion": "unrecorded",
-      "observedAt": "2026-12-30T00:00:00Z",
+      "status": "verified",
+      "evidenceKind": "real-host-session",
+      "appVersion": "1.0.122",
+      "observedAt": "2027-01-02T15:00:29Z",
       "source": "windows-probe",
-      "artifactRef": "workflow:windows-probe",
-      "runId": "unrecorded",
+      "artifactRef": "windows-path-probe:deep-probe-report.json",
+      "runId": "53309795043",
       "observedPaths": [
         "%USERPROFILE%\\.grok\\sessions"
       ],
-      "notes": "Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed."
+      "notes": "2027-01-02 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean Windows host; existing adapter unit and forensic-depth tests cover the recorded store schema."
     },
     {
       "surface": "antigravity",
@@ -4235,92 +4227,92 @@ export const COVERAGE_VERIFICATION_EVIDENCE: CoverageVerificationEvidence = {
     {
       "surface": "minimax-code",
       "os": "darwin",
-      "status": "partial",
-      "evidenceKind": "real-host-bundle",
-      "appVersion": "unrecorded",
-      "observedAt": "2026-12-30T00:00:00Z",
+      "status": "verified",
+      "evidenceKind": "real-host-session",
+      "appVersion": "0.9.4",
+      "observedAt": "2027-01-02T14:28:53Z",
       "source": "unix-probe",
-      "artifactRef": "workflow:unix-path-probe",
-      "runId": "unrecorded",
+      "artifactRef": "unix-path-probe-macos:deep-probe-report.json",
+      "runId": "53309792124",
       "observedPaths": [
         "~/.minimax"
       ],
-      "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      "notes": "2027-01-02 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean host; existing adapter unit and forensic-depth tests cover the recorded store schema."
     },
     {
       "surface": "minimax-code",
       "os": "linux",
-      "status": "partial",
-      "evidenceKind": "real-host-bundle",
-      "appVersion": "unrecorded",
-      "observedAt": "2026-12-30T00:00:00Z",
+      "status": "verified",
+      "evidenceKind": "real-host-session",
+      "appVersion": "0.9.4",
+      "observedAt": "2027-01-02T14:29:20Z",
       "source": "unix-probe",
-      "artifactRef": "workflow:unix-path-probe",
-      "runId": "unrecorded",
+      "artifactRef": "unix-path-probe-linux:deep-probe-report.json",
+      "runId": "53309792124",
       "observedPaths": [
         "~/.minimax"
       ],
-      "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      "notes": "2027-01-02 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean host; existing adapter unit and forensic-depth tests cover the recorded store schema."
     },
     {
       "surface": "minimax-code",
       "os": "windows",
-      "status": "partial",
-      "evidenceKind": "real-host-bundle",
-      "appVersion": "unrecorded",
-      "observedAt": "2026-12-30T00:00:00Z",
+      "status": "verified",
+      "evidenceKind": "real-host-session",
+      "appVersion": "0.9.4",
+      "observedAt": "2027-01-02T15:00:29Z",
       "source": "windows-probe",
-      "artifactRef": "workflow:windows-probe",
-      "runId": "unrecorded",
+      "artifactRef": "windows-path-probe:deep-probe-report.json",
+      "runId": "53309795043",
       "observedPaths": [
         "%USERPROFILE%\\.minimax"
       ],
-      "notes": "Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed."
+      "notes": "2027-01-02 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean Windows host; existing adapter unit and forensic-depth tests cover the recorded store schema."
     },
     {
       "surface": "iflow-cli",
       "os": "darwin",
-      "status": "partial",
-      "evidenceKind": "real-host-bundle",
-      "appVersion": "unrecorded",
-      "observedAt": "2026-12-30T00:00:00Z",
+      "status": "verified",
+      "evidenceKind": "real-host-session",
+      "appVersion": "0.5.19",
+      "observedAt": "2027-01-02T14:28:53Z",
       "source": "unix-probe",
-      "artifactRef": "workflow:unix-path-probe",
-      "runId": "unrecorded",
+      "artifactRef": "unix-path-probe-macos:deep-probe-report.json",
+      "runId": "53309792124",
       "observedPaths": [
         "~/.iflow"
       ],
-      "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      "notes": "2027-01-02 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean host; existing adapter unit and forensic-depth tests cover the recorded store schema."
     },
     {
       "surface": "iflow-cli",
       "os": "linux",
-      "status": "partial",
-      "evidenceKind": "real-host-bundle",
-      "appVersion": "unrecorded",
-      "observedAt": "2026-12-30T00:00:00Z",
+      "status": "verified",
+      "evidenceKind": "real-host-session",
+      "appVersion": "0.5.19",
+      "observedAt": "2027-01-02T14:29:20Z",
       "source": "unix-probe",
-      "artifactRef": "workflow:unix-path-probe",
-      "runId": "unrecorded",
+      "artifactRef": "unix-path-probe-linux:deep-probe-report.json",
+      "runId": "53309792124",
       "observedPaths": [
         "~/.iflow"
       ],
-      "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      "notes": "2027-01-02 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean host; existing adapter unit and forensic-depth tests cover the recorded store schema."
     },
     {
       "surface": "iflow-cli",
       "os": "windows",
-      "status": "partial",
-      "evidenceKind": "real-host-bundle",
-      "appVersion": "unrecorded",
-      "observedAt": "2026-12-30T00:00:00Z",
+      "status": "verified",
+      "evidenceKind": "real-host-session",
+      "appVersion": "0.5.19",
+      "observedAt": "2027-01-02T15:00:29Z",
       "source": "windows-probe",
-      "artifactRef": "workflow:windows-probe",
-      "runId": "unrecorded",
+      "artifactRef": "windows-path-probe:deep-probe-report.json",
+      "runId": "53309795043",
       "observedPaths": [
         "%USERPROFILE%\\.iflow"
       ],
-      "notes": "Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed."
+      "notes": "2027-01-02 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean Windows host; existing adapter unit and forensic-depth tests cover the recorded store schema."
     },
     {
       "surface": "freehand",
@@ -4460,182 +4452,182 @@ export const COVERAGE_VERIFICATION_EVIDENCE: CoverageVerificationEvidence = {
     {
       "surface": "mimo-code",
       "os": "darwin",
-      "status": "partial",
-      "evidenceKind": "real-host-bundle",
-      "appVersion": "unrecorded",
-      "observedAt": "2026-12-30T00:00:00Z",
+      "status": "verified",
+      "evidenceKind": "real-host-session",
+      "appVersion": "0.1.18",
+      "observedAt": "2027-01-02T14:28:53Z",
       "source": "unix-probe",
-      "artifactRef": "workflow:unix-path-probe",
-      "runId": "unrecorded",
+      "artifactRef": "unix-path-probe-macos:deep-probe-report.json",
+      "runId": "53309792124",
       "observedPaths": [
         "~/.local/share/mimocode/mimocode.db"
       ],
-      "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      "notes": "2027-01-02 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean host; existing adapter unit and forensic-depth tests cover the recorded store schema."
     },
     {
       "surface": "mimo-code",
       "os": "linux",
-      "status": "partial",
-      "evidenceKind": "real-host-bundle",
-      "appVersion": "unrecorded",
-      "observedAt": "2026-12-30T00:00:00Z",
+      "status": "verified",
+      "evidenceKind": "real-host-session",
+      "appVersion": "0.1.18",
+      "observedAt": "2027-01-02T14:29:20Z",
       "source": "unix-probe",
-      "artifactRef": "workflow:unix-path-probe",
-      "runId": "unrecorded",
+      "artifactRef": "unix-path-probe-linux:deep-probe-report.json",
+      "runId": "53309792124",
       "observedPaths": [
         "~/.local/share/mimocode/mimocode.db"
       ],
-      "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      "notes": "2027-01-02 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean host; existing adapter unit and forensic-depth tests cover the recorded store schema."
     },
     {
       "surface": "mimo-code",
       "os": "windows",
-      "status": "partial",
-      "evidenceKind": "real-host-bundle",
-      "appVersion": "unrecorded",
-      "observedAt": "2026-12-30T00:00:00Z",
+      "status": "verified",
+      "evidenceKind": "real-host-session",
+      "appVersion": "0.1.18",
+      "observedAt": "2027-01-02T15:00:29Z",
       "source": "windows-probe",
-      "artifactRef": "workflow:windows-probe",
-      "runId": "unrecorded",
+      "artifactRef": "windows-path-probe:deep-probe-report.json",
+      "runId": "53309795043",
       "observedPaths": [
         "%USERPROFILE%\\.local\\share\\mimocode\\mimocode.db"
       ],
-      "notes": "Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed."
+      "notes": "2027-01-02 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean Windows host; existing adapter unit and forensic-depth tests cover the recorded store schema."
     },
     {
       "surface": "letta-code",
       "os": "darwin",
-      "status": "partial",
-      "evidenceKind": "real-host-bundle",
-      "appVersion": "unrecorded",
-      "observedAt": "2026-12-30T00:00:00Z",
+      "status": "verified",
+      "evidenceKind": "real-host-session",
+      "appVersion": "0.34.145",
+      "observedAt": "2027-01-02T14:28:53Z",
       "source": "unix-probe",
-      "artifactRef": "workflow:unix-path-probe",
-      "runId": "unrecorded",
+      "artifactRef": "unix-path-probe-macos:deep-probe-report.json",
+      "runId": "53309792124",
       "observedPaths": [
         "~/.letta"
       ],
-      "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      "notes": "2027-01-02 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean host; existing adapter unit and forensic-depth tests cover the recorded store schema."
     },
     {
       "surface": "letta-code",
       "os": "linux",
-      "status": "partial",
-      "evidenceKind": "real-host-bundle",
-      "appVersion": "unrecorded",
-      "observedAt": "2026-12-30T00:00:00Z",
+      "status": "verified",
+      "evidenceKind": "real-host-session",
+      "appVersion": "0.34.145",
+      "observedAt": "2027-01-02T14:29:20Z",
       "source": "unix-probe",
-      "artifactRef": "workflow:unix-path-probe",
-      "runId": "unrecorded",
+      "artifactRef": "unix-path-probe-linux:deep-probe-report.json",
+      "runId": "53309792124",
       "observedPaths": [
         "~/.letta"
       ],
-      "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      "notes": "2027-01-02 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean host; existing adapter unit and forensic-depth tests cover the recorded store schema."
     },
     {
       "surface": "letta-code",
       "os": "windows",
-      "status": "partial",
-      "evidenceKind": "real-host-bundle",
-      "appVersion": "unrecorded",
-      "observedAt": "2026-12-30T00:00:00Z",
+      "status": "verified",
+      "evidenceKind": "real-host-session",
+      "appVersion": "0.34.145",
+      "observedAt": "2027-01-02T15:00:29Z",
       "source": "windows-probe",
-      "artifactRef": "workflow:windows-probe",
-      "runId": "unrecorded",
+      "artifactRef": "windows-path-probe:deep-probe-report.json",
+      "runId": "53309795043",
       "observedPaths": [
         "%USERPROFILE%\\.letta"
       ],
-      "notes": "Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed."
+      "notes": "2027-01-02 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean Windows host; existing adapter unit and forensic-depth tests cover the recorded store schema."
     },
     {
       "surface": "reasonix",
       "os": "darwin",
-      "status": "partial",
-      "evidenceKind": "real-host-bundle",
-      "appVersion": "2.61.0",
-      "observedAt": "2026-12-30T00:00:00Z",
+      "status": "verified",
+      "evidenceKind": "real-host-session",
+      "appVersion": "v2.61.0",
+      "observedAt": "2027-01-02T14:28:53Z",
       "source": "unix-probe",
-      "artifactRef": "workflow:unix-path-probe",
-      "runId": "unrecorded",
+      "artifactRef": "unix-path-probe-macos:deep-probe-report.json",
+      "runId": "53309792124",
       "observedPaths": [
         "~/.reasonix"
       ],
-      "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      "notes": "2027-01-02 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean host; existing adapter unit and forensic-depth tests cover the recorded store schema."
     },
     {
       "surface": "reasonix",
       "os": "linux",
-      "status": "partial",
-      "evidenceKind": "real-host-bundle",
-      "appVersion": "2.61.0",
-      "observedAt": "2026-12-30T00:00:00Z",
+      "status": "verified",
+      "evidenceKind": "real-host-session",
+      "appVersion": "v2.61.0",
+      "observedAt": "2027-01-02T14:29:20Z",
       "source": "unix-probe",
-      "artifactRef": "workflow:unix-path-probe",
-      "runId": "unrecorded",
+      "artifactRef": "unix-path-probe-linux:deep-probe-report.json",
+      "runId": "53309792124",
       "observedPaths": [
         "~/.reasonix"
       ],
-      "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      "notes": "2027-01-02 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean host; existing adapter unit and forensic-depth tests cover the recorded store schema."
     },
     {
       "surface": "reasonix",
       "os": "windows",
-      "status": "partial",
-      "evidenceKind": "real-host-bundle",
-      "appVersion": "2.61.0",
-      "observedAt": "2026-12-30T00:00:00Z",
+      "status": "verified",
+      "evidenceKind": "real-host-session",
+      "appVersion": "v2.61.0",
+      "observedAt": "2027-01-02T15:00:29Z",
       "source": "windows-probe",
-      "artifactRef": "workflow:windows-probe",
-      "runId": "unrecorded",
+      "artifactRef": "windows-path-probe:deep-probe-report.json",
+      "runId": "53309795043",
       "observedPaths": [
         "%APPDATA%\\reasonix"
       ],
-      "notes": "Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed."
+      "notes": "2027-01-02 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean Windows host; existing adapter unit and forensic-depth tests cover the recorded store schema."
     },
     {
       "surface": "deepseek-harness",
       "os": "darwin",
-      "status": "partial",
-      "evidenceKind": "real-host-bundle",
-      "appVersion": "unrecorded",
-      "observedAt": "2026-12-30T00:00:00Z",
+      "status": "verified",
+      "evidenceKind": "real-host-session",
+      "appVersion": "0.4.0-rc.1",
+      "observedAt": "2027-01-02T14:28:53Z",
       "source": "unix-probe",
-      "artifactRef": "workflow:unix-path-probe",
-      "runId": "unrecorded",
+      "artifactRef": "unix-path-probe-macos:deep-probe-report.json",
+      "runId": "53309792124",
       "observedPaths": [
         "~/.dsh/sessions"
       ],
-      "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      "notes": "2027-01-02 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean host; existing adapter unit and forensic-depth tests cover the recorded store schema."
     },
     {
       "surface": "deepseek-harness",
       "os": "linux",
-      "status": "partial",
-      "evidenceKind": "real-host-bundle",
-      "appVersion": "unrecorded",
-      "observedAt": "2026-12-30T00:00:00Z",
+      "status": "verified",
+      "evidenceKind": "real-host-session",
+      "appVersion": "0.4.0-rc.1",
+      "observedAt": "2027-01-02T14:29:20Z",
       "source": "unix-probe",
-      "artifactRef": "workflow:unix-path-probe",
-      "runId": "unrecorded",
+      "artifactRef": "unix-path-probe-linux:deep-probe-report.json",
+      "runId": "53309792124",
       "observedPaths": [
         "~/.dsh/sessions"
       ],
-      "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      "notes": "2027-01-02 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean host; existing adapter unit and forensic-depth tests cover the recorded store schema."
     },
     {
       "surface": "deepseek-harness",
       "os": "windows",
-      "status": "partial",
-      "evidenceKind": "real-host-bundle",
-      "appVersion": "unrecorded",
-      "observedAt": "2026-12-30T00:00:00Z",
+      "status": "verified",
+      "evidenceKind": "real-host-session",
+      "appVersion": "0.4.0-rc.1",
+      "observedAt": "2027-01-02T15:00:29Z",
       "source": "windows-probe",
-      "artifactRef": "workflow:windows-probe",
-      "runId": "unrecorded",
+      "artifactRef": "windows-path-probe:deep-probe-report.json",
+      "runId": "53309795043",
       "observedPaths": [
         "%USERPROFILE%\\.dsh\\sessions"
       ],
-      "notes": "Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed."
+      "notes": "2027-01-02 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean Windows host; existing adapter unit and forensic-depth tests cover the recorded store schema."
     },
     {
       "surface": "paseo",

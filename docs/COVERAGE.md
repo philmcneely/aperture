@@ -18,9 +18,9 @@ versions, and notes are in `contract/coverage.json`, `docs/UNIX-PATHS.md`, and `
 
 | OS | verified | partial | unverified | real-host-session | real-host-bundle | fixture-only | none |
 |---|---|---|---|---|---|---|---|
-| darwin | 38 | 16 | 2 | 38 | 16 | 0 | 2 |
-| linux | 38 | 16 | 2 | 38 | 16 | 0 | 2 |
-| windows | 7 | 28 | 21 | 7 | 28 | 0 | 21 |
+| darwin | 46 | 8 | 2 | 46 | 8 | 0 | 2 |
+| linux | 46 | 8 | 2 | 46 | 8 | 0 | 2 |
+| windows | 15 | 20 | 21 | 15 | 20 | 0 | 21 |
 
 ## Surface matrix
 
@@ -52,7 +52,7 @@ versions, and notes are in `contract/coverage.json`, `docs/UNIX-PATHS.md`, and `
 | `warp` | yes | no | no (none) | no | verified / verified / unverified | unverified | parser-backed, unsupported, unverified, windows-unverified |
 | `chatgpt-desktop` | yes | no | no (none) | no | verified / verified / unverified | unverified | parser-backed, unsupported, unverified, windows-unverified |
 | `windsurf` | yes | yes | yes (trust-gated) | yes | unverified / unverified / unverified | unverified | parser-backed, live, enforceable, trust-gated, managed, unverified, windows-unverified |
-| `kimi-code` | yes | yes | yes (trust-gated) | no | partial / partial / partial | unverified | parser-backed, live, enforceable, trust-gated, unverified, windows-partial |
+| `kimi-code` | yes | yes | yes (trust-gated) | no | verified / verified / verified | unverified | parser-backed, live, enforceable, trust-gated, unverified |
 | `pi` | yes | yes | yes (trust-gated) | no | verified / verified / verified | unverified | parser-backed, live, enforceable, trust-gated, unverified |
 | `openclaw` | yes | yes | yes (trust-gated) | no | verified / verified / verified | unverified | parser-backed, live, enforceable, trust-gated, unverified |
 | `factory-droid` | yes | yes | yes (trust-gated) | no | partial / partial / partial | unverified | parser-backed, live, enforceable, trust-gated, unverified, windows-partial |
@@ -60,20 +60,20 @@ versions, and notes are in `contract/coverage.json`, `docs/UNIX-PATHS.md`, and `
 | `auggie` | yes | yes | yes (trust-gated) | no | partial / partial / partial | unverified | parser-backed, live, enforceable, trust-gated, unverified, windows-partial |
 | `devin-cli` | yes | yes | yes (trust-gated) | no | partial / partial / partial | unverified | parser-backed, live, enforceable, trust-gated, unverified, windows-partial |
 | `junie` | yes | yes | yes (trust-gated) | no | unverified / unverified / unverified | unverified | parser-backed, live, enforceable, trust-gated, unverified, windows-unverified |
-| `grok-build` | yes | yes | yes (trust-gated) | no | partial / partial / partial | unverified | parser-backed, live, enforceable, trust-gated, unverified, windows-partial |
+| `grok-build` | yes | yes | yes (trust-gated) | no | verified / verified / verified | unverified | parser-backed, live, enforceable, trust-gated, unverified |
 | `antigravity` | yes | yes | yes (trust-gated) | no | partial / partial / partial | unverified | parser-backed, live, enforceable, trust-gated, unverified, windows-partial |
 | `muse-code` | yes | yes | yes (trust-gated) | no | partial / partial / partial | unverified | parser-backed, live, enforceable, trust-gated, unverified, windows-partial |
 | `omp` | yes | yes | yes (trust-gated) | no | verified / verified / partial | unverified | parser-backed, live, enforceable, trust-gated, unverified, windows-partial |
 | `jcode` | yes | yes | yes (trust-gated) | no | verified / verified / unverified | unverified | parser-backed, live, enforceable, trust-gated, unverified, windows-unverified |
-| `minimax-code` | yes | yes | yes (trust-gated) | no | partial / partial / partial | unverified | parser-backed, live, enforceable, trust-gated, unverified, windows-partial |
-| `iflow-cli` | yes | yes | yes (trust-gated) | no | partial / partial / partial | unverified | parser-backed, live, enforceable, trust-gated, unverified, windows-partial |
+| `minimax-code` | yes | yes | yes (trust-gated) | no | verified / verified / verified | unverified | parser-backed, live, enforceable, trust-gated, unverified |
+| `iflow-cli` | yes | yes | yes (trust-gated) | no | verified / verified / verified | unverified | parser-backed, live, enforceable, trust-gated, unverified |
 | `freehand` | yes | yes | yes (trust-gated) | no | partial / partial / partial | unverified | parser-backed, live, enforceable, trust-gated, unverified, windows-partial |
 | `tau` | yes | yes | yes (trust-gated) | no | verified / verified / verified | unverified | parser-backed, live, enforceable, trust-gated, unverified |
 | `open-interpreter` | yes | yes | yes (trust-gated) | no | verified / verified / verified | unverified | parser-backed, live, enforceable, trust-gated, unverified |
-| `mimo-code` | yes | yes | yes (trust-gated) | no | partial / partial / partial | unverified | parser-backed, live, enforceable, trust-gated, unverified, windows-partial |
-| `letta-code` | yes | yes | yes (trust-gated) | no | partial / partial / partial | unverified | parser-backed, live, enforceable, trust-gated, unverified, windows-partial |
-| `reasonix` | yes | yes | yes (trust-gated) | no | partial / partial / partial | unverified | parser-backed, live, enforceable, trust-gated, unverified, windows-partial |
-| `deepseek-harness` | yes | yes | yes (trust-gated) | no | partial / partial / partial | unverified | parser-backed, live, enforceable, trust-gated, unverified, windows-partial |
+| `mimo-code` | yes | yes | yes (trust-gated) | no | verified / verified / verified | unverified | parser-backed, live, enforceable, trust-gated, unverified |
+| `letta-code` | yes | yes | yes (trust-gated) | no | verified / verified / verified | unverified | parser-backed, live, enforceable, trust-gated, unverified |
+| `reasonix` | yes | yes | yes (trust-gated) | no | verified / verified / verified | unverified | parser-backed, live, enforceable, trust-gated, unverified |
+| `deepseek-harness` | yes | yes | yes (trust-gated) | no | verified / verified / verified | unverified | parser-backed, live, enforceable, trust-gated, unverified |
 | `paseo` | yes | yes | yes (trust-gated) | no | partial / partial / partial | unverified | parser-backed, live, enforceable, trust-gated, unverified, windows-partial |
 | `trae` | yes | yes | yes (trust-gated) | no | verified / verified / unverified | unverified | parser-backed, live, enforceable, trust-gated, unverified, windows-unverified |
 | `codewhale` | yes | yes | yes (trust-gated) | no | verified / verified / partial | unverified | parser-backed, live, enforceable, trust-gated, unverified, windows-partial |
