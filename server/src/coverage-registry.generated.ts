@@ -1254,7 +1254,7 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
     "osVerification": {
       "darwin": "verified",
       "linux": "verified",
-      "windows": "partial"
+      "windows": "verified"
     },
     "verification": "unverified",
     "labels": [
@@ -1262,8 +1262,7 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
       "live",
       "enforceable",
       "trust-gated",
-      "unverified",
-      "windows-partial"
+      "unverified"
     ],
     "hookAdapter": "pi",
     "adapters": [
@@ -1297,7 +1296,7 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
     "osVerification": {
       "darwin": "verified",
       "linux": "verified",
-      "windows": "partial"
+      "windows": "verified"
     },
     "verification": "unverified",
     "labels": [
@@ -1305,8 +1304,7 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
       "live",
       "enforceable",
       "trust-gated",
-      "unverified",
-      "windows-partial"
+      "unverified"
     ],
     "hookAdapter": "openclaw",
     "adapters": [
@@ -1941,9 +1939,9 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
       "windows"
     ],
     "osVerification": {
-      "darwin": "partial",
-      "linux": "partial",
-      "windows": "partial"
+      "darwin": "verified",
+      "linux": "verified",
+      "windows": "verified"
     },
     "verification": "unverified",
     "labels": [
@@ -1951,8 +1949,7 @@ export const COVERAGE_REGISTRY: CoverageSurface[] = [
       "live",
       "enforceable",
       "trust-gated",
-      "unverified",
-      "windows-partial"
+      "unverified"
     ],
     "hookAdapter": "open-interpreter",
     "adapters": [
@@ -2495,25 +2492,25 @@ export const COVERAGE_VERIFICATION_EVIDENCE: CoverageVerificationEvidence = {
     "entries": 168,
     "status": {
       "darwin": {
-        "verified": 37,
-        "partial": 17,
+        "verified": 38,
+        "partial": 16,
         "unverified": 2
       },
       "linux": {
-        "verified": 37,
-        "partial": 17,
+        "verified": 38,
+        "partial": 16,
         "unverified": 2
       },
       "windows": {
-        "verified": 4,
-        "partial": 31,
+        "verified": 7,
+        "partial": 28,
         "unverified": 21
       }
     },
     "evidenceKind": {
       "none": 25,
-      "real-host-bundle": 65,
-      "real-host-session": 78
+      "real-host-bundle": 60,
+      "real-host-session": 83
     },
     "sources": {
       "manual-lab": 75,
@@ -3736,17 +3733,17 @@ export const COVERAGE_VERIFICATION_EVIDENCE: CoverageVerificationEvidence = {
     {
       "surface": "pi",
       "os": "windows",
-      "status": "partial",
-      "evidenceKind": "real-host-bundle",
-      "appVersion": "unrecorded",
-      "observedAt": "2026-12-30T00:00:00Z",
+      "status": "verified",
+      "evidenceKind": "real-host-session",
+      "appVersion": "0.73.1",
+      "observedAt": "2027-01-02T05:24:18Z",
       "source": "windows-probe",
-      "artifactRef": "workflow:windows-probe",
-      "runId": "unrecorded",
+      "artifactRef": "windows-path-probe:deep-probe-report.json",
+      "runId": "53248789979",
       "observedPaths": [
         "%USERPROFILE%\\.pi\\agent\\sessions"
       ],
-      "notes": "Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed."
+      "notes": "2027-01-02 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean Windows host; sanitized fixture regression test covers the observed store shape."
     },
     {
       "surface": "openclaw",
@@ -3781,17 +3778,17 @@ export const COVERAGE_VERIFICATION_EVIDENCE: CoverageVerificationEvidence = {
     {
       "surface": "openclaw",
       "os": "windows",
-      "status": "partial",
-      "evidenceKind": "real-host-bundle",
-      "appVersion": "unrecorded",
-      "observedAt": "2026-12-30T00:00:00Z",
+      "status": "verified",
+      "evidenceKind": "real-host-session",
+      "appVersion": "2026.9.2",
+      "observedAt": "2027-01-02T05:24:18Z",
       "source": "windows-probe",
-      "artifactRef": "workflow:windows-probe",
-      "runId": "unrecorded",
+      "artifactRef": "windows-path-probe:deep-probe-report.json",
+      "runId": "53248789979",
       "observedPaths": [
         "%USERPROFILE%\\.openclaw"
       ],
-      "notes": "Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed."
+      "notes": "2027-01-02 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean Windows host; sanitized fixture regression test covers the observed store shape."
     },
     {
       "surface": "factory-droid",
@@ -4418,47 +4415,47 @@ export const COVERAGE_VERIFICATION_EVIDENCE: CoverageVerificationEvidence = {
     {
       "surface": "open-interpreter",
       "os": "darwin",
-      "status": "partial",
-      "evidenceKind": "real-host-bundle",
-      "appVersion": "unrecorded",
-      "observedAt": "2026-12-30T00:00:00Z",
+      "status": "verified",
+      "evidenceKind": "real-host-session",
+      "appVersion": "0.0.75",
+      "observedAt": "2027-01-02T03:03:30Z",
       "source": "unix-probe",
-      "artifactRef": "workflow:unix-path-probe",
-      "runId": "unrecorded",
+      "artifactRef": "unix-path-probe-macos:deep-probe-report.json",
+      "runId": "53238787047",
       "observedPaths": [
-        "~/.openinterpreter"
+        "~/.openinterpreter/sessions"
       ],
-      "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      "notes": "2027-01-02 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean host; sanitized fixture regression test covers the observed store shape."
     },
     {
       "surface": "open-interpreter",
       "os": "linux",
-      "status": "partial",
-      "evidenceKind": "real-host-bundle",
-      "appVersion": "unrecorded",
-      "observedAt": "2026-12-30T00:00:00Z",
+      "status": "verified",
+      "evidenceKind": "real-host-session",
+      "appVersion": "0.0.75",
+      "observedAt": "2027-01-02T03:06:26Z",
       "source": "unix-probe",
-      "artifactRef": "workflow:unix-path-probe",
-      "runId": "unrecorded",
+      "artifactRef": "unix-path-probe-linux:deep-probe-report.json",
+      "runId": "53238787047",
       "observedPaths": [
-        "~/.openinterpreter"
+        "~/.openinterpreter/sessions"
       ],
-      "notes": "Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed."
+      "notes": "2027-01-02 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean host; sanitized fixture regression test covers the observed store shape."
     },
     {
       "surface": "open-interpreter",
       "os": "windows",
-      "status": "partial",
-      "evidenceKind": "real-host-bundle",
-      "appVersion": "unrecorded",
-      "observedAt": "2026-12-30T00:00:00Z",
+      "status": "verified",
+      "evidenceKind": "real-host-session",
+      "appVersion": "0.0.75",
+      "observedAt": "2027-01-02T06:12:25Z",
       "source": "windows-probe",
-      "artifactRef": "workflow:windows-probe",
-      "runId": "unrecorded",
+      "artifactRef": "windows-path-probe:deep-probe-report.json",
+      "runId": "53254454812",
       "observedPaths": [
         "%USERPROFILE%\\.openinterpreter\\sessions"
       ],
-      "notes": "Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed."
+      "notes": "2027-01-02 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean Windows host; sanitized fixture regression test covers the observed store shape."
     },
     {
       "surface": "mimo-code",

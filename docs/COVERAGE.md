@@ -18,9 +18,9 @@ versions, and notes are in `contract/coverage.json`, `docs/UNIX-PATHS.md`, and `
 
 | OS | verified | partial | unverified | real-host-session | real-host-bundle | fixture-only | none |
 |---|---|---|---|---|---|---|---|
-| darwin | 37 | 17 | 2 | 37 | 17 | 0 | 2 |
-| linux | 37 | 17 | 2 | 37 | 17 | 0 | 2 |
-| windows | 4 | 31 | 21 | 4 | 31 | 0 | 21 |
+| darwin | 38 | 16 | 2 | 38 | 16 | 0 | 2 |
+| linux | 38 | 16 | 2 | 38 | 16 | 0 | 2 |
+| windows | 7 | 28 | 21 | 7 | 28 | 0 | 21 |
 
 ## Surface matrix
 
@@ -53,8 +53,8 @@ versions, and notes are in `contract/coverage.json`, `docs/UNIX-PATHS.md`, and `
 | `chatgpt-desktop` | yes | no | no (none) | no | verified / verified / unverified | unverified | parser-backed, unsupported, unverified, windows-unverified |
 | `windsurf` | yes | yes | yes (trust-gated) | yes | unverified / unverified / unverified | unverified | parser-backed, live, enforceable, trust-gated, managed, unverified, windows-unverified |
 | `kimi-code` | yes | yes | yes (trust-gated) | no | partial / partial / partial | unverified | parser-backed, live, enforceable, trust-gated, unverified, windows-partial |
-| `pi` | yes | yes | yes (trust-gated) | no | verified / verified / partial | unverified | parser-backed, live, enforceable, trust-gated, unverified, windows-partial |
-| `openclaw` | yes | yes | yes (trust-gated) | no | verified / verified / partial | unverified | parser-backed, live, enforceable, trust-gated, unverified, windows-partial |
+| `pi` | yes | yes | yes (trust-gated) | no | verified / verified / verified | unverified | parser-backed, live, enforceable, trust-gated, unverified |
+| `openclaw` | yes | yes | yes (trust-gated) | no | verified / verified / verified | unverified | parser-backed, live, enforceable, trust-gated, unverified |
 | `factory-droid` | yes | yes | yes (trust-gated) | no | partial / partial / partial | unverified | parser-backed, live, enforceable, trust-gated, unverified, windows-partial |
 | `crush` | yes | yes | yes (trust-gated) | no | verified / verified / partial | unverified | parser-backed, live, enforceable, trust-gated, unverified, windows-partial |
 | `auggie` | yes | yes | yes (trust-gated) | no | partial / partial / partial | unverified | parser-backed, live, enforceable, trust-gated, unverified, windows-partial |
@@ -69,7 +69,7 @@ versions, and notes are in `contract/coverage.json`, `docs/UNIX-PATHS.md`, and `
 | `iflow-cli` | yes | yes | yes (trust-gated) | no | partial / partial / partial | unverified | parser-backed, live, enforceable, trust-gated, unverified, windows-partial |
 | `freehand` | yes | yes | yes (trust-gated) | no | partial / partial / partial | unverified | parser-backed, live, enforceable, trust-gated, unverified, windows-partial |
 | `tau` | yes | yes | yes (trust-gated) | no | verified / verified / verified | unverified | parser-backed, live, enforceable, trust-gated, unverified |
-| `open-interpreter` | yes | yes | yes (trust-gated) | no | partial / partial / partial | unverified | parser-backed, live, enforceable, trust-gated, unverified, windows-partial |
+| `open-interpreter` | yes | yes | yes (trust-gated) | no | verified / verified / verified | unverified | parser-backed, live, enforceable, trust-gated, unverified |
 | `mimo-code` | yes | yes | yes (trust-gated) | no | partial / partial / partial | unverified | parser-backed, live, enforceable, trust-gated, unverified, windows-partial |
 | `letta-code` | yes | yes | yes (trust-gated) | no | partial / partial / partial | unverified | parser-backed, live, enforceable, trust-gated, unverified, windows-partial |
 | `reasonix` | yes | yes | yes (trust-gated) | no | partial / partial / partial | unverified | parser-backed, live, enforceable, trust-gated, unverified, windows-partial |
