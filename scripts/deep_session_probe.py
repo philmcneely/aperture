@@ -368,9 +368,10 @@ def _generic_openai_env(stub: str) -> dict[str, str]:
 
 def _iflow_prepare(home: Path, stub: str) -> None:
     settings = {
-        "selectedAuthType": "openai",
-        "model": {"name": "local-probe"},
-        "security": {"auth": {"selectedType": "openai"}},
+        "selectedAuthType": "openai-compatible",
+        "apiKey": "local-probe-key",
+        "baseUrl": stub + "/v1",
+        "modelName": "local-probe",
     }
     write_json(home / ".iflow" / "settings.json", settings)
 
@@ -466,9 +467,19 @@ def _freehand_prepare(home: Path, stub: str) -> None:
 
 
 def _reasonix_prepare(home: Path, stub: str) -> None:
-    write_json(
-        home / ".reasonix" / "settings.json",
-        {"provider": "openai", "model": "local-probe", "base_url": stub + "/v1", "api_key": "local-probe-key"},
+    write_text(
+        home / ".reasonix" / "config.toml",
+        f"""config_version = 11
+default_model = "local-probe/local-probe"
+
+[[providers]]
+name = "local-probe"
+kind = "openai"
+base_url = "{stub}/v1"
+models = ["local-probe"]
+default = "local-probe"
+api_key_env = "LOCAL_PROBE_API_KEY"
+""",
     )
 
 
@@ -490,41 +501,124 @@ def _factory_prepare(home: Path, stub: str) -> None:
 
 
 def _dsh_prepare(home: Path, stub: str) -> None:
-    write_json(
-        home / ".dsh" / "config.json",
-        {"provider": "openai", "model": "local-probe", "base_url": stub + "/v1", "api_key": "local-probe-key"},
+    write_text(
+        home / ".dsh" / "profiles" / "headless" / "cordis.patch.yml",
+        f"""- id: llm-pi-ai
+  config:
+    providers:
+      local-probe:
+        apiKeyEnv: LOCAL_PROBE_API_KEY
+        api: openai-completions
+        baseURL: {stub}/v1
+        models:
+          - id: local-probe
+- id: agent-default-model
+  config:
+    provider: local-probe
+    model: local-probe
+""",
     )
+
+
+def _dsh_env(stub: str) -> dict[str, str]:
+    return {
+        "LOCAL_PROBE_API_KEY": "local-probe-key",
+        "DSH_HOME": os.path.join("{home}", ".dsh"),
+    }
 
 
 def _letta_prepare(home: Path, stub: str) -> None:
     write_json(
         home / ".letta" / "settings.json",
-        {"provider": "openai", "model": "local-probe", "base_url": stub + "/v1", "api_key": "local-probe-key"},
+        {
+            "lastAgent": None,
+            "tokenStreaming": False,
+            "preferredBackendMode": "local",
+        },
     )
+    write_json(
+        home / ".letta" / "lc-local-backend" / "providers" / "auth.json",
+        {
+            "version": 1,
+            "providers": {
+                "openai-compatible": {
+                    "id": "local-provider-openai-compatible",
+                    "name": "openai-compatible",
+                    "provider_type": "openai-compatible",
+                    "provider_category": "byok",
+                    "auth": {"type": "api", "key": "local-probe-key"},
+                    "base_url": stub + "/v1",
+                    "created_at": "2027-01-02T00:00:00.000Z",
+                    "updated_at": "2027-01-02T00:00:00.000Z",
+                }
+            },
+        },
+    )
+
+
+def _letta_env(stub: str) -> dict[str, str]:
+    return {
+        "LETTA_CONFIG_DIR": os.path.join("{home}", ".letta"),
+        "LETTA_LOCAL_BACKEND_DIR": os.path.join("{home}", ".letta", "lc-local-backend"),
+    }
 
 
 def _kimi_prepare(home: Path, stub: str) -> None:
     write_text(
-        home / ".kimi" / "config.toml",
+        home / ".kimi-code" / "config.toml",
         f"""default_model = "local-probe"
-[providers.openai]
+
+[providers.local-probe]
+type = "openai"
 base_url = "{stub}/v1"
 api_key = "local-probe-key"
+
+[models.local-probe]
+provider = "local-probe"
+model = "local-probe"
+max_context_size = 128000
+capabilities = ["tool_use"]
 """,
     )
 
 
 def _minimax_prepare(home: Path, stub: str) -> None:
-    write_json(
-        home / ".minimax" / "config.json",
-        {"provider": "openai", "model": "local-probe", "base_url": stub + "/v1", "api_key": "local-probe-key"},
+    write_text(
+        home / ".minimax" / "config.yaml",
+        f"""offline: true
+defaultModel: custom_provider:local-probe/local-probe
+dataContribution:
+  enabled: false
+custom_provider:
+  local-probe:
+    name: Local probe
+    kind: custom
+    enabled: true
+    api: openai-completions
+    options:
+      apiKey: local-probe-key
+      baseURL: {stub}/v1
+      authMode: api-key
+    models:
+      local-probe:
+        reasoning: false
+""",
     )
 
 
 def _grok_prepare(home: Path, stub: str) -> None:
-    write_json(
-        home / ".grok" / "config.json",
-        {"provider": "openai", "model": "local-probe", "base_url": stub + "/v1", "api_key": "local-probe-key"},
+    write_text(
+        home / ".grok" / "config.toml",
+        f"""[models]
+default = "local-probe"
+
+[model.local-probe]
+model = "local-probe"
+base_url = "{stub}/v1"
+api_key = "local-probe-key"
+api_backend = "chat_completions"
+context_window = 128000
+""",
     )
 
 
@@ -598,15 +692,45 @@ PROFILES: list[Profile] = [
     Profile("tau", "tau", ["-p", PROMPT], prepare=_tau_prepare, env=_simple_env({"TAU_MODEL": "local-probe"})),
     Profile("openhands", "openhands", ["--task", PROMPT], env=_simple_env({"OPENHANDS_MODEL": "openai/local-probe"})),
     Profile("factory-droid", "droid", ["exec", PROMPT], prepare=_factory_prepare, env=_simple_env()),
-    Profile("reasonix", "reasonix", ["-p", PROMPT], prepare=_reasonix_prepare, env=_simple_env()),
+    Profile(
+        "reasonix",
+        "reasonix",
+        ["run", PROMPT],
+        prepare=_reasonix_prepare,
+        env=_simple_env({"REASONIX_HOME": os.path.join("{home}", ".reasonix"), "LOCAL_PROBE_API_KEY": "local-probe-key"}),
+    ),
     Profile("freehand", "freehand", ["-p", PROMPT], prepare=_freehand_prepare, env=_simple_env()),
-    Profile("deepseek-harness", "dsh", ["--profile", "headless", PROMPT], prepare=_dsh_prepare, env=_simple_env({"DSH_MODEL": "local-probe"})),
+    Profile("deepseek-harness", "dsh", ["--profile", "headless", PROMPT], prepare=_dsh_prepare, env=_dsh_env),
     Profile("openclaw", "openclaw", ["agent", "--message", PROMPT, "--local"], prepare=_openclaw_prepare, env=_simple_env()),
-    Profile("mimo-code", ("mimo", "mcode"), ["-p", PROMPT], prepare=_mimo_prepare, env=_simple_env()),
-    Profile("letta-code", "letta", ["-p", PROMPT], prepare=_letta_prepare, env=_simple_env()),
-    Profile("kimi-code", "kimi", ["-p", PROMPT], prepare=_kimi_prepare, env=_simple_env()),
-    Profile("minimax-code", ("minimax", "mcode"), ["-p", PROMPT], prepare=_minimax_prepare, env=_simple_env()),
-    Profile("grok-build", "grok", ["-p", PROMPT], prepare=_grok_prepare, env=_simple_env()),
+    Profile("mimo-code", ("mimo", "mcode"), ["run", PROMPT, "--model", "local-probe/local-probe"], prepare=_mimo_prepare, env=_simple_env()),
+    Profile(
+        "letta-code",
+        "letta",
+        ["--backend", "local", "-p", PROMPT, "-m", "openai-compatible/probe-model"],
+        prepare=_letta_prepare,
+        env=_letta_env,
+    ),
+    Profile(
+        "kimi-code",
+        "kimi",
+        ["-p", PROMPT],
+        prepare=_kimi_prepare,
+        env=_simple_env({"KIMI_CODE_HOME": os.path.join("{home}", ".kimi-code")}),
+    ),
+    Profile(
+        "minimax-code",
+        ("minimax", "mcode"),
+        ["exec", "--model", "custom_provider:local-probe/local-probe", PROMPT],
+        prepare=_minimax_prepare,
+        env=_simple_env({"MINIMAX_DATA_DIR": os.path.join("{home}", ".minimax"), "MCODE_OFFLINE": "1"}),
+    ),
+    Profile(
+        "grok-build",
+        "grok",
+        ["-p", PROMPT, "-m", "local-probe"],
+        prepare=_grok_prepare,
+        env=_simple_env({"GROK_HOME": os.path.join("{home}", ".grok")}),
+    ),
     Profile("vibe", "vibe", ["-p", PROMPT], prepare=_vibe_prepare, env=_vibe_env),
     Profile(
         "open-interpreter",
@@ -865,6 +989,26 @@ def _selftest() -> int:
         env = profile_env(profile, home, stub)
         assert env.get("LOCAL_PROBE_API_KEY") == "local-probe-key", env
         assert env.get("INTERPRETER_HOME") == str(home / ".openinterpreter"), env
+
+        prepared = {
+            "iflow-cli": (".iflow/settings.json", '"selectedAuthType": "openai-compatible"'),
+            "reasonix": (".reasonix/config.toml", 'default_model = "local-probe/local-probe"'),
+            "mimo-code": (".config/mimocode/mimocode.json", '"model": "local-probe/local-probe"'),
+            "kimi-code": (".kimi-code/config.toml", 'default_model = "local-probe"'),
+            "minimax-code": (".minimax/config.yaml", "custom_provider:local-probe/local-probe"),
+            "grok-build": (".grok/config.toml", "[model.local-probe]"),
+            "deepseek-harness": (".dsh/profiles/headless/cordis.patch.yml", "llm-pi-ai"),
+            "letta-code": (".letta/lc-local-backend/providers/auth.json", "openai-compatible"),
+        }
+        profiles = {p.surface: p for p in PROFILES}
+        for surface, (rel, marker) in prepared.items():
+            probe = profiles[surface]
+            surface_home = home / surface
+            probe.prepare(surface_home, stub)
+            text = (surface_home / rel).read_text(encoding="utf-8")
+            assert marker in text, (surface, marker, text[:200])
+            expanded = profile_env(probe, surface_home, stub)
+            assert all("{home}" not in v and "{stub}" not in v for v in expanded.values()), expanded
 
         overrides = (
             "INTERPRETER_HOME",
