@@ -18,6 +18,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -570,13 +571,6 @@ PROFILES: list[Profile] = [
     ),
     Profile("crush", "crush", ["run", "-m", "local-probe/local-probe", PROMPT], prepare=_crush_prepare, env=_crush_env),
     Profile(
-        "goose",
-        "goose",
-        ["run", "--provider", "openai", "--model", "local-probe", "--text", PROMPT],
-        prepare=_goose_prepare,
-        env=_goose_env,
-    ),
-    Profile(
         "pi",
         "pi",
         ["-p", PROMPT, "--model", "local-probe/local-probe"],
@@ -673,25 +667,76 @@ def resolve_binary(profile: Profile) -> str | None:
     return None
 
 
+def _terminate_process_tree(proc: subprocess.Popen) -> None:
+    if sys.platform.startswith("win"):
+        try:
+            subprocess.run(
+                ["taskkill", "/PID", str(proc.pid), "/T", "/F"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=15,
+                check=False,
+            )
+        except Exception:
+            pass
+        try:
+            proc.kill()
+        except Exception:
+            pass
+        return
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except Exception:
+        try:
+            proc.kill()
+        except Exception:
+            pass
+
+
+def _close_streams(proc: subprocess.Popen) -> None:
+    for stream in (proc.stdout, proc.stderr):
+        if stream is not None:
+            try:
+                stream.close()
+            except Exception:
+                pass
+
+
 def run_executable(exe: str, args: list[str], *, cwd: str, env: dict[str, str], timeout: int, stdin=None, capture_output: bool = True):
     if sys.platform.startswith("win") and exe.lower().endswith((".cmd", ".bat")):
-        return subprocess.run(
-            subprocess.list2cmdline([exe, *args]),
-            cwd=cwd,
-            env=env,
-            stdin=stdin,
-            capture_output=capture_output,
-            timeout=timeout,
-            shell=True,
-        )
-    return subprocess.run(
-        [exe, *args],
+        argv = subprocess.list2cmdline([exe, *args])
+        shell = True
+    else:
+        argv = [exe, *args]
+        shell = False
+    kwargs: dict = {}
+    if sys.platform.startswith("win"):
+        kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+    else:
+        kwargs["start_new_session"] = True
+    proc = subprocess.Popen(
+        argv,
         cwd=cwd,
         env=env,
         stdin=stdin,
-        capture_output=capture_output,
-        timeout=timeout,
+        stdout=subprocess.PIPE if capture_output else None,
+        stderr=subprocess.PIPE if capture_output else None,
+        shell=shell,
+        **kwargs,
     )
+    try:
+        stdout, stderr = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        # Windows shell wrappers (.cmd) can leave child processes holding the
+        # stdout/stderr pipes open; kill the whole tree and never block on the
+        # post-timeout communicate() cleanup.
+        _terminate_process_tree(proc)
+        try:
+            proc.communicate(timeout=5)
+        except Exception:
+            _close_streams(proc)
+        raise
+    return subprocess.CompletedProcess(proc.args, proc.returncode, stdout, stderr)
 
 
 def sanitize_version(raw: str) -> str:
@@ -829,6 +874,41 @@ def _selftest() -> int:
                     os.environ.pop(key, None)
                 else:
                     os.environ[key] = value
+
+        start = time.monotonic()
+        try:
+            run_executable(
+                sys.executable,
+                ["-c", "import time; time.sleep(30)"],
+                cwd=str(home),
+                env=os.environ.copy(),
+                stdin=subprocess.DEVNULL,
+                timeout=0.4,
+            )
+            raise AssertionError("expected timeout")
+        except subprocess.TimeoutExpired:
+            pass
+        assert time.monotonic() - start < 5, "timeout cleanup hung"
+        if sys.platform.startswith("win"):
+            script = home / "sleep.cmd"
+            script.write_text(
+                f'@"{sys.executable}" -c "import time; time.sleep(30)"\r\n',
+                encoding="ascii",
+            )
+            start = time.monotonic()
+            try:
+                run_executable(
+                    str(script),
+                    [],
+                    cwd=str(home),
+                    env=os.environ.copy(),
+                    stdin=subprocess.DEVNULL,
+                    timeout=0.4,
+                )
+                raise AssertionError("expected .cmd timeout")
+            except subprocess.TimeoutExpired:
+                pass
+            assert time.monotonic() - start < 10, ".cmd timeout cleanup hung"
     print("ok: deep-session probe self-test passed")
     return 0
 

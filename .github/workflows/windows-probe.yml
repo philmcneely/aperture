@@ -158,8 +158,8 @@ jobs:
           # can need more than two minutes on hosted Windows runners. Keep each
           # install bounded, cap the whole step's install time, and tree-kill
           # on timeout so a stuck npm process cannot hang the probe.
-          $npmTimeoutSeconds = 300
-          $installBudget = [TimeSpan]::FromMinutes(40)
+          $npmTimeoutSeconds = 600
+          $installBudget = [TimeSpan]::FromMinutes(55)
           $installWatch = [System.Diagnostics.Stopwatch]::StartNew()
           foreach ($p in $packages) {
             $remaining = [int][Math]::Max(0, $installBudget.TotalSeconds - $installWatch.Elapsed.TotalSeconds)
