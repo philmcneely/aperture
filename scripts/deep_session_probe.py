@@ -228,6 +228,9 @@ def _openinterpreter_prepare(home: Path, stub: str) -> None:
 def _openinterpreter_env(stub: str) -> dict[str, str]:
     return {
         "LOCAL_PROBE_API_KEY": "local-probe-key",
+        # Set explicitly so Windows does not fall back to the real profile
+        # directory when resolving its config/state home.
+        "INTERPRETER_HOME": os.path.join("{home}", ".openinterpreter"),
     }
 
 
@@ -658,6 +661,16 @@ def base_env(home: Path) -> dict[str, str]:
     return env
 
 
+def profile_env(profile: Profile, home: Path, stub: str) -> dict[str, str]:
+    if profile.env is None:
+        return {}
+    return {
+        key: value.replace("{stub}", stub).replace("{home}", str(home))
+        for key, value in profile.env(stub).items()
+        if value != ""
+    }
+
+
 def resolve_binary(profile: Profile) -> str | None:
     names = profile.binary if isinstance(profile.binary, tuple) else (profile.binary,)
     for name in names:
@@ -849,8 +862,9 @@ def _selftest() -> int:
         assert f'base_url = "{stub}/v1"' in config
         assert 'env_key = "LOCAL_PROBE_API_KEY"' in config
         assert 'wire_api = "responses"' in config
-        env = profile.env(stub)
+        env = profile_env(profile, home, stub)
         assert env.get("LOCAL_PROBE_API_KEY") == "local-probe-key", env
+        assert env.get("INTERPRETER_HOME") == str(home / ".openinterpreter"), env
 
         overrides = (
             "INTERPRETER_HOME",
@@ -960,8 +974,7 @@ def main(argv: list[str]) -> int:
             ):
                 sub.mkdir(parents=True, exist_ok=True)
             env = base_env(home)
-            if profile.env is not None:
-                env.update({k: v for k, v in profile.env(stub.base_url).items() if v != ""})
+            env.update(profile_env(profile, home, stub.base_url))
             cap = capability_info.get(profile.surface, {})
             adapter_slugs = set(cap.get("adapters") or [profile.surface])
             expected_bundles = set(cap.get("pathBundles") or [])
