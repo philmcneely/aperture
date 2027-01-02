@@ -7,11 +7,11 @@ truth for on-device data locations across macOS, Linux, and Windows. See
 <!-- BEGIN GENERATED VERIFICATION EVIDENCE -->
 <!-- Generated from sensor/capabilities/verification_evidence.json by `go run ./cmd/gen-coverage -write`. Do not edit by hand. -->
 
-**Generated summary:** windows — 7 verified / 28 partial / 21 unverified.
+**Generated summary:** windows — 15 verified / 20 partial / 21 unverified.
 
 ### Windows (`windows`) verification evidence
 
-**Summary:** 7 verified · 28 partial · 21 unverified · evidence kinds: real-host-session 7, real-host-bundle 28, fixture-only 0, none 21.
+**Summary:** 15 verified · 20 partial · 21 unverified · evidence kinds: real-host-session 15, real-host-bundle 20, fixture-only 0, none 21.
 
 | Surface | Status | Evidence kind | App version | Observed at | Source | Artifact | Observed paths | Notes |
 |---|---|---|---|---|---|---|---|---|
@@ -41,7 +41,7 @@ truth for on-device data locations across macOS, Linux, and Windows. See
 | `warp` | unverified | none | unrecorded | 2026-12-30T00:00:00Z | manual-lab | docs/WINDOWS-PATHS.md#remaining-windows-unverified-surfaces-21 | — | GUI/IDE desktop surface; no headless Windows probe path observed. |
 | `chatgpt-desktop` | unverified | none | unrecorded | 2026-12-30T00:00:00Z | manual-lab | docs/WINDOWS-PATHS.md#remaining-windows-unverified-surfaces-21 | — | GUI/IDE desktop surface; no headless Windows probe path observed. |
 | `windsurf` | unverified | none | unrecorded | 2026-12-30T00:00:00Z | manual-lab | docs/WINDOWS-PATHS.md#remaining-windows-unverified-surfaces-21 | — | GUI-only Cascade transcripts require a desktop transcript hook; no headless Windows path was observed. Manual lab setup: scripts/verification-kit/setup-windsurf-transcript-hook.py (see docs/HOOKS.md). |
-| `kimi-code` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %USERPROFILE%\.kimi-code | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
+| `kimi-code` | verified | real-host-session | 2.9.1 | 2027-01-02T15:00:29Z | windows-probe | windows-path-probe:deep-probe-report.json | %USERPROFILE%\.kimi-code | 2027-01-02 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean Windows host; existing adapter unit and forensic-depth tests cover the recorded store schema. |
 | `pi` | verified | real-host-session | 0.73.1 | 2027-01-02T05:24:18Z | windows-probe | windows-path-probe:deep-probe-report.json | %USERPROFILE%\.pi\agent\sessions | 2027-01-02 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean Windows host; sanitized fixture regression test covers the observed store shape. |
 | `openclaw` | verified | real-host-session | 2026.9.2 | 2027-01-02T05:24:18Z | windows-probe | windows-path-probe:deep-probe-report.json | %USERPROFILE%\.openclaw | 2027-01-02 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean Windows host; sanitized fixture regression test covers the observed store shape. |
 | `factory-droid` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %USERPROFILE%\.factory\sessions | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
@@ -49,20 +49,20 @@ truth for on-device data locations across macOS, Linux, and Windows. See
 | `auggie` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %USERPROFILE%\.augment\sessions-v2 | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
 | `devin-cli` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %APPDATA%\devin\cli\sessions.db | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
 | `junie` | unverified | none | unrecorded | 2026-12-30T00:00:00Z | windows-probe | docs/WINDOWS-PATHS.md#remaining-windows-unverified-surfaces-21 | — | Authenticated JetBrains Junie CLI probe created no store without a session. Manual lab checklist: scripts/verification-kit/junie-auth-sandbox.md. |
-| `grok-build` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %USERPROFILE%\.grok\sessions | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
+| `grok-build` | verified | real-host-session | 1.0.122 | 2027-01-02T15:00:29Z | windows-probe | windows-path-probe:deep-probe-report.json | %USERPROFILE%\.grok\sessions | 2027-01-02 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean Windows host; existing adapter unit and forensic-depth tests cover the recorded store schema. |
 | `antigravity` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %USERPROFILE%\.gemini\antigravity-cli\brain | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
 | `muse-code` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %USERPROFILE%\.local\share\muse\sessions | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
 | `omp` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %USERPROFILE%\.omp\agent\sessions | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
 | `jcode` | unverified | none | unrecorded | 2026-12-30T00:00:00Z | windows-probe | docs/WINDOWS-PATHS.md#remaining-windows-unverified-surfaces-21 | — | jcode session store was not created without an authenticated Windows session. |
-| `minimax-code` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %USERPROFILE%\.minimax | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
-| `iflow-cli` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %USERPROFILE%\.iflow | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
+| `minimax-code` | verified | real-host-session | 0.9.4 | 2027-01-02T15:00:29Z | windows-probe | windows-path-probe:deep-probe-report.json | %USERPROFILE%\.minimax | 2027-01-02 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean Windows host; existing adapter unit and forensic-depth tests cover the recorded store schema. |
+| `iflow-cli` | verified | real-host-session | 0.5.19 | 2027-01-02T15:00:29Z | windows-probe | windows-path-probe:deep-probe-report.json | %USERPROFILE%\.iflow | 2027-01-02 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean Windows host; existing adapter unit and forensic-depth tests cover the recorded store schema. |
 | `freehand` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %USERPROFILE%\.freehand\sessions | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
 | `tau` | verified | real-host-session | 0.5.0 | 2027-01-01T20:09:35Z | windows-probe | windows-path-probe:deep-probe-report.json | %USERPROFILE%\.tau\sessions | 2027-01-01 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean Windows host; sanitized fixture regression test covers the observed store shape. |
 | `open-interpreter` | verified | real-host-session | 0.0.75 | 2027-01-02T06:12:25Z | windows-probe | windows-path-probe:deep-probe-report.json | %USERPROFILE%\.openinterpreter\sessions | 2027-01-02 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean Windows host; sanitized fixture regression test covers the observed store shape. |
-| `mimo-code` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %USERPROFILE%\.local\share\mimocode\mimocode.db | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
-| `letta-code` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %USERPROFILE%\.letta | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
-| `reasonix` | partial | real-host-bundle | 2.61.0 | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %APPDATA%\reasonix | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
-| `deepseek-harness` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %USERPROFILE%\.dsh\sessions | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
+| `mimo-code` | verified | real-host-session | 0.1.18 | 2027-01-02T15:00:29Z | windows-probe | windows-path-probe:deep-probe-report.json | %USERPROFILE%\.local\share\mimocode\mimocode.db | 2027-01-02 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean Windows host; existing adapter unit and forensic-depth tests cover the recorded store schema. |
+| `letta-code` | verified | real-host-session | 0.34.145 | 2027-01-02T15:00:29Z | windows-probe | windows-path-probe:deep-probe-report.json | %USERPROFILE%\.letta | 2027-01-02 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean Windows host; existing adapter unit and forensic-depth tests cover the recorded store schema. |
+| `reasonix` | verified | real-host-session | v2.61.0 | 2027-01-02T15:00:29Z | windows-probe | windows-path-probe:deep-probe-report.json | %APPDATA%\reasonix | 2027-01-02 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean Windows host; existing adapter unit and forensic-depth tests cover the recorded store schema. |
+| `deepseek-harness` | verified | real-host-session | 0.4.0-rc.1 | 2027-01-02T15:00:29Z | windows-probe | windows-path-probe:deep-probe-report.json | %USERPROFILE%\.dsh\sessions | 2027-01-02 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean Windows host; existing adapter unit and forensic-depth tests cover the recorded store schema. |
 | `paseo` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %USERPROFILE%\.paseo\paseo.db | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
 | `trae` | unverified | none | unrecorded | 2026-12-30T00:00:00Z | windows-probe | docs/WINDOWS-PATHS.md#remaining-windows-unverified-surfaces-21 | — | Trae CLI session store requires an authenticated session on Windows. |
 | `codewhale` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | windows-probe | workflow:windows-probe | %USERPROFILE%\.codewhale\sessions | Dec 2026 Windows probe observed the root or bundle; session rows remain unprobed. |
@@ -153,9 +153,9 @@ paths require a real GUI install/session or an authenticated CLI session:
   `cursor-cli`, `jcode`, `trae`, and `zcode` (no official headless
   npm/PyPI init path found that creates their stores without a session).
 
-After the Jan 2027 deep-session probe waves, Windows has 7 `verified`, 28
-`partial`, and 21 `unverified` surfaces; Linux and macOS each have 38
-`verified`, 16 `partial`, and 2 `unverified` (Windsurf and Junie).
+After the Jan 2027 deep-session probe waves, Windows has 15 `verified`, 20
+`partial`, and 21 `unverified` surfaces; Linux and macOS each have 46
+`verified`, 8 `partial`, and 2 `unverified` (Windsurf and Junie).
 
 ## Verified against published app behavior (not yet probed)
 
