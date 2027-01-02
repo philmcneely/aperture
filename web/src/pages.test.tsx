@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import axe from 'axe-core';
 import { Cases, Indicators, Rules } from './pages.js';
@@ -265,6 +265,47 @@ describe('dashboard pages', () => {
     expect(unmatched.getByText(/Session unavailable · sess_a/)).toBeTruthy();
     expect(screen.queryByText(/outside-case/)).toBeNull();
     expect(events).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens the exact case event without losing the timeline or duplicating a later page', async () => {
+    const fetch = { ...caseEvents[0]!, id: 'evt_' + 'a'.repeat(32) };
+    const write = { ...fetch, id: 'evt_' + 'b'.repeat(32), eventType: 'file.write' };
+    const matchedEvents = { untrusted_content: fetch.id, followup: write.id };
+    const finding = { ...caseDetail.findings[0]!, rule: 'injection_sequence' };
+    vi.spyOn(api, 'me').mockResolvedValue(viewer);
+    vi.spyOn(api, 'cases').mockResolvedValue({ cases: [caseRow] });
+    vi.spyOn(api, 'caseDetail').mockResolvedValue({ ...caseDetail, findings: [
+      { ...finding, evidence: { sessionId: fetch.sessionId, matchedEvents } },
+      { ...finding, id: 'other', title: 'Other session', evidence: { sessionId: 'outside', matchedEvents } },
+    ] });
+    const events = vi.spyOn(api, 'caseEvents')
+      .mockResolvedValueOnce({ events: [write], nextCursor: 'next' })
+      .mockResolvedValueOnce({ events: [{ ...fetch, sessionId: 'sess_b' }] })
+      .mockResolvedValueOnce({ events: [fetch] })
+      .mockResolvedValueOnce({ events: [fetch] });
+    renderPage(<Cases />);
+    fireEvent.click(await screen.findByRole('button', { name: caseRow.title }));
+    await screen.findByText(write.id);
+    const outside = within(screen.getByRole('row', { name: /Other session/ }));
+    expect(outside.queryByRole('button')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Follow-up action/ }));
+    expect(document.activeElement).toBe(screen.getByText(write.id).closest('tr'));
+    expect(events).toHaveBeenCalledTimes(1);
+    const openFetch = screen.getByRole('button', { name: /untrusted content/ });
+    openFetch.focus();
+    fireEvent.click(openFetch);
+    expect(events).toHaveBeenLastCalledWith(caseRow.id, 1, undefined, fetch.sessionId, fetch.id);
+    await screen.findByText('Cited event unavailable.');
+    expect(document.activeElement).toBe(openFetch);
+    expect(screen.queryByText(fetch.id)).toBeNull();
+    fireEvent.click(openFetch);
+    const cited = await screen.findByText(fetch.id);
+    expect(document.activeElement).toBe(cited.closest('tr'));
+    fireEvent.click(screen.getByRole('button', { name: 'Load more events' }));
+    await waitFor(() => expect(screen.queryByText('Load more events')).toBeNull());
+    expect(events).toHaveBeenLastCalledWith(caseRow.id, 200, 'next');
+    expect(screen.getAllByText(fetch.id)).toHaveLength(1);
+    await expectNoAxeViolations();
   });
 
   it('indicators page: renders indicators and pivots with labeled filters and passes axe', async () => {

@@ -123,7 +123,7 @@ export class ApertureClient {
   caseDetail(caseId: string): Promise<unknown> {
     return this.get(`/api/v1/cases/${encodeURIComponent(caseId)}`);
   }
-  caseEvents(caseId: string, opts: { session?: string; limit?: number; after?: string } = {}): Promise<{ events: unknown[]; nextCursor?: string }> {
+  caseEvents(caseId: string, opts: { session?: string; eventId?: string; limit?: number; after?: string } = {}): Promise<{ events: unknown[]; nextCursor?: string }> {
     return this.get(query(`/api/v1/cases/${encodeURIComponent(caseId)}/events`, { ...opts }));
   }
   exportCase(caseId: string, format: 'json' | 'tar.gz' = 'json'): Promise<unknown> {

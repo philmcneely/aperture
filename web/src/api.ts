@@ -529,10 +529,11 @@ export const api = {
   },
   createCase: (body: Record<string, unknown>) => post<{ case: CaseRow }>('/api/v1/cases', body),
   caseDetail: (id: string) => get<CaseDetail>(`/api/v1/cases/${encodeURIComponent(id)}`),
-  caseEvents: (id: string, limit = 200, after?: string, session?: string) => {
+  caseEvents: (id: string, limit = 200, after?: string, session?: string, eventId?: string) => {
     const q = new URLSearchParams({ limit: String(limit) });
     if (after) q.set('after', after);
     if (session) q.set('session', session);
+    if (eventId) q.set('eventId', eventId);
     return get<{ events: CaseEvent[]; nextCursor?: string }>(`/api/v1/cases/${encodeURIComponent(id)}/events?${q}`);
   },
   caseExportUrl: (id: string, format: 'json' | 'tar.gz') => `/api/v1/cases/${encodeURIComponent(id)}/export?format=${format}`,

@@ -129,6 +129,11 @@ describe.skipIf(!url)('server investigation cases', () => {
       machineId: machine, agentId: 'claude-code:default', ownerEmail: viewerEmail,
       title: 'Case fixture finding', evidence: { sessionId: mainSession }, status: 'open',
     });
+    await db.insert(findings).values({
+      id: `${findingId}_outside`, rule: 'trifecta_session', severity: 'high', anchor: 'sess_outside',
+      machineId: machine, ownerEmail: viewerEmail, title: 'Outside this case',
+      evidence: { sessionId: 'sess_outside', matchedEvents: { untrusted_content: eventId(5) } },
+    });
   }, 30_000);
 
   afterAll(async () => {
@@ -227,6 +232,7 @@ describe.skipIf(!url)('server investigation cases', () => {
     expect(child.subAgentId).toBe('worker');
     expect(child.actionCount).toBe(1);
     expect(detail.findings.some((f) => f.id === findingId)).toBe(true);
+    expect(detail.findings.some((f) => f.id === `${findingId}_outside`)).toBe(false);
     expect(detail.indicators.some((i) => i.value === 'example[.]com' || i.value === 'hxxps://example[.]com/path')).toBe(true);
 
     const p1 = (await (await app.request(`/api/v1/cases/${caseIds[0]}/events?limit=2`, { headers: vh })).json()) as {
@@ -244,6 +250,31 @@ describe.skipIf(!url)('server investigation cases', () => {
     const mainEvents = (await (await app.request(`/api/v1/cases/${caseIds[0]}/events?session=${mainSession}`, { headers: vh })).json()) as { events: { sourcePath: string | null }[] };
     expect(mainEvents.events.some((e) => e.sourcePath === '/case/session.jsonl')).toBe(true);
   }, 30_000);
+
+  it('resolves a citation only within the requested case and session', async () => {
+    const app = casesRoutes({ db, authenticate: auth, signingSeed: SEED });
+    const get = (query: string, id = caseIds[0]) => app.request(`/api/v1/cases/${id}/events?${query}`, {
+      headers: { Authorization: 'Bearer viewer' },
+    });
+    const match = await get(`session=${mainSession}&eventId=${eventId(1)}`);
+    expect(await match.json()).toMatchObject({ events: [{ id: eventId(1), sessionId: mainSession }] });
+    for (const n of [4, 5]) {
+      expect(await (await get(`session=${mainSession}&eventId=${eventId(n)}`)).json()).toEqual({ events: [] });
+    }
+    expect((await get(`eventId=${eventId(1)}`)).status).toBe(422);
+    expect((await get(`session=${mainSession}&eventId=bad`)).status).toBe(422);
+    expect((await get(`session=${otherSession}&eventId=${eventId(5)}`)).status).toBe(422);
+    expect((await get(`session=${otherSession}&eventId=${eventId(5)}`, caseIds[1])).status).toBe(404);
+    const target = eq(actionEvents.id, eventId(1));
+    try {
+      for (const mismatch of [{ userEmail: otherEmail }, { userEmail: viewerEmail, machineId: 'other' }]) {
+        await db.update(actionEvents).set(mismatch).where(target);
+        expect(await (await get(`session=${mainSession}&eventId=${eventId(1)}`)).json()).toEqual({ events: [] });
+      }
+    } finally {
+      await db.update(actionEvents).set({ userEmail: viewerEmail, machineId: machine }).where(target);
+    }
+  });
 
   it('exports signed metadata-only JSON and tar.gz bundles verifiable with ML-DSA-65', async () => {
     const app = casesRoutes({ db, authenticate: auth, signingSeed: SEED });

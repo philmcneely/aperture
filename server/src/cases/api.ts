@@ -6,12 +6,12 @@
 import { Hono } from 'hono';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { and, desc, eq, gte, inArray, lt, sql } from 'drizzle-orm';
+import { and, desc, eq, exists, gte, inArray, lt, sql } from 'drizzle-orm';
 import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
 import type { Db } from '../db/client.js';
 import { sessions, actionEvents } from '../db/schema.js';
 import { cases } from '../db/schema14.js';
-import { IngestBatchSchema } from '../schema/events.js';
+import { ActionEventSchema, IngestBatchSchema } from '../schema/events.js';
 import type { ActionEvent, IngestBatch, Session } from '../schema/events.js';
 import { persistBatch } from '../db/persist.js';
 import type { Principal } from '../auth/auth.js';
@@ -382,6 +382,17 @@ export function casesRoutes(opts: CasesApiOptions): Hono {
     const session = c.req.query('session');
     if (session && !sessionIds.includes(session)) return c.json({ error: 'session not in case' }, 422);
     const conditions = [inArray(actionEvents.sessionId, session ? [session] : sessionIds)];
+    const eventId = c.req.query('eventId');
+    if (eventId !== undefined) {
+      if (!session || rawCursor !== undefined || !ActionEventSchema.shape.eventId.safeParse(eventId).success) {
+        return c.json({ error: 'eventId requires a valid event ID, a session and no cursor' }, 422);
+      }
+      conditions.push(eq(actionEvents.id, eventId), exists(db.select({ id: sessions.id }).from(sessions).where(and(
+        eq(sessions.id, actionEvents.sessionId),
+        eq(sessions.machineId, actionEvents.machineId),
+        eq(sessions.userEmail, actionEvents.userEmail),
+      ))));
+    }
     if (cursor) conditions.push(afterCursor(actionEvents.ts, actionEvents.id, cursor));
     const fetched = await db.select().from(actionEvents)
       .where(and(...conditions))

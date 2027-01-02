@@ -55,7 +55,8 @@ Filters can be used instead of `sessionIds`:
   keyset-paginated action events with `eventType` request/result/permission
   metadata, tool-call IDs, decisions/outcomes, and evidence references
   (`sourcePath`, `sourceRecordIndex`, `sourceRecordSha256`). `session` must be
-  part of the case scope.
+  part of the case scope. For one event, supply `session` and `eventId`
+  together without `after`. A mismatched pair returns an empty events list.
 
 ### Signed export
 
@@ -135,6 +136,11 @@ Session links stay within the case and require the same owner and machine.
 Parent links use the reported `parentSessionId`. A shared tree ID alone
 does not establish a parent. Missing parents and cycles are labeled in the
 tree and timeline.
+
+Select a signal under **Cited events** to focus its timeline row. An event
+outside the loaded pages appears above them until its page loads. Older
+findings without citations still appear. Findings tied to a session must
+match that session, owner and machine in the case.
 
 ## Privacy and verification
 

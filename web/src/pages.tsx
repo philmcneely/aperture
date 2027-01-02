@@ -4,9 +4,10 @@
  * billing (spend + reconciliation), exports. Pure frontend; no new
  * backend endpoints.
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { api, getToken } from './api.js';
+import { findingCitations } from './findingEvidence.js';
 import type { SessionRow, ReviewRow, DecoyRow, SpendRow, ReconRow, BrowseFilters, IndicatorFilters, IndicatorPivot, CaseRow, CaseDetail, CaseEvent, CaseSessionTree, RuleBundleMeta, RulePreview, RuleDryRunResult, RuleDryRunMatch, CoverageSurface } from './api.js';
 import { useData, useCursorPages } from './hooks.js';
 import { Loading, EmptyState, ErrorState } from './states.js';
@@ -320,6 +321,12 @@ function caseLineage(tree: CaseSessionTree[]) {
 
 function CaseInvestigation({ id, onBack }: { id: string; onBack: () => void }): ReactNode {
   const detail = useData(() => api.caseDetail(id), [id]);
+  const [pinned, setPinned] = useState<CaseEvent>();
+  const [notice, setNotice] = useState('');
+  const [lookingUp, setLookingUp] = useState(false);
+  useEffect(() => {
+    if (pinned) document.getElementById(`case-event-${pinned.id}`)?.focus();
+  }, [pinned]);
   const events = useCursorPages(
     (cursor) => api.caseEvents(id, 200, cursor)
       .then((page) => ({ items: page.events, nextCursor: page.nextCursor })),
@@ -330,6 +337,43 @@ function CaseInvestigation({ id, onBack }: { id: string; onBack: () => void }): 
   const d = detail.data as CaseDetail;
   const tree = d.sessionTree;
   const { lookup, parentOf, children, issue } = caseLineage(tree);
+  const extra = pinned && !events.items.some((e) => e.id === pinned.id) ? pinned : undefined;
+  const timeline = extra ? [extra, ...events.items] : events.items;
+  const byId = new Map(timeline.map((e) => [e.id, e]));
+  const openEvent = async (session: CaseSessionTree, eventId: string) => {
+    if (lookingUp) return;
+    setNotice('');
+    const loaded = byId.get(eventId);
+    try {
+      if (!loaded) setLookingUp(true);
+      const event = loaded ?? (await api.caseEvents(id, 1, undefined, session.sessionId, eventId)).events[0];
+      if (!event || event.id !== eventId || lookup(event.sessionId, event) !== session) {
+        setNotice('Cited event unavailable.');
+      } else if (loaded) {
+        document.getElementById(`case-event-${eventId}`)?.focus();
+      } else {
+        setPinned(event);
+      }
+    } catch {
+      setNotice('Could not load the cited event. Try again.');
+    } finally {
+      setLookingUp(false);
+    }
+  };
+  const citations = (finding: CaseDetail['findings'][number]) => {
+    const refs = findingCitations(finding);
+    if (!refs.length) return '—';
+    const sessionId = finding.evidence?.sessionId;
+    const session = typeof sessionId === 'string' && finding.ownerEmail && finding.machineId &&
+      lookup(sessionId, { userEmail: finding.ownerEmail, machineId: finding.machineId });
+    if (!session) return 'Unavailable';
+    return refs.map(({ id: eventId, label }) => (
+      <div key={label}>
+        <button type="button" className="link-button" aria-disabled={lookingUp}
+          onClick={() => void openEvent(session, eventId)}>{label}</button>
+      </div>
+    ));
+  };
   const sessionLink = (s: CaseSessionTree) => <a href={`#case-${s.sessionId}`}>{s.externalSessionId}</a>;
   const eventSession = (event: CaseEvent) => {
     const s = lookup(event.sessionId, event);
@@ -377,15 +421,15 @@ function CaseInvestigation({ id, onBack }: { id: string; onBack: () => void }): 
         <tbody>{orderedRows}</tbody>
       </table>
 
-      <h2>Events ({events.items.length})</h2>
+      <h2>Events ({timeline.length})</h2>
       {events.error && <ErrorState message={events.error} onRetry={events.reload} />}
       {events.loading && events.items.length === 0 && <Loading label="Loading event timeline…" />}
-      {!events.loading && !events.error && events.items.length === 0 && <EmptyState>No events in this case scope.</EmptyState>}
-      <table>
+      {!events.loading && !events.error && timeline.length === 0 && <EmptyState>No events in this case scope.</EmptyState>}
+      <table className="case-events">
         <thead><tr><th>ts</th><th>type</th><th>tool</th><th>class</th><th>agent / session</th><th>input / target</th><th>decision / outcome</th><th>evidence ref</th></tr></thead>
         <tbody>
-          {events.items.map((e) => (
-            <tr key={e.id}>
+          {timeline.map((e) => (
+            <tr key={e.id} id={`case-event-${e.id}`} tabIndex={-1}>
               <td>{e.ts.slice(0, 19)}</td>
               <td className={caseEventTone(e.eventType)}>{e.eventType ?? '—'}</td>
               <td>{e.toolName}</td>
@@ -397,6 +441,7 @@ function CaseInvestigation({ id, onBack }: { id: string; onBack: () => void }): 
               <td>{(e.targetHost ?? e.targetPath ?? e.input ?? '').slice(0, 100)}</td>
               <td>{[e.decision, e.exitCode !== null ? `exit ${e.exitCode}` : '', e.durationMs !== null ? `${e.durationMs}ms` : ''].filter(Boolean).join(' · ') || '—'}</td>
               <td style={{ overflowWrap: 'anywhere' }}>
+                {e === extra && <div className="pill">Cited event · outside loaded pages</div>}
                 <code>{e.id}</code>
                 {e.sourcePath && <div>{e.sourcePath}{e.sourceRecordIndex !== null ? `#${e.sourceRecordIndex}` : ''}</div>}
               </td>
@@ -417,11 +462,12 @@ function CaseInvestigation({ id, onBack }: { id: string; onBack: () => void }): 
       </table>
 
       <h2>Findings ({d.findings.length})</h2>
+      <div role="status">{lookingUp ? 'Loading cited event…' : notice}</div>
       <table>
-        <thead><tr><th>severity</th><th>rule</th><th>status</th><th>title</th><th>occurrences</th></tr></thead>
+        <thead><tr><th>severity</th><th>rule</th><th>status</th><th>title</th><th>occurrences</th><th>cited events</th></tr></thead>
         <tbody>
           {d.findings.map((f) => (
-            <tr key={f.id}><td className={`sev-${f.severity}`}>{f.severity}</td><td>{f.rule}</td><td>{f.status}</td><td>{f.title}</td><td>{f.occurrenceCount}</td></tr>
+            <tr key={f.id}><td className={`sev-${f.severity}`}>{f.severity}</td><td>{f.rule}</td><td>{f.status}</td><td>{f.title}</td><td>{f.occurrenceCount}</td><td>{citations(f)}</td></tr>
           ))}
         </tbody>
       </table>

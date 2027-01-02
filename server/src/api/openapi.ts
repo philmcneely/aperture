@@ -57,7 +57,7 @@ export function openapiSpec(): Record<string, unknown> {
       },
       '/api/v1/cases/import': { post: op('Import a signed metadata-only portable case bundle (human analyst+; verifies SHA-512 + ML-DSA-65 trust key)', 'cases') },
       '/api/v1/cases/{caseId}': { get: op('Case investigation view: session tree, findings, indicators (viewer-scoped)', 'cases') },
-      '/api/v1/cases/{caseId}/events': { get: op('Case action timeline with request/result/permission/evidence fields (keyset ?limit&after&session)', 'cases') },
+      '/api/v1/cases/{caseId}/events': { get: op('Case action timeline (?limit&after&session) or exact event (?session&eventId)', 'cases') },
       '/api/v1/cases/{caseId}/export': { get: op('Signed portable case bundle export (format=json|tar.gz; ML-DSA-65 via audit/policy key hierarchy; metadata only)', 'cases') },
       '/api/v1/machines': { get: op('Machine health (in-memory plane)', 'read') },
       '/api/v1/machines/db': { get: op('Machine health (durable)', 'read') },
