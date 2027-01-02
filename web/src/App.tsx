@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { api, getToken, setToken } from './api.js';
 import type { FindingRow, AgentRow, Agent360, MachineRow, PostureMachine, Projection, HoldRow } from './api.js';
 import { useData, useCursorPages } from './hooks.js';
+import { findingCitations } from './findingEvidence.js';
 import { Sparkline } from './sparkline.js';
 import { Loading, EmptyState, ErrorState, ErrorBoundary } from './states.js';
 import { Sessions, Actions, Governance, Billing, Coverage, Indicators, Cases, Rules, ExportButton } from './pages.js';
@@ -100,23 +101,10 @@ function Overview(): ReactNode {
 }
 
 function FindingExplanation({ rule, evidence }: Pick<FindingRow, 'rule' | 'evidence'>): ReactNode {
-  const events = evidence?.matchedEvents;
-  if (!events || typeof events !== 'object' || evidence?.truncated) return null;
-  if (rule !== 'trifecta_session' && rule !== 'injection_sequence') return null;
+  const citations = findingCitations({ rule, evidence });
+  if (!citations.length) return null;
   const sequence = rule === 'injection_sequence';
-  const labels = sequence
-    ? { untrusted_content: 'Potential exposure to untrusted content', followup: 'Follow-up action' }
-    : {
-        private_data_reach: 'Possible access to private data',
-        untrusted_content: 'Potential exposure to untrusted content',
-        egress_path: 'Possible outbound connection',
-      };
-  const items = Object.entries(labels).map(([key, label]) => {
-    const id = (events as Record<string, unknown>)[key];
-    if (typeof id !== 'string' || !/^evt_[0-9a-f]{16,64}$/.test(id)) return null;
-    return <li key={key}>{label} · <code>{id}</code></li>;
-  });
-  if (items.includes(null)) return null;
+  const items = citations.map(({ label, id }) => <li key={label}>{label} · <code>{id}</code></li>);
   return (
     <>
       <h2>Why this matched</h2>

@@ -6,7 +6,7 @@
  */
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
-import { and, asc, eq, inArray, or } from 'drizzle-orm';
+import { and, asc, eq, exists, inArray, or, sql } from 'drizzle-orm';
 import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
 import type { Db } from '../db/client.js';
 import { sessions, actionEvents } from '../db/schema.js';
@@ -83,10 +83,16 @@ export async function collectCaseSessions(db: Db, sessionIds: string[]) {
 
 export async function collectCaseFindings(db: Db, sessionRows: Awaited<ReturnType<typeof collectCaseSessions>>) {
   if (sessionRows.length === 0) return [];
-  const machineIds = [...new Set(sessionRows.map((s) => s.machineId))];
-  const owners = [...new Set(sessionRows.map((s) => s.userEmail))];
+  const evidenceSession = sql`coalesce(${findings.evidence}->>'sessionId',
+    case when ${findings.rule} in ('trifecta_session', 'injection_sequence', 'destructive_call')
+      then split_part(${findings.anchor}, '|', 1) end)`;
   return db.select().from(findings)
-    .where(and(inArray(findings.machineId, machineIds), inArray(findings.ownerEmail, owners)))
+    .where(exists(db.select({ id: sessions.id }).from(sessions).where(and(
+      inArray(sessions.id, sessionRows.map((s) => s.id)),
+      eq(sessions.machineId, findings.machineId),
+      eq(sessions.userEmail, findings.ownerEmail),
+      sql`${sessions.id} = coalesce(${evidenceSession}, ${sessions.id})`,
+    ))))
     .orderBy(asc(findings.id))
     .limit(500);
 }

@@ -329,7 +329,7 @@
     },
     "/api/v1/cases/{caseId}/events": {
       "get": {
-        "summary": "Case action timeline with request/result/permission/evidence fields (keyset ?limit&after&session)",
+        "summary": "Case action timeline (?limit&after&session) or exact event (?session&eventId)",
         "tags": [
           "cases"
         ],
