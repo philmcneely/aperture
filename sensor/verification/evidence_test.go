@@ -56,17 +56,17 @@ func TestBaselineManifestValidatesAndMatchesRegistry(t *testing.T) {
 		t.Fatalf("expected 168 entries, got %d", len(m.Entries))
 	}
 	summary := m.Summary()
-	if got := summary.Status["darwin"]; got.Verified != 37 || got.Partial != 17 || got.Unverified != 2 {
+	if got := summary.Status["darwin"]; got.Verified != 38 || got.Partial != 16 || got.Unverified != 2 {
 		t.Fatalf("darwin baseline drifted: %+v", got)
 	}
-	if got := summary.Status["linux"]; got.Verified != 37 || got.Partial != 17 || got.Unverified != 2 {
+	if got := summary.Status["linux"]; got.Verified != 38 || got.Partial != 16 || got.Unverified != 2 {
 		t.Fatalf("linux baseline drifted: %+v", got)
 	}
-	if got := summary.Status["windows"]; got.Verified != 4 || got.Partial != 31 || got.Unverified != 21 {
+	if got := summary.Status["windows"]; got.Verified != 7 || got.Partial != 28 || got.Unverified != 21 {
 		t.Fatalf("windows baseline drifted: %+v", got)
 	}
-	if summary.EvidenceKind[verification.KindRealHostSession] != 78 ||
-		summary.EvidenceKind[verification.KindRealHostBundle] != 65 ||
+	if summary.EvidenceKind[verification.KindRealHostSession] != 83 ||
+		summary.EvidenceKind[verification.KindRealHostBundle] != 60 ||
 		summary.EvidenceKind[verification.KindFixtureOnly] != 0 ||
 		summary.EvidenceKind[verification.KindNone] != 25 {
 		t.Fatalf("unexpected evidence kind baseline: %+v", summary.EvidenceKind)

@@ -7,11 +7,11 @@ truth for on-device data locations across macOS, Linux, and Windows. See
 <!-- BEGIN GENERATED VERIFICATION EVIDENCE -->
 <!-- Generated from sensor/capabilities/verification_evidence.json by `go run ./cmd/gen-coverage -write`. Do not edit by hand. -->
 
-**Generated summary:** darwin — 37 verified / 17 partial / 2 unverified · linux — 37 verified / 17 partial / 2 unverified.
+**Generated summary:** darwin — 38 verified / 16 partial / 2 unverified · linux — 38 verified / 16 partial / 2 unverified.
 
 ### macOS (`darwin`) verification evidence
 
-**Summary:** 37 verified · 17 partial · 2 unverified · evidence kinds: real-host-session 37, real-host-bundle 17, fixture-only 0, none 2.
+**Summary:** 38 verified · 16 partial · 2 unverified · evidence kinds: real-host-session 38, real-host-bundle 16, fixture-only 0, none 2.
 
 | Surface | Status | Evidence kind | App version | Observed at | Source | Artifact | Observed paths | Notes |
 |---|---|---|---|---|---|---|---|---|
@@ -58,7 +58,7 @@ truth for on-device data locations across macOS, Linux, and Windows. See
 | `iflow-cli` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | unix-probe | workflow:unix-path-probe | ~/.iflow | Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed. |
 | `freehand` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | unix-probe | workflow:unix-path-probe | ~/.freehand/sessions | Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed. |
 | `tau` | verified | real-host-session | 0.5.0 | 2027-01-01T19:14:57Z | unix-probe | unix-path-probe-macos:deep-probe-report.json | ~/.tau/sessions | 2027-01-01 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean host; sanitized fixture regression test covers the observed store shape. |
-| `open-interpreter` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | unix-probe | workflow:unix-path-probe | ~/.openinterpreter | Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed. |
+| `open-interpreter` | verified | real-host-session | 0.0.75 | 2027-01-02T03:03:30Z | unix-probe | unix-path-probe-macos:deep-probe-report.json | ~/.openinterpreter/sessions | 2027-01-02 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean host; sanitized fixture regression test covers the observed store shape. |
 | `mimo-code` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | unix-probe | workflow:unix-path-probe | ~/.local/share/mimocode/mimocode.db | Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed. |
 | `letta-code` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | unix-probe | workflow:unix-path-probe | ~/.letta | Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed. |
 | `reasonix` | partial | real-host-bundle | 2.61.0 | 2026-12-30T00:00:00Z | unix-probe | workflow:unix-path-probe | ~/.reasonix | Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed. |
@@ -74,7 +74,7 @@ truth for on-device data locations across macOS, Linux, and Windows. See
 
 ### Linux (`linux`) verification evidence
 
-**Summary:** 37 verified · 17 partial · 2 unverified · evidence kinds: real-host-session 37, real-host-bundle 17, fixture-only 0, none 2.
+**Summary:** 38 verified · 16 partial · 2 unverified · evidence kinds: real-host-session 38, real-host-bundle 16, fixture-only 0, none 2.
 
 | Surface | Status | Evidence kind | App version | Observed at | Source | Artifact | Observed paths | Notes |
 |---|---|---|---|---|---|---|---|---|
@@ -121,7 +121,7 @@ truth for on-device data locations across macOS, Linux, and Windows. See
 | `iflow-cli` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | unix-probe | workflow:unix-path-probe | ~/.iflow | Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed. |
 | `freehand` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | unix-probe | workflow:unix-path-probe | ~/.freehand/sessions | Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed. |
 | `tau` | verified | real-host-session | 0.5.0 | 2027-01-01T19:15:22Z | unix-probe | unix-path-probe-linux:deep-probe-report.json | ~/.tau/sessions | 2027-01-01 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean host; sanitized fixture regression test covers the observed store shape. |
-| `open-interpreter` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | unix-probe | workflow:unix-path-probe | ~/.openinterpreter | Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed. |
+| `open-interpreter` | verified | real-host-session | 0.0.75 | 2027-01-02T03:06:26Z | unix-probe | unix-path-probe-linux:deep-probe-report.json | ~/.openinterpreter/sessions | 2027-01-02 deep-session probe (keyless local model stub) exited 0, contacted the stub, discovered expected bundles, and the sensor parsed a session/turn row on a clean host; sanitized fixture regression test covers the observed store shape. |
 | `mimo-code` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | unix-probe | workflow:unix-path-probe | ~/.local/share/mimocode/mimocode.db | Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed. |
 | `letta-code` | partial | real-host-bundle | unrecorded | 2026-12-30T00:00:00Z | unix-probe | workflow:unix-path-probe | ~/.letta | Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed. |
 | `reasonix` | partial | real-host-bundle | 2.61.0 | 2026-12-30T00:00:00Z | unix-probe | workflow:unix-path-probe | ~/.reasonix | Dec 2026 Linux/macOS probe observed the root or bundle; session rows remain unprobed. |
@@ -176,7 +176,7 @@ registry. Confirmed on both platforms:
 | Freehand | `~/.freehand/sessions` (+ `trace`) | bundle discovered after `freehand -p probe-init` failed closed on missing sign-in; session files not created |
 | Antigravity CLI | `~/.gemini/antigravity-cli/brain` (+ config/cache/conversations) | bundle discovered after `agy -p probe-init` failed closed on authentication required; conversation rows not created |
 | Muse Code | `~/.local/share/muse/sessions` (+ runtime/local-tracing, `.config/muse` auth lock) | bundle discovered after `muse exec probe-init` failed closed on missing meta credentials; session rows not created |
-| Open Interpreter | `~/.openinterpreter` home root (`state_5.sqlite`, logs/memories/queue stores) | root observed after `interpreter exec probe-init` with dead proxy; the companion Windows probe also discovered the `sessions/` bundle with an initial rollout JSONL (session rows remain unprobed) |
+| Open Interpreter | `~/.openinterpreter` home root (`state_5.sqlite`, logs/memories/queue stores) | root observed after `interpreter exec probe-init` with dead proxy; Jan 2027 deep-session probe (local model stub) parsed a `sessions/` rollout on Linux and macOS |
 | Mistral Vibe | `~/.vibe` root (`logs/vibe.log`, `trusted_folders.toml`, `vibehistory`) | root observed after `vibe -p probe-init` failed closed on missing Mistral API key; `logs/session` appears after a session |
 | Amp | Linux/macOS `~/.cache/amp/logs/cli.log` data root | created by `amp --version/--help`; registry expects `amp/threads` after a session |
 | iFlow CLI | `~/.iflow` (`settings.json`, `log`) | created by `iflow --version/--help`; `projects` appears after a session |
@@ -190,26 +190,20 @@ store-init commands above: Qwen Code, Kimi Code, Crush, OpenClaw, MiniMax
 Code, Factory Droid, DeepSeek Harness, Continue CLI, Hermes Agent, Claude
 Code, Codewhale, Cline CLI, Tau, OpenHands, oh-my-pi (omp), Grok Build,
 Freehand, Antigravity CLI, Muse Code, Open Interpreter, and Mistral Vibe all
-created roots or bundles on Linux and macOS. As with the Windows probe, session/history/config **rows** inside the
-confirmed roots require an authenticated session, so OS verification marks
-these locations `partial` (location observed; file-level behavior unprobed)
-rather than `verified`.
+created roots or bundles on Linux and macOS. The Dec 2026 shallow probe
+marked these locations `partial`; the Jan 2027 deep-session probe wave
+upgraded surfaces with real-host session rows to `verified` (see the
+generated evidence table above). Remaining `partial` entries still have only
+root/bundle observations or need an authenticated/model-compatible session.
 
-The registry reports `partial` on darwin/linux/windows for Auggie, iFlow CLI,
-Letta Code, MiMo Code, Pi, Reasonix, Paseo, Devin CLI, Crush, DeepSeek
-Harness, Factory Droid, Kimi Code, MiniMax Code, OpenClaw, Hermes Agent,
-Tau, Grok Build, Freehand, Antigravity CLI, Muse Code, and Open Interpreter
-based on the Windows and Unix probe root/bundle observations (Qwen Code,
-Claude Code, Codewhale, and Cline standalone remain `verified` on
-darwin/linux with Windows evidence recorded separately; Continue keeps its
-darwin/linux `verified` status with Windows evidence recorded separately).
-OpenHands remains `verified` on darwin/linux and `unverified` on Windows: the
-1.16.0 Windows CLI failed during startup before creating `~/.openhands`.
+OpenHands remains `verified` on darwin/linux and `unverified` on Windows:
+the 1.16.0 Windows CLI failed during startup before creating
+`~/.openhands`.
 
 ## Residual unverified surfaces (not headlessly probeable)
 
 After the Dec 2026 path probe and Jan 2027 deep-session probe waves, 54 of 56
-surfaces have darwin/linux evidence (37 `verified`, 17 `partial`). The
+surfaces have darwin/linux evidence (38 `verified`, 16 `partial`). The
 remaining two are:
 
 | Surface | Why the path store cannot be exercised headlessly |
