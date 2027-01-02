@@ -20,6 +20,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -64,6 +65,64 @@ REMOVED_ENV = (
     "http_proxy",
     "https_proxy",
     "all_proxy",
+    # Host path overrides must not escape the isolated probe home.
+    "CODEX_HOME",
+    "INTERPRETER_HOME",
+    "CLAUDE_CONFIG_DIR",
+    "GEMINI_CLI_HOME",
+    "COPILOT_HOME",
+    "CONTINUE_GLOBAL_DIR",
+    "AMP_THREADS_DIR",
+    "AIDER_ANALYTICS_LOG",
+    "CURSOR_CONFIG_DIR",
+    "OPENCODE_DB",
+    "OPENCODE_CHANNEL",
+    "OPENCODE_DISABLE_CHANNEL_DB",
+    "VSCODE_APPDATA",
+    "VSCODE_AGENT_FOLDER",
+    "GOOSE_PATH_ROOT",
+    "QWEN_HOME",
+    "MIMOCODE_HOME",
+    "MIMOCODE_DB",
+    "PI_CODING_AGENT_DIR",
+    "PI_CODING_AGENT_SESSION_DIR",
+    "LETTA_CONFIG_DIR",
+    "LETTA_LOCAL_BACKEND_DIR",
+    "REASONIX_HOME",
+    "REASONIX_STATE_HOME",
+    "MINIMAX_DATA_DIR",
+    "MAVIS_DATA_DIR",
+    "MINIMAX_PROFILE",
+    "JCODE_HOME",
+    "IFLOW_HOME",
+    "AUGMENT_HOME",
+    "AUGGIE_CODING_AGENT_DIR",
+    "CODEBUDDY_CONFIG_DIR",
+    "DEVIN_DATA_DIR",
+    "DEVIN_SESSIONS_DIR",
+    "FACTORY_HOME",
+    "FACTORY_HOME_OVERRIDE",
+    "HERMES_DATA_DIR_SUFFIX",
+    "KIMI_CODE_HOME",
+    "MUSE_SESSIONS_DIR",
+    "QODER_CONFIG_DIR",
+    "VIBE_HOME",
+    "VIBE_SESSION_LOGGING__SAVE_DIR",
+    "ZCODE_SESSION_DB_PATH",
+    "ZCODE_SESSION_DB",
+    "GROK_HOME",
+    "CRUSH_GLOBAL_DATA",
+    "TAU_HOME",
+    "HERMES_HOME",
+    "OPENCLAW_STATE_DIR",
+    "OPENCLAW_HOME",
+    "DSH_HOME",
+    "PASEO_HOME",
+    "TRAECLI_HOME",
+    "TRAE_HOME",
+    "JUNIE_HOME",
+    "FREEHAND_HOME",
+    "CODEWHALE_HOME",
 )
 
 
@@ -135,8 +194,8 @@ def _claude_env(stub: str) -> dict[str, str]:
     }
 
 
-def _codex_prepare(home: Path, stub: str) -> None:
-    toml = f"""model = "probe-model"
+def _probe_codex_toml(stub: str) -> str:
+    return f"""model = "probe-model"
 model_provider = "local-probe"
 approval_policy = "never"
 sandbox_mode = "read-only"
@@ -147,7 +206,10 @@ base_url = "{stub}/v1"
 env_key = "LOCAL_PROBE_API_KEY"
 wire_api = "responses"
 """
-    write_text(home / ".codex" / "config.toml", toml)
+
+
+def _codex_prepare(home: Path, stub: str) -> None:
+    write_text(home / ".codex" / "config.toml", _probe_codex_toml(stub))
 
 
 def _codex_env(stub: str) -> dict[str, str]:
@@ -155,6 +217,16 @@ def _codex_env(stub: str) -> dict[str, str]:
         "LOCAL_PROBE_API_KEY": "local-probe-key",
         "OPENAI_API_KEY": "local-probe-key",
         "CODEX_DISABLE_TELEMETRY": "1",
+    }
+
+
+def _openinterpreter_prepare(home: Path, stub: str) -> None:
+    write_text(home / ".openinterpreter" / "config.toml", _probe_codex_toml(stub))
+
+
+def _openinterpreter_env(stub: str) -> dict[str, str]:
+    return {
+        "LOCAL_PROBE_API_KEY": "local-probe-key",
     }
 
 
@@ -539,7 +611,13 @@ PROFILES: list[Profile] = [
     Profile("minimax-code", ("minimax", "mcode"), ["-p", PROMPT], prepare=_minimax_prepare, env=_simple_env()),
     Profile("grok-build", "grok", ["-p", PROMPT], prepare=_grok_prepare, env=_simple_env()),
     Profile("vibe", "vibe", ["-p", PROMPT], prepare=_vibe_prepare, env=_vibe_env),
-    Profile("open-interpreter", "interpreter", ["exec", PROMPT], env=_simple_env({"INTERPRETER_MODEL": "local-probe"})),
+    Profile(
+        "open-interpreter",
+        "interpreter",
+        ["exec", "--skip-git-repo-check", "--model", "probe-model", PROMPT],
+        prepare=_openinterpreter_prepare,
+        env=_openinterpreter_env,
+    ),
     Profile("muse-code", "muse", ["exec", PROMPT], env=_simple_env()),
     Profile("antigravity", "agy", ["-p", PROMPT], env=_simple_env()),
     Profile("auggie", "auggie", ["-p", PROMPT], env=_simple_env({"AUGMENT_API_URL": "{stub}/v1"})),
@@ -710,7 +788,54 @@ def summarize_sensor(sensor: Path, home: Path, env: dict[str, str], adapter_slug
     }
 
 
+def _selftest() -> int:
+    profile = next(p for p in PROFILES if p.surface == "open-interpreter")
+    assert profile.prepare is _openinterpreter_prepare, profile
+    assert "--skip-git-repo-check" in profile.args, profile.args
+    assert profile.env is _openinterpreter_env, profile
+
+    with tempfile.TemporaryDirectory(prefix="deep-probe-selftest-") as tmp:
+        home = Path(tmp)
+        stub = "http://127.0.0.1:9"
+        profile.prepare(home, stub)
+        config = (home / ".openinterpreter" / "config.toml").read_text(encoding="utf-8")
+        assert 'model = "probe-model"' in config
+        assert 'model_provider = "local-probe"' in config
+        assert f'base_url = "{stub}/v1"' in config
+        assert 'env_key = "LOCAL_PROBE_API_KEY"' in config
+        assert 'wire_api = "responses"' in config
+        env = profile.env(stub)
+        assert env.get("LOCAL_PROBE_API_KEY") == "local-probe-key", env
+
+        overrides = (
+            "INTERPRETER_HOME",
+            "CODEX_HOME",
+            "CLAUDE_CONFIG_DIR",
+            "XDG_DATA_HOME",
+        )
+        saved = {key: os.environ.get(key) for key in overrides}
+        try:
+            for key in overrides:
+                os.environ[key] = str(home / "outside")
+            probe_env = base_env(home)
+            assert probe_env["HOME"] == str(home)
+            assert probe_env["USERPROFILE"] == str(home)
+            assert probe_env["XDG_DATA_HOME"] == str(home / ".local" / "share")
+            for key in ("INTERPRETER_HOME", "CODEX_HOME", "CLAUDE_CONFIG_DIR"):
+                assert key not in probe_env, (key, probe_env.get(key))
+        finally:
+            for key, value in saved.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
+    print("ok: deep-session probe self-test passed")
+    return 0
+
+
 def main(argv: list[str]) -> int:
+    if "--self-test" in argv:
+        return _selftest()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sensor", required=True, help="path to aperture-sensor binary")
     parser.add_argument("--work-root", required=True, help="fresh directory for isolated profile homes")

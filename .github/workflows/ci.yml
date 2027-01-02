@@ -50,6 +50,7 @@ jobs:
         working-directory: .
         run: |
           python3 scripts/probe_model_stub.py --self-test
+          python3 scripts/deep_session_probe.py --self-test
           python3 scripts/probe_coverage_report.py --self-test
           python3 scripts/probe_gap_issue.py --self-test
           python3 scripts/verification-kit/import_evidence.py self-test

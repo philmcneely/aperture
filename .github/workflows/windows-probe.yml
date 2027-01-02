@@ -154,7 +154,21 @@ jobs:
           )
           $npm = (Get-Command npm.cmd -ErrorAction SilentlyContinue).Source
           if (-not $npm) { $npm = (Get-Command npm).Source }
+          # Large packages (openclaw ~250 MB unpacked, letta-code, cline, etc.)
+          # can need more than two minutes on hosted Windows runners. Keep each
+          # install bounded, cap the whole step's install time, and tree-kill
+          # on timeout so a stuck npm process cannot hang the probe.
+          $npmTimeoutSeconds = 300
+          $installBudget = [TimeSpan]::FromMinutes(40)
+          $installWatch = [System.Diagnostics.Stopwatch]::StartNew()
           foreach ($p in $packages) {
+            $remaining = [int][Math]::Max(0, $installBudget.TotalSeconds - $installWatch.Elapsed.TotalSeconds)
+            if ($remaining -lt 30) {
+              Write-Host "::warning::install skipped (install budget exhausted): $p"
+              continue
+            }
+            $timeoutSeconds = [int][Math]::Min($npmTimeoutSeconds, $remaining)
+            $timeoutMs = $timeoutSeconds * 1000
             $tag = [guid]::NewGuid().ToString("N")
             $outLog = Join-Path $env:RUNNER_TEMP "npm-$tag.out"
             $errLog = Join-Path $env:RUNNER_TEMP "npm-$tag.err"
@@ -163,9 +177,10 @@ jobs:
                 -ArgumentList @("install", "-g", "--no-audit", "--no-fund",
                   "--fetch-timeout=30000", "--fetch-retries=0", $p) `
                 -RedirectStandardOutput $outLog -RedirectStandardError $errLog
-              if (-not $proc.WaitForExit(120000)) {
+              if (-not $proc.WaitForExit($timeoutMs)) {
                 & taskkill /PID $proc.Id /T /F 2>&1 | Out-Null
-                Write-Host "::warning::install timed out (120s): $p"
+                Write-Host "::warning::install timed out (${timeoutSeconds}s): $p"
+                if (Test-Path $errLog) { Get-Content $errLog -Tail 3 -ErrorAction SilentlyContinue | Out-Host }
                 continue
               }
               if ($proc.ExitCode -ne 0) {
@@ -375,6 +390,7 @@ jobs:
         shell: pwsh
         run: |
           python scripts/probe_model_stub.py --self-test
+          python scripts/deep_session_probe.py --self-test
           $deepRoot = Join-Path $env:RUNNER_TEMP ("aperture-deep-" + [guid]::NewGuid().ToString("N"))
           "DEEP_PROBE_ROOT=$deepRoot" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           python scripts/deep_session_probe.py `

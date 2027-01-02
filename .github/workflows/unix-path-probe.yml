@@ -299,6 +299,7 @@ jobs:
         shell: bash
         run: |
           python3 scripts/probe_model_stub.py --self-test
+          python3 scripts/deep_session_probe.py --self-test
           DEEP_ROOT="$(mktemp -d "${RUNNER_TEMP:-/tmp}/aperture-deep.XXXXXX")"
           echo "DEEP_PROBE_ROOT=$DEEP_ROOT" >> "$GITHUB_ENV"
           python3 scripts/deep_session_probe.py \
@@ -634,6 +635,7 @@ jobs:
         shell: bash
         run: |
           python3 scripts/probe_model_stub.py --self-test
+          python3 scripts/deep_session_probe.py --self-test
           DEEP_ROOT="$(mktemp -d "${RUNNER_TEMP:-/tmp}/aperture-deep.XXXXXX")"
           echo "DEEP_PROBE_ROOT=$DEEP_ROOT" >> "$GITHUB_ENV"
           python3 scripts/deep_session_probe.py \
